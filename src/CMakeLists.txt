@@ -1,0 +1,104 @@
+# JUCE Loop Station Project
+# src/CMakeLists.txt
+
+# Add GUI application (instead of plugin)
+juce_add_gui_app(JUCELoopStation
+    PRODUCT_NAME "JUCE Loop Station"
+    COMPANY_NAME "Your Company Name"
+    COMPANY_COPYRIGHT "Copyright © 2025 Your Company Name"
+    COMPANY_WEBSITE "https://yourwebsite.com"
+    COMPANY_EMAIL "info@yourwebsite.com"
+    VERSION "1.0.0"
+    ICON_BIG "${CMAKE_SOURCE_DIR}/assets/logo.png"
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "JUCE Loop Station requires microphone access for audio recording."
+)
+
+# Set C++ standard
+target_compile_features(JUCELoopStation PUBLIC cxx_std_17)
+
+# Set compiler definitions
+target_compile_definitions(JUCELoopStation
+    PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_DISPLAY_SPLASH_SCREEN=1
+    JUCE_REPORT_APP_USAGE=0
+    JUCE_STRICT_REFCOUNTEDPOINTER=1
+    JUCE_JACK=1
+    JUCE_WASAPI=1
+    JUCE_ASIO=1
+)
+
+# Add binary data resources (if needed)
+# Uncomment and customize this if you have assets like images, fonts, etc.
+# juce_add_binary_data(LoopStationBinaryData
+#    SOURCES
+#    ${CMAKE_SOURCE_DIR}/assets/logo.png
+#    ${CMAKE_SOURCE_DIR}/assets/fonts/default_font.ttf
+# )
+
+# Generate JUCE header
+juce_generate_juce_header(JUCELoopStation)
+
+# Add source files
+target_sources(JUCELoopStation PRIVATE
+    # Main files
+    Main.cpp
+    MainComponent.cpp
+    AudioEngine.cpp
+    EffectsProcessor.cpp
+    LoopTrack.cpp
+    SettingsManager.cpp
+    
+    # UI Components
+    UI/LoopTrackComponent.cpp
+    UI/EffectsPanel.cpp
+    UI/SettingsWindow.cpp
+)
+
+# Add include directories
+target_include_directories(JUCELoopStation
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+# Link with JUCE modules
+target_link_libraries(JUCELoopStation
+    PRIVATE
+        # Add binary data if you enabled it above
+        # LoopStationBinaryData
+        
+        # Audio related modules
+        juce::juce_audio_basics
+        juce::juce_audio_devices
+        juce::juce_audio_formats
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+        
+        # Core modules
+        juce::juce_core
+        juce::juce_data_structures
+        juce::juce_dsp
+        juce::juce_events
+        
+        # GUI modules
+        juce::juce_graphics
+        juce::juce_gui_basics
+        juce::juce_gui_extra
+        
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags
+)
+
+# Set output directory
+set_target_properties(JUCELoopStation PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+
+# Set Visual Studio startup project
+if(MSVC)
+    set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT JUCELoopStation)
+endif()
