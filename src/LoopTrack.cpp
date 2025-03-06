@@ -158,7 +158,7 @@ void LoopTrack::clear()
 }
 
 //==============================================================================
-// Modify processRecording to better handle finished loops and auto-transition
+// Modify processRecording to better handle position synchronization during overdubbing
 void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer)
 {
     if (!recording)
@@ -166,6 +166,33 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer)
     
     const int inputChannels = inputBuffer.getNumChannels();
     const int inputSamples = inputBuffer.getNumSamples();
+    
+    // Debug input signal to check if we're receiving audio
+    float maxInputLevel = 0.0f;
+    for (int ch = 0; ch < inputBuffer.getNumChannels(); ++ch) {
+        maxInputLevel = juce::jmax(maxInputLevel, 
+                                   inputBuffer.getMagnitude(ch, 0, inputBuffer.getNumSamples()));
+    }
+    
+    // Log if we're getting significant input levels (reduce logging frequency)
+    static int logCounter = 0;
+    if (maxInputLevel > 0.01f && ++logCounter % 50 == 0) {
+        juce::Logger::writeToLog("LoopTrack: Detected input level: " + 
+                               juce::String(maxInputLevel));
+    }
+    
+    // Make sure the buffer is properly sized
+    if (loopBuffer.getNumSamples() < loopLengthInSamples || loopBuffer.getNumChannels() < 2) {
+        resizeLoopBufferIfNeeded(loopLengthInSamples);
+        juce::Logger::writeToLog("LoopTrack: Resized loop buffer to " + 
+                               juce::String(loopLengthInSamples) + " samples");
+    }
+    
+    // For overdubbing mode, sync record position with playback position
+    // This ensures overdubs happen at the correct time in the loop
+    if (playing && loopFinished) {
+        recordPosition = playPosition;
+    }
     
     for (int i = 0; i < inputSamples; ++i)
     {
@@ -185,20 +212,30 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer)
                 if (recordPosition >= loopLengthInSamples)
                 {
                     loopFinished = true;
-                    // Loop completion detected - UI handles state transition
+                    // Log when loop finishes
+                    juce::Logger::writeToLog("LoopTrack: First recording cycle completed");
                 }
             }
         }
         else  // Overdubbing mode - loop is already finished
         {
+            // Get the current position in the loop and wrap around if needed
             int pos = recordPosition % loopLengthInSamples;
+            
             for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel)
             {
                 float inputSample = inputBuffer.getSample(channel % inputChannels, i);
                 float existingSample = loopBuffer.getSample(channel, pos);
                 loopBuffer.setSample(channel, pos, existingSample + inputSample);
             }
+            
             recordPosition++;
+            
+            // If playback is also active, keep record position in sync with playback
+            // to prevent phase drift between recording and playback
+            if (playing && (i == inputSamples - 1)) {
+                recordPosition = playPosition;
+            }
         }
     }
 }
@@ -701,8 +738,13 @@ void LoopTrack::startOverdubbing()
         recording = true;
         playing = true; // Ensure playback is on
         
-        // For proper overdubbing, reset record position to match playback position
+        // For proper overdubbing, set record position to match playback position
+        // This ensures that newly recorded content will align with playback timing
         recordPosition = playPosition;
+        
+        // Log the position where overdubbing started
+        juce::Logger::writeToLog("Starting overdub at position: " + juce::String(recordPosition) + 
+                              " / " + juce::String(loopLengthInSamples));
         
         loopFinished = true; // Mark loop as finished for proper cycling
     }

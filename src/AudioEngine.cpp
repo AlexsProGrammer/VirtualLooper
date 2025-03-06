@@ -96,12 +96,12 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
 {
     auto& buffer = *bufferToFill.buffer;
     
-    // Clear the output buffer first
-    buffer.clear();
-    
-    // Get input and apply input effects
+    // Create a copy of the input buffer BEFORE clearing
     juce::AudioBuffer<float> inputBuffer;
     inputBuffer.makeCopyOf(buffer);
+    
+    // Clear the output buffer
+    buffer.clear();
     
     // Apply input gain
     for (int channel = 0; channel < inputBuffer.getNumChannels(); ++channel)
@@ -114,7 +114,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     
     // Process each loop track
     juce::AudioBuffer<float> trackMixBuffer;
-    trackMixBuffer.makeCopyOf(buffer);
+    trackMixBuffer.setSize(buffer.getNumChannels(), buffer.getNumSamples(), false, true, true);
     trackMixBuffer.clear();
     
     for (auto& track : loopTracks)
