@@ -21,6 +21,8 @@ LoopTrack::LoopTrack()
       loopLengthInSamples(0),
       initialLoopLengthInBeats(16),
       volume(0.8f),
+      pan(0.0f),
+      inputMonitoring(false),
       currentSampleRate(44100.0),
       blockSize(512),
       firstRecording(true),
@@ -201,14 +203,21 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer)
     }
 }
 
-// IMPROVED: Process playback with strict position maintenance
+// IMPROVED: Process playback with strict position maintenance and panning
 void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer)
 {
     if (!playing || loopLengthInSamples == 0)
         return;
     
     const int outputChannels = outputBuffer.getNumChannels();
+    if (outputChannels < 2)
+        return; // Need at least stereo for pan
+        
     const int outputSamples = outputBuffer.getNumSamples();
+    
+    // Get direct pointers to output channels for efficiency
+    float* leftChannel = outputBuffer.getWritePointer(0);
+    float* rightChannel = outputBuffer.getWritePointer(1);
     
     // Process each output sample
     for (int i = 0; i < outputSamples; ++i)
@@ -221,21 +230,69 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer)
             juce::Logger::writeToLog("Playback looped back to beginning");
         }
         
-        // Copy samples to the output buffer with volume applied
-        for (int channel = 0; channel < outputChannels; ++channel)
+        // If loop buffer has stereo data
+        if (loopBuffer.getNumChannels() >= 2 && playPosition < loopBuffer.getNumSamples())
         {
-            // Get loop sample (wrap around if fewer loop channels than output channels)
-            float loopSample = 0.0f;
-            if (playPosition < loopBuffer.getNumSamples())
+            // Get the samples
+            float leftSample = loopBuffer.getSample(0, playPosition) * volume;
+            float rightSample = loopBuffer.getSample(1, playPosition) * volume;
+            
+            // Apply panning
+            if (pan != 0.0f)
             {
-                loopSample = loopBuffer.getSample(channel % loopBuffer.getNumChannels(), playPosition);
+                float leftGain, rightGain;
+                
+                // Equal power panning law
+                if (pan <= 0.0f) // pan to the left
+                {
+                    leftGain = 1.0f;
+                    rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
+                }
+                else // pan to the right
+                {
+                    leftGain = 1.0f - pan;
+                    rightGain = 1.0f;
+                }
+                
+                leftSample *= leftGain;
+                rightSample *= rightGain;
             }
             
-            // Apply volume
-            loopSample *= volume;
-            
             // Add to the output buffer
-            outputBuffer.addSample(channel, i, loopSample);
+            leftChannel[i] += leftSample;
+            rightChannel[i] += rightSample;
+        }
+        else if (playPosition < loopBuffer.getNumSamples())
+        {
+            // Mono handling - same sample to both channels with panning
+            float sample = loopBuffer.getSample(0, playPosition) * volume;
+            
+            // Apply panning
+            if (pan != 0.0f)
+            {
+                float leftGain, rightGain;
+                
+                // Equal power panning law
+                if (pan <= 0.0f) // pan to the left
+                {
+                    leftGain = 1.0f;
+                    rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
+                }
+                else // pan to the right
+                {
+                    leftGain = 1.0f - pan;
+                    rightGain = 1.0f;
+                }
+                
+                leftChannel[i] += sample * leftGain;
+                rightChannel[i] += sample * rightGain;
+            }
+            else
+            {
+                // Center pan - equal to both channels
+                leftChannel[i] += sample;
+                rightChannel[i] += sample;
+            }
         }
         
         // Move to next sample position
@@ -250,40 +307,110 @@ void LoopTrack::mixToBuffer(juce::AudioBuffer<float>& targetBuffer, int startSam
         return;
     
     const int targetChannels = targetBuffer.getNumChannels();
-    const int loopChannels = loopBuffer.getNumChannels();
+    if (targetChannels < 2)
+        return; // Need at least stereo for pan
     
     // Calculate how many times we need to loop through the buffer
+    int tempPlayPosition = playPosition;
     int position = 0;
+    
+    // Get direct pointers to target channels for efficiency
+    float* leftOut = targetBuffer.getWritePointer(0, startSample);
+    float* rightOut = targetBuffer.getWritePointer(1, startSample);
     
     // Mix the loop buffer into the target buffer (possibly multiple times)
     while (position < numSamples)
     {
         // Calculate how many samples to copy in this iteration
         int remainingSamples = numSamples - position;
-        int samplesToCopy = juce::jmin(remainingSamples, loopLengthInSamples - playPosition);
+        int samplesToCopy = juce::jmin(remainingSamples, loopLengthInSamples - tempPlayPosition);
         
-        // Mix samples with volume applied
-        for (int channel = 0; channel < targetChannels; ++channel)
+        // Mix samples with volume and panning applied
+        if (loopBuffer.getNumChannels() >= 2)
         {
-            // Calculate source and destination pointers
-            const float* sourceData = loopBuffer.getReadPointer(channel % loopChannels, playPosition);
-            float* destData = targetBuffer.getWritePointer(channel, startSample + position);
+            // Stereo loop - get pointers to loop data
+            const float* leftLoopData = loopBuffer.getReadPointer(0, tempPlayPosition);
+            const float* rightLoopData = loopBuffer.getReadPointer(1, tempPlayPosition);
             
-            // Mix samples
+            // Apply volume and panning
             for (int i = 0; i < samplesToCopy; ++i)
             {
-                destData[i] += sourceData[i] * volume;
+                float leftSample = leftLoopData[i] * volume;
+                float rightSample = rightLoopData[i] * volume;
+                
+                // Apply panning
+                if (pan != 0.0f)
+                {
+                    float leftGain, rightGain;
+                    
+                    // Equal power panning law
+                    if (pan <= 0.0f) // pan to the left
+                    {
+                        leftGain = 1.0f;
+                        rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
+                    }
+                    else // pan to the right
+                    {
+                        leftGain = 1.0f - pan;
+                        rightGain = 1.0f;
+                    }
+                    
+                    leftSample *= leftGain;
+                    rightSample *= rightGain;
+                }
+                
+                // Mix into target
+                leftOut[position + i] += leftSample;
+                rightOut[position + i] += rightSample;
+            }
+        }
+        else
+        {
+            // Mono loop - get pointer to loop data
+            const float* loopData = loopBuffer.getReadPointer(0, tempPlayPosition);
+            
+            // Apply volume and panning
+            for (int i = 0; i < samplesToCopy; ++i)
+            {
+                float sample = loopData[i] * volume;
+                
+                // Apply panning
+                if (pan != 0.0f)
+                {
+                    float leftGain, rightGain;
+                    
+                    // Equal power panning law
+                    if (pan <= 0.0f) // pan to the left
+                    {
+                        leftGain = 1.0f;
+                        rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
+                    }
+                    else // pan to the right
+                    {
+                        leftGain = 1.0f - pan;
+                        rightGain = 1.0f;
+                    }
+                    
+                    leftOut[position + i] += sample * leftGain;
+                    rightOut[position + i] += sample * rightGain;
+                }
+                else
+                {
+                    // Center pan - equal to both channels
+                    leftOut[position + i] += sample;
+                    rightOut[position + i] += sample;
+                }
             }
         }
         
         // Update position
         position += samplesToCopy;
-        playPosition += samplesToCopy;
+        tempPlayPosition += samplesToCopy;
         
         // Loop back to the beginning if we've reached the end
-        if (playPosition >= loopLengthInSamples)
+        if (tempPlayPosition >= loopLengthInSamples)
         {
-            playPosition = 0;
+            tempPlayPosition = 0;
         }
     }
 }
@@ -331,6 +458,29 @@ float LoopTrack::getVolume() const
     return volume;
 }
 
+// NEW: Pan control implementations
+void LoopTrack::setPan(float newPan)
+{
+    // Limit pan value between -1.0 (left) and 1.0 (right)
+    pan = juce::jlimit(-1.0f, 1.0f, newPan);
+}
+
+float LoopTrack::getPan() const
+{
+    return pan;
+}
+
+// NEW: Input monitoring implementations
+void LoopTrack::setInputMonitoring(bool enabled)
+{
+    inputMonitoring = enabled;
+}
+
+bool LoopTrack::isInputMonitoringEnabled() const
+{
+    return inputMonitoring;
+}
+
 void LoopTrack::updateBPM(int newBpm, double sampleRate)
 {
     // Only apply if we're using synchronized recording
@@ -374,6 +524,8 @@ void LoopTrack::saveToXml(juce::XmlElement* xml) const
     xml->setAttribute("loopLengthInSamples", loopLengthInSamples);
     xml->setAttribute("initialLoopLengthInBeats", initialLoopLengthInBeats);
     xml->setAttribute("volume", volume);
+    xml->setAttribute("pan", pan);
+    xml->setAttribute("inputMonitoring", inputMonitoring);
     xml->setAttribute("synchronizedToTempo", synchronizedToTempo);
     xml->setAttribute("sampleRate", currentSampleRate);
     
@@ -415,6 +567,8 @@ void LoopTrack::loadFromXml(const juce::XmlElement* xml)
     loopLengthInSamples = xml->getIntAttribute("loopLengthInSamples", 0);
     initialLoopLengthInBeats = xml->getIntAttribute("initialLoopLengthInBeats", 16);
     volume = static_cast<float>(xml->getDoubleAttribute("volume", 0.8));
+    pan = static_cast<float>(xml->getDoubleAttribute("pan", 0.0));
+    inputMonitoring = xml->getBoolAttribute("inputMonitoring", false);
     synchronizedToTempo = xml->getBoolAttribute("synchronizedToTempo", true);
     currentSampleRate = xml->getDoubleAttribute("sampleRate", 44100.0);
     
@@ -477,6 +631,34 @@ void LoopTrack::resizeLoopBufferIfNeeded(int requiredLength)
     }
 }
 
+// NEW: Helper method to apply panning to a buffer
+void LoopTrack::applyPanToBuffer(float* leftChannel, float* rightChannel, int numSamples)
+{
+    if (pan == 0.0f) 
+        return; // No panning needed
+        
+    float leftGain, rightGain;
+    
+    // Equal power panning law
+    if (pan <= 0.0f) // pan to the left
+    {
+        leftGain = 1.0f;
+        rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
+    }
+    else // pan to the right
+    {
+        leftGain = 1.0f - pan;
+        rightGain = 1.0f;
+    }
+    
+    // Apply gains
+    for (int i = 0; i < numSamples; ++i)
+    {
+        leftChannel[i] *= leftGain;
+        rightChannel[i] *= rightGain;
+    }
+}
+
 // NEW: Return whether the full loop cycle has been recorded.
 bool LoopTrack::isLoopFinished() const
 {
@@ -524,4 +706,31 @@ void LoopTrack::startOverdubbing()
         
         loopFinished = true; // Mark loop as finished for proper cycling
     }
+}
+
+//==============================================================================
+// NEW: Track settings methods
+void LoopTrack::setLoopLengthInBeats(int beats)
+{
+    // Only allow valid range (1 to 64 beats)
+    if (beats >= 1 && beats <= 64)
+    {
+        initialLoopLengthInBeats = beats;
+        // Note: actual recalculation happens in updateBPM or when recording starts
+    }
+}
+
+int LoopTrack::getLoopLengthInBeats() const
+{
+    return initialLoopLengthInBeats;
+}
+
+void LoopTrack::setSynchronizedToTempo(bool syncEnabled)
+{
+    synchronizedToTempo = syncEnabled;
+}
+
+bool LoopTrack::isSynchronizedToTempo() const
+{
+    return synchronizedToTempo;
 }

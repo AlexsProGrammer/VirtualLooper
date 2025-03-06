@@ -40,7 +40,9 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
       currentProgress(0.0f),
       loopLengthInBeats(16),
       syncToMasterTempo(true),
-      lastUpdateTime(juce::Time::currentTimeMillis())
+      lastUpdateTime(juce::Time::currentTimeMillis()),
+      stopButtonMouseDownTime(0),
+      isStopButtonBeingHeld(false)
 {
     // Initialize track label
     trackLabel.setText("Track " + juce::String(trackIndex + 1), juce::dontSendNotification);
@@ -66,11 +68,12 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     volumeSlider.addListener(this);
     addAndMakeVisible(volumeSlider);
     
-    // Initialize stop button
+    // Initialize stop button with mouse listeners for long-press detection
     stopButton.setButtonText("Stop");
     stopButton.addListener(this);
     stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
     stopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    stopButton.addMouseListener(this, false); // Add this to monitor mouse events
     addAndMakeVisible(stopButton);
     
     // Initialize loop button
@@ -111,7 +114,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     updateTrackState();
     updatePlaybackPosition();
 
-    // Start a timer to check for loop completion for auto-transition to overdub
+    // Start a timer to check for loop completion for auto-transition
     startTimer(20); // Check every 20ms for smooth transitions
 }
 
@@ -132,6 +135,43 @@ void LoopTrackComponent::paint(juce::Graphics& g)
     
     // Draw the loop button with its progress indicator
     drawLoopButton(g);
+    
+    // Draw the highlighting effect for stop button when being held
+    if (isStopButtonBeingHeld)
+    {
+        auto elapsed = juce::Time::currentTimeMillis() - stopButtonMouseDownTime;
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / 2000.0f); // 2 seconds
+        
+        auto bounds = stopButton.getBounds();
+        
+        // Change color based on hold progress
+        juce::Colour flashColor;
+        if (percentComplete >= 1.0f) {
+            // Use orange when fully held (after 2 seconds)
+            flashColor = juce::Colours::orange.withAlpha(0.7f);
+        } else {
+            // Gradually turn red during hold
+            flashColor = juce::Colours::red.withAlpha(percentComplete * 0.7f);
+        }
+        
+        // Draw highlight effect around the stop button with rounded corners
+        g.setColour(flashColor);
+        // Use rounded rectangle for the border that matches the button style
+        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
+        
+        // Optional: Change button color gradually to red/orange
+        if (percentComplete < 1.0f) {
+            stopButton.setColour(juce::TextButton::buttonColourId, 
+                             juce::Colours::darkred.interpolatedWith(juce::Colours::red, percentComplete));
+        } else {
+            // Use orange when fully held to indicate it's ready to clear
+            stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        }
+        
+        // Force repaint to update the highlight effect
+        if (percentComplete < 1.0f)
+            repaint();
+    }
 }
 
 void LoopTrackComponent::drawLoopButton(juce::Graphics& g)
@@ -222,6 +262,60 @@ void LoopTrackComponent::resized()
 }
 
 //==============================================================================
+// Mouse event handlers for stop button long-press detection
+void LoopTrackComponent::mouseDown(const juce::MouseEvent& event)
+{
+    if (event.eventComponent == &stopButton)
+    {
+        stopButtonMouseDownTime = juce::Time::currentTimeMillis();
+        isStopButtonBeingHeld = true;
+        repaint(); // Start the visual feedback
+    }
+}
+
+void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
+{
+    if (event.eventComponent == &stopButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - stopButtonMouseDownTime;
+        isStopButtonBeingHeld = false;
+        
+        // Reset stop button appearance
+        stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+        repaint();
+        
+        // If held for 2 seconds or longer, clear the track
+        if (holdDuration >= 2000 && currentState != TrackState::Empty)
+        {
+            // Show a brief flash confirmation that track was cleared
+            stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.brighter());
+            startTimer(20); // Make sure timer is running for visual updates
+            
+            // Clear the track
+            audioEngine.clearTrack(trackIndex);
+            updateTrackState();
+            
+            // Schedule a reset of the button color after a short delay
+            juce::Timer::callAfterDelay(300, [this]() {
+                stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+                repaint();
+            });
+        }
+    }
+}
+
+void LoopTrackComponent::mouseExit(const juce::MouseEvent& event)
+{
+    if (event.eventComponent == &stopButton && isStopButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isStopButtonBeingHeld = false;
+        stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+        repaint();
+    }
+}
+
+//==============================================================================
 void LoopTrackComponent::buttonClicked(juce::Button* button)
 {
     if (button == &editButton)
@@ -230,9 +324,18 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
     }
     else if (button == &stopButton)
     {
-        audioEngine.stopPlayback(trackIndex);
-        audioEngine.stopRecording(trackIndex);
-        updateTrackState();
+        // Check if track is in a state where stop is applicable
+        // Don't use getLengthInSamples() as it's pre-allocated based on beats
+        if (currentState != TrackState::Empty)
+        {
+            // Only perform normal stop action if this is a short click (not a long hold)
+            if (!isStopButtonBeingHeld || (juce::Time::currentTimeMillis() - stopButtonMouseDownTime < 2000))
+            {
+                audioEngine.stopPlayback(trackIndex);
+                audioEngine.stopRecording(trackIndex);
+                updateTrackState();
+            }
+        }
     }
     else if (button == &loopButton)
     {
@@ -257,7 +360,6 @@ void LoopTrackComponent::handleLoopButtonClick()
             break;
             
         case TrackState::Recording:
-            // FIXED: When stopping recording early, preserve playback position
             // Fill remaining with silence but continue from current position
             audioEngine.earlyStopRecordingAndPlay(engineTrackIndex); // New method to handle this cleanly
             
@@ -269,7 +371,6 @@ void LoopTrackComponent::handleLoopButtonClick()
             
         case TrackState::Overdubbing:
             // End overdubbing to continue normal playback.
-            // FIXED: Use engineTrackIndex here
             audioEngine.stopRecording(engineTrackIndex);
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
@@ -278,7 +379,6 @@ void LoopTrackComponent::handleLoopButtonClick()
             
         case TrackState::Playing:
             // When playing, allow starting overdubbing.
-            // FIXED: Use engineTrackIndex here
             if (audioEngine.startRecording(engineTrackIndex))
             {
                 currentState = TrackState::Overdubbing;
@@ -289,7 +389,6 @@ void LoopTrackComponent::handleLoopButtonClick()
             
         case TrackState::Stopped:
             // Resume playback
-            // FIXED: Use engineTrackIndex here
             audioEngine.startPlayback(engineTrackIndex);
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
@@ -313,7 +412,7 @@ void LoopTrackComponent::updatePlaybackPosition()
 {
     int engineTrackIndex = trackIndex;
     
-    // Update the progress indicator for both recording AND playback states
+    // Update the progress indicator for recording and playback states
     if (currentState != TrackState::Empty)
     {
         if (currentState == TrackState::Recording) {
@@ -324,32 +423,67 @@ void LoopTrackComponent::updatePlaybackPosition()
             currentProgress = audioEngine.getTrackProgress(engineTrackIndex);
         }
         
-        // Update length label text
-        lengthLabel.setText(getTrackLengthText(), juce::dontSendNotification);
-        
         // Trigger a repaint to update the progress ring
         repaint();
     }
+    
+    // Always update length label text, regardless of track state
+    lengthLabel.setText(getTrackLengthText(), juce::dontSendNotification);
 }
 
 juce::String LoopTrackComponent::getTrackLengthText() const
 {
     int engineTrackIndex = trackIndex;
     
-    int lengthInSamples = audioEngine.getTrackLengthInSamples(engineTrackIndex);
+    // Get the track properties
+    int beatsLength = audioEngine.getTrackLoopLength(engineTrackIndex);
+    double bpm = audioEngine.getBPM();
     
-    if (lengthInSamples > 0)
+    // Format beats length which should always be visible
+    juce::String lengthText = juce::String(beatsLength) + " beats";
+    
+    // Check if track has actual recorded content (not just pre-allocated space)
+    // Use currentState as the source of truth rather than lengthInSamples
+    if (currentState != TrackState::Empty)
     {
-        // Assuming 44100 samples per second
-        double seconds = lengthInSamples / 44100.0;
+        // For tracks with actual content (recorded, playing, etc.)
+        int lengthInSamples = audioEngine.getTrackLengthInSamples(engineTrackIndex);
+        
+        // Calculate time in seconds with milliseconds
+        double seconds = lengthInSamples / static_cast<double>(audioEngine.getCurrentSampleRate());
         int wholeSeconds = static_cast<int>(seconds);
         int minutes = wholeSeconds / 60;
         int remainingSeconds = wholeSeconds % 60;
         
-        return juce::String(minutes) + ":" + juce::String(remainingSeconds).paddedLeft('0', 2);
+        // Calculate milliseconds (keep 3 digits)
+        int milliseconds = static_cast<int>((seconds - wholeSeconds) * 1000);
+        
+        // Format the string with beats and time including milliseconds
+        juce::String timeStr = juce::String(minutes) + ":" + 
+                              juce::String(remainingSeconds).paddedLeft('0', 2) + "." + 
+                              juce::String(milliseconds).paddedLeft('0', 3);
+        
+        return lengthText + "\n" + timeStr;
     }
-    
-    return "";
+    else
+    {
+        // For empty tracks, calculate based on beats and BPM
+        // Calculate expected time in seconds based on bpm and beats
+        double seconds = (60.0 / bpm) * beatsLength;
+        int wholeSeconds = static_cast<int>(seconds);
+        int minutes = wholeSeconds / 60;
+        int remainingSeconds = wholeSeconds % 60;
+        
+        // Calculate milliseconds (keep 3 digits)
+        int milliseconds = static_cast<int>((seconds - wholeSeconds) * 1000);
+        
+        // Format the string with beats and time including milliseconds
+        juce::String timeStr = juce::String(minutes) + ":" + 
+                              juce::String(remainingSeconds).paddedLeft('0', 2) + "." + 
+                              juce::String(milliseconds).paddedLeft('0', 3);
+        
+        return lengthText + "\n" + timeStr;
+    }
 }
 
 void LoopTrackComponent::updateTrackState()
@@ -417,69 +551,212 @@ void LoopTrackComponent::updateFromAudioEngine()
 //==============================================================================
 void LoopTrackComponent::showTrackSettingsDialog()
 {
+    // Track if we're in empty state when opening dialog
+    bool isEmptyState = (currentState == TrackState::Empty);
+    
     // Create dialog window with options for this track
     juce::DialogWindow::LaunchOptions options;
-    options.dialogTitle = "Track " + juce::String(trackIndex) + " Settings";
+    options.dialogTitle = "Track " + juce::String(trackIndex + 1) + " Settings";
     
     // Create content component for the dialog
-    auto* content = new juce::Component();
-    content->setSize(300, 200);
+    class SettingsPanel : public juce::Component
+    {
+    public:
+        SettingsPanel()
+        {
+            // Set dark background color matching the app
+            setColour(juce::ResizableWindow::backgroundColourId, juce::Colour(40, 40, 40));
+        }
+        
+        void paint(juce::Graphics& g) override
+        {
+            // Fill with dark background matching other windows in the app
+            g.fillAll(juce::Colour(40, 40, 40));
+            
+            // Add subtle gradient
+            juce::ColourGradient gradient(
+                juce::Colour(50, 50, 50), 0, 0,
+                juce::Colour(35, 35, 35), 0, getHeight(),
+                false);
+            g.setGradientFill(gradient);
+            g.fillRect(getLocalBounds());
+            
+            // Draw a border
+            g.setColour(juce::Colours::grey.darker());
+            g.drawRect(getLocalBounds(), 1);
+        }
+    };
+    
+    auto* content = new SettingsPanel();
+    content->setSize(300, 280); // Increased height for new controls
+    
+    // Reference to the explanation label for enabling/disabling
+    juce::Label* noteLabel = nullptr;
     
     // Add loop length slider
     auto* loopLengthSlider = new juce::Slider(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
     loopLengthSlider->setRange(1, 32, 1);
     loopLengthSlider->setValue(loopLengthInBeats);
     loopLengthSlider->setTextValueSuffix(" beats");
+    loopLengthSlider->setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+    loopLengthSlider->setColour(juce::Slider::trackColourId, juce::Colour(100, 100, 100));
+    loopLengthSlider->setColour(juce::Slider::thumbColourId, juce::Colours::white);
     content->addAndMakeVisible(loopLengthSlider);
     
     // Add loop length label
     auto* loopLengthLabel = new juce::Label("", "Loop Length:");
     loopLengthLabel->attachToComponent(loopLengthSlider, true);
+    loopLengthLabel->setColour(juce::Label::textColourId, juce::Colours::white);
     content->addAndMakeVisible(loopLengthLabel);
     
     // Add sync to tempo toggle button
     auto* syncToggle = new juce::ToggleButton("Sync to Master Tempo");
     syncToggle->setToggleState(syncToMasterTempo, juce::dontSendNotification);
+    syncToggle->setColour(juce::ToggleButton::textColourId, juce::Colours::white);
     content->addAndMakeVisible(syncToggle);
+    
+    // Add pan slider
+    auto* panSlider = new juce::Slider(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+    panSlider->setRange(-1.0, 1.0, 0.01);
+    panSlider->setValue(audioEngine.getTrackPan(trackIndex));
+    panSlider->setTextValueSuffix("");
+    panSlider->setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+    panSlider->setColour(juce::Slider::trackColourId, juce::Colour(100, 100, 100));
+    panSlider->setColour(juce::Slider::thumbColourId, juce::Colours::white);
+    content->addAndMakeVisible(panSlider);
+    
+    // Add pan label
+    auto* panLabel = new juce::Label("", "Pan (L/R):");
+    panLabel->attachToComponent(panSlider, true);
+    panLabel->setColour(juce::Label::textColourId, juce::Colours::white);
+    content->addAndMakeVisible(panLabel);
+    
+    // Add input monitoring toggle
+    auto* monitorToggle = new juce::ToggleButton("Input Monitoring");
+    monitorToggle->setToggleState(audioEngine.getTrackInputMonitoring(trackIndex), juce::dontSendNotification);
+    monitorToggle->setColour(juce::ToggleButton::textColourId, juce::Colours::white);
+    content->addAndMakeVisible(monitorToggle);
     
     // Add clear track button
     auto* clearButton = new juce::TextButton("Clear Track");
-    clearButton->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+    clearButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    clearButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     content->addAndMakeVisible(clearButton);
+
+    // Add apply button for saving settings
+    auto* applyButton = new juce::TextButton("Apply Settings");
+    applyButton->setColour(juce::TextButton::buttonColourId, juce::Colours::green.darker());
+    applyButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    content->addAndMakeVisible(applyButton);
+    
+    // Add the listener for loop length changes to update time calculation immediately
+    loopLengthSlider->onValueChange = [this, loopLengthSlider]() {
+        // Temporarily update the local beats value for time calculation
+        int newBeats = static_cast<int>(loopLengthSlider->getValue());
+        
+        // Update audio engine temporarily (without committing to settings yet)
+        // This allows proper time calculation
+        audioEngine.setTrackLoopLength(trackIndex, newBeats);
+        
+        // Update the display to show the new time calculation
+        updatePlaybackPosition();
+    };
+    
+    // If track has content and is not in Empty state, disable editing loop length
+    if (!isEmptyState)
+    {
+        loopLengthSlider->setEnabled(false);
+        loopLengthSlider->setAlpha(0.6f);
+        
+        // Add explanatory text
+        noteLabel = new juce::Label("", "Note: Loop length can only be changed when track is empty");
+        noteLabel->setFont(juce::Font(12.0f, juce::Font::italic));
+        noteLabel->setJustificationType(juce::Justification::centred);
+        noteLabel->setColour(juce::Label::textColourId, juce::Colours::lightgrey);
+        content->addAndMakeVisible(noteLabel);
+        noteLabel->setBounds(10, 90, 280, 20);
+    }
     
     // Position components
     loopLengthSlider->setBounds(120, 20, 160, 24);
     syncToggle->setBounds(20, 60, 200, 24);
-    clearButton->setBounds(100, 150, 100, 30);
+    panSlider->setBounds(120, 120, 160, 24);
+    monitorToggle->setBounds(20, 160, 200, 24);
+    clearButton->setBounds(40, 230, 100, 30);
+    applyButton->setBounds(160, 230, 100, 30);
     
     // Set up callback for clear button
-    clearButton->onClick = [this, loopLengthSlider, syncToggle]()
+    clearButton->onClick = [this, loopLengthSlider, syncToggle, panSlider, monitorToggle, noteLabel, content]()
     {
         juce::NativeMessageBox::showOkCancelBox(
             juce::AlertWindow::WarningIcon,
-            "Clear Track " + juce::String(trackIndex),
+            "Clear Track " + juce::String(trackIndex + 1),
             "Are you sure you want to clear this track? This action cannot be undone.",
             nullptr,
-            juce::ModalCallbackFunction::create([this, loopLengthSlider, syncToggle](int result)
+            juce::ModalCallbackFunction::create([this, loopLengthSlider, syncToggle, panSlider, monitorToggle, noteLabel, content](int result)
             {
-                if (result == 1) // 'OK' button pressed
+                if (result == 1)
                 {
-                    audioEngine.clearTrack(trackIndex);
-                    updateTrackState();
-                    
-                    // Update settings from the dialog
+                    // Update settings from the dialog first
                     loopLengthInBeats = static_cast<int>(loopLengthSlider->getValue());
                     syncToMasterTempo = syncToggle->getToggleState();
                     
-                    // Apply settings to audio engine if needed
-                    // (This would depend on additional methods in AudioEngine that would need to be implemented)
+                    // Apply settings to audio engine
+                    audioEngine.setTrackLoopLength(trackIndex, loopLengthInBeats);
+                    audioEngine.setTrackSyncToTempo(trackIndex, syncToMasterTempo);
+                    audioEngine.setTrackPan(trackIndex, static_cast<float>(panSlider->getValue()));
+                    audioEngine.setTrackInputMonitoring(trackIndex, monitorToggle->getToggleState());
+                    
+                    // Now clear the track
+                    audioEngine.clearTrack(trackIndex);
+                    updateTrackState();
+                    
+                    // Make sure the length label is updated after clearing
+                    updatePlaybackPosition();
+                    
+                    // Enable the loop length slider immediately since the track is now empty
+                    loopLengthSlider->setEnabled(true);
+                    loopLengthSlider->setAlpha(1.0f);
+                    
+                    // Hide the note label if it exists
+                    if (noteLabel != nullptr)
+                    {
+                        noteLabel->setVisible(false);
+                    }
                 }
             })
         );
     };
     
+    // Setup callback for apply button
+    applyButton->onClick = [this, loopLengthSlider, syncToggle, panSlider, monitorToggle, isEmptyState, content]()
+    {
+        // Always update sync setting
+        syncToMasterTempo = syncToggle->getToggleState();
+        audioEngine.setTrackSyncToTempo(trackIndex, syncToMasterTempo);
+        
+        // Always update pan and monitoring
+        audioEngine.setTrackPan(trackIndex, static_cast<float>(panSlider->getValue()));
+        audioEngine.setTrackInputMonitoring(trackIndex, monitorToggle->getToggleState());
+        
+        // Only update loop length if track is empty
+        if (isEmptyState)
+        {
+            loopLengthInBeats = static_cast<int>(loopLengthSlider->getValue());
+            audioEngine.setTrackLoopLength(trackIndex, loopLengthInBeats);
+        }
+        
+        // Make sure the length label is updated with new settings
+        updatePlaybackPosition();
+        
+        // Close dialog (find the DialogWindow parent and call closeButtonPressed)
+        if (juce::DialogWindow* dw = dynamic_cast<juce::DialogWindow*>(content->getTopLevelComponent()))
+            dw->closeButtonPressed();
+    };
+    
     // Assign content to dialog and set options
     options.content.setOwned(content);
+    options.dialogBackgroundColour = juce::Colour(40, 40, 40); // Match app background
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = true;
     options.resizable = false;

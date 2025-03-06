@@ -58,6 +58,20 @@ public:
     float getVolume() const;
     void updateBPM(int newBpm, double sampleRate);
     
+    // Panning controls
+    void setPan(float newPan); // -1.0 (left) to 1.0 (right), 0.0 is center
+    float getPan() const;
+    
+    // Input monitoring
+    void setInputMonitoring(bool enabled);
+    bool isInputMonitoringEnabled() const;
+    
+    // NEW: Track settings methods
+    void setLoopLengthInBeats(int beats);
+    int getLoopLengthInBeats() const;
+    void setSynchronizedToTempo(bool syncEnabled);
+    bool isSynchronizedToTempo() const;
+    
     //==============================================================================
     // Serialization
     void saveToXml(juce::XmlElement* xml) const;
@@ -82,6 +96,7 @@ private:
     // Helper methods
     void calculateLoopLengthInSamples(int bpm, double sampleRate);
     void resizeLoopBufferIfNeeded(int requiredLength);
+    void applyPanToBuffer(float* leftChannel, float* rightChannel, int numSamples);
     
     //==============================================================================
     // Audio data
@@ -96,6 +111,8 @@ private:
     int loopLengthInSamples;
     int initialLoopLengthInBeats;
     float volume;
+    float pan;          // -1.0 (left) to 1.0 (right), 0.0 is center
+    bool inputMonitoring; // Whether input should be monitored directly
     
     //==============================================================================
     // Settings
