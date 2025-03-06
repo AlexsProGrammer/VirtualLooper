@@ -29,9 +29,7 @@ VirtualLooper is an open-source, cross-platform audio looper application built i
 ```plaintext
 VirtualLooper/
 ├── LICENSE                        # Open-source MIT license
-├── asiosdk/                       # Add here AsioSDK files
 ├── lib/JUCE/                      # Add here JUCE files
-├── JACK2/include/                 # Copy the content of JACK2/include/ from your install location to this folder
 ├── README.md                      # Project overview and documentation
 └── src/                    
     ├── AudioEngine.cpp            # Audio processing and playback implementation
@@ -68,9 +66,10 @@ VirtualLooper/
    Linux: 
    ```bash 
    sudo dnf install jackd qjackctl
+   sudo dnf install jack-audio-connection-kit-devel
    ```
 - [AsioSDK](https://www.steinberg.net/de/developers/)
-- **Attention**: Checkout the Directory strucutre to move the necessary include files to the dirs
+- **Attention**: Update CMakeLists.txt in root with correct include paths
 
 **Linux:**
 ```bash
