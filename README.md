@@ -29,6 +29,9 @@ VirtualLooper is an open-source, cross-platform audio looper application built i
 ```plaintext
 VirtualLooper/
 ├── LICENSE                        # Open-source MIT license
+├── asiosdk/                       # Add here AsioSDK files
+├── lib/JUCE/                      # Add here JUCE files
+├── JACK2/include/                 # Copy the content of JACK2/include/ from your install location to this folder
 ├── README.md                      # Project overview and documentation
 └── src/                    
     ├── AudioEngine.cpp            # Audio processing and playback implementation
@@ -49,16 +52,36 @@ VirtualLooper/
         ├── LoopTrackComponent.cpp # Loop Track Component
         ├── LoopTrackComponent.h   # Header for Loop Track Component
         ├── SettingsWindow.cpp     # Settings Window
-        ├── SettingsWindow.h       # Header for Settings Window
+        └── SettingsWindow.h       # Header for Settings Window
 ```
 
 ## Getting Started
 
 ### Prerequisites
 
-- [JUCE Framework](https://juce.com/)
+- [JUCE Framework](https://github.com/juce-framework/JUCE)
 - [CMake](https://cmake.org/)
 - A C++ compiler (e.g., Visual Studio for Windows, Xcode for macOS, or GCC/Clang for Linux)
+- All dependencies from 
+- [Ninja](https://github.com/ninja-build/ninja)
+- [JACK2](https://jackaudio.org/downloads/)
+   Linux: 
+   ```bash 
+   sudo dnf install jackd qjackctl
+   ```
+- [AsioSDK](https://www.steinberg.net/de/developers/)
+- **Attention**: Checkout the Directory strucutre to move the necessary include files to the dirs
+
+**Linux:**
+```bash
+sudo dnf update
+sudo dnf install gcc-c++ git make libX11-devel mesa-libGL-devel alsa-lib-devel freetype-devel libXext-devel
+sudo dnf install cmake
+sudo dnf install libcurl-devel
+sudo dnf install webkit2gtk3-devel gtk3-devel
+sudo dnf install libXrandr-devel
+sudo dnf install dotnet-sdk-9.0
+```
 
 ### Installation
 
@@ -69,26 +92,11 @@ VirtualLooper/
    cd VirtualLooper
    ```
 
-2. **Generate Build Files:**
+2. **Open in VSCode:**
 
-   Create a build directory and run CMake:
-   
-   ```bash
-   mkdir build
-   cd build
-   cmake -DCMAKE_BUILD_TYPE=Release ..
-   ```
-
-3. **Build the Project:**
-
-   - For Linux/macOS:
-   
-     ```bash
-     make
-     ```
-     
-   - For Windows:
-     Open the generated project file in Visual Studio and build from the IDE.
+   Open the cloned repository with VSCode
+   - Select CMakeLists.txt in src/ fodler
+   - Click Build/Run/Debug in VSCode 
 
 ## Contributing
 
@@ -105,11 +113,13 @@ When contributing, please make sure to keep attribution to the original author i
 
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
+If you find this project useful, an acknowledgment or mention would be greatly appreciated. Otherwise, feel free to use it as you wish.
+
 ## Acknowledgments
 
-- **JUCE Framework:** For making professional audio application development a breeze.
+- **[JUCE Framework](https://github.com/juce-framework/JUCE):** For making professional audio application development a breeze.
 - **[juce_cmake_vscode_example](https://github.com/tomoyanonymous/juce_cmake_vscode_example):** For providing excellent setup examples for VS Code.
 
 ## Contact
 
-For queries and contributions, please reach out via [GitHub Issues](https://github.com/AlexsdeG/VirtualLooper/issues) or email **your.email@example.com**.
+For queries and contributions, please reach out via [GitHub Issues](https://github.com/AlexsdeG/VirtualLooper/issues).

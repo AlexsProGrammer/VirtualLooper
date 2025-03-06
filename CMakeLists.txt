@@ -11,8 +11,8 @@ if(CMAKE_EXPORT_COMPILE_COMMANDS)
 endif()
 
 # Nessessary Inlcudes
-include_directories("C:/Program Files/JACK2/include")
-include_directories("D:/asiosdk/common")
+include_directories("JACK2/include")
+include_directories("asiosdk/common")
 
 
 # Enable JUCE. Do not use find_package to prevent mixing up with one globally installed.
