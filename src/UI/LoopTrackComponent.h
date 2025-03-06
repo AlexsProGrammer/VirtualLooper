@@ -44,6 +44,12 @@ public:
     void sliderValueChanged(juce::Slider* slider) override;
     
     //==============================================================================
+    // MouseListener (for stop button long-press)
+    void mouseDown(const juce::MouseEvent& event) override;
+    void mouseUp(const juce::MouseEvent& event) override;
+    void mouseExit(const juce::MouseEvent& event) override;
+    
+    //==============================================================================
     // Update methods
     void updatePlaybackPosition();
     void updateFromAudioEngine();
@@ -63,7 +69,7 @@ public:
         Stopped     // Has content but not playing
     };
 
-    // Add timer callback for auto-transition detection
+    // Add timer callback for auto-transition detection and UI updates
     void timerCallback() override;
 
 private:
@@ -96,6 +102,11 @@ private:
     //==============================================================================
     // Time measurement
     juce::int64 lastUpdateTime;
+    
+    //==============================================================================
+    // Stop button long-press detection
+    juce::int64 stopButtonMouseDownTime;
+    bool isStopButtonBeingHeld;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LoopTrackComponent)
 };

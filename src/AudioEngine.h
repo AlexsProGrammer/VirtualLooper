@@ -42,6 +42,20 @@ public:
     int getTrackLengthInSamples(int trackIndex) const;
     void setTrackVolume(int trackIndex, float volume);
     
+    // Track settings methods
+    void setTrackLoopLength(int trackIndex, int beats);
+    int getTrackLoopLength(int trackIndex) const;
+    void setTrackSyncToTempo(int trackIndex, bool syncEnabled);
+    bool getTrackSyncToTempo(int trackIndex) const;
+    
+    // NEW: Track pan control
+    void setTrackPan(int trackIndex, float pan);
+    float getTrackPan(int trackIndex) const;
+    
+    // NEW: Track input monitoring
+    void setTrackInputMonitoring(int trackIndex, bool enabled);
+    bool getTrackInputMonitoring(int trackIndex) const;
+    
     // NEW: Check if the loop recording has completed
     bool isLoopFinished(int trackIndex) const;
     
@@ -52,16 +66,23 @@ public:
     void earlyStopRecordingAndPlay(int trackIndex);
     void startOverdubbingAfterRecording(int trackIndex);
     
+    // NEW: Get current sample rate for time calculations
+    double getCurrentSampleRate() const { return currentSampleRate; }
+    
     //==============================================================================
     // Metronome methods
     void setMetronomeActive(bool active);
     void setMetronomeVolume(float volume);
+    bool isMetronomeActive() const;
+    float getMetronomeVolume() const;
     
     //==============================================================================
     // Global settings
     void setBPM(int bpm);
     int getBPM() const;
     void setMainVolume(float volume);
+    float getMainVolume() const;
+    float getInputGain() const;
     
     //==============================================================================
     // Effect methods

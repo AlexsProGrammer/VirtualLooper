@@ -96,12 +96,12 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
 {
     auto& buffer = *bufferToFill.buffer;
     
-    // Clear the output buffer first
-    buffer.clear();
-    
-    // Get input and apply input effects
+    // Create a copy of the input buffer BEFORE clearing
     juce::AudioBuffer<float> inputBuffer;
     inputBuffer.makeCopyOf(buffer);
+    
+    // Clear the output buffer
+    buffer.clear();
     
     // Apply input gain
     for (int channel = 0; channel < inputBuffer.getNumChannels(); ++channel)
@@ -114,7 +114,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     
     // Process each loop track
     juce::AudioBuffer<float> trackMixBuffer;
-    trackMixBuffer.makeCopyOf(buffer);
+    trackMixBuffer.setSize(buffer.getNumChannels(), buffer.getNumSamples(), false, true, true);
     trackMixBuffer.clear();
     
     for (auto& track : loopTracks)
@@ -302,6 +302,16 @@ void AudioEngine::setMetronomeVolume(float volume)
     metronomeVolume = volume;
 }
 
+bool AudioEngine::isMetronomeActive() const
+{
+    return metronomeActive;
+}
+
+float AudioEngine::getMetronomeVolume() const
+{
+    return metronomeVolume;
+}
+
 //==============================================================================
 void AudioEngine::setBPM(int newBpm)
 {
@@ -326,6 +336,16 @@ int AudioEngine::getBPM() const
 void AudioEngine::setMainVolume(float volume)
 {
     mainVolume = juce::jlimit(0.0f, 1.0f, volume);
+}
+
+float AudioEngine::getMainVolume() const
+{
+    return mainVolume;
+}
+
+float AudioEngine::getInputGain() const
+{
+    return inputGain;
 }
 
 //==============================================================================
@@ -587,4 +607,82 @@ void AudioEngine::startOverdubbingAfterRecording(int trackIndex)
         // Finally, start overdubbing on top of playback
         loopTracks[trackIndex]->startOverdubbing();
     }
+}
+
+//==============================================================================
+// NEW: Track settings methods
+void AudioEngine::setTrackLoopLength(int trackIndex, int beats)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        loopTracks[trackIndex]->setLoopLengthInBeats(beats);
+        
+        // If track is empty, we should immediately apply the new loop length calculation
+        if (loopTracks[trackIndex]->getLengthInSamples() == 0)
+        {
+            loopTracks[trackIndex]->updateBPM(bpm, currentSampleRate);
+        }
+    }
+}
+
+int AudioEngine::getTrackLoopLength(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->getLoopLengthInBeats();
+    }
+    return 16; // Default to 16 beats if invalid track index
+}
+
+void AudioEngine::setTrackSyncToTempo(int trackIndex, bool syncEnabled)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        loopTracks[trackIndex]->setSynchronizedToTempo(syncEnabled);
+    }
+}
+
+bool AudioEngine::getTrackSyncToTempo(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->isSynchronizedToTempo();
+    }
+    return true; // Default to true if invalid track index
+}
+
+// NEW: Track pan control
+void AudioEngine::setTrackPan(int trackIndex, float pan)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        loopTracks[trackIndex]->setPan(pan);
+    }
+}
+
+float AudioEngine::getTrackPan(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->getPan();
+    }
+    return 0.0f; // Default to center if invalid track index
+}
+
+// NEW: Track input monitoring
+void AudioEngine::setTrackInputMonitoring(int trackIndex, bool enabled)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        loopTracks[trackIndex]->setInputMonitoring(enabled);
+    }
+}
+
+bool AudioEngine::getTrackInputMonitoring(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->isInputMonitoringEnabled();
+    }
+    return false; // Default to false if invalid track index
 }

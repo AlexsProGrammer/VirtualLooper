@@ -73,6 +73,29 @@ public:
     bool getDefaultMetronomeEnabled() const;
     void setDefaultMetronomeEnabled(bool enabled);
     
+    float getDefaultMetronomeVolume() const;
+    void setDefaultMetronomeVolume(float volume);
+    
+    float getDefaultInputGain() const;
+    void setDefaultInputGain(float gain);
+    
+    float getDefaultMainVolume() const;
+    void setDefaultMainVolume(float volume);
+    
+    //==============================================================================
+    // Track default settings
+    int getDefaultTrackLoopLengthInBeats() const;
+    void setDefaultTrackLoopLengthInBeats(int beats);
+    
+    bool getDefaultTrackSyncToTempo() const;
+    void setDefaultTrackSyncToTempo(bool sync);
+    
+    float getDefaultTrackVolume() const;
+    void setDefaultTrackVolume(float volume);
+    
+    float getDefaultTrackPan() const;
+    void setDefaultTrackPan(float pan);
+    
     //==============================================================================
     // Config file access
     juce::File getSettingsFile() const;

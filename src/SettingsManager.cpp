@@ -15,18 +15,21 @@
 //==============================================================================
 SettingsManager::SettingsManager()
 {
-    // Initialize settings storage
-    auto options = getPropertiesFileOptions();
-    properties.reset(new juce::PropertiesFile(options));
+    // Set up properties file options
+    juce::PropertiesFile::Options options = getPropertiesFileOptions();
     
-    // Load existing settings or create defaults
-    if (!properties->getAllProperties().size())
+    // Create properties file
+    properties.reset(new juce::PropertiesFile(getSettingsFile(), options));
+    
+    // Create default settings if the file doesn't exist or is empty
+    if (properties->getAllProperties().size() == 0)
+    {
         createDefaultSettings();
+    }
 }
 
 SettingsManager::~SettingsManager()
 {
-    // Save settings when the manager is destroyed
     saveSettings();
 }
 
@@ -34,12 +37,11 @@ SettingsManager::~SettingsManager()
 juce::PropertiesFile::Options SettingsManager::getPropertiesFileOptions()
 {
     juce::PropertiesFile::Options options;
-    
-    // Set up the location of the properties file
-    options.applicationName = "JUCELoopStation";
+    options.applicationName = "JUCE Loop Station";
     options.filenameSuffix = ".settings";
-    options.osxLibrarySubFolder = "Application Support";
     options.folderName = "JUCELoopStation";
+    options.osxLibrarySubFolder = "Application Support";
+    options.storageFormat = juce::PropertiesFile::storeAsXML;
     
     return options;
 }
@@ -62,6 +64,15 @@ void SettingsManager::createDefaultSettings()
     properties->setValue("defaultBPM", 120);
     properties->setValue("defaultLoopLengthInBeats", 16);
     properties->setValue("defaultMetronomeEnabled", true);
+    properties->setValue("defaultMetronomeVolume", 0.7f);
+    properties->setValue("defaultInputGain", 0.75f);
+    properties->setValue("defaultMainVolume", 0.75f);
+    
+    // Default track settings
+    properties->setValue("defaultTrackLoopLengthInBeats", 16);
+    properties->setValue("defaultTrackSyncToTempo", true);
+    properties->setValue("defaultTrackVolume", 0.8f);
+    properties->setValue("defaultTrackPan", 0.0f);
     
     saveSettings();
 }
@@ -217,10 +228,91 @@ void SettingsManager::setDefaultMetronomeEnabled(bool enabled)
     properties->setValue("defaultMetronomeEnabled", enabled);
 }
 
+float SettingsManager::getDefaultMetronomeVolume() const
+{
+    return (float)properties->getDoubleValue("defaultMetronomeVolume", 0.7);
+}
+
+void SettingsManager::setDefaultMetronomeVolume(float volume)
+{
+    properties->setValue("defaultMetronomeVolume", volume);
+}
+
+float SettingsManager::getDefaultInputGain() const
+{
+    return (float)properties->getDoubleValue("defaultInputGain", 0.75);
+}
+
+void SettingsManager::setDefaultInputGain(float gain)
+{
+    properties->setValue("defaultInputGain", gain);
+}
+
+float SettingsManager::getDefaultMainVolume() const
+{
+    return (float)properties->getDoubleValue("defaultMainVolume", 0.75);
+}
+
+void SettingsManager::setDefaultMainVolume(float volume)
+{
+    properties->setValue("defaultMainVolume", volume);
+}
+
+//==============================================================================
+// Track default settings
+
+int SettingsManager::getDefaultTrackLoopLengthInBeats() const
+{
+    return properties->getIntValue("defaultTrackLoopLengthInBeats", 16);
+}
+
+void SettingsManager::setDefaultTrackLoopLengthInBeats(int beats)
+{
+    properties->setValue("defaultTrackLoopLengthInBeats", beats);
+}
+
+bool SettingsManager::getDefaultTrackSyncToTempo() const
+{
+    return properties->getBoolValue("defaultTrackSyncToTempo", true);
+}
+
+void SettingsManager::setDefaultTrackSyncToTempo(bool sync)
+{
+    properties->setValue("defaultTrackSyncToTempo", sync);
+}
+
+float SettingsManager::getDefaultTrackVolume() const
+{
+    return (float)properties->getDoubleValue("defaultTrackVolume", 0.8);
+}
+
+void SettingsManager::setDefaultTrackVolume(float volume)
+{
+    properties->setValue("defaultTrackVolume", volume);
+}
+
+float SettingsManager::getDefaultTrackPan() const
+{
+    return (float)properties->getDoubleValue("defaultTrackPan", 0.0);
+}
+
+void SettingsManager::setDefaultTrackPan(float pan)
+{
+    properties->setValue("defaultTrackPan", pan);
+}
+
 //==============================================================================
 juce::File SettingsManager::getSettingsFile() const
 {
-    return properties->getFile();
+    juce::File appDataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+    juce::File settingsDir = appDataDir.getChildFile("JUCELoopStation");
+    
+    if (!settingsDir.exists())
+    {
+        settingsDir.createDirectory();
+    }
+    
+    return settingsDir.getChildFile("JUCELoopStation.settings");
 }
 
 //==============================================================================
