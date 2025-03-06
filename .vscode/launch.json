@@ -30,7 +30,7 @@
             "name": "Launch Program (Linux)",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build/bin/JUCELoopStation",
+            "program": "${workspaceFolder}/build/bin/JUCE Loop Station",
             "args": [],
             "cwd": "${workspaceFolder}",
             "stopAtEntry": false,

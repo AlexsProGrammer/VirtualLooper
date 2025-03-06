@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 PROJECT(JUCE_LOOP_STATION
-LANGUAGES CXX
+LANGUAGES C CXX
 VERSION 1.0.0
 )
 
@@ -10,9 +10,6 @@ if(CMAKE_EXPORT_COMPILE_COMMANDS)
     set(CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES ${CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES})
 endif()
 
-# Nessessary Inlcudes
-# include_directories("JACK2/include")
-# include_directories("asiosdk/common")
 # Platform-specific includes
 if(WIN32)
     include_directories("C:/Program Files/JACK2/include")

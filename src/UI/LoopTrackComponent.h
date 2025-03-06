@@ -24,8 +24,7 @@
 class LoopTrackComponent  : public juce::Component,
                            public juce::Button::Listener,
                            public juce::Slider::Listener,
-                           public juce::Timer, // Add Timer inheritance for auto-check
-                           private juce::MouseListener // Add MouseListener for stop button press detection
+                           public juce::Timer // Add Timer inheritance for auto-check
 {
 public:
     //==============================================================================
