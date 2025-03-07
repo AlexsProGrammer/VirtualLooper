@@ -77,15 +77,21 @@ private:
     std::unique_ptr<juce::Label> audioDeviceInfoLabel;
     
     // Appearance settings components
-    std::unique_ptr<juce::ToggleButton> darkModeToggle;
     std::unique_ptr<juce::ColourSelector> primaryColorSelector;
     std::unique_ptr<juce::ColourSelector> secondaryColorSelector;
     std::unique_ptr<juce::Slider> fontSizeSlider;
+    std::unique_ptr<juce::Label> restartLabel;
     
     // Default project settings components
     std::unique_ptr<juce::Slider> defaultBPMSlider;
     std::unique_ptr<juce::Slider> defaultLoopLengthSlider;
     std::unique_ptr<juce::ToggleButton> defaultMetronomeToggle;
+    
+    // Track default settings components
+    std::unique_ptr<juce::Slider> trackLoopLengthSlider;
+    std::unique_ptr<juce::Slider> trackVolumeSlider;
+    std::unique_ptr<juce::Slider> trackPanSlider;
+    std::unique_ptr<juce::ToggleButton> trackSyncToggle;
     
     //==============================================================================
     // Audio device manager

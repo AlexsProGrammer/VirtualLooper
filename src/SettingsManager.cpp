@@ -157,12 +157,14 @@ void SettingsManager::setOutputDeviceName(const juce::String& deviceName)
 
 bool SettingsManager::isDarkModeEnabled() const
 {
-    return properties->getBoolValue("darkMode", true);
+    // Always return true to force dark mode
+    return true;
 }
 
 void SettingsManager::setDarkModeEnabled(bool enabled)
 {
-    properties->setValue("darkMode", enabled);
+    // Always set to true to force dark mode regardless of parameter
+    properties->setValue("darkMode", true);
 }
 
 juce::Colour SettingsManager::getPrimaryColour() const
@@ -206,16 +208,6 @@ int SettingsManager::getDefaultBPM() const
 void SettingsManager::setDefaultBPM(int bpm)
 {
     properties->setValue("defaultBPM", bpm);
-}
-
-int SettingsManager::getDefaultLoopLengthInBeats() const
-{
-    return properties->getIntValue("defaultLoopLengthInBeats", 16);
-}
-
-void SettingsManager::setDefaultLoopLengthInBeats(int beats)
-{
-    properties->setValue("defaultLoopLengthInBeats", beats);
 }
 
 bool SettingsManager::getDefaultMetronomeEnabled() const

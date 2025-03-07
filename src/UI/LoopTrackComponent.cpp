@@ -38,8 +38,8 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
       audioEngine(audioEngineToUse),
       currentState(TrackState::Empty),
       currentProgress(0.0f),
-      loopLengthInBeats(16),
-      syncToMasterTempo(true),
+      loopLengthInBeats(audioEngine.getTrackLoopLength(trackIdx)),  // Get value from AudioEngine
+      syncToMasterTempo(audioEngine.getTrackSyncToTempo(trackIdx)), // Get sync value from AudioEngine
       lastUpdateTime(juce::Time::currentTimeMillis()),
       stopButtonMouseDownTime(0),
       isStopButtonBeingHeld(false)
@@ -61,7 +61,8 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     // Initialize volume slider
     volumeSlider.setSliderStyle(juce::Slider::LinearHorizontal);
     volumeSlider.setRange(0.0, 1.0, 0.01);
-    volumeSlider.setValue(0.8);
+    volumeSlider.setValue(audioEngine.getTrackLengthInSamples(trackIndex) > 0 ? 
+                          0.8 : audioEngine.getTrackVolume(trackIndex));
     volumeSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     volumeSlider.setColour(juce::Slider::trackColourId, juce::Colour(100, 100, 100));
     volumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::white);

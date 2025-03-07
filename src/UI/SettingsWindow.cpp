@@ -114,6 +114,12 @@ void SettingsWindow::setupAudioTab()
     bufferSizeComboBox->addItem("1024 samples", 1024);
     bufferSizeComboBox->addItem("2048 samples", 2048);
     
+    // Set up audio device info label
+    audioDeviceInfoLabel->setJustificationType(juce::Justification::topLeft);
+    audioDeviceInfoLabel->setFont(juce::Font(14.0f));
+    audioDeviceInfoLabel->setMinimumHorizontalScale(1.0f);
+    audioDeviceInfoLabel->setColour(juce::Label::textColourId, juce::Colours::white);
+    
     // Add components to tab
     tab->addAndMakeVisible(inputDeviceComboBox.get());
     tab->addAndMakeVisible(outputDeviceComboBox.get());
@@ -137,7 +143,9 @@ void SettingsWindow::setupAudioTab()
     sampleRateComboBox->setBounds(labelWidth, 20 + ySpacing * 2, controlWidth, controlHeight);
     bufferSizeComboBox->setBounds(labelWidth, 20 + ySpacing * 3, controlWidth, controlHeight);
     audioSettingsButton->setBounds(labelWidth, 20 + ySpacing * 4, 200, controlHeight);
-    audioDeviceInfoLabel->setBounds(20, 20 + ySpacing * 5, controlWidth + labelWidth, controlHeight * 2);
+    
+    // Increase height for audio device info label to show all content
+    audioDeviceInfoLabel->setBounds(20, 20 + ySpacing * 5, controlWidth + labelWidth, controlHeight * 3);
     
     // Refresh available devices
     refreshAudioDevices();
@@ -148,12 +156,25 @@ void SettingsWindow::setupAppearanceTab()
     auto* tab = tabs->getTabContentComponent(1);
     
     // Create components for appearance settings
-    darkModeToggle = std::make_unique<juce::ToggleButton>("Dark Mode");
     fontSizeSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
     
+    // Create restart info label
+    restartLabel = std::make_unique<juce::Label>("restartLabel", 
+        "Note: Some appearance changes require\nrestarting the application to take full effect.");
+    restartLabel->setFont(juce::Font(14.0f, juce::Font::italic));
+    restartLabel->setColour(juce::Label::textColourId, juce::Colours::lightgoldenrodyellow);
+    restartLabel->setJustificationType(juce::Justification::centred);
+    
     // Set up color selectors
-    primaryColorSelector = std::make_unique<juce::ColourSelector>(juce::ColourSelector::showColourAtTop | juce::ColourSelector::showSliders | juce::ColourSelector::showColourspace);
-    secondaryColorSelector = std::make_unique<juce::ColourSelector>(juce::ColourSelector::showColourAtTop | juce::ColourSelector::showSliders | juce::ColourSelector::showColourspace);
+    primaryColorSelector = std::make_unique<juce::ColourSelector>(
+        juce::ColourSelector::showColourAtTop | 
+        juce::ColourSelector::showSliders | 
+        juce::ColourSelector::showColourspace);
+    
+    secondaryColorSelector = std::make_unique<juce::ColourSelector>(
+        juce::ColourSelector::showColourAtTop | 
+        juce::ColourSelector::showSliders | 
+        juce::ColourSelector::showColourspace);
     
     // Set up font size slider
     fontSizeSlider->setRange(10, 24, 1);
@@ -161,7 +182,6 @@ void SettingsWindow::setupAppearanceTab()
     fontSizeSlider->addListener(this);
     
     // Add listeners
-    darkModeToggle->addListener(this);
     primaryColorSelector->addChangeListener(this);
     secondaryColorSelector->addChangeListener(this);
     
@@ -170,72 +190,175 @@ void SettingsWindow::setupAppearanceTab()
     fontSizeLabel->attachToComponent(fontSizeSlider.get(), true);
     
     auto* primaryColorLabel = new juce::Label("", "Primary Color:");
-    primaryColorLabel->setBounds(20, 150, 120, 24);
-    
     auto* secondaryColorLabel = new juce::Label("", "Secondary Color:");
-    secondaryColorLabel->setBounds(20, 280, 120, 24);
+    
+    primaryColorLabel->setFont(juce::Font(14.0f, juce::Font::bold));
+    secondaryColorLabel->setFont(juce::Font(14.0f, juce::Font::bold));
     
     // Add components to tab
-    tab->addAndMakeVisible(darkModeToggle.get());
     tab->addAndMakeVisible(fontSizeSlider.get());
     tab->addAndMakeVisible(primaryColorSelector.get());
     tab->addAndMakeVisible(secondaryColorSelector.get());
-    tab->addAndMakeVisible(fontSizeLabel);
     tab->addAndMakeVisible(primaryColorLabel);
     tab->addAndMakeVisible(secondaryColorLabel);
+    tab->addAndMakeVisible(fontSizeLabel);
+    tab->addAndMakeVisible(restartLabel.get());
     
     // Position components
     const int labelWidth = 120;
     const int controlHeight = 24;
+    const int margin = 20;
+    const int colorSelectorHeight = 170;
     
-    darkModeToggle->setBounds(20, 20, 200, controlHeight);
-    fontSizeSlider->setBounds(labelWidth, 60, 200, controlHeight);
-    primaryColorSelector->setBounds(20, 180, 300, 100);
-    secondaryColorSelector->setBounds(20, 310, 300, 100);
+    // Font size at the top
+    fontSizeSlider->setBounds(labelWidth, margin, 200, controlHeight);
+    
+    // Restart message below font size
+    restartLabel->setBounds(margin, margin + controlHeight + 10, 400, 40);
+    
+    // Calculate the width available for each color selector
+    int tabWidth = tab->getWidth() > 0 ? tab->getWidth() : 600; // Default width if not set yet
+    int colorSelectorWidth = (tabWidth - (3 * margin)) / 2;
+    
+    // Place color selectors side by side with their labels, with fixed positions to ensure visibility
+    // First color selector (left)
+    primaryColorLabel->setBounds(margin, margin + controlHeight + 60, colorSelectorWidth, controlHeight);
+    primaryColorSelector->setBounds(margin, margin + 2*controlHeight + 60, colorSelectorWidth, colorSelectorHeight);
+    
+    // Second color selector (right)
+    secondaryColorLabel->setBounds(2*margin + colorSelectorWidth, margin + controlHeight + 60, colorSelectorWidth, controlHeight);
+    secondaryColorSelector->setBounds(2*margin + colorSelectorWidth, margin + 2*controlHeight + 60, colorSelectorWidth, colorSelectorHeight);
 }
 
 void SettingsWindow::setupDefaultsTab()
 {
     auto* tab = tabs->getTabContentComponent(2);
     
-    // Create components for default project settings
+    // Create section headings with more visible styling
+    auto* generalSectionLabel = new juce::Label("generalSectionLabel", "GENERAL DEFAULTS");
+    generalSectionLabel->setFont(juce::Font(16.0f, juce::Font::bold));
+    generalSectionLabel->setJustificationType(juce::Justification::centred);
+    generalSectionLabel->setColour(juce::Label::textColourId, juce::Colours::lightblue);
+    generalSectionLabel->setColour(juce::Label::backgroundColourId, juce::Colours::darkgrey.withAlpha(0.3f));
+    
+    auto* trackSectionLabel = new juce::Label("trackSectionLabel", "LOOP TRACK DEFAULTS");
+    trackSectionLabel->setFont(juce::Font(16.0f, juce::Font::bold));
+    trackSectionLabel->setJustificationType(juce::Justification::centred);
+    trackSectionLabel->setColour(juce::Label::textColourId, juce::Colours::lightblue);
+    trackSectionLabel->setColour(juce::Label::backgroundColourId, juce::Colours::darkgrey.withAlpha(0.3f));
+    
+    // Create components for general default project settings
     defaultBPMSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-    defaultLoopLengthSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
     defaultMetronomeToggle = std::make_unique<juce::ToggleButton>("Enable Metronome by Default");
     
-    // Set up sliders
+    // Create components for track default settings
+    trackLoopLengthSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+    trackVolumeSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+    trackPanSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+    trackSyncToggle = std::make_unique<juce::ToggleButton>("Sync to Master Tempo by Default");
+    
+    // Setup General sliders
     defaultBPMSlider->setRange(40, 300, 1);
     defaultBPMSlider->setTextValueSuffix(" BPM");
     defaultBPMSlider->addListener(this);
     
-    defaultLoopLengthSlider->setRange(1, 64, 1);
-    defaultLoopLengthSlider->setTextValueSuffix(" beats");
-    defaultLoopLengthSlider->addListener(this);
+    // Setup Track sliders
+    trackLoopLengthSlider->setRange(1, 64, 1);
+    trackLoopLengthSlider->setTextValueSuffix(" beats");
+    trackLoopLengthSlider->addListener(this);
+    
+    trackVolumeSlider->setRange(0.0, 1.0, 0.01);
+    trackVolumeSlider->setTextValueSuffix("");
+    trackVolumeSlider->addListener(this);
+    
+    trackPanSlider->setRange(-1.0, 1.0, 0.01);
+    trackPanSlider->setTextValueSuffix("");
+    trackPanSlider->addListener(this);
+    
+    // Pan labels - more precise positioning
+    auto* panLabelsArea = new juce::Component();
+    auto* leftLabel = new juce::Label("", "L");
+    leftLabel->setFont(juce::Font(12.0f));
+    leftLabel->setColour(juce::Label::textColourId, juce::Colours::grey);
+    leftLabel->setJustificationType(juce::Justification::centredLeft);
+    
+    auto* centerLabel = new juce::Label("", "C");
+    centerLabel->setFont(juce::Font(12.0f));
+    centerLabel->setColour(juce::Label::textColourId, juce::Colours::grey);
+    centerLabel->setJustificationType(juce::Justification::centred);
+    
+    auto* rightLabel = new juce::Label("", "R");
+    rightLabel->setFont(juce::Font(12.0f));
+    rightLabel->setColour(juce::Label::textColourId, juce::Colours::grey);
+    rightLabel->setJustificationType(juce::Justification::centredRight);
+    
+    panLabelsArea->addAndMakeVisible(leftLabel);
+    panLabelsArea->addAndMakeVisible(centerLabel);
+    panLabelsArea->addAndMakeVisible(rightLabel);
     
     // Add listeners
     defaultMetronomeToggle->addListener(this);
+    trackSyncToggle->addListener(this);
     
-    // Set up labels
+    // Set up labels for general settings
     auto* bpmLabel = new juce::Label("", "Default BPM:");
     bpmLabel->attachToComponent(defaultBPMSlider.get(), true);
+    bpmLabel->setColour(juce::Label::textColourId, juce::Colours::white);
     
-    auto* loopLengthLabel = new juce::Label("", "Default Loop Length:");
-    loopLengthLabel->attachToComponent(defaultLoopLengthSlider.get(), true);
+    // Set up labels for track settings
+    auto* trackLoopLabel = new juce::Label("", "Loop Length:");
+    trackLoopLabel->attachToComponent(trackLoopLengthSlider.get(), true);
+    trackLoopLabel->setColour(juce::Label::textColourId, juce::Colours::white);
+    
+    auto* trackVolumeLabel = new juce::Label("", "Volume:");
+    trackVolumeLabel->attachToComponent(trackVolumeSlider.get(), true);
+    trackVolumeLabel->setColour(juce::Label::textColourId, juce::Colours::white);
+    
+    auto* trackPanLabel = new juce::Label("", "Pan:");
+    trackPanLabel->attachToComponent(trackPanSlider.get(), true);
+    trackPanLabel->setColour(juce::Label::textColourId, juce::Colours::white);
     
     // Add components to tab
+    tab->addAndMakeVisible(generalSectionLabel);
+    tab->addAndMakeVisible(trackSectionLabel);
     tab->addAndMakeVisible(defaultBPMSlider.get());
-    tab->addAndMakeVisible(defaultLoopLengthSlider.get());
     tab->addAndMakeVisible(defaultMetronomeToggle.get());
+    tab->addAndMakeVisible(trackLoopLengthSlider.get());
+    tab->addAndMakeVisible(trackVolumeSlider.get());
+    tab->addAndMakeVisible(trackPanSlider.get());
+    tab->addAndMakeVisible(trackSyncToggle.get());
+    tab->addAndMakeVisible(panLabelsArea);
     tab->addAndMakeVisible(bpmLabel);
-    tab->addAndMakeVisible(loopLengthLabel);
+    tab->addAndMakeVisible(trackLoopLabel);
+    tab->addAndMakeVisible(trackVolumeLabel);
+    tab->addAndMakeVisible(trackPanLabel);
     
     // Position components
     const int labelWidth = 150;
     const int controlHeight = 24;
+    const int sectionSpacing = 40;
     
-    defaultBPMSlider->setBounds(labelWidth, 30, 200, controlHeight);
-    defaultLoopLengthSlider->setBounds(labelWidth, 80, 200, controlHeight);
-    defaultMetronomeToggle->setBounds(20, 140, 300, controlHeight);
+    // General section with improved spacing
+    generalSectionLabel->setBounds(20, 10, tab->getWidth() - 40, 30);
+    defaultBPMSlider->setBounds(labelWidth, 50, 200, controlHeight);
+    defaultMetronomeToggle->setBounds(20, 90, 300, controlHeight);
+    
+    // Track section with improved spacing
+    trackSectionLabel->setBounds(20, 140, tab->getWidth() - 40, 30);
+    trackLoopLengthSlider->setBounds(labelWidth, 180, 200, controlHeight);
+    trackVolumeSlider->setBounds(labelWidth, 220, 200, controlHeight);
+    trackPanSlider->setBounds(labelWidth, 260, 200, controlHeight);
+    trackSyncToggle->setBounds(20, 300, 300, controlHeight);
+    
+    // Pan labels positioning - aligned precisely with the slider
+    panLabelsArea->setBounds(labelWidth, 280, 200, 20);
+    // Position L at left edge, C in center, R at right edge of slider
+    leftLabel->setBounds(0, 0, 20, 20);
+    centerLabel->setBounds(50, 0, 20, 20);
+    rightLabel->setBounds(100, 0, 20, 20);
+    
+    // Initialize values from settings
+    updateUIFromSettings();
 }
 
 //==============================================================================
@@ -324,15 +447,19 @@ void SettingsWindow::updateUIFromSettings()
     refreshAudioDevices();
     
     // Update appearance settings
-    darkModeToggle->setToggleState(settingsManager.isDarkModeEnabled(), juce::dontSendNotification);
     primaryColorSelector->setCurrentColour(settingsManager.getPrimaryColour());
     secondaryColorSelector->setCurrentColour(settingsManager.getSecondaryColour());
     fontSizeSlider->setValue(settingsManager.getFontSize(), juce::dontSendNotification);
     
     // Update default project settings
     defaultBPMSlider->setValue(settingsManager.getDefaultBPM(), juce::dontSendNotification);
-    defaultLoopLengthSlider->setValue(settingsManager.getDefaultLoopLengthInBeats(), juce::dontSendNotification);
     defaultMetronomeToggle->setToggleState(settingsManager.getDefaultMetronomeEnabled(), juce::dontSendNotification);
+    
+    // Update track default settings
+    trackLoopLengthSlider->setValue(settingsManager.getDefaultTrackLoopLengthInBeats(), juce::dontSendNotification);
+    trackVolumeSlider->setValue(settingsManager.getDefaultTrackVolume(), juce::dontSendNotification);
+    trackPanSlider->setValue(settingsManager.getDefaultTrackPan(), juce::dontSendNotification);
+    trackSyncToggle->setToggleState(settingsManager.getDefaultTrackSyncToTempo(), juce::dontSendNotification);
 }
 
 //==============================================================================
@@ -356,15 +483,19 @@ void SettingsWindow::applySettings()
         settingsManager.setDefaultBufferSize(bufferSize);
         
     // Apply appearance settings
-    settingsManager.setDarkModeEnabled(darkModeToggle->getToggleState());
     settingsManager.setPrimaryColour(primaryColorSelector->getCurrentColour());
     settingsManager.setSecondaryColour(secondaryColorSelector->getCurrentColour());
     settingsManager.setFontSize(static_cast<int>(fontSizeSlider->getValue()));
     
     // Apply default project settings
     settingsManager.setDefaultBPM(static_cast<int>(defaultBPMSlider->getValue()));
-    settingsManager.setDefaultLoopLengthInBeats(static_cast<int>(defaultLoopLengthSlider->getValue()));
     settingsManager.setDefaultMetronomeEnabled(defaultMetronomeToggle->getToggleState());
+    
+    // Apply track default settings
+    settingsManager.setDefaultTrackLoopLengthInBeats(static_cast<int>(trackLoopLengthSlider->getValue()));
+    settingsManager.setDefaultTrackVolume(static_cast<float>(trackVolumeSlider->getValue()));
+    settingsManager.setDefaultTrackPan(static_cast<float>(trackPanSlider->getValue()));
+    settingsManager.setDefaultTrackSyncToTempo(trackSyncToggle->getToggleState());
     
     // Save settings to disk
     settingsManager.saveSettings();
@@ -383,12 +514,54 @@ void SettingsWindow::buttonClicked(juce::Button* button)
                 deviceManager, 2, 2, 0, 2, false, false, true, false);
             audioSelector->setSize(600, 300);
             
+            // Create a custom look and feel for the dialog
+            class CustomAudioSettingsLookAndFeel : public juce::LookAndFeel_V4
+            {
+            public:
+                CustomAudioSettingsLookAndFeel()
+                {
+                    setColourScheme(getDarkColourScheme());
+                }
+                
+                void fillResizableWindowBackground(juce::Graphics& g, int w, int h, 
+                                                const juce::BorderSize<int>& border,
+                                                juce::ResizableWindow& window) override
+                {
+                    juce::ColourGradient gradient(juce::Colour(30, 30, 30), 0.0f, 0.0f,
+                                                juce::Colour(50, 50, 60), 0.0f, (float)h,
+                                                false);
+                    g.setGradientFill(gradient);
+                    g.fillAll();
+                }
+                
+                void drawLabel(juce::Graphics& g, juce::Label& label) override
+                {
+                    // Ensure label text is visible against the dark gradient background
+                    label.setColour(juce::Label::textColourId, juce::Colours::lightgrey);
+                    
+                    // Call the parent implementation
+                    juce::LookAndFeel_V4::drawLabel(g, label);
+                }
+            };
+            
+            // Apply custom look and feel to the dialog window
             juce::DialogWindow::LaunchOptions o;
             o.content.setOwned(audioSelector);
             o.dialogTitle = "Audio Settings";
             o.useNativeTitleBar = true;
             o.resizable = true;
-            o.launchAsync();
+            o.dialogBackgroundColour = juce::Colour(40, 40, 40);
+            
+            // Create and show the dialog with custom styling
+            juce::DialogWindow* dialogWindow = o.create();
+            
+            // Apply custom look and feel to dialog window
+            auto* customLookAndFeel = new CustomAudioSettingsLookAndFeel();
+            dialogWindow->setLookAndFeel(customLookAndFeel);
+            dialogWindow->enterModalState();
+            // After the modal state exits, remove the custom look-and-feel and delete it
+            dialogWindow->setLookAndFeel(nullptr);
+            delete customLookAndFeel;
         }
         
         refreshAudioDevices();
@@ -397,7 +570,7 @@ void SettingsWindow::buttonClicked(juce::Button* button)
         deviceManager.getAudioDeviceSetup(setup);
         settingsManager.setAudioDeviceSetup(setup);
     }
-    else if (button == darkModeToggle.get() || button == defaultMetronomeToggle.get())
+    else if (button == defaultMetronomeToggle.get())
     {
         applySettings();
     }

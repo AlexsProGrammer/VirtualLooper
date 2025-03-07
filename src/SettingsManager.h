@@ -67,9 +67,6 @@ public:
     int getDefaultBPM() const;
     void setDefaultBPM(int bpm);
     
-    int getDefaultLoopLengthInBeats() const;
-    void setDefaultLoopLengthInBeats(int beats);
-    
     bool getDefaultMetronomeEnabled() const;
     void setDefaultMetronomeEnabled(bool enabled);
     

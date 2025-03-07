@@ -41,6 +41,7 @@ public:
     float getTrackProgress(int trackIndex) const;
     int getTrackLengthInSamples(int trackIndex) const;
     void setTrackVolume(int trackIndex, float volume);
+    float getTrackVolume(int trackIndex) const; // Added getter for track volume
     
     // Track settings methods
     void setTrackLoopLength(int trackIndex, int beats);
@@ -48,25 +49,25 @@ public:
     void setTrackSyncToTempo(int trackIndex, bool syncEnabled);
     bool getTrackSyncToTempo(int trackIndex) const;
     
-    // NEW: Track pan control
+    // Track pan control
     void setTrackPan(int trackIndex, float pan);
     float getTrackPan(int trackIndex) const;
     
-    // NEW: Track input monitoring
+    // Track input monitoring
     void setTrackInputMonitoring(int trackIndex, bool enabled);
     bool getTrackInputMonitoring(int trackIndex) const;
     
-    // NEW: Check if the loop recording has completed
+    // Check if the loop recording has completed
     bool isLoopFinished(int trackIndex) const;
     
-    // NEW: Get recording progress (separate from playback progress)
+    // Get recording progress (separate from playback progress)
     float getRecordingProgress(int trackIndex) const;
     
-    // NEW: Methods for better recording flow control
+    // Methods for better recording flow control
     void earlyStopRecordingAndPlay(int trackIndex);
     void startOverdubbingAfterRecording(int trackIndex);
     
-    // NEW: Get current sample rate for time calculations
+    // Get current sample rate for time calculations
     double getCurrentSampleRate() const { return currentSampleRate; }
     
     //==============================================================================
@@ -82,6 +83,9 @@ public:
     int getBPM() const;
     void setMainVolume(float volume);
     float getMainVolume() const;
+    
+    // Input gain controls
+    void setInputGain(float gain);
     float getInputGain() const;
     
     //==============================================================================
@@ -90,7 +94,7 @@ public:
     void enableTrackEffect(EffectType effect, bool enable);
     void setEffectParameter(EffectType effect, bool isInputEffect, int paramIndex, float value);
     
-    // New effect query methods
+    // Effect query methods
     bool isInputEffectEnabled(EffectType effect) const;
     bool isTrackEffectEnabled(EffectType effect) const;
     float getInputEffectParameter(EffectType effect, int paramIndex) const;

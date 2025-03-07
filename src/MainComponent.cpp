@@ -23,9 +23,10 @@ enum MenuIDs
 
 //==============================================================================
 MainComponent::MainComponent()
-    : currentBPM(120),
-      metronomeActive(false),
-      metronomeVolume(0.7f),
+    : lookAndFeel(settingsManager),
+      currentBPM(settingsManager.getDefaultBPM()),  // Use settings default BPM
+      metronomeActive(settingsManager.getDefaultMetronomeEnabled()),  // Use settings metronome state
+      metronomeVolume(settingsManager.getDefaultMetronomeVolume()),
       metronomeCounter(0)
 {
     // Some platforms require permissions to open input channels so request that here
@@ -41,8 +42,8 @@ MainComponent::MainComponent()
         setAudioChannels (2, 2);
     }
     
-    // Removed the following line because it interfered with menu actions:
-    // setLookAndFeel(&getLookAndFeel());
+    // Apply the custom look and feel
+    setLookAndFeel(&lookAndFeel);
     
     // Initialize the menu bar
     createMenuBar();
@@ -51,7 +52,7 @@ MainComponent::MainComponent()
     // Initialize input level knob
     inputLevelKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
     inputLevelKnob.setRange(0.0, 1.0, 0.01);
-    inputLevelKnob.setValue(0.75);
+    inputLevelKnob.setValue(settingsManager.getDefaultInputGain());  // Use settings default gain
     inputLevelKnob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 20);
     inputLevelKnob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
     inputLevelKnob.setColour(juce::Slider::rotarySliderFillColourId, juce::Colours::orange);
@@ -68,7 +69,7 @@ MainComponent::MainComponent()
     
     // Initialize BPM controls
     bpmLabel.setText("BPM:", juce::dontSendNotification);
-    bpmLabel.setFont(juce::Font(16.0f));
+    bpmLabel.setFont(juce::Font(settingsManager.getFontSize()));  // Use settings font size
     bpmLabel.setJustificationType(juce::Justification::centredRight);
     bpmLabel.setColour(juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible(bpmLabel);
@@ -96,7 +97,7 @@ MainComponent::MainComponent()
     // Initialize main volume slider
     mainVolumeSlider.setSliderStyle(juce::Slider::LinearHorizontal);
     mainVolumeSlider.setRange(0.0, 1.0, 0.01);
-    mainVolumeSlider.setValue(0.75);
+    mainVolumeSlider.setValue(settingsManager.getDefaultMainVolume());  // Use settings default volume
     mainVolumeSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     mainVolumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::white);
     mainVolumeSlider.onValueChange = [this] {
@@ -114,17 +115,24 @@ MainComponent::MainComponent()
     // Start the timer for UI updates
     startTimer(50); // 50ms = 20 updates per second
 
-    // Debug logging
-    DBG("MainComponent initialized successfully.");
-    
     // Set the component size
     setSize (900, 700);
+    
+    // Set initial engine parameters from settings
+    audioEngine.setBPM(currentBPM);
+    audioEngine.setMetronomeActive(metronomeActive);
+    audioEngine.setMetronomeVolume(metronomeVolume);
+    audioEngine.setInputGain(settingsManager.getDefaultInputGain());
+    audioEngine.setMainVolume(settingsManager.getDefaultMainVolume());
 }
 
 MainComponent::~MainComponent()
 {
     // Stop timer
     stopTimer();
+    
+    // Remove the custom look and feel
+    setLookAndFeel(nullptr);
     
     // Shutdown audio
     shutdownAudio();
@@ -154,11 +162,16 @@ void MainComponent::releaseResources()
 //==============================================================================
 void MainComponent::paint (juce::Graphics& g)
 {
-    // Fill background with dark color
-    g.fillAll (juce::Colour(40, 40, 40));
+    // Fill background with current theme background color
+    if (settingsManager.isDarkModeEnabled()) {
+        g.fillAll(juce::Colour(40, 40, 40));
+    } else {
+        g.fillAll(juce::Colour(240, 240, 240));
+    }
     
-    // Draw section dividers
-    g.setColour(juce::Colours::grey);
+    // Draw section dividers with appropriate color
+    juce::Colour dividerColor = settingsManager.isDarkModeEnabled() ? juce::Colours::grey : juce::Colours::lightgrey;
+    g.setColour(dividerColor);
     g.drawLine(0, 100, getWidth(), 100, 1.0f);  // Top section divider
     g.drawLine(0, 200, getWidth(), 200, 1.0f);  // Middle section divider
 }
@@ -168,14 +181,12 @@ void MainComponent::resized()
     auto area = getLocalBounds();
     
     // Position the menu bar at the top
-    // jassert(menuBar != nullptr);
     menuBar.setBounds(area.removeFromTop(30));
     
     // Top section
     auto topSection = area.removeFromTop(70);
     
     // Input level knob on the left
-    // jassert(inputLevelKnob != nullptr);
     inputLevelKnob.setBounds(topSection.removeFromLeft(100).reduced(10));
     
     // Effects panels
@@ -191,20 +202,16 @@ void MainComponent::resized()
     
     // BPM controls
     auto bpmArea = middleSection.removeFromLeft(200);
-    // jassert(bpmLabel != nullptr);
     if (&bpmLabel != nullptr)
         bpmLabel.setBounds(bpmArea.removeFromLeft(50));
-    // jassert(bpmSlider != nullptr);
     if (&bpmSlider != nullptr)
         bpmSlider.setBounds(bpmArea.removeFromLeft(120));
     
     // Metronome button
-    // jassert(metronomeButton != nullptr);
     if (&metronomeButton != nullptr)
         metronomeButton.setBounds(middleSection.removeFromLeft(100).reduced(5, 0));
     
     // Main volume slider
-    // jassert(mainVolumeSlider != nullptr);
     if (&mainVolumeSlider != nullptr)
         mainVolumeSlider.setBounds(middleSection.removeFromRight(200).reduced(10, 30));
     
@@ -252,13 +259,11 @@ juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex, const juce::String
 
 void MainComponent::menuItemSelected(int menuItemID, int topLevelMenuIndex)
 {
-    DBG("menuItemSelected triggered with ID: " << menuItemID);
     handleMenuAction(menuItemID);
 }
 
 void MainComponent::handleMenuAction(int menuItemID)
 {
-    DBG("handleMenuAction triggered with ID: " << menuItemID << LoadProject);
     switch (menuItemID)
     {
         case SaveProject:
@@ -343,16 +348,51 @@ void MainComponent::exportAudio(bool isMP3)
 void MainComponent::showSettingsWindow()
 {
     // Open the SettingsWindow as a modal dialog
-    auto* window = new SettingsWindow(settingsManager, audioEngine);
+    SettingsWindow::showSettingsDialog(settingsManager, audioEngine);
     
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned(window);
-    options.dialogTitle = "Settings";
-    options.dialogBackgroundColour = juce::Colour(40, 40, 40);
-    options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
-    options.resizable = false;
-    options.launchAsync();
+    // Register a callback to apply settings when the dialog closes
+    juce::Timer::callAfterDelay(100, [this]() {
+        // Only apply non-metronome settings to avoid toggling metronome state
+        // when closing the settings window
+        lookAndFeel.updateTheme();
+        
+        // Apply BPM from settings if it changed
+        if (currentBPM != settingsManager.getDefaultBPM()) {
+            currentBPM = settingsManager.getDefaultBPM();
+            bpmSlider.setValue(currentBPM, juce::dontSendNotification);
+            audioEngine.setBPM(currentBPM);
+        }
+        
+        // Update font size
+        bpmLabel.setFont(juce::Font(settingsManager.getFontSize()));
+        
+        // Repaint to apply visual changes
+        repaint();
+    });
+}
+
+void MainComponent::applySettings()
+{
+    // Update the look and feel to apply theme changes
+    lookAndFeel.updateTheme();
+    
+    // Apply BPM from settings if it changed
+    if (currentBPM != settingsManager.getDefaultBPM()) {
+        currentBPM = settingsManager.getDefaultBPM();
+        bpmSlider.setValue(currentBPM, juce::dontSendNotification);
+        audioEngine.setBPM(currentBPM);
+    }
+    
+    // Apply metronome state from settings
+    metronomeActive = settingsManager.getDefaultMetronomeEnabled();
+    metronomeButton.setToggleState(metronomeActive, juce::dontSendNotification);
+    audioEngine.setMetronomeActive(metronomeActive);
+    
+    // Update font size
+    bpmLabel.setFont(juce::Font(settingsManager.getFontSize()));
+    
+    // Repaint to apply visual changes
+    repaint();
 }
 
 void MainComponent::timerCallback()

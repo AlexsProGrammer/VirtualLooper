@@ -20,6 +20,42 @@
 #include "UI/SettingsWindow.h"
 
 //==============================================================================
+// Custom LookAndFeel class to support theme changes
+class LoopStationLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    LoopStationLookAndFeel(const SettingsManager& settingsManagerToUse) 
+        : settingsManager(settingsManagerToUse)
+    {
+        updateTheme();
+    }
+    
+    void updateTheme()
+    {
+        // Choose light or dark color scheme
+        setColourScheme(settingsManager.isDarkModeEnabled() ? getDarkColourScheme() : getLightColourScheme());
+        
+        // Apply custom colors from settings
+        auto primaryColor = settingsManager.getPrimaryColour();
+        auto secondaryColor = settingsManager.getSecondaryColour();
+        
+        // Set custom colors for various components
+        setColour(juce::Slider::thumbColourId, primaryColor);
+        setColour(juce::Slider::rotarySliderFillColourId, primaryColor);
+        setColour(juce::TextButton::buttonColourId, primaryColor);
+        setColour(juce::ToggleButton::tickColourId, primaryColor);
+        setColour(juce::ToggleButton::tickDisabledColourId, primaryColor.withAlpha(0.5f));
+        
+        // Set accent colors
+        setColour(juce::TextEditor::focusedOutlineColourId, secondaryColor);
+        setColour(juce::ComboBox::outlineColourId, secondaryColor);
+    }
+    
+private:
+    const SettingsManager& settingsManager;
+};
+
+//==============================================================================
 class MainComponent : public juce::AudioAppComponent,
                      public juce::Timer,
                      public juce::MenuBarModel
@@ -47,6 +83,9 @@ public:
     //==============================================================================
     // Timer callback
     void timerCallback() override;
+    
+    // Apply settings after settings window closes
+    void applySettings();
 
 private:
     // Method to create the menu bar
@@ -84,7 +123,9 @@ private:
     // Audio engine and settings
     AudioEngine audioEngine;
     SettingsManager settingsManager;
-    std::unique_ptr<SettingsWindow> settingsWindow;
+    
+    // Custom look and feel for the application
+    LoopStationLookAndFeel lookAndFeel;
     
     // Application state variables
     int currentBPM;

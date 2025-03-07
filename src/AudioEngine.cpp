@@ -11,6 +11,7 @@
 */
 
 #include "AudioEngine.h"
+#include "SettingsManager.h"
 
 //==============================================================================
 AudioEngine::AudioEngine()
@@ -24,10 +25,32 @@ AudioEngine::AudioEngine()
       samplesPerBeat(0),
       inputGain(0.75f)
 {
-    // Initialize loop tracks
+    // Create a temporary settings manager to get default settings
+    SettingsManager settingsManager;
+    
+    // Initialize with defaults from settings
+    bpm = settingsManager.getDefaultBPM();
+    mainVolume = settingsManager.getDefaultMainVolume();
+    inputGain = settingsManager.getDefaultInputGain();
+    metronomeActive = settingsManager.getDefaultMetronomeEnabled();
+    metronomeVolume = settingsManager.getDefaultMetronomeVolume();
+    
+    // Initialize loop tracks with settings loaded from the settings manager
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
         loopTracks[i].reset(new LoopTrack());
+        
+        // Apply all default track settings
+        int defaultBeats = settingsManager.getDefaultTrackLoopLengthInBeats();
+        float defaultVolume = settingsManager.getDefaultTrackVolume();
+        float defaultPan = settingsManager.getDefaultTrackPan();
+        bool defaultSyncToTempo = settingsManager.getDefaultTrackSyncToTempo();
+        
+        // Set the track properties from settings
+        loopTracks[i]->setLoopLengthInBeats(defaultBeats);
+        loopTracks[i]->setVolume(defaultVolume);
+        loopTracks[i]->setPan(defaultPan);
+        loopTracks[i]->setSynchronizedToTempo(defaultSyncToTempo);
     }
 }
 
@@ -291,6 +314,16 @@ void AudioEngine::setTrackVolume(int trackIndex, float volume)
     }
 }
 
+// Add the new getTrackVolume method after the existing setTrackVolume method
+float AudioEngine::getTrackVolume(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->getVolume();
+    }
+    return 0.8f; // Default volume if track index is invalid
+}
+
 //==============================================================================
 void AudioEngine::setMetronomeActive(bool active)
 {
@@ -341,6 +374,12 @@ void AudioEngine::setMainVolume(float volume)
 float AudioEngine::getMainVolume() const
 {
     return mainVolume;
+}
+
+void AudioEngine::setInputGain(float gain)
+{
+    // Constrain the gain value between 0.0 and 1.0
+    inputGain = juce::jlimit(0.0f, 1.0f, gain);
 }
 
 float AudioEngine::getInputGain() const
@@ -397,6 +436,7 @@ void AudioEngine::saveProject(const juce::File& file)
     auto xmlSettings = xmlProject->createNewChildElement("Settings");
     xmlSettings->setAttribute("bpm", bpm);
     xmlSettings->setAttribute("mainVolume", mainVolume);
+    xmlSettings->setAttribute("inputGain", inputGain); // Save input gain
     xmlSettings->setAttribute("metronomeActive", metronomeActive);
     xmlSettings->setAttribute("metronomeVolume", metronomeVolume);
     
@@ -433,6 +473,7 @@ void AudioEngine::loadProject(const juce::File& file)
         {
             setBPM(xmlSettings->getIntAttribute("bpm", 120));
             setMainVolume(xmlSettings->getDoubleAttribute("mainVolume", 0.75));
+            setInputGain(xmlSettings->getDoubleAttribute("inputGain", 0.75)); // Load input gain
             setMetronomeActive(xmlSettings->getBoolAttribute("metronomeActive", false));
             setMetronomeVolume(xmlSettings->getDoubleAttribute("metronomeVolume", 0.7));
         }
@@ -541,7 +582,8 @@ void AudioEngine::sliderValueChanged(juce::Slider* slider)
     // Handle slider value changes (for input level)
     if (slider != nullptr)
     {
-        inputGain = static_cast<float>(slider->getValue());
+        // This assumes the slider is used for input gain
+        setInputGain(static_cast<float>(slider->getValue()));
     }
 }
 
