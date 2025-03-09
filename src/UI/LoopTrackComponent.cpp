@@ -340,12 +340,9 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
     {
         auto holdDuration = juce::Time::currentTimeMillis() - stopButtonMouseDownTime;
         isStopButtonBeingHeld = false;
-        
-        // Reset stop button appearance
         stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
         repaint();
         
-        // If held for 2 seconds or longer, clear the track
         if (holdDuration >= 2000 && currentState != TrackState::Empty)
         {
             // Show a brief flash confirmation that track was cleared
@@ -354,13 +351,23 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
             
             // Clear the track
             audioEngine.clearTrack(trackIndex);
-            updateTrackState();
+            updateTrackState(); // <--- Added for instant feedback
             
             // Schedule a reset of the button color after a short delay
             juce::Timer::callAfterDelay(300, [this]() {
                 stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
                 repaint();
             });
+        }
+        else
+        {
+            // If held for less than 2 seconds, perform normal stop action
+            if (currentState != TrackState::Empty)
+            {
+                audioEngine.stopPlayback(trackIndex);
+                audioEngine.stopRecording(trackIndex);
+                updateTrackState(); // <--- Added for instant feedback
+            }
         }
     }
     else if (event.eventComponent == &editButton)
@@ -492,11 +499,16 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
 
 void LoopTrackComponent::handleLoopButtonClick()
 {
-    // Store timestamp for detecting recent clicks and activate protection
+    // Remove or reduce these lines to allow immediate state switching:
+    // lastLoopButtonClickTime = juce::Time::getMillisecondCounter();
+    // isManualStateChange = true;
+    // stateChangeProtectionCount = 50; // Remove or set to 0
+
+    // Instead, update the UI right away:
     lastLoopButtonClickTime = juce::Time::getMillisecondCounter();
-    isManualStateChange = true;
-    stateChangeProtectionCount = 50; // Protect for ~50 timer calls (about 1 second)
-    
+    isManualStateChange = false;
+    updateTrackState(); // Make sure the new state is applied instantly
+
     switch (currentState)
     {
         case TrackState::Empty:
