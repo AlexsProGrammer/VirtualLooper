@@ -124,6 +124,10 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
 
     // Start a timer to check for loop completion for auto-transition
     startTimer(20); // Check every 20ms for smooth transitions
+
+    // After clearing track, force empty tracks to not be compatible
+    if (!audioEngine.hasContent(trackIndex))
+        setCompatible(false);
 }
 
 LoopTrackComponent::~LoopTrackComponent()
@@ -812,37 +816,53 @@ void LoopTrackComponent::refreshAllTrackCompatiblity()
             selectedTracks.push_back(track);
         }
     }
-    
-    // If no tracks are selected, all track edit buttons should be gray (not blue)
-    if (selectedTracks.empty()) {
-        for (auto* track : allTracks) {
-            // Only mark tracks with content as compatible when no tracks are selected
-            bool hasContent = track->audioEngine.hasContent(track->trackIndex);
-            // Set the compatibility flag but don't make buttons blue
-            track->isCompatible = hasContent;
-            // Always set edit button to gray when nothing is selected
-            track->editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
-        }
+
+    // If no tracks are selected, set everything to incompatible (grey)
+    if (selectedTracks.empty())
+    {
+        for (auto* track : allTracks)
+            track->setCompatible(false); // Force grey if not selected
+
         return;
     }
     
-    // When tracks are selected, update compatibility for non-selected tracks
-    for (auto* track : allTracks) {
-        if (!track->isSelected) {
-            // Only compatible if it matches ALL selected tracks' effects
-            bool isCompatible = track->audioEngine.hasContent(track->trackIndex); // Must have content
-            
-            if (isCompatible) {
-                for (auto* selectedTrack : selectedTracks) {
-                    if (!track->areEffectsCompatibleWith(selectedTrack)) {
-                        isCompatible = false;
+    // // If no tracks are selected, all track edit buttons should be gray (not blue)
+    // if (selectedTracks.empty()) {
+    //     for (auto* track : allTracks) {
+    //         // Only mark tracks with content as compatible when no tracks are selected
+    //         bool hasContent = track->audioEngine.hasContent(track->trackIndex);
+    //         // Set the compatibility flag but don't make buttons blue
+    //         track->isCompatible = hasContent;
+    //         // Always set edit button to gray when nothing is selected
+    //         track->editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+    //     }
+    //     return;
+    // }
+    
+    // For each track that isn't selected, check content first, then effect compatibility
+    for (auto* track : allTracks)
+    {
+        if (!track->isSelected)
+        {
+            if (!track->audioEngine.hasContent(track->trackIndex))
+            {
+                // Empty tracks stay grey
+                track->setCompatible(false);
+            }
+            else
+            {
+                // Compare to each selected track’s effects
+                bool compatibleWithAllSelected = true;
+                for (auto* sel : selectedTracks)
+                {
+                    if (!track->areEffectsCompatibleWith(sel))
+                    {
+                        compatibleWithAllSelected = false;
                         break;
                     }
                 }
+                track->setCompatible(compatibleWithAllSelected);
             }
-            
-            // Set compatibility and update button color
-            track->setCompatible(isCompatible);
         }
     }
 }
@@ -913,100 +933,50 @@ void LoopTrackComponent::updateMultiSelection(LoopTrackComponent* primaryTrack, 
 {
     if (primaryTrack == nullptr)
         return;
-    
-    // If deselecting, recalculate compatibility based on remaining selected tracks
+
+    // If deselecting, re-check compatibility of remaining selected tracks
     if (!selected)
     {
-        // Get all tracks that are still selected
-        std::vector<LoopTrackComponent*> selectedTracks;
-        for (auto track : allTracks)
+        std::vector<LoopTrackComponent*> stillSelected;
+        for (auto* track : allTracks)
         {
             if (track->isSelected && track != primaryTrack)
-            {
-                selectedTracks.push_back(track);
-            }
+                stillSelected.push_back(track);
         }
-        
-        // If no tracks are selected anymore, clear all compatibility
-        if (selectedTracks.empty())
+
+        // If no tracks remain selected, set all to incompatible
+        if (stillSelected.empty())
         {
-            for (auto track : allTracks)
-            {
-                // Make sure all tracks (including the just deselected one) are set to non-compatible
+            for (auto* track : allTracks)
                 track->setCompatible(false);
-            }
-            
-            // Clear selection in effects panel
+
+            // Clear selection in the effects panel
             if (primaryTrack->effectsPanel != nullptr)
-            {
                 primaryTrack->effectsPanel->clearTrackSelection();
-            }
         }
         else
         {
-            // Otherwise recalculate compatibility based on remaining selected tracks
-            for (auto track : allTracks)
-            {
-                if (!track->isSelected)
-                {
-                    // Check if track is compatible with ALL remaining selected tracks
-                    bool compatible = true;
-                    for (auto selectedTrack : selectedTracks)
-                    {
-                        if (!track->areEffectsCompatibleWith(selectedTrack))
-                        {
-                            compatible = false;
-                            break;
-                        }
-                    }
-                    track->setCompatible(compatible);
-                }
-            }
-            
-            // Make sure the deselected track shows proper state
-            primaryTrack->setCompatible(false);
-            // Check if the deselected track is compatible with remaining selected tracks
-            for (auto selectedTrack : selectedTracks) {
-                if (primaryTrack->areEffectsCompatibleWith(selectedTrack)) {
-                    primaryTrack->setCompatible(true);
-                    break;
-                }
-            }
+            // Re-check compatibility among remaining selected
+            refreshAllTrackCompatiblity();
         }
-        
         return;
     }
-    
-    // If selecting, mark compatible tracks
-    for (auto track : allTracks)
+
+    // If selecting, only mark tracks with content and matching effects as compatible
+    for (auto* track : allTracks)
     {
         if (!track->isSelected && track != primaryTrack)
         {
-            // Reset compatibility for all non-selected tracks
-            // We'll recalculate from scratch to avoid state inconsistencies
-            track->setCompatible(false);
-            
-            // Check if the track is compatible with the newly selected track
-            // AND all other already selected tracks
-            bool compatible = primaryTrack->areEffectsCompatibleWith(track);
-            
-            // If initially compatible with the primary track, check compatibility with all other selected tracks
-            if (compatible)
+            if (!track->audioEngine.hasContent(track->trackIndex))
             {
-                for (auto otherTrack : allTracks)
-                {
-                    if (otherTrack != track && otherTrack != primaryTrack && otherTrack->isSelected)
-                    {
-                        if (!track->areEffectsCompatibleWith(otherTrack))
-                        {
-                            compatible = false;
-                            break;
-                        }
-                    }
-                }
+                // Empty track => force grey
+                track->setCompatible(false);
             }
-            
-            track->setCompatible(compatible);
+            else
+            {
+                // Check effects compatibility with newly selected track
+                track->setCompatible(track->areEffectsCompatibleWith(primaryTrack));
+            }
         }
     }
 }
