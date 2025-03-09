@@ -90,6 +90,28 @@ public:
     void saveToXml(juce::XmlElement* xml) const;
     void loadFromXml(const juce::XmlElement* xml);
     
+    //==============================================================================
+    // Add debug method to check buffer levels
+    void printBufferLevels()
+    {
+        if (loopBuffer.getNumSamples() > 0)
+        {
+            float peakLevel = 0.0f;
+            for (int ch = 0; ch < loopBuffer.getNumChannels(); ++ch)
+            {
+                peakLevel = std::max(peakLevel, loopBuffer.getMagnitude(ch, 0, loopBuffer.getNumSamples()));
+            }
+            
+            juce::Logger::writeToLog("Loop buffer peak level: " + juce::String(peakLevel) +
+                               ", Samples: " + juce::String(loopBuffer.getNumSamples()) +
+                               ", Has content: " + juce::String(hasRecordedContent ? "yes" : "no"));
+        }
+        else
+        {
+            juce::Logger::writeToLog("Loop buffer is empty (0 samples)");
+        }
+    }
+    
 private:
     //==============================================================================
     juce::AudioBuffer<float> loopBuffer;

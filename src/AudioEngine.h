@@ -22,6 +22,7 @@ class AudioEngine : public juce::AudioSource
 public:
     //==============================================================================
     static const int NUM_TRACKS = 8;
+    static bool enableDebugLogging; // Add a static flag for enabling logging
     
     //==============================================================================
     AudioEngine();
@@ -99,6 +100,16 @@ public:
     void exportAudio(const juce::File& file, bool isMP3);
     void earlyStopRecordingAndPlay(int trackIndex);
     void startOverdubbingAfterRecording(int trackIndex);
+
+    //==============================================================================
+    // Add a debug method to check audio levels
+    void checkAudioLevels(int trackIndex)
+    {
+        if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+        {
+            loopTracks[trackIndex]->printBufferLevels();
+        }
+    }
 
 private:
     //==============================================================================

@@ -69,6 +69,9 @@ AudioEngine::~AudioEngine()
     releaseResources();
 }
 
+// Initialize debug logging flag
+bool AudioEngine::enableDebugLogging = false;
+
 //==============================================================================
 void AudioEngine::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
 {
@@ -129,27 +132,47 @@ void AudioEngine::generateMetronomeSamples()
 
 void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill)
 {
+    // Enable debug logging for troubleshooting
+    enableDebugLogging = true;
+
     auto* outL = bufferToFill.buffer->getWritePointer(0, bufferToFill.startSample);
     auto* outR = bufferToFill.buffer->getWritePointer(1, bufferToFill.startSample);
     
     // Clear output buffer
     bufferToFill.clearActiveBufferRegion();
     
+    // Debug logging for input signal
+    if (enableDebugLogging)
+    {
+        float inPeakL = 0.0f;
+        float inPeakR = 0.0f;
+        
+        if (bufferToFill.buffer->getNumChannels() >= 2) {
+            inPeakL = bufferToFill.buffer->getMagnitude(0, bufferToFill.startSample, bufferToFill.numSamples);
+            inPeakR = bufferToFill.buffer->getMagnitude(1, bufferToFill.startSample, bufferToFill.numSamples);
+            
+            if (inPeakL > 0.01f || inPeakR > 0.01f) {
+                juce::Logger::writeToLog("Input peaks: L=" + juce::String(inPeakL) + 
+                                     ", R=" + juce::String(inPeakR));
+            }
+        }
+    }
+    
     // Get input if available
     float* inL = nullptr;
     float* inR = nullptr;
-    if (bufferToFill.buffer->getNumChannels() > 1)
+    if (bufferToFill.buffer->getNumChannels() >= 2)
     {
         inL = const_cast<float*>(bufferToFill.buffer->getReadPointer(0, bufferToFill.startSample));
         inR = const_cast<float*>(bufferToFill.buffer->getReadPointer(1, bufferToFill.startSample));
     }
     
-    // Process input through input effects if recording
+    // CRITICAL FIX: Create a separate buffer for input processing - don't modify the original input
+    juce::AudioBuffer<float> inputBuffer(2, bufferToFill.numSamples);
+    
+    // If we have input, copy it to our input buffer
     if (inL != nullptr && inR != nullptr)
     {
-        // Create temporary buffer for input processing
-        juce::AudioBuffer<float> inputBuffer(2, bufferToFill.numSamples);
-        
         // Copy input to temporary buffer with input gain applied
         for (int i = 0; i < bufferToFill.numSamples; ++i)
         {
@@ -157,57 +180,111 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
             inputBuffer.setSample(1, i, inR[i] * inputGain);
         }
         
-        // Process input through effects
+        // Add debug logging to check input levels after gain
+        if (enableDebugLogging) {
+            float gainedPeakL = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
+            float gainedPeakR = inputBuffer.getMagnitude(1, 0, bufferToFill.numSamples);
+            
+            if (gainedPeakL > 0.01f || gainedPeakR > 0.01f) {
+                juce::Logger::writeToLog("Input after gain: L=" + juce::String(gainedPeakL) + 
+                                     ", R=" + juce::String(gainedPeakR));
+            }
+        }
+        
+        // Apply input effects (if enabled)
         inputEffects.process(inputBuffer);
         
-        // Use processed input for recording and monitoring
+        // Debug logging after effects
+        if (enableDebugLogging) {
+            float postEffectPeakL = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
+            float postEffectPeakR = inputBuffer.getMagnitude(1, 0, bufferToFill.numSamples);
+            
+            if (postEffectPeakL > 0.01f || postEffectPeakR > 0.01f) {
+                juce::Logger::writeToLog("Input after effects: L=" + juce::String(postEffectPeakL) + 
+                                     ", R=" + juce::String(postEffectPeakR));
+            }
+        }
+        
+        // Process each track for recording
         for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
         {
+            // CRITICAL FIX: Ensure recording works
             if (loopTracks[trackIndex]->isRecording())
             {
+                // Create a copy of the input buffer for this track to avoid interference
+                juce::AudioBuffer<float> trackInputBuffer(2, bufferToFill.numSamples);
+                trackInputBuffer.makeCopyOf(inputBuffer);
+
                 // Record the processed input
-                loopTracks[trackIndex]->processRecording(inputBuffer, bufferToFill.numSamples);
+                loopTracks[trackIndex]->processRecording(trackInputBuffer, bufferToFill.numSamples);
+                
+                if (enableDebugLogging) {
+                    juce::Logger::writeToLog("Recording to track " + juce::String(trackIndex + 1));
+                }
             }
             
+            // Handle input monitoring
             if (loopTracks[trackIndex]->isInputMonitoringEnabled())
             {
-                // Monitor the processed input
                 float volume = loopTracks[trackIndex]->getVolume();
                 float pan = loopTracks[trackIndex]->getPan();
                 
+                // Calculate pan gains
+                float leftGain = volume * (1.0f - std::max(0.0f, pan));
+                float rightGain = volume * (1.0f + std::min(0.0f, pan));
+                
+                // Mix input monitoring to output
                 for (int i = 0; i < bufferToFill.numSamples; ++i)
                 {
-                    float leftGain = volume * (1.0f - pan);
-                    float rightGain = volume * (1.0f + pan);
-                    
                     outL[i] += inputBuffer.getSample(0, i) * leftGain;
                     outR[i] += inputBuffer.getSample(1, i) * rightGain;
+                }
+                
+                if (enableDebugLogging) {
+                    juce::Logger::writeToLog("Monitoring input on track " + juce::String(trackIndex + 1));
                 }
             }
         }
     }
     
-    // Process each track
+    // CRITICAL FIX - Process each track for playback
     for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
     {
         if (loopTracks[trackIndex]->isPlaying())
         {
-            // Get track's audio for this block
+            // Create a track-specific buffer for output and clear it
             juce::AudioBuffer<float> trackBuffer(2, bufferToFill.numSamples);
+            trackBuffer.clear();
+            
+            // Get playback from the track
             loopTracks[trackIndex]->processPlayback(trackBuffer, bufferToFill.numSamples);
             
-            // Process through track effects
+            // Check if there's actually audio in the buffer
+            if (enableDebugLogging)
+            {
+                float trackPeakL = trackBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
+                float trackPeakR = trackBuffer.getMagnitude(1, 0, bufferToFill.numSamples);
+                
+                juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                                   " playback peaks: L=" + juce::String(trackPeakL) + 
+                                   ", R=" + juce::String(trackPeakR));
+            }
+            
+            // Apply track effects using the track's own effects processor, not the shared one
+            // This is a critical fix - we need to use the correct effects processor
             trackEffects[trackIndex]->process(trackBuffer);
             
-            // Mix into output with volume and pan
+            // Get track settings
             float volume = loopTracks[trackIndex]->getVolume();
             float pan = loopTracks[trackIndex]->getPan();
             
+            // Apply volume and pan directly for debugging simplicity
+            float leftGain = volume * (1.0f - std::max(0.0f, pan));
+            float rightGain = volume * (1.0f + std::min(0.0f, pan));
+            
+            // Mix track into output
             for (int i = 0; i < bufferToFill.numSamples; ++i)
             {
-                float leftGain = volume * (1.0f - pan);
-                float rightGain = volume * (1.0f + pan);
-                
                 outL[i] += trackBuffer.getSample(0, i) * leftGain;
                 outR[i] += trackBuffer.getSample(1, i) * rightGain;
             }
@@ -218,11 +295,27 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     if (metronomeActive)
         processMetronome(*bufferToFill.buffer, bufferToFill.numSamples);
     
-    // Apply main volume
+    // Apply main volume last
     for (int i = 0; i < bufferToFill.numSamples; ++i)
     {
         outL[i] *= mainVolume;
         outR[i] *= mainVolume;
+    }
+    
+    // Debug logging for final output
+    if (enableDebugLogging)
+    {
+        float outPeakL = 0.0f;
+        float outPeakR = 0.0f;
+        
+        for (int i = 0; i < bufferToFill.numSamples; ++i)
+        {
+            outPeakL = juce::jmax(outPeakL, std::abs(outL[i]));
+            outPeakR = juce::jmax(outPeakR, std::abs(outR[i]));
+        }
+        
+        juce::Logger::writeToLog("Final output peaks: L=" + juce::String(outPeakL) + 
+                             ", R=" + juce::String(outPeakR));
     }
 
     samplePosition += bufferToFill.numSamples;
@@ -330,11 +423,11 @@ void AudioEngine::earlyStopRecordingAndPlay(int trackIndex)
         // 2. Fill the rest of the loop with silence
         loopTracks[trackIndex]->fillRemainingWithSilence();
         
-        // 3. Mark loop as complete and ready for playback
+        // 3. Mark loop as complete 
         loopTracks[trackIndex]->completeLoopCycle();
         
-        // 4. Start playback
-        loopTracks[trackIndex]->startPlayback();
+        // 4. Start playback from CURRENT position (critical change)
+        loopTracks[trackIndex]->startPlaybackFromCurrentPosition();
     }
 }
 
@@ -345,19 +438,17 @@ void AudioEngine::startOverdubbingAfterRecording(int trackIndex)
         // Make sure the loop is properly finished
         loopTracks[trackIndex]->completeLoopCycle();
         
-        // Stop recording but maintain state
-        loopTracks[trackIndex]->stopRecordingButMaintainPosition();
+        // Stop recording
+        loopTracks[trackIndex]->stopRecording();
         
-        // Start playback if not already playing
-        if (!loopTracks[trackIndex]->isPlaying()) {
-            loopTracks[trackIndex]->startPlayback();
-        }
+        // Start playback from the beginning
+        loopTracks[trackIndex]->startPlayback();
         
-        // Small delay to ensure state consistency before overdubbing
-        juce::Timer::callAfterDelay(5, [this, trackIndex]() {
-            // Start overdubbing
-            loopTracks[trackIndex]->startOverdubbing();
-        });
+        // Remove the delay and start overdubbing immediately - this was causing state inconsistency
+        loopTracks[trackIndex]->startOverdubbing();
+        
+        // Log for debugging
+        juce::Logger::writeToLog("Auto-transitioned to overdub mode");
     }
 }
 
@@ -682,47 +773,6 @@ float AudioEngine::getRecordingProgress(int trackIndex) const
     }
     return 0.0f;
 }
-
-// IMPROVED: Better sequence for early stopping without position jump
-// void AudioEngine::earlyStopRecordingAndPlay(int trackIndex)
-// {
-//     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-//     {
-//         // 1. First stop recording but maintain exact position
-//         loopTracks[trackIndex]->stopRecordingButMaintainPosition();
-        
-//         // 2. Fill remainder with silence but don't reset position
-//         loopTracks[trackIndex]->fillRemainingWithSilence();
-        
-//         // 3. Mark the loop as finished to enable looping
-//         loopTracks[trackIndex]->completeLoopCycle();
-        
-//         // 4. Start playback from the exact position where recording stopped
-//         loopTracks[trackIndex]->startPlaybackFromCurrentPosition();
-        
-//         // Log for debugging
-//         juce::Logger::writeToLog("Early stopped recording and started playback");
-//     }
-// }
-
-// // FIXED: Improved overdub transition for more reliable switching
-// void AudioEngine::startOverdubbingAfterRecording(int trackIndex)
-// {
-//     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-//     {
-//         // Ensure the loop is properly finalized
-//         loopTracks[trackIndex]->completeLoopCycle();
-        
-//         // First stop recording to reset states
-//         loopTracks[trackIndex]->stopRecording();
-        
-//         // Then start playback
-//         loopTracks[trackIndex]->startPlayback();
-        
-//         // Finally, start overdubbing on top of playback
-//         loopTracks[trackIndex]->startOverdubbing();
-//     }
-// }
 
 //==============================================================================
 // NEW: Track settings methods

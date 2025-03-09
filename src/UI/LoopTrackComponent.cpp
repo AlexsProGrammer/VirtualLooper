@@ -502,15 +502,17 @@ void LoopTrackComponent::handleLoopButtonClick()
                 currentState = TrackState::Recording;
                 loopButton.setButtonText("REC");
                 loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+                juce::Logger::writeToLog("Starting recording on track " + juce::String(trackIndex + 1));
             }
             break;
             
         case TrackState::Recording:
-            // Early stop recording and switch immediately to Play mode
+            // Early stop recording and switch to Play mode continuing from current position
             audioEngine.earlyStopRecordingAndPlay(trackIndex);
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
             loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
+            juce::Logger::writeToLog("Early stopping recording on track " + juce::String(trackIndex + 1));
             break;
             
         case TrackState::Playing:
@@ -1391,12 +1393,17 @@ void LoopTrackComponent::timerCallback()
     // Handle auto-transition from Recording to Overdubbing when loop completes
     if (currentState == TrackState::Recording && !isManualStateChange && audioEngine.isLoopFinished(trackIndex))
     {
-        // Switch to Overdubbing state if not protected by manual state change
+        // This is the crucial part for auto-transition to overdub mode
         audioEngine.startOverdubbingAfterRecording(trackIndex);
+        
+        // Update the UI state directly to OVERDUBBING (not Playing)
         currentState = TrackState::Overdubbing;
         loopButton.setButtonText("DUB");
         loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::yellow);
         repaint();
+        
+        juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                             " auto-transitioned to overdub mode");
     }
     
     // Check for major state inconsistencies only when protection is off
