@@ -47,6 +47,7 @@ target_sources(JUCELoopStation PRIVATE
     Main.cpp
     MainComponent.cpp
     AudioEngine.cpp
+    AudioDevice.cpp
     EffectsProcessor.cpp
     LoopTrack.cpp
     SettingsManager.cpp

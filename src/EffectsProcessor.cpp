@@ -37,13 +37,20 @@ EffectsProcessor::EffectsProcessor()
     // Initialize effects
     chorus = std::make_unique<juce::dsp::Chorus<float>>();
     
-    // Set default parameters
+    // Initialize filter coefficients to a safe default value directly
+    // This avoids the assertion failure during initialization
+    filter.coefficients = juce::dsp::IIR::Coefficients<float>::makeFirstOrderLowPass(44100.0, 1000.0f);
+    
+    // Set default parameters for other effects
     updateReverbSettings();
     updateDelaySettings();
     updatePitchSettings();
-    updateFilterSettings();
-    updateDistortionSettings();
     updateChorusSettings();
+    
+    // Store default parameter values for filters
+    filterCutoffValue = 0.5f; // normalized 0-1 value (will be mapped to 20Hz-20kHz)
+    distortionDriveValue = 0.0f;
+    distortionDriveAmount = 2.0f;
 }
 
 EffectsProcessor::~EffectsProcessor()
@@ -79,9 +86,10 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     distortion.reset();
     chorus->reset();
     
-    // Update settings with new sample rate
-    updateDelaySettings();
+    // Now it's safe to update all settings with the correct sample rate
     updateFilterSettings();
+    updateDelaySettings();
+    updateDistortionSettings();
 }
 
 void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
@@ -208,10 +216,26 @@ void EffectsProcessor::setEffectParameter(EffectType effect, int paramIndex, flo
                 // Store the normalized value (0-1)
                 filterCutoffValue = value;
                 
-                // Map to actual frequency (20Hz-20kHz)
-                float frequency = juce::jmap(value, 0.0f, 1.0f, 20.0f, 20000.0f);
-                auto coefficients = juce::dsp::IIR::Coefficients<float>::makeLowPass(currentSampleRate, frequency);
-                *filter.coefficients = *coefficients;
+                if (currentSampleRate > 0.0)
+                {
+                    // Map to actual frequency (20Hz-20kHz)
+                    float frequency = juce::jmap(value, 0.0f, 1.0f, 20.0f, 20000.0f);
+                    
+                    try {
+                        // Create new coefficients safely
+                        auto coefficients = juce::dsp::IIR::Coefficients<float>::makeLowPass(
+                            currentSampleRate, juce::jlimit(20.0f, 20000.0f, frequency));
+                        
+                        // Assign to filter only if valid
+                        if (coefficients != nullptr) {
+                            *filter.coefficients = *coefficients;
+                        }
+                    }
+                    catch (const std::exception& e) {
+                        juce::Logger::writeToLog("Filter error: " + juce::String(e.what()));
+                    }
+                }
+                // If sample rate is not ready yet, we'll update during prepareToPlay
             }
             break;
             
@@ -351,12 +375,28 @@ void EffectsProcessor::updatePitchSettings()
 
 void EffectsProcessor::updateFilterSettings()
 {
-    if (currentSampleRate > 0.0)
-    {
-        // Use the stored normalized value to calculate frequency
+    if (currentSampleRate <= 0.0)
+        currentSampleRate = 44100.0; // Use a safe default if not initialized
+        
+    try {
+        // Map normalized value to frequency range
         float frequency = juce::jmap(filterCutoffValue, 0.0f, 1.0f, 20.0f, 20000.0f);
-        auto coefficients = juce::dsp::IIR::Coefficients<float>::makeLowPass(currentSampleRate, 1000.0f);
-        *filter.coefficients = *coefficients;
+        
+        // Ensure value is in valid range
+        frequency = juce::jlimit(20.0f, 20000.0f, frequency);
+        
+        // Create new filter coefficients
+        filter.coefficients = juce::dsp::IIR::Coefficients<float>::makeFirstOrderLowPass(
+            currentSampleRate, frequency);
+            
+        juce::Logger::writeToLog("Filter updated: " + juce::String(frequency) + " Hz");
+    }
+    catch (const std::exception& e) {
+        // If creation fails, use a safe default
+        juce::Logger::writeToLog("Error creating filter: " + juce::String(e.what()));
+        
+        filter.coefficients = juce::dsp::IIR::Coefficients<float>::makeFirstOrderLowPass(
+            currentSampleRate, 1000.0f);
     }
 }
 

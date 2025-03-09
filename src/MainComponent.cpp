@@ -11,6 +11,7 @@
 */
 
 #include "MainComponent.h"
+#include "AudioDevice.h" // Add this include for AudioDeviceHelper
 
 enum MenuIDs
 {
@@ -38,8 +39,28 @@ MainComponent::MainComponent()
     }
     else
     {
-        // Specify the number of input and output channels
-        setAudioChannels (2, 2);
+        // Use the AudioDeviceHelper to configure and log devices
+        AudioDeviceHelper::logAllAudioDevices(deviceManager);
+        AudioDeviceHelper::configureDefaultDevice(deviceManager);
+
+        // Now set up audio channels with the configured device
+        setAudioChannels(2, 2);
+        
+        // Log additional diagnostic information after setup
+        juce::Timer::callAfterDelay(500, [this]() {
+            juce::AudioDeviceManager::AudioDeviceSetup setup;
+            deviceManager.getAudioDeviceSetup(setup);
+            
+            juce::String setupInfo = "Audio setup confirmed:\n";
+            setupInfo += "- Input device: " + setup.inputDeviceName + "\n";
+            setupInfo += "- Output device: " + setup.outputDeviceName + "\n";
+            setupInfo += "- Sample rate: " + juce::String(setup.sampleRate) + " Hz\n";
+            setupInfo += "- Buffer size: " + juce::String(setup.bufferSize) + " samples\n";
+            setupInfo += "- Active input channels: " + juce::String(setup.inputChannels.countNumberOfSetBits()) + "\n";
+            setupInfo += "- Active output channels: " + juce::String(setup.outputChannels.countNumberOfSetBits());
+            
+            juce::Logger::writeToLog(setupInfo);
+        });
     }
     
     // Apply the custom look and feel
@@ -152,6 +173,10 @@ MainComponent::~MainComponent()
 //==============================================================================
 void MainComponent::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
 {
+    // Log audio setup for debugging
+    juce::Logger::writeToLog("prepareToPlay called with sample rate: " + juce::String(sampleRate) + 
+                         ", block size: " + juce::String(samplesPerBlockExpected));
+
     // Initialize audio engine with current settings
     audioEngine.prepareToPlay(samplesPerBlockExpected, sampleRate);
     audioEngine.setBPM(currentBPM);
@@ -163,10 +188,31 @@ void MainComponent::prepareToPlay (int samplesPerBlockExpected, double sampleRat
         
     if (trackEffectsPanel != nullptr)
         trackEffectsPanel->updateEffectStates();
+        
+    // Set input gain from slider
+    audioEngine.setInputGain(static_cast<float>(inputLevelKnob.getValue()));
+    
+    // Log success message
+    juce::Logger::writeToLog("Audio initialized successfully");
 }
 
 void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill)
 {
+    // Log buffer configuration to verify it
+    static bool logOnce = true;
+    if (logOnce) {
+        juce::Logger::writeToLog("AudioBuffer: numChannels = " + juce::String(bufferToFill.buffer->getNumChannels()) + 
+                             ", numSamples = " + juce::String(bufferToFill.numSamples));
+        
+        // Check for signal on the input
+        if (bufferToFill.buffer->getNumChannels() > 0) {
+            float peakLevel = bufferToFill.buffer->getMagnitude(0, bufferToFill.startSample, bufferToFill.numSamples);
+            juce::Logger::writeToLog("Input signal peak: " + juce::String(peakLevel));
+        }
+        
+        logOnce = false;
+    }
+    
     // Let the audio engine handle all audio processing
     audioEngine.getNextAudioBlock(bufferToFill);
 }

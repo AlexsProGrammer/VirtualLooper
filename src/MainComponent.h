@@ -5,7 +5,7 @@
     Created: 4 Mar 2025
     Author:  JUCE Loop Station
 
-    Main component containing the entire application UI and audio processing
+    Main application component that contains all UI elements
 
   ==============================================================================
 */
@@ -15,9 +15,12 @@
 #include <JuceHeader.h>
 #include "AudioEngine.h"
 #include "SettingsManager.h"
-#include "UI/LoopTrackComponent.h"
 #include "UI/EffectsPanel.h"
+#include "UI/LoopTrackComponent.h"
 #include "UI/SettingsWindow.h"
+
+// Forward declaration of the AudioDeviceHelper class
+class AudioDeviceHelper;
 
 //==============================================================================
 // Custom LookAndFeel class to support theme changes

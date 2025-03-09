@@ -70,7 +70,7 @@ AudioEngine::~AudioEngine()
 }
 
 // Initialize debug logging flag
-bool AudioEngine::enableDebugLogging = false;
+bool AudioEngine::enableDebugLogging = true;
 
 //==============================================================================
 void AudioEngine::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
@@ -132,192 +132,177 @@ void AudioEngine::generateMetronomeSamples()
 
 void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill)
 {
-    // Enable debug logging for troubleshooting
-    enableDebugLogging = true;
-
-    auto* outL = bufferToFill.buffer->getWritePointer(0, bufferToFill.startSample);
-    auto* outR = bufferToFill.buffer->getWritePointer(1, bufferToFill.startSample);
-    
-    // Clear output buffer
+    // Clear output buffer first
     bufferToFill.clearActiveBufferRegion();
+    
+    // Get direct pointers to output channels (bufferToFill may have more than 2 channels)
+    float* outL = nullptr;
+    float* outR = nullptr;
+    
+    if (bufferToFill.buffer->getNumChannels() > 0)
+        outL = bufferToFill.buffer->getWritePointer(0, bufferToFill.startSample);
+    
+    if (bufferToFill.buffer->getNumChannels() > 1)
+        outR = bufferToFill.buffer->getWritePointer(1, bufferToFill.startSample);
+    
+    // Safety check - need at least one output channel
+    if (outL == nullptr) {
+        juce::Logger::writeToLog("ERROR: No output channels available!");
+        return;
+    }
     
     // Debug logging for input signal
     if (enableDebugLogging)
     {
-        float inPeakL = 0.0f;
-        float inPeakR = 0.0f;
-        
-        if (bufferToFill.buffer->getNumChannels() >= 2) {
-            inPeakL = bufferToFill.buffer->getMagnitude(0, bufferToFill.startSample, bufferToFill.numSamples);
-            inPeakR = bufferToFill.buffer->getMagnitude(1, bufferToFill.startSample, bufferToFill.numSamples);
+        if (bufferToFill.buffer->getNumChannels() >= 1) {
+            float inPeakL = bufferToFill.buffer->getMagnitude(0, bufferToFill.startSample, bufferToFill.numSamples);
             
-            if (inPeakL > 0.01f || inPeakR > 0.01f) {
-                juce::Logger::writeToLog("Input peaks: L=" + juce::String(inPeakL) + 
-                                     ", R=" + juce::String(inPeakR));
+            if (inPeakL > 0.01f) {
+                juce::Logger::writeToLog("Input peak level: " + juce::String(inPeakL));
             }
         }
     }
     
-    // Get input if available
-    float* inL = nullptr;
-    float* inR = nullptr;
-    if (bufferToFill.buffer->getNumChannels() >= 2)
-    {
-        inL = const_cast<float*>(bufferToFill.buffer->getReadPointer(0, bufferToFill.startSample));
-        inR = const_cast<float*>(bufferToFill.buffer->getReadPointer(1, bufferToFill.startSample));
-    }
-    
-    // CRITICAL FIX: Create a separate buffer for input processing - don't modify the original input
+    // Create a separate input buffer for processing
     juce::AudioBuffer<float> inputBuffer(2, bufferToFill.numSamples);
+    inputBuffer.clear();
     
-    // If we have input, copy it to our input buffer
-    if (inL != nullptr && inR != nullptr)
+    // Copy input data, if available
+    for (int ch = 0; ch < juce::jmin(2, bufferToFill.buffer->getNumChannels()); ++ch)
     {
-        // Copy input to temporary buffer with input gain applied
+        float* dest = inputBuffer.getWritePointer(ch);
+        const float* src = bufferToFill.buffer->getReadPointer(ch, bufferToFill.startSample);
+        
+        // Apply input gain while copying
         for (int i = 0; i < bufferToFill.numSamples; ++i)
         {
-            inputBuffer.setSample(0, i, inL[i] * inputGain);
-            inputBuffer.setSample(1, i, inR[i] * inputGain);
-        }
-        
-        // Add debug logging to check input levels after gain
-        if (enableDebugLogging) {
-            float gainedPeakL = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
-            float gainedPeakR = inputBuffer.getMagnitude(1, 0, bufferToFill.numSamples);
-            
-            if (gainedPeakL > 0.01f || gainedPeakR > 0.01f) {
-                juce::Logger::writeToLog("Input after gain: L=" + juce::String(gainedPeakL) + 
-                                     ", R=" + juce::String(gainedPeakR));
-            }
-        }
-        
-        // Apply input effects (if enabled)
-        inputEffects.process(inputBuffer);
-        
-        // Debug logging after effects
-        if (enableDebugLogging) {
-            float postEffectPeakL = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
-            float postEffectPeakR = inputBuffer.getMagnitude(1, 0, bufferToFill.numSamples);
-            
-            if (postEffectPeakL > 0.01f || postEffectPeakR > 0.01f) {
-                juce::Logger::writeToLog("Input after effects: L=" + juce::String(postEffectPeakL) + 
-                                     ", R=" + juce::String(postEffectPeakR));
-            }
-        }
-        
-        // Process each track for recording
-        for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
-        {
-            // CRITICAL FIX: Ensure recording works
-            if (loopTracks[trackIndex]->isRecording())
-            {
-                // Create a copy of the input buffer for this track to avoid interference
-                juce::AudioBuffer<float> trackInputBuffer(2, bufferToFill.numSamples);
-                trackInputBuffer.makeCopyOf(inputBuffer);
-
-                // Record the processed input
-                loopTracks[trackIndex]->processRecording(trackInputBuffer, bufferToFill.numSamples);
-                
-                if (enableDebugLogging) {
-                    juce::Logger::writeToLog("Recording to track " + juce::String(trackIndex + 1));
-                }
-            }
-            
-            // Handle input monitoring
-            if (loopTracks[trackIndex]->isInputMonitoringEnabled())
-            {
-                float volume = loopTracks[trackIndex]->getVolume();
-                float pan = loopTracks[trackIndex]->getPan();
-                
-                // Calculate pan gains
-                float leftGain = volume * (1.0f - std::max(0.0f, pan));
-                float rightGain = volume * (1.0f + std::min(0.0f, pan));
-                
-                // Mix input monitoring to output
-                for (int i = 0; i < bufferToFill.numSamples; ++i)
-                {
-                    outL[i] += inputBuffer.getSample(0, i) * leftGain;
-                    outR[i] += inputBuffer.getSample(1, i) * rightGain;
-                }
-                
-                if (enableDebugLogging) {
-                    juce::Logger::writeToLog("Monitoring input on track " + juce::String(trackIndex + 1));
-                }
-            }
+            dest[i] = src[i] * inputGain;
         }
     }
     
-    // CRITICAL FIX - Process each track for playback
+    // Debug log input levels
+    float inputLevel = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
+    if (enableDebugLogging && inputLevel > 0.01f) {
+        juce::Logger::writeToLog("Input buffer after copy: " + juce::String(inputLevel));
+    }
+    
+    // Process input buffer through input effects
+    inputEffects.process(inputBuffer);
+    
+    // Debug log post-effect input level
+    float postEffectLevel = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
+    if (enableDebugLogging && postEffectLevel > 0.01f) {
+        juce::Logger::writeToLog("Input after effects: " + juce::String(postEffectLevel));
+    }
+    
+    // Create a buffer for mixed output
+    juce::AudioBuffer<float> outputBuffer(2, bufferToFill.numSamples);
+    outputBuffer.clear();
+    
+    // Process recording for each track
     for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
     {
+        // Record input to tracks that are in recording mode
+        if (loopTracks[trackIndex]->isRecording())
+        {
+            // This will handle both regular recording and overdubbing
+            loopTracks[trackIndex]->processRecording(inputBuffer, bufferToFill.numSamples);
+            
+            if (enableDebugLogging) {
+                juce::Logger::writeToLog("Recording input to track " + juce::String(trackIndex + 1));
+            }
+        }
+        
+        // Handle input monitoring
+        if (loopTracks[trackIndex]->isInputMonitoringEnabled())
+        {
+            // Create a monitored input buffer
+            juce::AudioBuffer<float> monitorBuffer(2, bufferToFill.numSamples);
+            monitorBuffer.makeCopyOf(inputBuffer);
+            
+            // Apply track volume
+            float vol = loopTracks[trackIndex]->getVolume();
+            monitorBuffer.applyGain(vol);
+            
+            // Apply pan for stereo input monitoring
+            if (monitorBuffer.getNumChannels() == 2)
+            {
+                float pan = loopTracks[trackIndex]->getPan();
+                float leftGain = (pan <= 0.0f) ? 1.0f : (1.0f - pan);
+                float rightGain = (pan >= 0.0f) ? 1.0f : (1.0f + pan);
+                
+                monitorBuffer.applyGain(0, 0, bufferToFill.numSamples, leftGain);
+                monitorBuffer.applyGain(1, 0, bufferToFill.numSamples, rightGain);
+            }
+            
+            // Add monitored input to output
+            for (int ch = 0; ch < outputBuffer.getNumChannels(); ++ch)
+            {
+                outputBuffer.addFrom(ch, 0, monitorBuffer, ch, 0, bufferToFill.numSamples);
+            }
+        }
+        
+        // Process playback for each track
         if (loopTracks[trackIndex]->isPlaying())
         {
-            // Create a track-specific buffer for output and clear it
+            // Create a separate buffer for this track
             juce::AudioBuffer<float> trackBuffer(2, bufferToFill.numSamples);
             trackBuffer.clear();
             
-            // Get playback from the track
+            // Get audio from the track
             loopTracks[trackIndex]->processPlayback(trackBuffer, bufferToFill.numSamples);
             
-            // Check if there's actually audio in the buffer
+            // Debug log the level from this track
             if (enableDebugLogging)
             {
-                float trackPeakL = trackBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
-                float trackPeakR = trackBuffer.getMagnitude(1, 0, bufferToFill.numSamples);
-                
-                juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
-                                   " playback peaks: L=" + juce::String(trackPeakL) + 
-                                   ", R=" + juce::String(trackPeakR));
+                float level = trackBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
+                if (level > 0.01f) {
+                    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                                         " playback level: " + juce::String(level));
+                }
             }
             
-            // Apply track effects using the track's own effects processor, not the shared one
-            // This is a critical fix - we need to use the correct effects processor
+            // Apply track effects
             trackEffects[trackIndex]->process(trackBuffer);
             
-            // Get track settings
-            float volume = loopTracks[trackIndex]->getVolume();
-            float pan = loopTracks[trackIndex]->getPan();
-            
-            // Apply volume and pan directly for debugging simplicity
-            float leftGain = volume * (1.0f - std::max(0.0f, pan));
-            float rightGain = volume * (1.0f + std::min(0.0f, pan));
-            
-            // Mix track into output
-            for (int i = 0; i < bufferToFill.numSamples; ++i)
+            // Mix track into output buffer
+            for (int ch = 0; ch < outputBuffer.getNumChannels(); ++ch)
             {
-                outL[i] += trackBuffer.getSample(0, i) * leftGain;
-                outR[i] += trackBuffer.getSample(1, i) * rightGain;
+                outputBuffer.addFrom(ch, 0, trackBuffer, ch, 0, bufferToFill.numSamples);
             }
         }
     }
     
     // Process metronome if active
     if (metronomeActive)
-        processMetronome(*bufferToFill.buffer, bufferToFill.numSamples);
-    
-    // Apply main volume last
-    for (int i = 0; i < bufferToFill.numSamples; ++i)
     {
-        outL[i] *= mainVolume;
-        outR[i] *= mainVolume;
+        processMetronome(outputBuffer, bufferToFill.numSamples);
     }
     
-    // Debug logging for final output
-    if (enableDebugLogging)
+    // Apply main volume to output buffer
+    outputBuffer.applyGain(mainVolume);
+    
+    // Copy mixed output to actual output buffer
+    for (int ch = 0; ch < juce::jmin(2, bufferToFill.buffer->getNumChannels()); ++ch)
     {
-        float outPeakL = 0.0f;
-        float outPeakR = 0.0f;
+        float* outData = bufferToFill.buffer->getWritePointer(ch, bufferToFill.startSample);
+        const float* srcData = outputBuffer.getReadPointer(ch);
         
         for (int i = 0; i < bufferToFill.numSamples; ++i)
         {
-            outPeakL = juce::jmax(outPeakL, std::abs(outL[i]));
-            outPeakR = juce::jmax(outPeakR, std::abs(outR[i]));
+            outData[i] = srcData[i];
         }
-        
-        juce::Logger::writeToLog("Final output peaks: L=" + juce::String(outPeakL) + 
-                             ", R=" + juce::String(outPeakR));
     }
-
+    
+    // Debug log the output level
+    if (enableDebugLogging)
+    {
+        float outLevel = outputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
+        if (outLevel > 0.01f) {
+            juce::Logger::writeToLog("Final output level: " + juce::String(outLevel));
+        }
+    }
+    
     samplePosition += bufferToFill.numSamples;
 }
 

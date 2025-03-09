@@ -327,88 +327,53 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer, in
 
 void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numSamples)
 {
-    // CRITICAL FIX: Early return if no content or not playing
-    if (!playing || !hasRecordedContent)
+    // Safety checks
+    if (!playing || !hasRecordedContent || loopBuffer.getNumSamples() == 0)
     {
-        juce::Logger::writeToLog("Not playing or no content to play");
-        return;
-    }
-    
-    const int numOutputChannels = outputBuffer.getNumChannels();
-    
-    // CRITICAL FIX: Make sure there's actually data to play
-    if (loopBuffer.getNumSamples() == 0)
-    {
-        juce::Logger::writeToLog("Loop buffer is empty - cannot playback!");
-        return;
-    }
-    
-    // Create a temporary buffer for processing that matches output channel count
-    juce::AudioBuffer<float> tempBuffer(numOutputChannels, numSamples);
-    tempBuffer.clear(); // Start with silence
-    
-    // Copy samples from loop buffer to temp buffer
-    for (int channel = 0; channel < numOutputChannels && channel < loopBuffer.getNumChannels(); ++channel)
-    {
-        float* tempData = tempBuffer.getWritePointer(channel);
-        const float* loopData = loopBuffer.getReadPointer(channel);
-        
-        if (loopData == nullptr)
-        {
-            juce::Logger::writeToLog("Error: Null loop data pointer!");
-            continue;
+        if (playing) {
+            juce::Logger::writeToLog("Warning: Track is playing but has no content");
         }
+        return;
+    }
+    
+    // Defensive bounds checking
+    if (loopLengthInSamples <= 0)
+    {
+        juce::Logger::writeToLog("Error: Invalid loop length: " + juce::String(loopLengthInSamples));
+        return;
+    }
+    
+    // Direct copy method without temp buffer
+    for (int channel = 0; channel < juce::jmin(loopBuffer.getNumChannels(), outputBuffer.getNumChannels()); ++channel)
+    {
+        float* outData = outputBuffer.getWritePointer(channel);
+        const float* loopData = loopBuffer.getReadPointer(channel);
         
         for (int i = 0; i < numSamples; ++i)
         {
             int readPos = (playPosition + i) % loopLengthInSamples;
             
-            // Safety check for buffer overrun
+            // Safety check for buffer access
             if (readPos >= 0 && readPos < loopBuffer.getNumSamples())
             {
-                tempData[i] = loopData[readPos];
-            }
-            else
-            {
-                juce::Logger::writeToLog("Buffer overrun prevented: " + juce::String(readPos) + 
-                                    " of " + juce::String(loopBuffer.getNumSamples()));
-                tempData[i] = 0.0f;
+                outData[i] = loopData[readPos] * volume; // Apply volume directly
             }
         }
     }
     
-    // Debug log raw playback level
-    float rawPlaybackLevel = tempBuffer.getMagnitude(0, 0, numSamples);
-    juce::Logger::writeToLog("Raw playback level: " + juce::String(rawPlaybackLevel));
-    
-    // CRITICAL FIX: Don't apply effects during playback - this is now handled in AudioEngine
-    // Instead, just apply volume directly here
-    tempBuffer.applyGain(volume);
-    
-    // Log post-volume level
-    float processedLevel = tempBuffer.getMagnitude(0, 0, numSamples);
-    juce::Logger::writeToLog("Post-volume playback level: " + juce::String(processedLevel));
-    
-    // CRITICAL FIX: Copy the audio to the output buffer (was using += before which is right for mixing,
-    // but the output buffer should start empty)
-    for (int channel = 0; channel < numOutputChannels && channel < tempBuffer.getNumChannels(); ++channel)
-    {
-        float* outData = outputBuffer.getWritePointer(channel);
-        const float* tempData = tempBuffer.getReadPointer(channel);
-        
-        // Simply copy the data since the output buffer should be empty
-        for (int i = 0; i < numSamples; ++i)
-        {
-            outData[i] = tempData[i];
-        }
-    }
-    
-    // Apply panning
-    if (numOutputChannels >= 2)
+    // Apply panning if stereo
+    if (outputBuffer.getNumChannels() >= 2)
     {
         applyPanToBuffer(outputBuffer.getWritePointer(0),
-                       outputBuffer.getWritePointer(1),
-                       numSamples);
+                         outputBuffer.getWritePointer(1),
+                         numSamples);
+    }
+    
+    // Debug logging
+    float outputLevel = outputBuffer.getMagnitude(0, 0, numSamples);
+    if (outputLevel > 0.01f)
+    {
+        juce::Logger::writeToLog("Track playback level: " + juce::String(outputLevel));
     }
     
     // Update play position
