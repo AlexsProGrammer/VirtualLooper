@@ -12,6 +12,9 @@
 
 #include "AudioEngine.h"
 #include "SettingsManager.h"
+#include "LoopTrack.h"
+#include "EffectsProcessor.h"
+#include <array>
 
 //==============================================================================
 AudioEngine::AudioEngine()
@@ -38,7 +41,7 @@ AudioEngine::AudioEngine()
     // Initialize loop tracks with settings loaded from the settings manager
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
-        loopTracks[i].reset(new LoopTrack());
+        loopTracks[i] = std::make_unique<LoopTrack>();
         
         // Apply all default track settings
         int defaultBeats = settingsManager.getDefaultTrackLoopLengthInBeats();
@@ -51,11 +54,19 @@ AudioEngine::AudioEngine()
         loopTracks[i]->setVolume(defaultVolume);
         loopTracks[i]->setPan(defaultPan);
         loopTracks[i]->setSynchronizedToTempo(defaultSyncToTempo);
+        
+        // Explicitly call clear() to ensure proper initialization
+        loopTracks[i]->clear();
     }
+
+    // Initialize trackEffects
+    for (int i = 0; i < NUM_TRACKS; ++i)
+        trackEffects[i] = std::make_unique<EffectsProcessor>();
 }
 
 AudioEngine::~AudioEngine()
 {
+    releaseResources();
 }
 
 //==============================================================================
@@ -78,7 +89,8 @@ void AudioEngine::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
     
     // Prepare effects processors
     inputEffects.prepareToPlay(samplesPerBlockExpected, sampleRate);
-    trackEffects.prepareToPlay(samplesPerBlockExpected, sampleRate);
+    for (auto& fx : trackEffects)
+        fx->prepareToPlay(samplesPerBlockExpected, sampleRate);
     
     // Reset sample position
     samplePosition = 0;
@@ -117,59 +129,103 @@ void AudioEngine::generateMetronomeSamples()
 
 void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill)
 {
-    auto& buffer = *bufferToFill.buffer;
+    auto* outL = bufferToFill.buffer->getWritePointer(0, bufferToFill.startSample);
+    auto* outR = bufferToFill.buffer->getWritePointer(1, bufferToFill.startSample);
     
-    // Create a copy of the input buffer BEFORE clearing
-    juce::AudioBuffer<float> inputBuffer;
-    inputBuffer.makeCopyOf(buffer);
+    // Clear output buffer
+    bufferToFill.clearActiveBufferRegion();
     
-    // Clear the output buffer
-    buffer.clear();
-    
-    // Apply input gain
-    for (int channel = 0; channel < inputBuffer.getNumChannels(); ++channel)
+    // Get input if available
+    float* inL = nullptr;
+    float* inR = nullptr;
+    if (bufferToFill.buffer->getNumChannels() > 1)
     {
-        inputBuffer.applyGain(channel, 0, inputBuffer.getNumSamples(), inputGain);
+        inL = const_cast<float*>(bufferToFill.buffer->getReadPointer(0, bufferToFill.startSample));
+        inR = const_cast<float*>(bufferToFill.buffer->getReadPointer(1, bufferToFill.startSample));
     }
     
-    // Process input effects
-    inputEffects.process(inputBuffer);
-    
-    // Process each loop track
-    juce::AudioBuffer<float> trackMixBuffer;
-    trackMixBuffer.setSize(buffer.getNumChannels(), buffer.getNumSamples(), false, true, true);
-    trackMixBuffer.clear();
-    
-    for (auto& track : loopTracks)
+    // Process input through input effects if recording
+    if (inL != nullptr && inR != nullptr)
     {
-        // Process recording if active
-        track->processRecording(inputBuffer);
+        // Create temporary buffer for input processing
+        juce::AudioBuffer<float> inputBuffer(2, bufferToFill.numSamples);
         
-        // Mix track playback into the track mix buffer
-        track->processPlayback(trackMixBuffer);
+        // Copy input to temporary buffer with input gain applied
+        for (int i = 0; i < bufferToFill.numSamples; ++i)
+        {
+            inputBuffer.setSample(0, i, inL[i] * inputGain);
+            inputBuffer.setSample(1, i, inR[i] * inputGain);
+        }
+        
+        // Process input through effects
+        inputEffects.process(inputBuffer);
+        
+        // Use processed input for recording and monitoring
+        for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
+        {
+            if (loopTracks[trackIndex]->isRecording())
+            {
+                // Record the processed input
+                loopTracks[trackIndex]->processRecording(inputBuffer, bufferToFill.numSamples);
+            }
+            
+            if (loopTracks[trackIndex]->isInputMonitoringEnabled())
+            {
+                // Monitor the processed input
+                float volume = loopTracks[trackIndex]->getVolume();
+                float pan = loopTracks[trackIndex]->getPan();
+                
+                for (int i = 0; i < bufferToFill.numSamples; ++i)
+                {
+                    float leftGain = volume * (1.0f - pan);
+                    float rightGain = volume * (1.0f + pan);
+                    
+                    outL[i] += inputBuffer.getSample(0, i) * leftGain;
+                    outR[i] += inputBuffer.getSample(1, i) * rightGain;
+                }
+            }
+        }
     }
     
-    // Apply track effects to the mixed track buffer
-    trackEffects.process(trackMixBuffer);
-    
-    // Mix track buffer into the main output buffer
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+    // Process each track
+    for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
     {
-        // Add processed tracks to output
-        buffer.addFrom(channel, 0, trackMixBuffer, channel, 0, buffer.getNumSamples());
+        if (loopTracks[trackIndex]->isPlaying())
+        {
+            // Get track's audio for this block
+            juce::AudioBuffer<float> trackBuffer(2, bufferToFill.numSamples);
+            loopTracks[trackIndex]->processPlayback(trackBuffer, bufferToFill.numSamples);
+            
+            // Process through track effects
+            trackEffects[trackIndex]->process(trackBuffer);
+            
+            // Mix into output with volume and pan
+            float volume = loopTracks[trackIndex]->getVolume();
+            float pan = loopTracks[trackIndex]->getPan();
+            
+            for (int i = 0; i < bufferToFill.numSamples; ++i)
+            {
+                float leftGain = volume * (1.0f - pan);
+                float rightGain = volume * (1.0f + pan);
+                
+                outL[i] += trackBuffer.getSample(0, i) * leftGain;
+                outR[i] += trackBuffer.getSample(1, i) * rightGain;
+            }
+        }
     }
     
-    // Add metronome clicks if active
+    // Process metronome if active
     if (metronomeActive)
-    {
-        processMetronome(buffer, buffer.getNumSamples());
-    }
+        processMetronome(*bufferToFill.buffer, bufferToFill.numSamples);
     
     // Apply main volume
-    buffer.applyGain(mainVolume);
-    
-    // Update sample position
-    samplePosition += buffer.getNumSamples();
+    for (int i = 0; i < bufferToFill.numSamples; ++i)
+    {
+        outL[i] *= mainVolume;
+        outR[i] *= mainVolume;
+    }
+
+    samplePosition += bufferToFill.numSamples;
 }
 
 void AudioEngine::processMetronome(juce::AudioBuffer<float>& buffer, int numSamples)
@@ -220,7 +276,8 @@ void AudioEngine::releaseResources()
     
     // Release resources for effects processors
     inputEffects.releaseResources();
-    trackEffects.releaseResources();
+    for (auto& fx : trackEffects)
+        fx->releaseResources();
 }
 
 //==============================================================================
@@ -228,7 +285,17 @@ bool AudioEngine::startRecording(int trackIndex)
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
     {
-        return loopTracks[trackIndex]->startRecording(bpm, currentSampleRate);
+        // If track is already playing, this is an overdub request
+        bool isOverdub = loopTracks[trackIndex]->isPlaying();
+        
+        if (isOverdub) {
+            // For overdubbing, we need special handling
+            loopTracks[trackIndex]->startOverdubbing();
+            return true;
+        } else {
+            // Normal recording start
+            return loopTracks[trackIndex]->startRecording(bpm, currentSampleRate);
+        }
     }
     return false;
 }
@@ -237,13 +304,70 @@ void AudioEngine::stopRecording(int trackIndex)
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
     {
-        // If the loop is not finished, fill remaining region with silence.
-        if (!loopTracks[trackIndex]->isLoopFinished())
-        {
-            loopTracks[trackIndex]->fillRemainingWithSilence(); // NEW: Ensure silence is appended
+        // Check if this is actually an overdub operation being stopped
+        bool wasOverdubbing = loopTracks[trackIndex]->isOverdubbing();
+        
+        if (wasOverdubbing) {
+            // Stop overdubbing specifically
+            loopTracks[trackIndex]->stopOverdubbing();
+        } else {
+            // Regular recording stop
+            if (!loopTracks[trackIndex]->isLoopFinished()) {
+                loopTracks[trackIndex]->fillRemainingWithSilence();
+            }
+            loopTracks[trackIndex]->stopRecording();
         }
-        loopTracks[trackIndex]->stopRecording();
     }
+}
+
+void AudioEngine::earlyStopRecordingAndPlay(int trackIndex)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        // 1. Stop recording but maintain position
+        loopTracks[trackIndex]->stopRecordingButMaintainPosition();
+        
+        // 2. Fill the rest of the loop with silence
+        loopTracks[trackIndex]->fillRemainingWithSilence();
+        
+        // 3. Mark loop as complete and ready for playback
+        loopTracks[trackIndex]->completeLoopCycle();
+        
+        // 4. Start playback
+        loopTracks[trackIndex]->startPlayback();
+    }
+}
+
+void AudioEngine::startOverdubbingAfterRecording(int trackIndex)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        // Make sure the loop is properly finished
+        loopTracks[trackIndex]->completeLoopCycle();
+        
+        // Stop recording but maintain state
+        loopTracks[trackIndex]->stopRecordingButMaintainPosition();
+        
+        // Start playback if not already playing
+        if (!loopTracks[trackIndex]->isPlaying()) {
+            loopTracks[trackIndex]->startPlayback();
+        }
+        
+        // Small delay to ensure state consistency before overdubbing
+        juce::Timer::callAfterDelay(5, [this, trackIndex]() {
+            // Start overdubbing
+            loopTracks[trackIndex]->startOverdubbing();
+        });
+    }
+}
+
+bool AudioEngine::isTrackOverdubbing(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->isOverdubbing();
+    }
+    return false;
 }
 
 void AudioEngine::startPlayback(int trackIndex)
@@ -393,19 +517,9 @@ void AudioEngine::enableInputEffect(EffectType effect, bool enable)
     inputEffects.enableEffect(effect, enable);
 }
 
-void AudioEngine::enableTrackEffect(EffectType effect, bool enable)
-{
-    trackEffects.enableEffect(effect, enable);
-}
-
 bool AudioEngine::isInputEffectEnabled(EffectType effect) const
 {
     return inputEffects.isEffectEnabled(effect);
-}
-
-bool AudioEngine::isTrackEffectEnabled(EffectType effect) const
-{
-    return trackEffects.isEffectEnabled(effect);
 }
 
 float AudioEngine::getInputEffectParameter(EffectType effect, int paramIndex) const
@@ -413,96 +527,69 @@ float AudioEngine::getInputEffectParameter(EffectType effect, int paramIndex) co
     return inputEffects.getEffectParameter(effect, paramIndex);
 }
 
-float AudioEngine::getTrackEffectParameter(EffectType effect, int paramIndex) const
+float AudioEngine::getTrackEffectParameter(int trackIndex, EffectType effect, int paramIndex) const
 {
-    return trackEffects.getEffectParameter(effect, paramIndex);
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->getEffectParameter(effect, paramIndex); // Corrected method call
+    }
+    return 0.0f;
 }
 
+// Fix setEffectParameter for the trackEffects array
 void AudioEngine::setEffectParameter(EffectType effect, bool isInputEffect, int paramIndex, float value)
 {
     if (isInputEffect)
         inputEffects.setEffectParameter(effect, paramIndex, value);
     else
-        trackEffects.setEffectParameter(effect, paramIndex, value);
+        for (auto& fx : trackEffects) // Apply to each effect processor in the array
+            fx->setEffectParameter(effect, paramIndex, value);
+}
+
+// Add these methods to implement per-track effect control
+
+void AudioEngine::enableTrackEffect(int trackIndex, EffectType effect, bool enable)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        loopTracks[trackIndex]->enableEffect(effect, enable);
+    }
+}
+
+bool AudioEngine::isTrackEffectEnabled(int trackIndex, EffectType effect) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->isEffectEnabled(effect);
+    }
+    return false;
+}
+
+void AudioEngine::setTrackEffectParameter(int trackIndex, EffectType effect, int paramIndex, float value)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        loopTracks[trackIndex]->setEffectParameter(effect, paramIndex, value); // Corrected method call
+    }
 }
 
 //==============================================================================
 void AudioEngine::saveProject(const juce::File& file)
 {
-    // Create an XML document to save all project data
+    // Create XML and save state to it
     auto xmlProject = std::make_unique<juce::XmlElement>("JUCELoopStationProject");
+    saveState(xmlProject.get());
     
-    // Save global settings
-    auto xmlSettings = xmlProject->createNewChildElement("Settings");
-    xmlSettings->setAttribute("bpm", bpm);
-    xmlSettings->setAttribute("mainVolume", mainVolume);
-    xmlSettings->setAttribute("inputGain", inputGain); // Save input gain
-    xmlSettings->setAttribute("metronomeActive", metronomeActive);
-    xmlSettings->setAttribute("metronomeVolume", metronomeVolume);
-    
-    // Save input effects
-    auto xmlInputEffects = xmlProject->createNewChildElement("InputEffects");
-    inputEffects.saveToXml(xmlInputEffects);
-    
-    // Save track effects
-    auto xmlTrackEffects = xmlProject->createNewChildElement("TrackEffects");
-    trackEffects.saveToXml(xmlTrackEffects);
-    
-    // Save loop tracks
-    auto xmlTracks = xmlProject->createNewChildElement("Tracks");
-    for (int i = 0; i < NUM_TRACKS; ++i)
-    {
-        auto xmlTrack = xmlTracks->createNewChildElement("Track");
-        xmlTrack->setAttribute("index", i);
-        loopTracks[i]->saveToXml(xmlTrack);
-    }
-    
-    // Write the XML to file
-    xmlProject->writeToFile(file, "");
+    // Write XML to file
+    if (auto outStream = file.createOutputStream())
+        xmlProject->writeTo(*outStream);
 }
 
 void AudioEngine::loadProject(const juce::File& file)
 {
     // Parse the XML file
-    std::unique_ptr<juce::XmlElement> xmlProject = juce::XmlDocument::parse(file);
-    
-    if (xmlProject != nullptr && xmlProject->hasTagName("JUCELoopStationProject"))
-    {
-        // Load global settings
-        if (auto* xmlSettings = xmlProject->getChildByName("Settings"))
-        {
-            setBPM(xmlSettings->getIntAttribute("bpm", 120));
-            setMainVolume(xmlSettings->getDoubleAttribute("mainVolume", 0.75));
-            setInputGain(xmlSettings->getDoubleAttribute("inputGain", 0.75)); // Load input gain
-            setMetronomeActive(xmlSettings->getBoolAttribute("metronomeActive", false));
-            setMetronomeVolume(xmlSettings->getDoubleAttribute("metronomeVolume", 0.7));
-        }
-        
-        // Load input effects
-        if (auto* xmlInputEffects = xmlProject->getChildByName("InputEffects"))
-        {
-            inputEffects.loadFromXml(xmlInputEffects);
-        }
-        
-        // Load track effects
-        if (auto* xmlTrackEffects = xmlProject->getChildByName("TrackEffects"))
-        {
-            trackEffects.loadFromXml(xmlTrackEffects);
-        }
-        
-        // Load loop tracks
-        if (auto* xmlTracks = xmlProject->getChildByName("Tracks"))
-        {
-            forEachXmlChildElementWithTagName(*xmlTracks, xmlTrack, "Track")
-            {
-                int index = xmlTrack->getIntAttribute("index", -1);
-                if (index >= 0 && index < NUM_TRACKS)
-                {
-                    loopTracks[index]->loadFromXml(xmlTrack);
-                }
-            }
-        }
-    }
+    if (auto xmlProject = juce::XmlDocument::parse(file))
+        loadState(xmlProject.get());
 }
 
 void AudioEngine::exportAudio(const juce::File& file, bool isMP3)
@@ -562,28 +649,14 @@ void AudioEngine::exportAudio(const juce::File& file, bool isMP3)
         }
         
         // Apply track effects
-        trackEffects.process(mixBuffer);
+        for (auto& fx : trackEffects)
+            fx->process(mixBuffer);
         
         // Apply main volume
         mixBuffer.applyGain(mainVolume);
         
         // Write to the file
         writer->writeFromAudioSampleBuffer(mixBuffer, 0, mixBuffer.getNumSamples());
-        
-        // Clean up
-        writer.reset();
-        fileStream.reset();
-    }
-}
-
-//==============================================================================
-void AudioEngine::sliderValueChanged(juce::Slider* slider)
-{
-    // Handle slider value changes (for input level)
-    if (slider != nullptr)
-    {
-        // This assumes the slider is used for input gain
-        setInputGain(static_cast<float>(slider->getValue()));
     }
 }
 
@@ -611,45 +684,45 @@ float AudioEngine::getRecordingProgress(int trackIndex) const
 }
 
 // IMPROVED: Better sequence for early stopping without position jump
-void AudioEngine::earlyStopRecordingAndPlay(int trackIndex)
-{
-    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-    {
-        // 1. First stop recording but maintain exact position
-        loopTracks[trackIndex]->stopRecordingButMaintainPosition();
+// void AudioEngine::earlyStopRecordingAndPlay(int trackIndex)
+// {
+//     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+//     {
+//         // 1. First stop recording but maintain exact position
+//         loopTracks[trackIndex]->stopRecordingButMaintainPosition();
         
-        // 2. Fill remainder with silence but don't reset position
-        loopTracks[trackIndex]->fillRemainingWithSilence();
+//         // 2. Fill remainder with silence but don't reset position
+//         loopTracks[trackIndex]->fillRemainingWithSilence();
         
-        // 3. Mark the loop as finished to enable looping
-        loopTracks[trackIndex]->completeLoopCycle();
+//         // 3. Mark the loop as finished to enable looping
+//         loopTracks[trackIndex]->completeLoopCycle();
         
-        // 4. Start playback from the exact position where recording stopped
-        loopTracks[trackIndex]->startPlaybackFromCurrentPosition();
+//         // 4. Start playback from the exact position where recording stopped
+//         loopTracks[trackIndex]->startPlaybackFromCurrentPosition();
         
-        // Log for debugging
-        juce::Logger::writeToLog("Early stopped recording and started playback");
-    }
-}
+//         // Log for debugging
+//         juce::Logger::writeToLog("Early stopped recording and started playback");
+//     }
+// }
 
-// FIXED: Improved overdub transition for more reliable switching
-void AudioEngine::startOverdubbingAfterRecording(int trackIndex)
-{
-    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-    {
-        // Ensure the loop is properly finalized
-        loopTracks[trackIndex]->completeLoopCycle();
+// // FIXED: Improved overdub transition for more reliable switching
+// void AudioEngine::startOverdubbingAfterRecording(int trackIndex)
+// {
+//     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+//     {
+//         // Ensure the loop is properly finalized
+//         loopTracks[trackIndex]->completeLoopCycle();
         
-        // First stop recording to reset states
-        loopTracks[trackIndex]->stopRecording();
+//         // First stop recording to reset states
+//         loopTracks[trackIndex]->stopRecording();
         
-        // Then start playback
-        loopTracks[trackIndex]->startPlayback();
+//         // Then start playback
+//         loopTracks[trackIndex]->startPlayback();
         
-        // Finally, start overdubbing on top of playback
-        loopTracks[trackIndex]->startOverdubbing();
-    }
-}
+//         // Finally, start overdubbing on top of playback
+//         loopTracks[trackIndex]->startOverdubbing();
+//     }
+// }
 
 //==============================================================================
 // NEW: Track settings methods
@@ -727,4 +800,89 @@ bool AudioEngine::getTrackInputMonitoring(int trackIndex) const
         return loopTracks[trackIndex]->isInputMonitoringEnabled();
     }
     return false; // Default to false if invalid track index
+}
+
+bool AudioEngine::hasContent(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+        return loopTracks[trackIndex]->hasContent();
+    return false;
+}
+
+//==============================================================================
+void AudioEngine::processInputEffects(juce::AudioBuffer<float>& buffer)
+{
+    inputEffects.process(buffer);
+}
+
+void AudioEngine::updateTracks()
+{
+    // Called after processing each block to update track states
+    for (auto& track : loopTracks)
+    {
+        // Loop completion checks and state updates happen here
+    }
+}
+
+//==============================================================================
+void AudioEngine::saveState(juce::XmlElement* xml) const
+{
+    if (xml == nullptr)
+        return;
+        
+    // Save global settings
+    xml->setAttribute("mainVolume", mainVolume);
+    xml->setAttribute("inputGain", inputGain);
+    xml->setAttribute("bpm", bpm);
+    xml->setAttribute("metronomeActive", metronomeActive);
+    xml->setAttribute("metronomeVolume", metronomeVolume);
+    
+    // Save input effects
+    auto* inputEffectsXml = xml->createNewChildElement("InputEffects");
+    inputEffects.saveToXml(inputEffectsXml);
+    
+    // Save tracks
+    auto* tracksXml = xml->createNewChildElement("Tracks");
+    for (int i = 0; i < NUM_TRACKS; ++i)
+    {
+        auto* trackXml = tracksXml->createNewChildElement("Track");
+        trackXml->setAttribute("index", i);
+        loopTracks[i]->saveToXml(trackXml);
+    }
+}
+
+void AudioEngine::loadState(const juce::XmlElement* xml)
+{
+    if (xml == nullptr)
+	return;
+        
+    // Load global settings
+    mainVolume = static_cast<float>(xml->getDoubleAttribute("mainVolume", 0.75));
+    inputGain = static_cast<float>(xml->getDoubleAttribute("inputGain", 0.75));
+    setBPM(xml->getIntAttribute("bpm", 120)); // Use setBPM to ensure proper updates
+    metronomeActive = xml->getBoolAttribute("metronomeActive", false);
+    metronomeVolume = static_cast<float>(xml->getDoubleAttribute("metronomeVolume", 0.7));
+    
+    // Load input effects
+    if (auto* inputEffectsXml = xml->getChildByName("InputEffects"))
+    {
+        inputEffects.loadFromXml(inputEffectsXml);
+    }
+    
+    // Load tracks - modern XML iteration
+    if (auto* tracksXml = xml->getChildByName("Tracks"))
+    {
+        // Use C++11 range-based for loop with getChildIterator instead of deprecated macro
+        for (auto* trackXml : tracksXml->getChildIterator())
+        {
+            if (trackXml->hasTagName("Track"))
+            {
+                int index = trackXml->getIntAttribute("index", -1);
+                if (index >= 0 && index < NUM_TRACKS)
+                {
+                    loopTracks[index]->loadFromXml(trackXml);
+                }
+            }
+        }
+    }
 }

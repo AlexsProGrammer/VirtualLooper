@@ -11,103 +11,291 @@
 */
 
 #include "EffectsPanel.h"
+#include "LoopTrackComponent.h"
 
 //==============================================================================
-EffectsPanel::EffectsPanel(const juce::String& title, bool isInputEffects)
-    : panelTitle(title),
-      isForInputEffects(isInputEffects),
+EffectsPanel::EffectsPanel(const juce::String& name, bool forInputEffects)
+    : Component(),
+      Timer(),
+      juce::Button::Listener(),
+      juce::Slider::Listener(),
+      trackSelectionLabel("trackSelectionLabel", juce::String()),
+      panelTitle(name),
+      isForInputEffects(forInputEffects),
       audioEngine(nullptr)
 {
-    // Create effect buttons
-    auto addEffectButton = [this](const juce::String& name, EffectType type)
-    {
-        EffectButton effectButton;
-        effectButton.button = std::make_unique<juce::TextButton>(name);
-        effectButton.button->setClickingTogglesState(true);
-        effectButton.button->setColour(juce::TextButton::buttonOnColourId, juce::Colours::orange);
-        effectButton.button->addListener(this);
-        effectButton.effectType = type;
-        addAndMakeVisible(effectButton.button.get());
-        effectButtons.push_back(std::move(effectButton));
-    };
+    trackSelectionLabel.setFont(juce::Font({}, 15.0f, juce::Font::plain));
+    trackSelectionLabel.setText("No tracks selected", juce::dontSendNotification);
+    addAndMakeVisible(trackSelectionLabel);
     
-    // Add all effect buttons
-    addEffectButton("REVERB", EffectType::Reverb);
-    addEffectButton("DELAY", EffectType::Delay);
-    addEffectButton("PITCH", EffectType::PitchShift);
-    addEffectButton("FILTER", EffectType::Filter);
-    addEffectButton("DIST", EffectType::Distortion);
-    addEffectButton("CHORUS", EffectType::Chorus);
+    resetButton.setButtonText("Reset");
+    resetButton.addListener(this);
+    resetButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+    resetButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    addAndMakeVisible(resetButton);
+    
+    setupEffectControls();
+    startTimerHz(20); // 50ms update rate
+    
+    // Create the overlay component for when no tracks are selected
+    overlayComponent = std::make_unique<DisabledOverlay>();
+    addChildComponent(overlayComponent.get()); // Add as child but initially invisible
+    
+    // Initialize the overlay visibility
+    updateOverlayVisibility();
 }
 
 EffectsPanel::~EffectsPanel()
 {
+    stopTimer();
+}
+
+void EffectsPanel::setupEffectControls()
+{
+    effectControls.clear();
+    effectControls.reserve(6);
+
+    struct EffectConfig
+    {
+        EffectType type;
+        const char* name;
+        float minValue;
+        float maxValue;
+        float defaultValue;
+        int paramIndex;
+    };
+
+    const EffectConfig configs[] = {
+        { EffectType::Reverb, "Reverb", 0.0f, 1.0f, 0.0f, 0 },
+        { EffectType::Delay, "Delay", 0.0f, 1.0f, 0.0f, 0 },
+        { EffectType::PitchShift, "Pitch", -12.0f, 12.0f, 0.5f, 0 },
+        { EffectType::Filter, "Filter", 20.0f, 20000.0f, 1000.0f, 0 },
+        { EffectType::Distortion, "Drive", 0.0f, 1.0f, 0.0f, 0 },
+        { EffectType::Chorus, "Chorus", 0.0f, 1.0f, 0.0f, 0 }
+    };
+    
+    for (const auto& config : configs)
+    {
+        auto control = std::make_unique<EffectControl>();
+        control->type = config.type;
+        control->parameterIndex = config.paramIndex;
+        control->defaultValue = config.defaultValue;
+
+        // Setup knob with range
+        control->knob.setRange(config.minValue, config.maxValue);
+        control->knob.setValue(config.defaultValue, juce::dontSendNotification);
+        control->knob.setTextValueSuffix("");
+        control->knob.setActive(false); // Initialize as inactive
+        addAndMakeVisible(control->knob);
+        control->knob.addListener(this);
+        
+        // Configure the onActiveChange callback
+        control->knob.onActiveChange = [this, type=control->type, paramIdx=control->parameterIndex](bool active) {
+            if (audioEngine) {
+                if (isForInputEffects) {
+                    audioEngine->enableInputEffect(type, active);
+                } else {
+                    for (int trackIndex : selectedTrackIndices) {
+                        audioEngine->enableTrackEffect(trackIndex, type, active);
+                    }
+                    // Update compatibility status after changing effect state
+                    updateSelectedTracksCompatiblity();
+                }
+            }
+        };
+
+        // Set up label
+        control->label.setText(config.name, juce::dontSendNotification);
+        control->label.setJustificationType(juce::Justification::centred);
+        control->label.setFont(juce::Font({}, 12.0f, juce::Font::plain));
+        control->label.setColour(juce::Label::textColourId, juce::Colours::white);
+        addAndMakeVisible(control->label);
+
+        effectControls.push_back(std::move(control));
+    }
+
+    // Set default values for input effects panel and apply them to the audio engine
+    if (isForInputEffects && audioEngine)
+    {
+        // Initialize all effect parameters in the audio engine
+        for (auto& controlPtr : effectControls)
+        {
+            auto& control = *controlPtr;
+            float value = (control.type == EffectType::PitchShift) ? 0.5f : 0.0f;
+            
+            // Set the value in the UI
+            control.knob.setValue(value, juce::dontSendNotification);
+            
+            // Apply to the audio engine
+            if (audioEngine) {
+                audioEngine->setEffectParameter(control.type, true, control.parameterIndex, value);
+                audioEngine->enableInputEffect(control.type, false); // Start with all effects disabled
+            }
+        }
+    }
 }
 
 //==============================================================================
 void EffectsPanel::paint(juce::Graphics& g)
 {
-    // Draw panel background
-    g.fillAll(juce::Colour(60, 60, 60));
-    g.setColour(juce::Colours::grey);
+    // Draw a dark panel background with gradient
+    juce::ColourGradient gradient(
+        juce::Colour(40, 40, 45), 0.0f, 0.0f,
+        juce::Colour(30, 30, 35), 0.0f, static_cast<float>(getHeight()),
+        false);
+    g.setGradientFill(gradient);
+    g.fillAll();
+    
+    // Draw panel border
+    g.setColour(juce::Colours::grey.darker());
     g.drawRect(getLocalBounds(), 1);
     
     // Draw panel title
     g.setColour(juce::Colours::white);
-    g.setFont(14.0f);
-    g.drawText(panelTitle, getLocalBounds().reduced(5, 0),
-               juce::Justification::centredTop, true);
+    g.setFont(juce::Font(16.0f, juce::Font::bold));
+    g.drawText(panelTitle, getLocalBounds().reduced(10, 5),
+               juce::Justification::topLeft, true);
 }
 
 void EffectsPanel::resized()
 {
-    // Calculate button width based on available space
-    const int margin = 5;
-    int totalWidth = getWidth() - 2 * margin;
-    int numButtons = effectButtons.size();
+    auto area = getLocalBounds().reduced(10);
     
-    if (numButtons == 0)
-        return;
-        
-    int buttonWidth = totalWidth / numButtons;
+    // Title area at the top with room for selection label and reset button
+    auto titleArea = area.removeFromTop(30);
     
-    // Position buttons in a row
-    int x = margin;
-    int y = 25; // Leave space for title
-    int height = getHeight() - y - margin;
+    // Position track selection label in the top right of the title area
+    auto selectionLabelWidth = 160;
+    trackSelectionLabel.setBounds(titleArea.getRight() - selectionLabelWidth, titleArea.getY(),
+                                selectionLabelWidth, titleArea.getHeight());
     
-    for (auto& effectButton : effectButtons)
+    // Position reset button next to the selection label
+    auto resetButtonWidth = 60;
+    resetButton.setBounds(titleArea.getRight() - selectionLabelWidth - resetButtonWidth - 5, titleArea.getY() + 2,
+                         resetButtonWidth, titleArea.getHeight() - 4);
+    
+    // Add spacing after the title
+    area.removeFromTop(10);
+    
+    // Calculate the size for each knob based on available space
+    int numEffects = static_cast<int>(effectControls.size());
+    int knobWidth = (area.getWidth() - (5 * (numEffects - 1))) / numEffects;
+    
+    // Calculate knob height - leave enough space for labels above and text boxes below
+    int knobHeight = 80; // Main knob height
+    int labelHeight = 20; // Label height
+    int totalItemHeight = labelHeight + knobHeight;
+    
+    // Move whole control area higher to prevent clipping at bottom
+    auto controlArea = area.removeFromTop(totalItemHeight + 15); // Add extra space at bottom
+    
+    for (int i = 0; i < numEffects; ++i)
     {
-        effectButton.button->setBounds(x, y, buttonWidth - 2, height);
-        x += buttonWidth;
+        auto& control = *effectControls[i];
+        
+        // Position for this control set
+        int x = i * (knobWidth + 5);
+        
+        // Position label ABOVE the knob
+        control.label.setBounds(controlArea.getX() + x, 
+                             controlArea.getY(),
+                             knobWidth, labelHeight);
+                             
+        // Position knob BELOW the label with some margin
+        control.knob.setBounds(controlArea.getX() + x,
+                            controlArea.getY() + labelHeight + 2, // Small gap after label
+                            knobWidth, knobHeight);
     }
+    
+    // Make sure the overlay covers the entire panel
+    if (overlayComponent)
+        overlayComponent->setBounds(getLocalBounds());
 }
 
 //==============================================================================
+void EffectsPanel::sliderValueChanged(juce::Slider* slider)
+{
+    if (!audioEngine)
+        return;
+
+    // Set a flag to prevent the timer from updating this control right away
+    for (auto& controlPtr : effectControls)
+    {
+        auto& control = *controlPtr;
+        if (slider == &control.knob)
+        {
+            float value = static_cast<float>(control.knob.getValue());
+            
+            // Prevent rapid updates by temporarily stopping the timer
+            stopTimer();
+            
+            if (isForInputEffects)
+            {
+                audioEngine->setEffectParameter(control.type, true, control.parameterIndex, value);
+            }
+            else
+            {
+                // Apply to all selected tracks
+                for (int trackIndex : selectedTrackIndices)
+                {
+                    audioEngine->setTrackEffectParameter(trackIndex, control.type, control.parameterIndex, value);
+                }
+                
+                // Update compatibility after changing effect parameters
+                updateSelectedTracksCompatiblity();
+            }
+            
+            // Restart timer after a short delay
+            startTimerHz(20);
+            break;
+        }
+    }
+    
+    // Request compatibility refresh after parameter change
+    requestTrackCompatibilityRefresh();
+}
+
 void EffectsPanel::buttonClicked(juce::Button* button)
 {
-    if (audioEngine == nullptr)
+    if (button == &resetButton)
+    {
+        resetEffectsToDefault();
+    }
+}
+
+void EffectsPanel::resetEffectsToDefault()
+{
+    if (!audioEngine)
         return;
         
-    // Find which effect button was clicked
-    for (auto& effectButton : effectButtons)
+    // Reset each effect to default value and disabled state
+    for (auto& controlPtr : effectControls)
     {
-        if (effectButton.button.get() == button)
+        auto& control = *controlPtr;
+        
+        // Reset to default value
+        control.knob.setValue(control.defaultValue, juce::dontSendNotification);
+        
+        // Disable the effect
+        control.knob.setActive(false);
+        
+        // Apply changes to audio engine
+        if (isForInputEffects)
         {
-            EffectType effectType = effectButton.effectType;
-            bool enabled = button->getToggleState();
+            audioEngine->enableInputEffect(control.type, false);
+            audioEngine->setEffectParameter(control.type, true, control.parameterIndex, control.defaultValue);
+        }
+        else
+        {
+            for (int trackIndex : selectedTrackIndices)
+            {
+                audioEngine->enableTrackEffect(trackIndex, control.type, false);
+                audioEngine->setTrackEffectParameter(trackIndex, control.type, 
+                                                  control.parameterIndex, control.defaultValue);
+            }
             
-            // Toggle the effect in the audio engine
-            if (isForInputEffects)
-                audioEngine->enableInputEffect(effectType, enabled);
-            else
-                audioEngine->enableTrackEffect(effectType, enabled);
-                
-            // If the button is enabled, show a dialog for effect parameters
-            if (enabled)
-                showEffectParametersDialog(effectType);
-                
-            break;
+            // Update compatibility after resetting
+            updateSelectedTracksCompatiblity();
         }
     }
 }
@@ -116,222 +304,295 @@ void EffectsPanel::buttonClicked(juce::Button* button)
 void EffectsPanel::connectToAudioEngine(AudioEngine* engine)
 {
     audioEngine = engine;
+    
+    // Apply initial values to audio engine when connected
+    if (isForInputEffects && audioEngine)
+    {
+        for (auto& controlPtr : effectControls)
+        {
+            auto& control = *controlPtr;
+            float value = (control.type == EffectType::PitchShift) ? 0.5f : 0.0f;
+            
+            // Apply to the audio engine
+            audioEngine->setEffectParameter(control.type, true, control.parameterIndex, value);
+            audioEngine->enableInputEffect(control.type, false);
+        }
+    }
+    
     updateEffectStates();
 }
 
-void EffectsPanel::updateEffectStates()
+//==============================================================================
+void EffectsPanel::timerCallback()
 {
-    if (audioEngine == nullptr)
+    if (!audioEngine)
         return;
-        
-    // Update all button toggle states from the audio engine
-    for (auto& effectButton : effectButtons)
+
+    if (isForInputEffects || !selectedTrackIndices.empty())
     {
-        bool isEnabled = false;
-        
-        if (isForInputEffects)
-            isEnabled = audioEngine->isInputEffectEnabled(effectButton.effectType);
-        else
-            isEnabled = audioEngine->isTrackEffectEnabled(effectButton.effectType);
-            
-        effectButton.button->setToggleState(isEnabled, juce::dontSendNotification);
+        updateEffectStates();
     }
 }
 
 //==============================================================================
-void EffectsPanel::showEffectParametersDialog(EffectType effectType)
+void EffectsPanel::setSelectedTracks(const std::vector<int>& trackIndices)
 {
-    // Create dialog window with options for this effect
-    juce::DialogWindow::LaunchOptions options;
-    juce::String effectName;
-    
-    // Get effect name
-    switch (effectType)
+    selectedTrackIndices = trackIndices;
+    updateTrackSelectionLabel();
+    loadSelectedTrackEffects();
+    updateOverlayVisibility();
+}
+
+void EffectsPanel::clearTrackSelection()
+{
+    selectedTrackIndices.clear();
+    updateTrackSelectionLabel();
+    updateEffectStates();
+    updateOverlayVisibility();
+}
+
+void EffectsPanel::updateTrackSelectionLabel()
+{
+    if (isForInputEffects)
     {
-        case EffectType::Reverb:
-            effectName = "Reverb";
-            break;
-        case EffectType::Delay:
-            effectName = "Delay";
-            break;
-        case EffectType::PitchShift:
-            effectName = "Pitch Shift";
-            break;
-        case EffectType::Filter:
-            effectName = "Filter";
-            break;
-        case EffectType::Distortion:
-            effectName = "Distortion";
-            break;
-        case EffectType::Chorus:
-            effectName = "Chorus";
-            break;
-        default:
-            effectName = "Effect";
-            break;
+        trackSelectionLabel.setText("Input Effects", juce::dontSendNotification);
     }
-    
-    options.dialogTitle = effectName + " Parameters";
-    
-    // Create content component for the dialog
-    auto content = std::make_unique<juce::Component>();
-    
-    // Add appropriate controls based on effect type
-    std::vector<std::unique_ptr<juce::Slider>> sliders;
-    std::vector<std::unique_ptr<juce::Label>> labels;
-    std::vector<std::unique_ptr<juce::ComboBox>> comboBoxes;
-    
-    int yPos = 20;
-    const int sliderHeight = 24;
-    const int controlSpacing = 40;
-    
-    auto addSlider = [&](const juce::String& name, int paramIndex, float minValue, float maxValue, float defaultValue, const juce::String& suffix = "")
+    else if (selectedTrackIndices.empty())
     {
-        auto slider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-        auto label = std::make_unique<juce::Label>("", name + ":");
+        trackSelectionLabel.setText("No tracks selected", juce::dontSendNotification);
+    }
+    else if (selectedTrackIndices.size() == 1)
+    {
+        trackSelectionLabel.setText("Track " + juce::String(selectedTrackIndices[0] + 1), 
+                                  juce::dontSendNotification);
+    }
+    else
+    {
+        trackSelectionLabel.setText(juce::String(selectedTrackIndices.size()) + " tracks selected",
+                                  juce::dontSendNotification);
+    }
+}
+
+bool EffectsPanel::hasSelectedTracks() const
+{
+    return !selectedTrackIndices.empty();
+}
+
+std::vector<int> EffectsPanel::getSelectedTracks() const
+{
+    return selectedTrackIndices;
+}
+
+//==============================================================================
+bool EffectsPanel::hasActiveEffects() const
+{
+    if (!audioEngine)
+        return false;
         
-        slider->setRange(minValue, maxValue);
-        
-        // Get current value from audio engine if available
-        if (audioEngine != nullptr)
+    for (const auto& controlPtr : effectControls)
+    {
+        auto& control = *controlPtr;
+        if (isForInputEffects)
         {
-            float value = isForInputEffects ? 
-                audioEngine->getInputEffectParameter(effectType, paramIndex) :
-                audioEngine->getTrackEffectParameter(effectType, paramIndex);
-                
-            slider->setValue(value, juce::dontSendNotification);
+            if (audioEngine->isInputEffectEnabled(control.type))
+                return true;
         }
         else
         {
-            slider->setValue(defaultValue, juce::dontSendNotification);
-        }
-        
-        if (suffix.isNotEmpty())
-            slider->setTextValueSuffix(" " + suffix);
-            
-        slider->setBounds(120, yPos, 160, sliderHeight);
-        label->attachToComponent(slider.get(), true);
-        
-        content->addAndMakeVisible(slider.get());
-        content->addAndMakeVisible(label.get());
-        
-        // Set callback to update parameter when slider changes
-        if (audioEngine != nullptr)
-        {
-            slider->onValueChange = [this, effectType, paramIndex, slider = slider.get()]
+            for (int trackIndex : selectedTrackIndices)
             {
-                if (isForInputEffects)
-                    audioEngine->setEffectParameter(effectType, true, paramIndex, static_cast<float>(slider->getValue()));
-                else
-                    audioEngine->setEffectParameter(effectType, false, paramIndex, static_cast<float>(slider->getValue()));
-            };
+                if (audioEngine->isTrackEffectEnabled(trackIndex, control.type))
+                    return true;
+            }
         }
-        
-        sliders.push_back(std::move(slider));
-        labels.push_back(std::move(label));
-        
-        yPos += controlSpacing;
-    };
-    
-    auto addComboBox = [&](const juce::String& name, int paramIndex, const std::vector<juce::String>& options, int defaultOption)
-    {
-        auto comboBox = std::make_unique<juce::ComboBox>();
-        auto label = std::make_unique<juce::Label>("", name + ":");
-        
-        // Add options
-        for (int i = 0; i < options.size(); ++i)
-            comboBox->addItem(options[i], i + 1);
-            
-        // Get current value from audio engine if available
-        if (audioEngine != nullptr)
-        {
-            int value = static_cast<int>(isForInputEffects ?
-                audioEngine->getInputEffectParameter(effectType, paramIndex) :
-                audioEngine->getTrackEffectParameter(effectType, paramIndex));
-                
-            comboBox->setSelectedItemIndex(value, juce::dontSendNotification);
-        }
-        else
-        {
-            comboBox->setSelectedItemIndex(defaultOption, juce::dontSendNotification);
-        }
-        
-        comboBox->setBounds(120, yPos, 160, sliderHeight);
-        label->attachToComponent(comboBox.get(), true);
-        
-        content->addAndMakeVisible(comboBox.get());
-        content->addAndMakeVisible(label.get());
-        
-        // Set callback to update parameter when comboBox changes
-        if (audioEngine != nullptr)
-        {
-            comboBox->onChange = [this, effectType, paramIndex, comboBox = comboBox.get()]
-            {
-                if (isForInputEffects)
-                    audioEngine->setEffectParameter(effectType, true, paramIndex, static_cast<float>(comboBox->getSelectedItemIndex()));
-                else
-                    audioEngine->setEffectParameter(effectType, false, paramIndex, static_cast<float>(comboBox->getSelectedItemIndex()));
-            };
-        }
-        
-        comboBoxes.push_back(std::move(comboBox));
-        labels.push_back(std::move(label));
-        
-        yPos += controlSpacing;
-    };
-    
-    // Add appropriate controls based on effect type
-    switch (effectType)
-    {
-        case EffectType::Reverb:
-            addSlider("Room Size", 0, 0.0f, 1.0f, 0.5f);
-            addSlider("Damping", 1, 0.0f, 1.0f, 0.5f);
-            addSlider("Wet Level", 2, 0.0f, 1.0f, 0.33f);
-            addSlider("Dry Level", 3, 0.0f, 1.0f, 0.7f);
-            addSlider("Width", 4, 0.0f, 1.0f, 1.0f);
-            break;
-            
-        case EffectType::Delay:
-            addSlider("Delay Time", 0, 0.01f, 2.0f, 0.5f, "s");
-            addSlider("Feedback", 1, 0.0f, 0.95f, 0.4f);
-            addSlider("Mix", 2, 0.0f, 1.0f, 0.5f);
-            break;
-            
-        case EffectType::PitchShift:
-            addSlider("Semitones", 0, -12.0f, 12.0f, 0.0f);
-            break;
-            
-        case EffectType::Filter:
-            addSlider("Frequency", 0, 20.0f, 20000.0f, 1000.0f, "Hz");
-            addSlider("Resonance", 1, 0.1f, 8.0f, 0.7f);
-            addComboBox("Type", 2, {"Low-pass", "High-pass", "Band-pass"}, 0);
-            break;
-            
-        case EffectType::Distortion:
-            addSlider("Drive", 0, 0.0f, 1.0f, 0.5f);
-            addSlider("Mix", 1, 0.0f, 1.0f, 0.5f);
-            break;
-            
-        case EffectType::Chorus:
-            addSlider("Rate", 0, 0.1f, 10.0f, 1.0f, "Hz");
-            addSlider("Depth", 1, 0.0f, 1.0f, 0.25f);
-            addSlider("Centre Delay", 2, 1.0f, 100.0f, 7.0f, "ms");
-            addSlider("Feedback", 3, 0.0f, 0.9f, 0.0f);
-            addSlider("Mix", 4, 0.0f, 1.0f, 0.5f);
-            break;
     }
     
-    // Set content size based on number of parameters
-    content->setSize(300, yPos + 20);
+    return false;
+}
 
-    // Configure the dialog options
-    options.content.setOwned(content.release());
-    // options.dialogTitle = "Your Dialog Title";
-    // options.dialogBackgroundColour = juce::Colours::white;
-    options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
-    options.resizable = false;
+//==============================================================================
+void EffectsPanel::updateEffectStates()
+{
+    if (!audioEngine)
+        return;
 
-    // Launch the dialog asynchronously
-    options.launchAsync();
+    for (auto& controlPtr : effectControls)
+    {
+        auto& control = *controlPtr;
+        updateEffectControl(control);
+    }
+}
+
+void EffectsPanel::updateEffectControl(EffectControl& control)
+{
+    if (!audioEngine)
+        return;
+
+    if (isForInputEffects)
+    {
+        bool enabled = audioEngine->isInputEffectEnabled(control.type);
+        float value = audioEngine->getInputEffectParameter(control.type, control.parameterIndex);
+        
+        control.knob.setActive(enabled);
+        control.knob.setValue(double(value), juce::dontSendNotification);
+    }
+    else if (!selectedTrackIndices.empty())
+    {
+        int trackIndex = selectedTrackIndices[0];
+        bool enabled = audioEngine->isTrackEffectEnabled(trackIndex, control.type);
+        float value = audioEngine->getTrackEffectParameter(trackIndex, control.type, control.parameterIndex);
+        
+        control.knob.setActive(enabled);
+        control.knob.setValue(double(value), juce::dontSendNotification);
+        
+        // Check if all selected tracks have the same settings
+        bool consistent = true;
+        for (size_t i = 1; i < selectedTrackIndices.size(); ++i) {
+            int currentTrack = selectedTrackIndices[i];
+            bool currentEnabled = audioEngine->isTrackEffectEnabled(currentTrack, control.type);
+            float currentValue = audioEngine->getTrackEffectParameter(currentTrack, control.type, control.parameterIndex);
+            
+            if (currentEnabled != enabled || (enabled && std::abs(currentValue - value) > 0.001f)) {
+                consistent = false;
+                break;
+            }
+        }
+        
+        // If not consistent among selected tracks, show intermediate state
+        if (!consistent && selectedTrackIndices.size() > 1) {
+            // Could set a different appearance for the knob to indicate mixed state
+            // For now, we'll just use the first track's settings
+        }
+    }
+    else {
+        // No tracks selected, disable all controls
+        control.knob.setActive(false);
+    }
+}
+
+//==============================================================================
+void EffectsPanel::loadSelectedTrackEffects()
+{
+    if (!audioEngine || selectedTrackIndices.empty())
+        return;
+        
+    // Use the first selected track as reference
+    int trackIndex = selectedTrackIndices[0];
+    
+    for (auto& controlPtr : effectControls)
+    {
+        auto& control = *controlPtr;
+        bool enabled = audioEngine->isTrackEffectEnabled(trackIndex, control.type);
+        float value = audioEngine->getTrackEffectParameter(trackIndex, control.type, control.parameterIndex);
+        
+        control.knob.setActive(enabled);
+        control.knob.setValue(double(value), juce::dontSendNotification);
+    }
+}
+
+//==============================================================================
+void EffectsPanel::updateTrackEffectsFromPanel()
+{
+    if (!audioEngine || selectedTrackIndices.empty())
+        return;
+        
+    for (int trackIndex : selectedTrackIndices)
+    {
+        for (auto& controlPtr : effectControls)
+        {
+            auto& control = *controlPtr;
+            // Update effect enable state
+            bool enabled = control.knob.isActive();
+            audioEngine->enableTrackEffect(trackIndex, control.type, enabled);
+            
+            // Update effect parameters
+            float value = static_cast<float>(control.knob.getValue());
+            audioEngine->setTrackEffectParameter(trackIndex, control.type,
+                                              control.parameterIndex, value);
+        }
+    }
+}
+
+//==============================================================================
+bool EffectsPanel::areTracksCompatible() const
+{
+    if (selectedTrackIndices.empty() || !audioEngine || selectedTrackIndices.size() < 2)
+        return true; // Single track is always compatible with itself
+        
+    // Get settings from first track as reference
+    int firstTrack = selectedTrackIndices[0];
+    
+    for (size_t i = 1; i < selectedTrackIndices.size(); ++i)
+    {
+        int currentTrack = selectedTrackIndices[i];
+        
+        // Compare effect states
+        for (const auto& controlPtr : effectControls)
+        {
+            auto& control = *controlPtr;
+            bool firstEnabled = audioEngine->isTrackEffectEnabled(firstTrack, control.type);
+            bool currentEnabled = audioEngine->isTrackEffectEnabled(currentTrack, control.type);
+            
+            if (firstEnabled != currentEnabled)
+                return false;
+                
+            // Only compare parameters if both have the effect enabled
+            if (firstEnabled) {
+                float firstValue = audioEngine->getTrackEffectParameter(firstTrack, control.type, control.parameterIndex);
+                float currentValue = audioEngine->getTrackEffectParameter(currentTrack, control.type, control.parameterIndex);
+                
+                // Allow small tolerance for floating point comparison
+                const float epsilon = 0.001f;
+                if (std::abs(firstValue - currentValue) > epsilon)
+                    return false;
+            }
+        }
+    }
+    
+    return true;
+}
+
+void EffectsPanel::updateSelectedTracksCompatiblity()
+{
+    // For now we'll call an external function to trigger compatibility updates
+    // The LoopTrackComponent will poll this in updateFromAudioEngine
+    
+    // Broadcast event to all tracks to re-check compatibility
+    for (auto* parent = getParentComponent(); parent != nullptr; parent = parent->getParentComponent()) {
+        for (int i = 0; i < parent->getNumChildComponents(); ++i) {
+            auto* child = parent->getChildComponent(i);
+            if (child->getName().contains("LoopTrack")) {
+                // This is a workaround until we implement a proper event system
+                // Will actually be handled by the timer in LoopTrackComponent
+                child->repaint();
+            }
+        }
+    }
+}
+
+//==============================================================================
+void EffectsPanel::requestTrackCompatibilityRefresh()
+{
+    // Simplified implementation that doesn't need direct access to all tracks
+    // Just notify listeners that compatibility should be refreshed
+    
+    if (!selectedTrackIndices.empty() && !isForInputEffects) 
+    {
+        // Call the static method to refresh compatibility of all tracks
+        // This handles the multi-track selection case
+        LoopTrackComponent::refreshAllTrackCompatiblity();
+    }
+}
+
+// Method to update the overlay visibility based on selection state
+void EffectsPanel::updateOverlayVisibility()
+{
+    // Only show the overlay for track effects panel (not input effects)
+    // and only when no tracks are selected
+    if (!isForInputEffects && selectedTrackIndices.empty()) {
+        overlayComponent->setVisible(true);
+        overlayComponent->toFront(false);
+    } else {
+        overlayComponent->setVisible(false);
+    }
 }

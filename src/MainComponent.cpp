@@ -58,29 +58,36 @@ MainComponent::MainComponent()
     inputLevelKnob.setColour(juce::Slider::rotarySliderFillColourId, juce::Colours::orange);
     inputLevelKnob.setColour(juce::Slider::thumbColourId, juce::Colours::orange);
     inputLevelKnob.setTextValueSuffix(" In");
-    inputLevelKnob.addListener(&audioEngine);
+    inputLevelKnob.addListener(this); // Instead of &audioEngine
     addAndMakeVisible(inputLevelKnob);
     
     // Initialize effects panels
     inputEffectsPanel.reset(new EffectsPanel("Input Effects", true));
     trackEffectsPanel.reset(new EffectsPanel("Track Effects", false));
+    
+    // Connect effects panels to the audio engine
+    inputEffectsPanel->connectToAudioEngine(&audioEngine);
+    trackEffectsPanel->connectToAudioEngine(&audioEngine);
+    
     addAndMakeVisible(inputEffectsPanel.get());
     addAndMakeVisible(trackEffectsPanel.get());
     
     // Initialize BPM controls
     bpmLabel.setText("BPM:", juce::dontSendNotification);
-    bpmLabel.setFont(juce::Font(settingsManager.getFontSize()));  // Use settings font size
+    bpmLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(), 
+                               static_cast<float>(settingsManager.getFontSize()), 
+                               juce::Font::plain));
     bpmLabel.setJustificationType(juce::Justification::centredRight);
     bpmLabel.setColour(juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible(bpmLabel);
     
     bpmSlider.setSliderStyle(juce::Slider::IncDecButtons);
     bpmSlider.setRange(60.0, 200.0, 1.0);
-    bpmSlider.setValue(currentBPM);
+    bpmSlider.setValue(static_cast<float>(currentBPM)); // Corrected type conversion
     bpmSlider.setTextBoxStyle(juce::Slider::TextBoxLeft, false, 60, 24);
     bpmSlider.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
     bpmSlider.onValueChange = [this] { 
-        currentBPM = static_cast<int>(bpmSlider.getValue());
+        currentBPM = static_cast<int>(bpmSlider.getValue()); // Corrected type conversion
         audioEngine.setBPM(currentBPM);
     };
     addAndMakeVisible(bpmSlider);
@@ -97,11 +104,11 @@ MainComponent::MainComponent()
     // Initialize main volume slider
     mainVolumeSlider.setSliderStyle(juce::Slider::LinearHorizontal);
     mainVolumeSlider.setRange(0.0, 1.0, 0.01);
-    mainVolumeSlider.setValue(settingsManager.getDefaultMainVolume());  // Use settings default volume
+    mainVolumeSlider.setValue(static_cast<float>(settingsManager.getDefaultMainVolume())); // Corrected type conversion
     mainVolumeSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     mainVolumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::white);
     mainVolumeSlider.onValueChange = [this] {
-        audioEngine.setMainVolume(mainVolumeSlider.getValue());
+        audioEngine.setMainVolume(static_cast<float>(mainVolumeSlider.getValue())); // Corrected type conversion
     };
     addAndMakeVisible(mainVolumeSlider);
     
@@ -109,6 +116,10 @@ MainComponent::MainComponent()
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
     {
         loopTracks[i].reset(new LoopTrackComponent(i, audioEngine));
+        
+        // Connect each loop track to the track effects panel
+        loopTracks[i]->setEffectsPanel(trackEffectsPanel.get());
+        
         addAndMakeVisible(loopTracks[i].get());
     }
     
@@ -145,6 +156,13 @@ void MainComponent::prepareToPlay (int samplesPerBlockExpected, double sampleRat
     audioEngine.prepareToPlay(samplesPerBlockExpected, sampleRate);
     audioEngine.setBPM(currentBPM);
     audioEngine.setMetronomeActive(metronomeActive);
+    
+    // Make sure the effects panels are updated
+    if (inputEffectsPanel != nullptr)
+        inputEffectsPanel->updateEffectStates();
+        
+    if (trackEffectsPanel != nullptr)
+        trackEffectsPanel->updateEffectStates();
 }
 
 void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill)
@@ -183,19 +201,19 @@ void MainComponent::resized()
     // Position the menu bar at the top
     menuBar.setBounds(area.removeFromTop(30));
     
-    // Top section
-    auto topSection = area.removeFromTop(70);
+    // Top section - Increase height from 70 to 100 for better effects panel visibility
+    auto topSection = area.removeFromTop(100);
     
     // Input level knob on the left
     inputLevelKnob.setBounds(topSection.removeFromLeft(100).reduced(10));
     
-    // Effects panels
-    auto effectsArea = topSection.reduced(10, 5);
+    // Effects panels - use all available height and reduce width margins for more space
+    auto effectsArea = topSection.reduced(5, 2);
     auto halfWidth = effectsArea.getWidth() / 2;
     if (inputEffectsPanel != nullptr)
-        inputEffectsPanel->setBounds(effectsArea.removeFromLeft(halfWidth));
+        inputEffectsPanel->setBounds(effectsArea.removeFromLeft(halfWidth).reduced(2, 0));
     if (trackEffectsPanel != nullptr)
-        trackEffectsPanel->setBounds(effectsArea);
+        trackEffectsPanel->setBounds(effectsArea.reduced(2, 0));
     
     // Middle section
     auto middleSection = area.removeFromTop(100).reduced(10);
@@ -301,7 +319,7 @@ void MainComponent::saveProject()
         {
             auto file = fc.getResult();
             if (file != juce::File{})
-                audioEngine.saveProject(file);
+                audioEngine.saveProject(file); // Now using saveProject method
             delete chooser;
         });
 }
@@ -317,11 +335,19 @@ void MainComponent::loadProject()
             auto file = fc.getResult();
             if (file != juce::File{})
             {
-                audioEngine.loadProject(file);
+                audioEngine.loadProject(file); // Now using loadProject method
                 currentBPM = audioEngine.getBPM();
-                bpmSlider.setValue(currentBPM, juce::dontSendNotification);
+                bpmSlider.setValue(static_cast<double>(currentBPM), juce::dontSendNotification);
+                
+                // Update all loop tracks and effect panels
                 for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
                     loopTracks[i]->updateFromAudioEngine();
+                
+                if (inputEffectsPanel != nullptr)
+                    inputEffectsPanel->updateEffectStates();
+                
+                if (trackEffectsPanel != nullptr)
+                    trackEffectsPanel->updateEffectStates();
             }
             delete chooser;
         });
@@ -340,7 +366,7 @@ void MainComponent::exportAudio(bool isMP3)
         {
             auto file = fc.getResult();
             if (file != juce::File{})
-                audioEngine.exportAudio(file, isMP3);
+                audioEngine.exportAudio(file, isMP3); // Now using exportAudio method
             delete chooser;
         });
 }
@@ -359,12 +385,12 @@ void MainComponent::showSettingsWindow()
         // Apply BPM from settings if it changed
         if (currentBPM != settingsManager.getDefaultBPM()) {
             currentBPM = settingsManager.getDefaultBPM();
-            bpmSlider.setValue(currentBPM, juce::dontSendNotification);
+            bpmSlider.setValue(static_cast<float>(currentBPM), juce::dontSendNotification); // Corrected type conversion
             audioEngine.setBPM(currentBPM);
         }
         
         // Update font size
-        bpmLabel.setFont(juce::Font(settingsManager.getFontSize()));
+        bpmLabel.setFont(juce::Font({}, static_cast<float>(settingsManager.getFontSize()), juce::Font::plain)); // Corrected constructor usage
         
         // Repaint to apply visual changes
         repaint();
@@ -379,7 +405,7 @@ void MainComponent::applySettings()
     // Apply BPM from settings if it changed
     if (currentBPM != settingsManager.getDefaultBPM()) {
         currentBPM = settingsManager.getDefaultBPM();
-        bpmSlider.setValue(currentBPM, juce::dontSendNotification);
+        bpmSlider.setValue(static_cast<float>(currentBPM), juce::dontSendNotification); // Corrected type conversion
         audioEngine.setBPM(currentBPM);
     }
     
@@ -389,7 +415,7 @@ void MainComponent::applySettings()
     audioEngine.setMetronomeActive(metronomeActive);
     
     // Update font size
-    bpmLabel.setFont(juce::Font(settingsManager.getFontSize()));
+    bpmLabel.setFont(juce::Font({}, static_cast<float>(settingsManager.getFontSize()), juce::Font::plain)); // Corrected constructor usage
     
     // Repaint to apply visual changes
     repaint();
@@ -401,5 +427,24 @@ void MainComponent::timerCallback()
     for (auto& track : loopTracks)
     {
         track->updatePlaybackPosition();
+    }
+    
+    // Update effect panels
+    if (inputEffectsPanel != nullptr && trackEffectsPanel != nullptr)
+    {
+        // Only update the panels if they have active effects
+        if (inputEffectsPanel->hasActiveEffects())
+            inputEffectsPanel->updateEffectStates();
+            
+        if (trackEffectsPanel->hasSelectedTracks())
+            trackEffectsPanel->updateEffectStates();
+    }
+}
+
+void MainComponent::sliderValueChanged(juce::Slider* slider)
+{
+    if (slider == &inputLevelKnob)
+    {
+        audioEngine.setInputGain(static_cast<float>(slider->getValue()));
     }
 }

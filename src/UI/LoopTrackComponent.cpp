@@ -11,6 +11,10 @@
 */
 
 #include "LoopTrackComponent.h"
+#include "EffectsPanel.h"
+
+// Initialize the static vector to store all track components
+std::vector<LoopTrackComponent*> LoopTrackComponent::allTracks;
 
 // Add custom look and feel for round buttons
 class RoundButtonLookAndFeel : public juce::LookAndFeel_V4
@@ -42,20 +46,32 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
       syncToMasterTempo(audioEngine.getTrackSyncToTempo(trackIdx)), // Get sync value from AudioEngine
       lastUpdateTime(juce::Time::currentTimeMillis()),
       stopButtonMouseDownTime(0),
-      isStopButtonBeingHeld(false)
+      isStopButtonBeingHeld(false),
+      editButtonMouseDownTime(0),
+      isEditButtonBeingHeld(false),
+      isSelected(false),
+      isCompatible(true),  // Start all tracks as compatible
+      effectsPanel(nullptr),
+      lastLoopButtonClickTime(0),
+      isManualStateChange(false),
+      stateChangeProtectionCount(0)
 {
+    // Register this track in the static list for multi-selection management
+    allTracks.push_back(this);
+
     // Initialize track label
     trackLabel.setText("Track " + juce::String(trackIndex + 1), juce::dontSendNotification);
-    trackLabel.setFont(juce::Font(16.0f, juce::Font::bold));
+    trackLabel.setFont(juce::Font({}, 16.0f, juce::Font::bold));
     trackLabel.setJustificationType(juce::Justification::centredLeft);
     trackLabel.setColour(juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible(trackLabel);
     
-    // Initialize edit button
+    // Initialize edit button with mouse listeners for long-press detection
     editButton.setButtonText("Edit");
     editButton.addListener(this);
     editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
     editButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    editButton.addMouseListener(this, false); // Add this to monitor mouse events
     addAndMakeVisible(editButton);
     
     // Initialize volume slider
@@ -80,7 +96,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     // Initialize loop button
     loopButton.setButtonText("REC");
     loopButton.addListener(this);
-    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey); // Start with grey color
     loopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     addAndMakeVisible(loopButton);
     
@@ -91,25 +107,16 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     lengthLabel.setColour(juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible(lengthLabel);
     
-    // Force loopButton to start in REC state with darkgrey colour
-    currentState = TrackState::Empty;
-    loopButton.setButtonText("REC");
-    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
-    
-    // Assign the round look and feel to the loop button
-    loopButton.setLookAndFeel(&roundLookAndFeel);
-    
-    // Initialize ALL tracks to Empty state - this fixes the random states issue
-    // The explicit force ensures all tracks including track 5 start correctly
-    audioEngine.clearTrack(trackIndex); // Force clear to ensure Empty state
-    
-    // Force loopButton to use REC state with correct coloring
-    currentState = TrackState::Empty;
-    loopButton.setButtonText("REC");
-    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+    // Force clear track on startup to ensure proper initial state
+    audioEngine.clearTrack(trackIndex);
     
     // Apply round button look and feel
     loopButton.setLookAndFeel(&roundLookAndFeel);
+    
+    // Set the correct initial state
+    currentState = TrackState::Empty;
+    loopButton.setButtonText("REC");
+    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
     
     // Update UI based on current state
     updateTrackState();
@@ -122,6 +129,11 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
 LoopTrackComponent::~LoopTrackComponent()
 {
     stopTimer(); // Ensure timer is stopped
+    
+    // Remove this track from the static list
+    auto it = std::find(allTracks.begin(), allTracks.end(), this);
+    if (it != allTracks.end())
+        allTracks.erase(it);
 }
 
 //==============================================================================
@@ -173,6 +185,44 @@ void LoopTrackComponent::paint(juce::Graphics& g)
         if (percentComplete < 1.0f)
             repaint();
     }
+    
+    // Draw the highlighting effect for edit button when being held
+    if (isEditButtonBeingHeld)
+    {
+        auto elapsed = juce::Time::currentTimeMillis() - editButtonMouseDownTime;
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / 2000.0f); // 2 seconds
+        
+        auto bounds = editButton.getBounds();
+        
+        // Change color based on hold progress
+        juce::Colour flashColor;
+        if (percentComplete >= 1.0f) {
+            // Use orange when fully held (after 2 seconds)
+            flashColor = juce::Colours::orange.withAlpha(0.7f);
+        } else {
+            // Gradually turn orange during hold
+            flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
+        }
+        
+        // Draw highlight effect around the edit button with rounded corners
+        g.setColour(flashColor);
+        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
+        
+        // Change button color gradually to orange
+        if (percentComplete < 1.0f) {
+            editButton.setColour(juce::TextButton::buttonColourId, 
+                             juce::Colour(70, 70, 70).interpolatedWith(juce::Colours::orange.darker(), percentComplete));
+        } else {
+            // Use orange when fully held
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        }
+        
+        // Force repaint to update the highlight effect
+        if (percentComplete < 1.0f)
+            repaint();
+    }
+    
+    // Note: Removed colored border for selected tracks, only edit button color is used now
 }
 
 void LoopTrackComponent::drawLoopButton(juce::Graphics& g)
@@ -263,13 +313,19 @@ void LoopTrackComponent::resized()
 }
 
 //==============================================================================
-// Mouse event handlers for stop button long-press detection
+// Mouse event handlers for button long-press detection
 void LoopTrackComponent::mouseDown(const juce::MouseEvent& event)
 {
     if (event.eventComponent == &stopButton)
     {
         stopButtonMouseDownTime = juce::Time::currentTimeMillis();
         isStopButtonBeingHeld = true;
+        repaint(); // Start the visual feedback
+    }
+    else if (event.eventComponent == &editButton)
+    {
+        editButtonMouseDownTime = juce::Time::currentTimeMillis();
+        isEditButtonBeingHeld = true;
         repaint(); // Start the visual feedback
     }
 }
@@ -303,6 +359,84 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
             });
         }
     }
+    else if (event.eventComponent == &editButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - editButtonMouseDownTime;
+        isEditButtonBeingHeld = false;
+        
+        // Reset edit button appearance based on selection state
+        if (isSelected)
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+        else if (isCompatible)
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+        else
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+        
+        repaint();
+        
+        // If held for 2 seconds or longer, show track settings dialog
+        if (holdDuration >= 2000)
+        {
+            // Show track settings dialog
+            handleEditButtonLongPress();
+        }
+        else
+        {
+            // For short click - handle track selection
+            if (isSelected)
+            {
+                // Deselect already selected track
+                setSelected(false);
+                // Update multi-selection state for other tracks
+                updateMultiSelection(this, false);
+                // Update effects panel with selected tracks
+                updateSelectionState();
+                // Force immediate compatibility check
+                refreshAllTrackCompatiblity();
+            }
+            else
+            {
+                // Check if any other track is currently selected
+                bool anyOtherTrackSelected = false;
+                for (auto* track : allTracks) {
+                    if (track != this && track->isSelected) {
+                        anyOtherTrackSelected = true;
+                        break;
+                    }
+                }
+                
+                // Only allow selection of tracks with content
+                bool hasContent = audioEngine.hasContent(trackIndex);
+                
+                // If this is the first track or it's compatible with other tracks
+                if (hasContent && (!anyOtherTrackSelected || isCompatible)) 
+                {
+                    // If this is the first track or it's compatible with other selected tracks
+                    bool canBeSelected = true;
+                    
+                    // Double check compatibility with all selected tracks
+                    if (anyOtherTrackSelected) {
+                        for (auto* track : allTracks) {
+                            if (track->isSelected && !areEffectsCompatibleWith(track)) {
+                                canBeSelected = false;
+                                break;
+                            }
+                        }
+                    }
+                    
+                    if (canBeSelected) {
+                        setSelected(true);
+                        // Update multi-selection state for other tracks
+                        updateMultiSelection(this, true);
+                        // Update effects panel with selected tracks
+                        updateSelectionState();
+                        // Force immediate compatibility check
+                        refreshAllTrackCompatiblity();
+                    }
+                }
+            }
+        }
+    }
 }
 
 void LoopTrackComponent::mouseExit(const juce::MouseEvent& event)
@@ -314,6 +448,13 @@ void LoopTrackComponent::mouseExit(const juce::MouseEvent& event)
         stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
         repaint();
     }
+    else if (event.eventComponent == &editButton && isEditButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isEditButtonBeingHeld = false;
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+        repaint();
+    }
 }
 
 //==============================================================================
@@ -321,7 +462,8 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
 {
     if (button == &editButton)
     {
-        showTrackSettingsDialog();
+        // Short clicks are now handled in mouseUp for the selection functionality
+        // The settings dialog is only shown on long press
     }
     else if (button == &stopButton)
     {
@@ -346,13 +488,16 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
 
 void LoopTrackComponent::handleLoopButtonClick()
 {
-    int engineTrackIndex = trackIndex;
-
+    // Store timestamp for detecting recent clicks and activate protection
+    lastLoopButtonClickTime = juce::Time::getMillisecondCounter();
+    isManualStateChange = true;
+    stateChangeProtectionCount = 50; // Protect for ~50 timer calls (about 1 second)
+    
     switch (currentState)
     {
         case TrackState::Empty:
-            // Start recording
-            if (audioEngine.startRecording(engineTrackIndex))
+            // Start recording from empty state
+            if (audioEngine.startRecording(trackIndex))
             {
                 currentState = TrackState::Recording;
                 loopButton.setButtonText("REC");
@@ -361,26 +506,16 @@ void LoopTrackComponent::handleLoopButtonClick()
             break;
             
         case TrackState::Recording:
-            // Fill remaining with silence but continue from current position
-            audioEngine.earlyStopRecordingAndPlay(engineTrackIndex); // New method to handle this cleanly
-            
-            // Update UI state
-            currentState = TrackState::Playing;
-            loopButton.setButtonText("PLAY");
-            loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
-            break;
-            
-        case TrackState::Overdubbing:
-            // End overdubbing to continue normal playback.
-            audioEngine.stopRecording(engineTrackIndex);
+            // Early stop recording and switch immediately to Play mode
+            audioEngine.earlyStopRecordingAndPlay(trackIndex);
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
             loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
             break;
             
         case TrackState::Playing:
-            // When playing, allow starting overdubbing.
-            if (audioEngine.startRecording(engineTrackIndex))
+            // Switch from Play to Overdub mode
+            if (audioEngine.startRecording(trackIndex)) // This will start overdubbing since track is playing
             {
                 currentState = TrackState::Overdubbing;
                 loopButton.setButtonText("DUB");
@@ -388,9 +523,17 @@ void LoopTrackComponent::handleLoopButtonClick()
             }
             break;
             
+        case TrackState::Overdubbing:
+            // Switch from Overdub back to Play mode
+            audioEngine.stopRecording(trackIndex); // This will stop overdubbing
+            currentState = TrackState::Playing;
+            loopButton.setButtonText("PLAY");
+            loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
+            break;
+            
         case TrackState::Stopped:
-            // Resume playback
-            audioEngine.startPlayback(engineTrackIndex);
+            // Resume playing from stopped state
+            audioEngine.startPlayback(trackIndex);
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
             loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
@@ -489,16 +632,28 @@ juce::String LoopTrackComponent::getTrackLengthText() const
 
 void LoopTrackComponent::updateTrackState()
 {
+    // Skip updating if we're in manual state change mode
+    if (isManualStateChange) {
+        return;
+    }
+    
+    // Store current state for comparison
+    TrackState previousState = currentState;
+    
+    // Get engine state
     bool isRecording = audioEngine.isTrackRecording(trackIndex);
     bool isPlaying = audioEngine.isTrackPlaying(trackIndex);
+    bool isOverdubbing = audioEngine.isTrackOverdubbing(trackIndex);
+    bool hasContent = audioEngine.hasContent(trackIndex);
     
+    // Determine new state based on engine state
     if (isRecording && !isPlaying)
     {
         currentState = TrackState::Recording;
         loopButton.setButtonText("REC");
         loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
     }
-    else if (isRecording && isPlaying)
+    else if (isOverdubbing || (isRecording && isPlaying))
     {
         currentState = TrackState::Overdubbing;
         loopButton.setButtonText("DUB");
@@ -510,7 +665,7 @@ void LoopTrackComponent::updateTrackState()
         loopButton.setButtonText("PLAY");
         loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
     }
-    else if (audioEngine.getTrackLengthInSamples(trackIndex) > 0)
+    else if (hasContent)
     {
         currentState = TrackState::Stopped;
         loopButton.setButtonText("PLAY");
@@ -523,30 +678,478 @@ void LoopTrackComponent::updateTrackState()
         loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
     }
     
-    repaint();
+    // If state changed, trigger repaint
+    if (previousState != currentState)
+    {
+        repaint();
+    }
 }
 
 void LoopTrackComponent::updateFromAudioEngine()
 {
-    int engineTrackIndex = trackIndex;
+    // Skip updating if we're in manual state change mode
+    if (isManualStateChange) {
+        return;
+    }
+
+    // Keep track of effect states before update
+    std::vector<bool> oldEnabledStates;
+    std::vector<float> oldParameterValues;
     
-    // Explicitly check if we need to handle auto-transition to overdub mode
-    if (currentState == TrackState::Recording)
-    {
-        if (audioEngine.isLoopFinished(engineTrackIndex) && audioEngine.isTrackRecording(engineTrackIndex))
-        {
-            // Auto-transition to overdub mode
-            audioEngine.startOverdubbingAfterRecording(engineTrackIndex);
-            
-            currentState = TrackState::Overdubbing;
-            loopButton.setButtonText("DUB");
-            loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::yellow);
+    // Store effect states for comparison
+    for (int i = 0; i < static_cast<int>(EffectType::Count); ++i) {
+        auto type = static_cast<EffectType>(i);
+        oldEnabledStates.push_back(audioEngine.isTrackEffectEnabled(trackIndex, type));
+        
+        for (int p = 0; p < 4; p++) {
+            oldParameterValues.push_back(audioEngine.getTrackEffectParameter(trackIndex, type, p));
         }
     }
     
-    // Regular updates
-    updateTrackState();
+    // Update track state if not in protected period
+    if (!isManualStateChange) {
+        updateTrackState();
+    }
+    
+    // Always update visual position
     updatePlaybackPosition();
+    
+    // Check if effect states changed
+    bool effectsChanged = false;
+    
+    for (int i = 0; i < static_cast<int>(EffectType::Count); ++i) {
+        auto type = static_cast<EffectType>(i);
+        bool newEnabled = audioEngine.isTrackEffectEnabled(trackIndex, type);
+        
+        if (newEnabled != oldEnabledStates[i]) {
+            effectsChanged = true;
+            break;
+        }
+        
+        if (newEnabled) {
+            int baseIdx = i * 4;
+            
+            float newValue = audioEngine.getTrackEffectParameter(trackIndex, type, 0);
+            if (std::abs(newValue - oldParameterValues[baseIdx]) > 0.001f) {
+                effectsChanged = true;
+                break;
+            }
+            
+            // Check additional parameters for certain effects
+            if (type == EffectType::Reverb) {
+                for (int p = 1; p <= 3; p++) {
+                    newValue = audioEngine.getTrackEffectParameter(trackIndex, type, p);
+                    if (std::abs(newValue - oldParameterValues[baseIdx + p]) > 0.001f) {
+                        effectsChanged = true;
+                        break;
+                    }
+                }
+            }
+            else if (type == EffectType::Delay) {
+                newValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1); // Feedback
+                if (std::abs(newValue - oldParameterValues[baseIdx + 1]) > 0.001f) {
+                    effectsChanged = true;
+                    break;
+                }
+            }
+        }
+        
+        if (effectsChanged) break;
+    }
+    
+    // If effects changed and this track is selected, update compatibility
+    if (effectsChanged && isSelected) {
+        refreshAllTrackCompatiblity();
+    }
+}
+
+// New method to update effects compatibility across all tracks
+void LoopTrackComponent::updateEffectsCompatibility()
+{
+    // First, find all selected tracks
+    std::vector<LoopTrackComponent*> selectedTracks;
+    for (auto* track : allTracks) {
+        if (track->isSelected) {
+            selectedTracks.push_back(track);
+        }
+    }
+    
+    // If no tracks are selected, clear compatibility state for all tracks
+    if (selectedTracks.empty()) {
+        for (auto* track : allTracks) {
+            track->setCompatible(false);
+        }
+        return;
+    }
+    
+    // Update compatibility for all non-selected tracks
+    for (auto* track : allTracks) {
+        if (!track->isSelected) {
+            // A track is compatible only if it's compatible with ALL selected tracks
+            bool isCompatible = true;
+            
+            for (auto* selectedTrack : selectedTracks) {
+                if (!track->areEffectsCompatibleWith(selectedTrack)) {
+                    isCompatible = false;
+                    break;
+                }
+            }
+            
+            track->setCompatible(isCompatible);
+        }
+    }
+}
+
+// Static method to refresh compatibility for all tracks
+void LoopTrackComponent::refreshAllTrackCompatiblity()
+{
+    // First, find all selected tracks
+    std::vector<LoopTrackComponent*> selectedTracks;
+    for (auto* track : allTracks) {
+        if (track->isSelected) {
+            selectedTracks.push_back(track);
+        }
+    }
+    
+    // If no tracks are selected, all track edit buttons should be gray (not blue)
+    if (selectedTracks.empty()) {
+        for (auto* track : allTracks) {
+            // Only mark tracks with content as compatible when no tracks are selected
+            bool hasContent = track->audioEngine.hasContent(track->trackIndex);
+            // Set the compatibility flag but don't make buttons blue
+            track->isCompatible = hasContent;
+            // Always set edit button to gray when nothing is selected
+            track->editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+        }
+        return;
+    }
+    
+    // When tracks are selected, update compatibility for non-selected tracks
+    for (auto* track : allTracks) {
+        if (!track->isSelected) {
+            // Only compatible if it matches ALL selected tracks' effects
+            bool isCompatible = track->audioEngine.hasContent(track->trackIndex); // Must have content
+            
+            if (isCompatible) {
+                for (auto* selectedTrack : selectedTracks) {
+                    if (!track->areEffectsCompatibleWith(selectedTrack)) {
+                        isCompatible = false;
+                        break;
+                    }
+                }
+            }
+            
+            // Set compatibility and update button color
+            track->setCompatible(isCompatible);
+        }
+    }
+}
+
+//==============================================================================
+void LoopTrackComponent::handleEditButtonLongPress()
+{
+    // Show the track settings dialog - using the existing method
+    showTrackSettingsDialog();
+}
+
+//==============================================================================
+// Track selection methods
+void LoopTrackComponent::setSelected(bool selected)
+{
+    isSelected = selected;
+    
+    // Update button appearance based on selection state
+    if (isSelected)
+    {
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+    }
+    else if (isCompatible)
+    {
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+    }
+    else
+    {
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+    }
+    
+    repaint();
+}
+
+void LoopTrackComponent::setCompatible(bool compatible)
+{
+    isCompatible = compatible;
+    
+    // Update button appearance if not already selected
+    if (!isSelected)
+    {
+        if (isCompatible)
+        {
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+        }
+        else
+        {
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+        }
+    }
+    
+    repaint();
+}
+
+bool LoopTrackComponent::isTrackSelected() const
+{
+    return isSelected;
+}
+
+void LoopTrackComponent::setEffectsPanel(EffectsPanel* panel)
+{
+    effectsPanel = panel;
+}
+
+//==============================================================================
+// Static method to update multi-selection state
+void LoopTrackComponent::updateMultiSelection(LoopTrackComponent* primaryTrack, bool selected)
+{
+    if (primaryTrack == nullptr)
+        return;
+    
+    // If deselecting, recalculate compatibility based on remaining selected tracks
+    if (!selected)
+    {
+        // Get all tracks that are still selected
+        std::vector<LoopTrackComponent*> selectedTracks;
+        for (auto track : allTracks)
+        {
+            if (track->isSelected && track != primaryTrack)
+            {
+                selectedTracks.push_back(track);
+            }
+        }
+        
+        // If no tracks are selected anymore, clear all compatibility
+        if (selectedTracks.empty())
+        {
+            for (auto track : allTracks)
+            {
+                // Make sure all tracks (including the just deselected one) are set to non-compatible
+                track->setCompatible(false);
+            }
+            
+            // Clear selection in effects panel
+            if (primaryTrack->effectsPanel != nullptr)
+            {
+                primaryTrack->effectsPanel->clearTrackSelection();
+            }
+        }
+        else
+        {
+            // Otherwise recalculate compatibility based on remaining selected tracks
+            for (auto track : allTracks)
+            {
+                if (!track->isSelected)
+                {
+                    // Check if track is compatible with ALL remaining selected tracks
+                    bool compatible = true;
+                    for (auto selectedTrack : selectedTracks)
+                    {
+                        if (!track->areEffectsCompatibleWith(selectedTrack))
+                        {
+                            compatible = false;
+                            break;
+                        }
+                    }
+                    track->setCompatible(compatible);
+                }
+            }
+            
+            // Make sure the deselected track shows proper state
+            primaryTrack->setCompatible(false);
+            // Check if the deselected track is compatible with remaining selected tracks
+            for (auto selectedTrack : selectedTracks) {
+                if (primaryTrack->areEffectsCompatibleWith(selectedTrack)) {
+                    primaryTrack->setCompatible(true);
+                    break;
+                }
+            }
+        }
+        
+        return;
+    }
+    
+    // If selecting, mark compatible tracks
+    for (auto track : allTracks)
+    {
+        if (!track->isSelected && track != primaryTrack)
+        {
+            // Reset compatibility for all non-selected tracks
+            // We'll recalculate from scratch to avoid state inconsistencies
+            track->setCompatible(false);
+            
+            // Check if the track is compatible with the newly selected track
+            // AND all other already selected tracks
+            bool compatible = primaryTrack->areEffectsCompatibleWith(track);
+            
+            // If initially compatible with the primary track, check compatibility with all other selected tracks
+            if (compatible)
+            {
+                for (auto otherTrack : allTracks)
+                {
+                    if (otherTrack != track && otherTrack != primaryTrack && otherTrack->isSelected)
+                    {
+                        if (!track->areEffectsCompatibleWith(otherTrack))
+                        {
+                            compatible = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            
+            track->setCompatible(compatible);
+        }
+    }
+}
+
+//==============================================================================
+bool LoopTrackComponent::areEffectsCompatibleWith(const LoopTrackComponent* otherTrack) const
+{
+    if (!otherTrack || otherTrack == this)
+        return false;
+        
+    // For compatibility checks between tracks with content, we need strict matching
+    bool thisHasContent = audioEngine.hasContent(trackIndex);
+    bool otherHasContent = audioEngine.hasContent(otherTrack->trackIndex);
+    
+    // If either track is empty, they're not compatible (can't select empty tracks)
+    if (!thisHasContent || !otherHasContent)
+        return false;  // Changed from true to false - empty tracks aren't selectable
+
+    // For each effect type, compare enabled state and ALL parameters
+    for (int i = 0; i < static_cast<int>(EffectType::Count); ++i)
+    {
+        auto type = static_cast<EffectType>(i);
+        
+        bool thisEnabled = audioEngine.isTrackEffectEnabled(trackIndex, type);
+        bool otherEnabled = audioEngine.isTrackEffectEnabled(otherTrack->trackIndex, type);
+        
+        // If enabled states don't match, tracks are incompatible
+        if (thisEnabled != otherEnabled)
+            return false;
+            
+        // If effect is enabled, compare ALL parameters (not just param 0)
+        if (thisEnabled)
+        {
+            // Check primary parameter (index 0)
+            float thisValue = audioEngine.getTrackEffectParameter(trackIndex, type, 0);
+            float otherValue = audioEngine.getTrackEffectParameter(otherTrack->trackIndex, type, 0);
+            
+            // Use small epsilon for float comparison
+            if (std::abs(thisValue - otherValue) > 0.001f)
+                return false;
+            
+            // For effects with multiple parameters, check all of them
+            // For Reverb, also check room size, damping, width
+            if (type == EffectType::Reverb) {
+                for (int param = 1; param <= 3; param++) {
+                    thisValue = audioEngine.getTrackEffectParameter(trackIndex, type, param);
+                    otherValue = audioEngine.getTrackEffectParameter(otherTrack->trackIndex, type, param);
+                    
+                    if (std::abs(thisValue - otherValue) > 0.001f)
+                        return false;
+                }
+            }
+            // For Delay, also check feedback
+            else if (type == EffectType::Delay) {
+                thisValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1); // Feedback
+                otherValue = audioEngine.getTrackEffectParameter(otherTrack->trackIndex, type, 1);
+                
+                if (std::abs(thisValue - otherValue) > 0.001f)
+                    return false;
+            }
+        }
+    }
+    
+    // All effect settings match exactly
+    return true;
+}
+
+void LoopTrackComponent::toggleSelected()
+{
+    isSelected = !isSelected;
+    
+    // Check effects compatibility with other selected tracks
+    bool trackCompatible = false;  // Use a different variable name to avoid shadowing
+    
+    if (isSelected)
+    {
+        // Find already selected tracks
+        std::vector<LoopTrackComponent*> selectedTracks;
+        for (auto track : allTracks)
+        {
+            if (track != this && track->isSelected)
+                selectedTracks.push_back(track);
+        }
+        
+        // If there are other selected tracks, check compatibility
+        if (!selectedTracks.empty())
+        {
+            trackCompatible = true;
+            for (auto track : selectedTracks)
+            {
+                if (!areEffectsCompatibleWith(track))
+                {
+                    trackCompatible = false;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            // First selected track is always compatible
+            trackCompatible = true;
+        }
+    }
+    
+    // Update compatibility status
+    isCompatible = trackCompatible;
+    
+    // Update effects panel selection
+    if (effectsPanel != nullptr)
+    {
+        std::vector<int> selectedIndices;
+        for (auto track : allTracks)
+        {
+            if (track->isSelected)
+                selectedIndices.push_back(track->trackIndex);
+        }
+        effectsPanel->setSelectedTracks(selectedIndices);
+    }
+    
+    repaint();
+}
+
+//==============================================================================
+void LoopTrackComponent::updateSelectionState()
+{
+    // Update effects panel with selection
+    if (effectsPanel != nullptr)
+    {
+        // Gather all selected track indices
+        std::vector<int> selectedIndices;
+        
+        for (auto track : allTracks)
+        {
+            if (track->isSelected)
+            {
+                selectedIndices.push_back(track->trackIndex);
+            }
+        }
+        
+        // Update the effects panel with selection
+        effectsPanel->setSelectedTracks(selectedIndices);
+        
+        // Force a refresh of track compatibility after selection changes
+        refreshAllTrackCompatiblity();
+    }
 }
 
 //==============================================================================
@@ -671,7 +1274,7 @@ void LoopTrackComponent::showTrackSettingsDialog()
         
         // Add explanatory text
         noteLabel = new juce::Label("", "Note: Loop length can only be changed when track is empty");
-        noteLabel->setFont(juce::Font(12.0f, juce::Font::italic));
+        noteLabel->setFont(juce::Font({}, 12.0f, juce::Font::italic));
         noteLabel->setJustificationType(juce::Justification::centred);
         noteLabel->setColour(juce::Label::textColourId, juce::Colours::lightgrey);
         content->addAndMakeVisible(noteLabel);
@@ -766,27 +1369,133 @@ void LoopTrackComponent::showTrackSettingsDialog()
     options.launchAsync();
 }
 
-void LoopTrackComponent::timerCallback() // Add this method to handle auto-transition
+void LoopTrackComponent::timerCallback()
 {
-    int engineTrackIndex = trackIndex;
+    // Use a flag to prevent reentrant calls
+    static bool isProcessingTimer = false;
     
-    // Check if the loop is finished while recording to handle auto-transition
-    if (currentState == TrackState::Recording && 
-        audioEngine.isLoopFinished(engineTrackIndex) && 
-        audioEngine.isTrackRecording(engineTrackIndex))
-    {
-        // Auto-transition to overdub mode when full loop cycle completes
-        audioEngine.startOverdubbingAfterRecording(engineTrackIndex);
+    // Avoid reentrant timer calls
+    if (isProcessingTimer)
+        return;
         
-        // Update UI state
+    isProcessingTimer = true;
+    
+    // Gradually decrease protection counter
+    if (stateChangeProtectionCount > 0) {
+        stateChangeProtectionCount--;
+        if (stateChangeProtectionCount == 0) {
+            isManualStateChange = false; // Release protection when counter reaches zero
+        }
+    }
+    
+    // Handle auto-transition from Recording to Overdubbing when loop completes
+    if (currentState == TrackState::Recording && !isManualStateChange && audioEngine.isLoopFinished(trackIndex))
+    {
+        // Switch to Overdubbing state if not protected by manual state change
+        audioEngine.startOverdubbingAfterRecording(trackIndex);
         currentState = TrackState::Overdubbing;
         loopButton.setButtonText("DUB");
         loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::yellow);
-        
-        // Trigger repaint to update progress ring
         repaint();
     }
     
-    // Regular position update
+    // Check for major state inconsistencies only when protection is off
+    if (!isManualStateChange) {
+        // Get current engine state
+        bool engineRecording = audioEngine.isTrackRecording(trackIndex);
+        bool enginePlaying = audioEngine.isTrackPlaying(trackIndex);
+        bool engineOverdubbing = audioEngine.isTrackOverdubbing(trackIndex);
+        bool engineHasContent = audioEngine.hasContent(trackIndex);
+        
+        // Detect inconsistencies that need immediate correction
+        bool needsUpdate = false;
+        
+        switch (currentState) {
+            case TrackState::Empty:
+                if (engineHasContent || enginePlaying || engineRecording) {
+                    needsUpdate = true;
+                }
+                break;
+                
+            case TrackState::Recording:
+                if (!engineRecording) {
+                    needsUpdate = true;
+                }
+                break;
+                
+            case TrackState::Overdubbing:
+                if (!engineOverdubbing && !engineRecording) {
+                    needsUpdate = true;
+                }
+                break;
+                
+            case TrackState::Playing:
+                if (!enginePlaying) {
+                    needsUpdate = true;
+                }
+                break;
+                
+            case TrackState::Stopped:
+                if (enginePlaying || !engineHasContent) {
+                    needsUpdate = true;
+                }
+                break;
+        }
+        
+        if (needsUpdate) {
+            updateTrackState();
+        }
+    }
+    
+    // Always update the playback position for visual feedback
     updatePlaybackPosition();
+    
+    isProcessingTimer = false;
+}
+
+// New helper method to update only effect states without changing track state
+void LoopTrackComponent::updateEffectsState()
+{
+    // Just check if effect states changed
+    bool effectsChanged = false;
+    
+    for (int i = 0; i < static_cast<int>(EffectType::Count); ++i) {
+        auto type = static_cast<EffectType>(i);
+        
+        // Check if effect enabled state changed
+        bool newEnabled = audioEngine.isTrackEffectEnabled(trackIndex, type);
+        
+        // Only continue checking parameters if the effect is enabled
+        if (newEnabled) {
+            // Check main effect parameter
+            float newValue = audioEngine.getTrackEffectParameter(trackIndex, type, 0);
+            
+            // For multiple parameter effects, check other relevant parameters
+            if (type == EffectType::Reverb) {
+                for (int p = 1; p <= 3; p++) {
+                    float paramValue = audioEngine.getTrackEffectParameter(trackIndex, type, p);
+                    // Just fetch value for monitoring
+                }
+            }
+            else if (type == EffectType::Delay) {
+                float feedbackValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1);
+                // Just fetch value for monitoring
+            }
+        }
+    }
+    
+    // If effects changed and this track is selected, update compatibility
+    if (effectsChanged && isSelected) {
+        refreshAllTrackCompatiblity();
+    }
+}
+
+bool LoopTrackComponent::anyTracksSelected() const
+{
+    for (auto track : allTracks)
+    {
+        if (track->isSelected)
+            return true;
+    }
+    return false;
 }

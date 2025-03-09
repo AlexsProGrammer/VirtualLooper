@@ -13,23 +13,21 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <array>
 
-// Effect types available in the loop station
+//==============================================================================
 enum class EffectType
 {
     Reverb,
     Delay,
     PitchShift,
-    Filter,
+    Filter, 
     Distortion,
-    Chorus
+    Chorus,
+    Count
 };
 
 //==============================================================================
-/**
-    EffectsProcessor handles a chain of audio effects that can be applied
-    to either input or track signals.
-*/
 class EffectsProcessor
 {
 public:
@@ -38,123 +36,71 @@ public:
     ~EffectsProcessor();
 
     //==============================================================================
-    // Audio processing
     void prepareToPlay(int samplesPerBlockExpected, double sampleRate);
     void process(juce::AudioBuffer<float>& buffer);
     void releaseResources();
 
     //==============================================================================
-    // Effects management
     void enableEffect(EffectType effect, bool enable);
     bool isEffectEnabled(EffectType effect) const;
     void setEffectParameter(EffectType effect, int paramIndex, float value);
     float getEffectParameter(EffectType effect, int paramIndex) const;
 
     //==============================================================================
-    // XML serialization
     void saveToXml(juce::XmlElement* xml) const;
     void loadFromXml(const juce::XmlElement* xml);
 
 private:
     //==============================================================================
+    // Effect processors
+    juce::Reverb reverb;
+    juce::dsp::DelayLine<float> delay { 192000 }; // Max 4 seconds at 48kHz
+    juce::dsp::Gain<float> delayFeedback;
+    float delayTime { 0.5f }; // 500ms default
+    float delayFeedbackGain { 0.3f };
+    float pitchShiftSemitones { 0.0f };
+    juce::AudioBuffer<float> pitchBuffer;
+
+    // Filter and modulation effects
+    juce::dsp::IIR::Filter<float> filter;
+    juce::dsp::WaveShaper<float> distortion;
+    std::unique_ptr<juce::dsp::Chorus<float>> chorus;
+
+    // Effect states
+    std::array<bool, static_cast<size_t>(EffectType::Count)> effectEnabled;
+    double currentSampleRate { 44100.0 };
+    int currentBlockSize { 512 };
+    
     // Helper methods
-    juce::String getEffectName(EffectType effect) const;
-    EffectType getEffectTypeFromName(const juce::String& name) const;
+    void updateReverbSettings();
+    void updateDelaySettings();
+    void updatePitchSettings();
+    void updateFilterSettings();
+    void updateDistortionSettings();
+    void updateChorusSettings();
+    void pitchShiftAudio(juce::AudioBuffer<float>& buffer);
+    void setShiftSemitones(float semitones) { pitchShiftSemitones = semitones; }
 
     //==============================================================================
-    // Effect processors
-    
-    // Reverb effect
-    struct ReverbEffect
-    {
-        bool enabled = false;
-        juce::Reverb processor;
-        juce::Reverb::Parameters params;
-    };
-    
-    // Delay effect
-    struct DelayEffect
-    {
-        bool enabled = false;
-        float delayTime = 0.5f;       // in seconds
-        float feedback = 0.4f;        // 0-1
-        float mix = 0.5f;             // 0-1 (dry/wet)
-        
-        juce::AudioBuffer<float> delayBuffer;
-        int delayBufferLength = 0;
-        int delayWritePosition = 0;
-        double sampleRate = 44100.0;
-    };
-    
-    // Pitch shift effect
-    struct PitchShiftEffect
-    {
-        bool enabled = false;
-        float semitones = 0.0f;       // -12 to +12 semitones
-        
-        // JUCE doesn't have a built-in pitch shifter, so using a simple implementation
-        juce::dsp::ProcessorChain<juce::dsp::WaveShaper<float>> processor;
-        double sampleRate = 44100.0;
-    };
-    
-    // Filter effect
-    struct FilterEffect
-    {
-        bool enabled = false;
-        juce::dsp::StateVariableTPTFilter<float> filter;
-        float frequency = 1000.0f;    // 20-20000 Hz
-        float resonance = 0.7f;       // 0.1-8.0
-        int type = 0;                 // 0=lowpass, 1=highpass, 2=bandpass
-    };
-    
-    // Distortion effect
-    struct DistortionEffect
-    {
-        bool enabled = false;
-        float drive = 0.5f;           // 0-1
-        float mix = 0.5f;             // 0-1 (dry/wet)
-        
-        float processSample(float sample) const
-        {
-            // Simple waveshaping distortion
-            float processedSample = std::tanh(sample * (1.0f + 10.0f * drive));
-            return sample * (1.0f - mix) + processedSample * mix;
-        }
-    };
-    
-    // Chorus effect
-    struct ChorusEffect
-    {
-        bool enabled = false;
-        juce::dsp::Chorus<float> processor;
-        float rate = 1.0f;            // 0.1-10 Hz
-        float depth = 0.25f;          // 0-1
-        float centreDelay = 7.0f;     // 1-100 ms
-        float feedback = 0.0f;        // 0-0.9
-        float mix = 0.5f;             // 0-1
-    };
+    // Audio buffer for internal processing
+    juce::AudioBuffer<float> workBuffer;
 
-    ReverbEffect reverb;
-    DelayEffect delay;
-    PitchShiftEffect pitchShifter;
-    FilterEffect filter;
-    DistortionEffect distortion;
-    ChorusEffect chorus;
+    // Added member for chorus mix value
+    float chorusMixValue = 0.5f;
     
-    // Processing context for DSP module effects
-    juce::dsp::ProcessSpec processSpec;
-
-    // For a simple resampling-based pitch shifter:
-    // juce::ResamplingAudioSource resampler { nullptr, false };
-    float pitchRatio = 1.0f; // 1.0 means no pitch shift
+    // Added member variables to store actual parameter values
+    float filterCutoffValue = 0.5f;    // Normalized filter cutoff (0-1)
+    float distortionDriveValue = 0.0f; // Normalized distortion drive (0-1)
     
-    // Audio processing helpers
-    void applyReverb(juce::AudioBuffer<float>& buffer);
-    void applyDelay(juce::AudioBuffer<float>& buffer);
-    void applyPitchShift(juce::AudioBuffer<float>& buffer);
-    void applyFilter(juce::AudioBuffer<float>& buffer);
-    void applyDistortion(juce::AudioBuffer<float>& buffer);
-    void applyChorus(juce::AudioBuffer<float>& buffer);
+    // Fix: Make distortionDriveAmount non-static so each instance has its own value
+    float distortionDriveAmount = 2.0f;
+    
+    // Add a static member that can be used as a function pointer
+    static float currentDriveAmount; // Global drive amount used by the static function
+    static float staticDistortionFunction(float input); // Static function with no capture
+    
+    // Make the instance-specific version non-static
+    float distortionFunction(float input, float driveAmount);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectsProcessor)
 };

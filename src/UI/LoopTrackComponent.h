@@ -16,6 +16,9 @@
 #include <JuceHeader.h>
 #include "../AudioEngine.h"
 
+// Forward declaration
+class EffectsPanel;
+
 //==============================================================================
 /**
     LoopTrackComponent represents a single track in the loop station interface,
@@ -44,7 +47,7 @@ public:
     void sliderValueChanged(juce::Slider* slider) override;
     
     //==============================================================================
-    // MouseListener (for stop button long-press)
+    // MouseListener (for button long-press)
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
     void mouseExit(const juce::MouseEvent& event) override;
@@ -54,9 +57,25 @@ public:
     void updatePlaybackPosition();
     void updateFromAudioEngine();
     
+    // New method declarations for compatibility checking
+    void updateEffectsCompatibility();
+    static void refreshAllTrackCompatiblity();
+    
     //==============================================================================
     // Track settings
     void showTrackSettingsDialog();
+    
+    //==============================================================================
+    // Track selection methods
+    void setSelected(bool selected);
+    void setCompatible(bool compatible);
+    bool isTrackSelected() const;
+    void setEffectsPanel(EffectsPanel* panel);
+    void toggleSelected();
+    
+    //==============================================================================
+    // Effect state tracking
+    bool areEffectsCompatibleWith(const LoopTrackComponent* otherTrack) const;
     
     //==============================================================================
     // Enum for the track state
@@ -72,6 +91,10 @@ public:
     // Add timer callback for auto-transition detection and UI updates
     void timerCallback() override;
 
+    // Static method to get access to all tracks
+    static const std::vector<LoopTrackComponent*>& getAllTracks() { return allTracks; }
+
+
 private:
     //==============================================================================
     // Helper methods
@@ -80,6 +103,10 @@ private:
     juce::Colour getStateColour() const;
     void handleLoopButtonClick();
     juce::String getTrackLengthText() const;
+    void updateSelectionState();
+    void handleEditButtonLongPress(); // New method for long-press
+    bool anyTracksSelected() const;  // New helper method
+    void updateEffectsState(); // Added missing method declaration
     
     //==============================================================================
     // UI Components
@@ -107,6 +134,28 @@ private:
     // Stop button long-press detection
     juce::int64 stopButtonMouseDownTime;
     bool isStopButtonBeingHeld;
+    
+    //==============================================================================
+    // Edit button long-press detection
+    juce::int64 editButtonMouseDownTime;
+    bool isEditButtonBeingHeld;
+    bool isSelected;
+    bool isCompatible;
+    
+    //==============================================================================
+    // Effects panel reference (weak reference - not owned by this component)
+    EffectsPanel* effectsPanel;
+    
+    //==============================================================================
+    // Static track selection management
+    static std::vector<LoopTrackComponent*> allTracks;
+    static void updateMultiSelection(LoopTrackComponent* primaryTrack, bool selected);
+    
+    //==============================================================================
+    // Button state tracking
+    juce::uint32 lastLoopButtonClickTime = 0; // Track button clicks
+    bool isManualStateChange = false; // Protect manual state changes
+    int stateChangeProtectionCount = 0; // Counter to gradually remove protection
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LoopTrackComponent)
 };

@@ -14,477 +14,437 @@
 
 //==============================================================================
 LoopTrack::LoopTrack()
-    : recording(false),
-      playing(false),
-      recordPosition(0),
-      playPosition(0),
-      loopLengthInSamples(0),
-      initialLoopLengthInBeats(16),
-      volume(0.8f),
-      pan(0.0f),
-      inputMonitoring(false),
-      currentSampleRate(44100.0),
-      blockSize(512),
-      firstRecording(true),
-      synchronizedToTempo(true),
-      loopFinished(false) // NEW
 {
-    // Initialize empty buffer
-    loopBuffer.setSize(2, 0);  // Start with no samples
+    // Initialize effect parameters to default values
+    effectsProcessor.setEffectParameter(EffectType::PitchShift, 0, 0.5f);
+    effectsProcessor.setEffectParameter(EffectType::Reverb, 0, 0.0f);
+    effectsProcessor.setEffectParameter(EffectType::Delay, 0, 0.0f);
+    effectsProcessor.setEffectParameter(EffectType::Filter, 0, 1000.0f);
+    effectsProcessor.setEffectParameter(EffectType::Distortion, 0, 0.0f); // Ensure Drive is set to 0
+    effectsProcessor.setEffectParameter(EffectType::Chorus, 0, 0.0f);
+    
+    // Make sure all effects are disabled by default
+    effectsProcessor.enableEffect(EffectType::PitchShift, false);
+    effectsProcessor.enableEffect(EffectType::Reverb, false);
+    effectsProcessor.enableEffect(EffectType::Delay, false);
+    effectsProcessor.enableEffect(EffectType::Filter, false);
+    effectsProcessor.enableEffect(EffectType::Distortion, false);
+    effectsProcessor.enableEffect(EffectType::Chorus, false);
 }
 
 LoopTrack::~LoopTrack()
 {
+    releaseResources();
 }
 
 //==============================================================================
-void LoopTrack::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
+void LoopTrack::prepareToPlay(int samplesPerBlockExpected, double rate)
 {
-    // Store audio settings
+    currentSampleRate = rate;
     blockSize = samplesPerBlockExpected;
-    currentSampleRate = sampleRate;
+    
+    // Prepare effects processor
+    effectsProcessor.prepareToPlay(blockSize, currentSampleRate);
 }
 
 void LoopTrack::releaseResources()
 {
-    // Stop any ongoing activity
-    stopRecording();
-    stopPlayback();
+    effectsProcessor.releaseResources();
 }
 
 //==============================================================================
 bool LoopTrack::startRecording(int bpm, double sampleRate)
 {
-    // Reset loop finished flag when starting a fresh recording
-    if (!recording && !playing)
+    if (recording)
+        return false;
+        
+    // Calculate loop length based on BPM and beats
+    calculateLoopLengthInSamples(bpm, sampleRate);
+    
+    // If this is the first recording, clear any existing content
+    if (firstRecording)
     {
+        loopBuffer.setSize(2, loopLengthInSamples);
+        loopBuffer.clear();
+        recordPosition = 0;
+        hasRecordedContent = false;
         loopFinished = false;
     }
     
-    // Rest of the implementation remains the same
-    if (recording)
-        return false;
-    
-    if (firstRecording && synchronizedToTempo)
-    {
-        calculateLoopLengthInSamples(bpm, sampleRate);
-        resizeLoopBufferIfNeeded(loopLengthInSamples);
-        firstRecording = false;
-    }
-    
     recording = true;
-    
-    if (!playing)
-    {
-        recordPosition = 0;
-        loopBuffer.clear();
-    }
-    
+    firstRecording = false;
     return true;
 }
 
 void LoopTrack::stopRecording()
 {
-    recording = false;
-}
-
-// IMPROVED: Ensure playback position matches record position exactly when stopping early
-void LoopTrack::stopRecordingButMaintainPosition()
-{
+    // Handle both recording and overdubbing
     recording = false;
     
-    // Critical fix: Set playback position exactly to current record position
-    // This ensures playback continues from exact stopping point
-    playPosition = recordPosition;
+    // Only update the hasRecordedContent flag if this was a full recording
+    // (not just stopping overdubbing)
+    if (!overdubbing) {
+        hasRecordedContent = true;
+    }
     
-    // Debug output to verify position
-    juce::Logger::writeToLog("Recording stopped at position: " + juce::String(recordPosition) + 
-                           " / " + juce::String(loopLengthInSamples));
-}
-
-// IMPROVED: Ensure position is respected when starting playback
-void LoopTrack::startPlaybackFromCurrentPosition()
-{
-    // If we have content to play
-    if (loopLengthInSamples > 0)
-    {
-        // Force loop to be considered "finished" so it can loop properly
+    // Handle overdub state separately
+    if (overdubbing) {
+        overdubbing = false;
+    }
+    
+    // When reaching the end of the loop during recording, mark as finished
+    if (recordPosition >= loopLengthInSamples) {
         loopFinished = true;
-        
-        // Start playback WITHOUT changing the playPosition
-        playing = true;
-        
-        // Don't modify playPosition - it was already set in stopRecordingButMaintainPosition
-        
-        // Debug output to verify position
-        juce::Logger::writeToLog("Playback started at position: " + juce::String(playPosition) + 
-                               " / " + juce::String(loopLengthInSamples));
     }
 }
 
-// IMPROVED: Enhanced playback handling to prevent position resetting
+void LoopTrack::fillRemainingWithSilence()
+{
+    if (!hasRecordedContent)
+        return;
+        
+    // Clear any remaining samples in the loop
+    for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel)
+    {
+        float* data = loopBuffer.getWritePointer(channel);
+        for (int i = recordPosition; i < loopLengthInSamples; ++i)
+        {
+            data[i] = 0.0f;
+        }
+    }
+}
+
+void LoopTrack::stopRecordingButMaintainPosition()
+{
+    if (!recording)
+        return;
+        
+    recording = false;
+    hasRecordedContent = true;
+}
+
 void LoopTrack::startPlayback()
 {
-    // Don't start playback if there's nothing to play
-    if (loopBuffer.getNumSamples() == 0)
+    if (!hasRecordedContent)
         return;
-    
-    // Set playback flag
+        
     playing = true;
-    
-    // Only reset position if explicitly requested
-    // (Not for early recording stop)
-    if (!loopFinished && playPosition != recordPosition)
-        playPosition = 0;
+    playPosition = 0;
+}
+
+void LoopTrack::startPlaybackFromCurrentPosition()
+{
+    if (!hasRecordedContent)
+        return;
+        
+    playing = true;
+    // playPosition remains at current position
 }
 
 void LoopTrack::stopPlayback()
 {
     playing = false;
+    overdubbing = false;
     playPosition = 0;
+}
+
+void LoopTrack::startOverdubbing()
+{
+    // Only allow overdubbing if we have content and are playing
+    if (!playing || !hasRecordedContent)
+        return;
+        
+    // If we're not already overdubbing, start now
+    if (!overdubbing) {
+        overdubbing = true;
+        recording = true;  // We need recording true for processRecording to work
+        
+        // Ensure that playPosition is properly synced
+        if (playPosition == 0) {
+            // If we're at the start, make sure we properly setup for overdubbing
+            loopFinished = true;
+        }
+    }
+}
+
+void LoopTrack::stopOverdubbing()
+{
+    if (overdubbing) {
+        overdubbing = false;
+        recording = false; // Stop recording when overdub stops
+    }
+}
+
+void LoopTrack::completeLoopCycle()
+{
+    // Mark the loop as complete for continuous playback
+    if (hasRecordedContent)
+    {
+        loopFinished = true;
+        
+        // Ensure the loop boundaries are properly defined
+        if (recordPosition < loopLengthInSamples)
+        {
+            // If we didn't record a full loop, update the loop length to what we actually recorded
+            // This ensures that playback loops at the exact spot where recording ended
+            loopLengthInSamples = recordPosition > 0 ? recordPosition : loopLengthInSamples;
+        }
+    }
 }
 
 void LoopTrack::clear()
 {
-    // Stop any active recording or playback
-    stopRecording();
-    stopPlayback();
+    // Stop all activity
+    playing = false;
+    recording = false;
+    overdubbing = false;
     
-    // Clear the buffer
-    loopBuffer.clear();
-    loopLengthInSamples = 0;
+    // Reset all position tracking
+    recordPosition = 0;
+    playPosition = 0;
+    
+    // Reset content flags explicitly
+    hasRecordedContent = false;
     firstRecording = true;
-    loopFinished = false;  // Reset loop finished state
+    loopFinished = false;
+    
+    // If there's an existing buffer, clear its content but keep its size
+    if (loopBuffer.getNumSamples() > 0) {
+        loopBuffer.clear();
+    }
+    
+    // Reset effect parameters to default values
+    effectsProcessor.setEffectParameter(EffectType::PitchShift, 0, 0.5f);
+    effectsProcessor.setEffectParameter(EffectType::Reverb, 0, 0.0f);
+    effectsProcessor.setEffectParameter(EffectType::Delay, 0, 0.0f);
+    effectsProcessor.setEffectParameter(EffectType::Filter, 0, 1000.0f);
+    effectsProcessor.setEffectParameter(EffectType::Distortion, 0, 0.0f);
+    effectsProcessor.setEffectParameter(EffectType::Chorus, 0, 0.0f);
+    
+    // Disable all effects when clearing a track
+    effectsProcessor.enableEffect(EffectType::PitchShift, false);
+    effectsProcessor.enableEffect(EffectType::Reverb, false);
+    effectsProcessor.enableEffect(EffectType::Delay, false);
+    effectsProcessor.enableEffect(EffectType::Filter, false);
+    effectsProcessor.enableEffect(EffectType::Distortion, false);
+    effectsProcessor.enableEffect(EffectType::Chorus, false);
 }
 
 //==============================================================================
-// Modify processRecording to better handle position synchronization during overdubbing
-void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer)
+void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer, int numSamples)
 {
-    if (!recording)
-        return;
+    const int numInputChannels = inputBuffer.getNumChannels();
     
-    const int inputChannels = inputBuffer.getNumChannels();
-    const int inputSamples = inputBuffer.getNumSamples();
+    // Make sure loop buffer is big enough
+    resizeLoopBufferIfNeeded(loopLengthInSamples);
     
-    // Debug input signal to check if we're receiving audio
-    float maxInputLevel = 0.0f;
-    for (int ch = 0; ch < inputBuffer.getNumChannels(); ++ch) {
-        maxInputLevel = juce::jmax(maxInputLevel, 
-                                   inputBuffer.getMagnitude(ch, 0, inputBuffer.getNumSamples()));
-    }
+    // Process the input through effects if recording (not overdubbing)
+    juce::AudioBuffer<float> processedBuffer(numInputChannels, numSamples);
+    processedBuffer.makeCopyOf(inputBuffer);
     
-    // Log if we're getting significant input levels (reduce logging frequency)
-    static int logCounter = 0;
-    if (maxInputLevel > 0.01f && ++logCounter % 50 == 0) {
-        juce::Logger::writeToLog("LoopTrack: Detected input level: " + 
-                               juce::String(maxInputLevel));
-    }
+    // Apply effects to input if not overdubbing (overdub uses existing effects)
+    if (!overdubbing)
+        effectsProcessor.process(processedBuffer);
     
-    // Make sure the buffer is properly sized
-    if (loopBuffer.getNumSamples() < loopLengthInSamples || loopBuffer.getNumChannels() < 2) {
-        resizeLoopBufferIfNeeded(loopLengthInSamples);
-        juce::Logger::writeToLog("LoopTrack: Resized loop buffer to " + 
-                               juce::String(loopLengthInSamples) + " samples");
-    }
-    
-    // For overdubbing mode, sync record position with playback position
-    // This ensures overdubs happen at the correct time in the loop
-    if (playing && loopFinished) {
-        recordPosition = playPosition;
-    }
-    
-    for (int i = 0; i < inputSamples; ++i)
+    // Copy input samples to loop buffer
+    for (int channel = 0; channel < numInputChannels; ++channel)
     {
-        // For first recording cycle, do not wrap around
-        if (!loopFinished)
-        {
-            if (recordPosition < loopLengthInSamples)
-            {
-                for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel)
-                {
-                    float inputSample = inputBuffer.getSample(channel % inputChannels, i);
-                    loopBuffer.setSample(channel, recordPosition, inputSample);
-                }
-                recordPosition++;
-                
-                // Auto-detect completion of first cycle
-                if (recordPosition >= loopLengthInSamples)
-                {
-                    loopFinished = true;
-                    // Log when loop finishes
-                    juce::Logger::writeToLog("LoopTrack: First recording cycle completed");
-                }
-            }
-        }
-        else  // Overdubbing mode - loop is already finished
-        {
-            // Get the current position in the loop and wrap around if needed
-            int pos = recordPosition % loopLengthInSamples;
-            
-            for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel)
-            {
-                float inputSample = inputBuffer.getSample(channel % inputChannels, i);
-                float existingSample = loopBuffer.getSample(channel, pos);
-                loopBuffer.setSample(channel, pos, existingSample + inputSample);
-            }
-            
-            recordPosition++;
-            
-            // If playback is also active, keep record position in sync with playback
-            // to prevent phase drift between recording and playback
-            if (playing && (i == inputSamples - 1)) {
-                recordPosition = playPosition;
-            }
-        }
-    }
-}
-
-// IMPROVED: Process playback with strict position maintenance and panning
-void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer)
-{
-    if (!playing || loopLengthInSamples == 0)
-        return;
-    
-    const int outputChannels = outputBuffer.getNumChannels();
-    if (outputChannels < 2)
-        return; // Need at least stereo for pan
+        float* loopData = loopBuffer.getWritePointer(channel);
+        const float* inputData = processedBuffer.getReadPointer(channel);
         
-    const int outputSamples = outputBuffer.getNumSamples();
-    
-    // Get direct pointers to output channels for efficiency
-    float* leftChannel = outputBuffer.getWritePointer(0);
-    float* rightChannel = outputBuffer.getWritePointer(1);
-    
-    // Process each output sample
-    for (int i = 0; i < outputSamples; ++i)
-    {
-        // Loop back to the beginning if we've reached the end
-        if (playPosition >= loopLengthInSamples)
+        for (int i = 0; i < numSamples; ++i)
         {
-            playPosition = 0;
-            // For debugging
-            juce::Logger::writeToLog("Playback looped back to beginning");
-        }
-        
-        // If loop buffer has stereo data
-        if (loopBuffer.getNumChannels() >= 2 && playPosition < loopBuffer.getNumSamples())
-        {
-            // Get the samples
-            float leftSample = loopBuffer.getSample(0, playPosition) * volume;
-            float rightSample = loopBuffer.getSample(1, playPosition) * volume;
+            int writePos = (recordPosition + i) % loopLengthInSamples;
             
-            // Apply panning
-            if (pan != 0.0f)
+            if (overdubbing)
             {
-                float leftGain, rightGain;
-                
-                // Equal power panning law
-                if (pan <= 0.0f) // pan to the left
-                {
-                    leftGain = 1.0f;
-                    rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
-                }
-                else // pan to the right
-                {
-                    leftGain = 1.0f - pan;
-                    rightGain = 1.0f;
-                }
-                
-                leftSample *= leftGain;
-                rightSample *= rightGain;
-            }
-            
-            // Add to the output buffer
-            leftChannel[i] += leftSample;
-            rightChannel[i] += rightSample;
-        }
-        else if (playPosition < loopBuffer.getNumSamples())
-        {
-            // Mono handling - same sample to both channels with panning
-            float sample = loopBuffer.getSample(0, playPosition) * volume;
-            
-            // Apply panning
-            if (pan != 0.0f)
-            {
-                float leftGain, rightGain;
-                
-                // Equal power panning law
-                if (pan <= 0.0f) // pan to the left
-                {
-                    leftGain = 1.0f;
-                    rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
-                }
-                else // pan to the right
-                {
-                    leftGain = 1.0f - pan;
-                    rightGain = 1.0f;
-                }
-                
-                leftChannel[i] += sample * leftGain;
-                rightChannel[i] += sample * rightGain;
+                // Mix with existing content for overdubbing
+                loopData[writePos] += inputData[i];
             }
             else
             {
-                // Center pan - equal to both channels
-                leftChannel[i] += sample;
-                rightChannel[i] += sample;
+                // Direct write for initial recording
+                loopData[writePos] = inputData[i];
             }
         }
-        
-        // Move to next sample position
-        playPosition++;
+    }
+    
+    // Update record position
+    recordPosition = (recordPosition + numSamples) % loopLengthInSamples;
+    
+    // Check if we've completed a loop
+    if (recordPosition == 0)
+    {
+        if (firstRecording)
+        {
+            firstRecording = false;
+            loopFinished = true;
+        }
     }
 }
 
-void LoopTrack::mixToBuffer(juce::AudioBuffer<float>& targetBuffer, int startSample, int numSamples)
+void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numSamples)
 {
-    // Don't mix if there's nothing to mix or if loopBuffer is empty
-    if (numSamples <= 0 || loopLengthInSamples == 0)
+    if (!playing || !hasRecordedContent)
+        return;
+        
+    const int numOutputChannels = outputBuffer.getNumChannels();
+    
+    // Create a temporary buffer for processing
+    juce::AudioBuffer<float> tempBuffer(numOutputChannels, numSamples);
+    
+    // Copy samples from loop buffer to temp buffer
+    for (int channel = 0; channel < numOutputChannels; ++channel)
+    {
+        float* tempData = tempBuffer.getWritePointer(channel);
+        const float* loopData = loopBuffer.getReadPointer(channel);
+        
+        for (int i = 0; i < numSamples; ++i)
+        {
+            int readPos = (playPosition + i) % loopLengthInSamples;
+            tempData[i] = loopData[readPos];
+        }
+    }
+    
+    // Apply effects
+    effectsProcessor.process(tempBuffer);
+    
+    // Apply volume and pan
+    for (int channel = 0; channel < numOutputChannels; ++channel)
+    {
+        float* outData = outputBuffer.getWritePointer(channel);
+        const float* tempData = tempBuffer.getReadPointer(channel);
+        
+        // Apply volume
+        for (int i = 0; i < numSamples; ++i)
+        {
+            outData[i] = tempData[i] * volume;
+        }
+    }
+    
+    // Apply panning if stereo
+    if (numOutputChannels == 2)
+    {
+        applyPanToBuffer(outputBuffer.getWritePointer(0),
+                        outputBuffer.getWritePointer(1),
+                        numSamples);
+    }
+    
+    // Update play position
+    playPosition = (playPosition + numSamples) % loopLengthInSamples;
+}
+
+void LoopTrack::processBlock(const juce::AudioBuffer<float>& inputBuffer,
+                           juce::AudioBuffer<float>& outputBuffer,
+                           int numSamples)
+{
+    // Clear output buffer first
+    outputBuffer.clear();
+    
+    // Handle recording if active
+    if (recording || overdubbing)
+    {
+        processRecording(inputBuffer, numSamples);
+        
+        // Monitor input if enabled
+        if (inputMonitoring)
+        {
+            // Create temporary buffer for monitored input
+            juce::AudioBuffer<float> monitorBuffer(outputBuffer.getNumChannels(), numSamples);
+            monitorBuffer.makeCopyOf(inputBuffer);
+            
+            // Apply effects to monitored input
+            effectsProcessor.process(monitorBuffer);
+            
+            // Add to output buffer with volume and pan
+            for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
+            {
+                float* outData = outputBuffer.getWritePointer(channel);
+                const float* monitorData = monitorBuffer.getReadPointer(channel);
+                
+                for (int i = 0; i < numSamples; ++i)
+                {
+                    outData[i] += monitorData[i] * volume;
+                }
+            }
+            
+            // Apply panning to monitored input if stereo
+            if (outputBuffer.getNumChannels() == 2)
+            {
+                applyPanToBuffer(outputBuffer.getWritePointer(0),
+                               outputBuffer.getWritePointer(1),
+                               numSamples);
+            }
+        }
+    }
+    
+    // Handle playback if active
+    if (playing)
+    {
+        processPlayback(outputBuffer, numSamples);
+    }
+}
+
+void LoopTrack::mixToBuffer(juce::AudioBuffer<float>& destBuffer, int startSample, int numSamples)
+{
+    if (!hasRecordedContent || loopLengthInSamples == 0)
         return;
     
-    const int targetChannels = targetBuffer.getNumChannels();
-    if (targetChannels < 2)
-        return; // Need at least stereo for pan
+    const int numChannels = juce::jmin(destBuffer.getNumChannels(), loopBuffer.getNumChannels());
     
-    // Calculate how many times we need to loop through the buffer
-    int tempPlayPosition = playPosition;
-    int position = 0;
+    // Create a temporary buffer for processing through effects
+    juce::AudioBuffer<float> tempBuffer(numChannels, numSamples);
+    tempBuffer.clear();
     
-    // Get direct pointers to target channels for efficiency
-    float* leftOut = targetBuffer.getWritePointer(0, startSample);
-    float* rightOut = targetBuffer.getWritePointer(1, startSample);
-    
-    // Mix the loop buffer into the target buffer (possibly multiple times)
-    while (position < numSamples)
+    // Mix from loop buffer to temp buffer (possibly wrapping around for long exports)
+    for (int channel = 0; channel < numChannels; ++channel)
     {
-        // Calculate how many samples to copy in this iteration
-        int remainingSamples = numSamples - position;
-        int samplesToCopy = juce::jmin(remainingSamples, loopLengthInSamples - tempPlayPosition);
+        float* tempData = tempBuffer.getWritePointer(channel);
+        const float* loopData = loopBuffer.getReadPointer(channel);
         
-        // Mix samples with volume and panning applied
-        if (loopBuffer.getNumChannels() >= 2)
+        for (int i = 0; i < numSamples; ++i)
         {
-            // Stereo loop - get pointers to loop data
-            const float* leftLoopData = loopBuffer.getReadPointer(0, tempPlayPosition);
-            const float* rightLoopData = loopBuffer.getReadPointer(1, tempPlayPosition);
-            
-            // Apply volume and panning
-            for (int i = 0; i < samplesToCopy; ++i)
-            {
-                float leftSample = leftLoopData[i] * volume;
-                float rightSample = rightLoopData[i] * volume;
-                
-                // Apply panning
-                if (pan != 0.0f)
-                {
-                    float leftGain, rightGain;
-                    
-                    // Equal power panning law
-                    if (pan <= 0.0f) // pan to the left
-                    {
-                        leftGain = 1.0f;
-                        rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
-                    }
-                    else // pan to the right
-                    {
-                        leftGain = 1.0f - pan;
-                        rightGain = 1.0f;
-                    }
-                    
-                    leftSample *= leftGain;
-                    rightSample *= rightGain;
-                }
-                
-                // Mix into target
-                leftOut[position + i] += leftSample;
-                rightOut[position + i] += rightSample;
-            }
+            int loopPosition = (playPosition + i) % loopLengthInSamples;
+            tempData[i] = loopData[loopPosition];
         }
-        else
-        {
-            // Mono loop - get pointer to loop data
-            const float* loopData = loopBuffer.getReadPointer(0, tempPlayPosition);
-            
-            // Apply volume and panning
-            for (int i = 0; i < samplesToCopy; ++i)
-            {
-                float sample = loopData[i] * volume;
-                
-                // Apply panning
-                if (pan != 0.0f)
-                {
-                    float leftGain, rightGain;
-                    
-                    // Equal power panning law
-                    if (pan <= 0.0f) // pan to the left
-                    {
-                        leftGain = 1.0f;
-                        rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
-                    }
-                    else // pan to the right
-                    {
-                        leftGain = 1.0f - pan;
-                        rightGain = 1.0f;
-                    }
-                    
-                    leftOut[position + i] += sample * leftGain;
-                    rightOut[position + i] += sample * rightGain;
-                }
-                else
-                {
-                    // Center pan - equal to both channels
-                    leftOut[position + i] += sample;
-                    rightOut[position + i] += sample;
-                }
-            }
-        }
+    }
+    
+    // Apply effects
+    effectsProcessor.process(tempBuffer);
+    
+    // Apply volume and pan
+    // Create local copies for thread safety
+    float localVolume = volume;
+    float localPan = pan;
+    
+    // Apply volume to all channels
+    tempBuffer.applyGain(localVolume);
+    
+    // Apply pan if stereo
+    if (numChannels == 2)
+    {
+        // Convert pan value (-1 to +1) to gain coefficients
+        float leftGain = (localPan <= 0.0f) ? 1.0f : (1.0f - localPan);
+        float rightGain = (localPan >= 0.0f) ? 1.0f : (1.0f + localPan);
         
-        // Update position
-        position += samplesToCopy;
-        tempPlayPosition += samplesToCopy;
+        // Apply pan law (constant power)
+        leftGain = std::sqrt(leftGain);
+        rightGain = std::sqrt(rightGain);
         
-        // Loop back to the beginning if we've reached the end
-        if (tempPlayPosition >= loopLengthInSamples)
-        {
-            tempPlayPosition = 0;
-        }
+        // Apply to channels
+        tempBuffer.applyGain(0, 0, tempBuffer.getNumSamples(), leftGain);
+        tempBuffer.applyGain(1, 0, tempBuffer.getNumSamples(), rightGain);
+    }
+    
+    // Add the processed audio to the destination buffer
+    for (int channel = 0; channel < numChannels; ++channel)
+    {
+        destBuffer.addFrom(channel, startSample, tempBuffer, channel, 0, numSamples);
     }
 }
 
 //==============================================================================
-bool LoopTrack::isRecording() const
-{
-    return recording;
-}
-
-bool LoopTrack::isPlaying() const
-{
-    return playing;
-}
-
-float LoopTrack::getPlaybackProgress() const
-{
-    if (loopLengthInSamples <= 0)
-        return 0.0f;
-        
-    return static_cast<float>(playPosition) / static_cast<float>(loopLengthInSamples);
-}
-
-float LoopTrack::getRecordingProgress() const
-{
-    if (loopLengthInSamples <= 0)
-        return 0.0f;
-        
-    return static_cast<float>(recordPosition) / static_cast<float>(loopLengthInSamples);
-}
-
-int LoopTrack::getLengthInSamples() const
-{
-    return loopLengthInSamples;
-}
-
-//==============================================================================
+// Track settings methods
 void LoopTrack::setVolume(float newVolume)
 {
     volume = juce::jlimit(0.0f, 1.0f, newVolume);
@@ -495,10 +455,8 @@ float LoopTrack::getVolume() const
     return volume;
 }
 
-// NEW: Pan control implementations
 void LoopTrack::setPan(float newPan)
 {
-    // Limit pan value between -1.0 (left) and 1.0 (right)
     pan = juce::jlimit(-1.0f, 1.0f, newPan);
 }
 
@@ -507,7 +465,6 @@ float LoopTrack::getPan() const
     return pan;
 }
 
-// NEW: Input monitoring implementations
 void LoopTrack::setInputMonitoring(bool enabled)
 {
     inputMonitoring = enabled;
@@ -518,248 +475,9 @@ bool LoopTrack::isInputMonitoringEnabled() const
     return inputMonitoring;
 }
 
-void LoopTrack::updateBPM(int newBpm, double sampleRate)
+void LoopTrack::setLoopLengthInBeats(int numBeats)
 {
-    // Only apply if we're using synchronized recording
-    if (!synchronizedToTempo)
-        return;
-    
-    // Store the current progress position
-    float progress = getPlaybackProgress();
-    
-    // Calculate the new loop length
-    calculateLoopLengthInSamples(newBpm, sampleRate);
-    
-    // Resize the buffer if needed
-    if (loopBuffer.getNumSamples() > 0)
-    {
-        // Create a temporary buffer with the original audio
-        juce::AudioBuffer<float> tempBuffer;
-        tempBuffer.makeCopyOf(loopBuffer);
-        
-        // Resize the loop buffer to the new tempo
-        resizeLoopBufferIfNeeded(loopLengthInSamples);
-        
-        // Resampling would be necessary here for proper tempo adjustment
-        // This is a simple implementation that just copies the data (might result in pitch changes)
-        int minSamples = juce::jmin(tempBuffer.getNumSamples(), loopBuffer.getNumSamples());
-        for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel)
-        {
-            loopBuffer.copyFrom(channel, 0, tempBuffer, channel, 0, minSamples);
-        }
-    }
-    
-    // Update playback and record positions based on progress
-    playPosition = static_cast<int>(progress * loopLengthInSamples);
-    recordPosition = playPosition;
-}
-
-//==============================================================================
-void LoopTrack::saveToXml(juce::XmlElement* xml) const
-{
-    // Save track settings
-    xml->setAttribute("loopLengthInSamples", loopLengthInSamples);
-    xml->setAttribute("initialLoopLengthInBeats", initialLoopLengthInBeats);
-    xml->setAttribute("volume", volume);
-    xml->setAttribute("pan", pan);
-    xml->setAttribute("inputMonitoring", inputMonitoring);
-    xml->setAttribute("synchronizedToTempo", synchronizedToTempo);
-    xml->setAttribute("sampleRate", currentSampleRate);
-    
-    // If we have audio content, save it
-    if (loopLengthInSamples > 0)
-    {
-        // Create a memory block to hold the audio data
-        juce::MemoryBlock audioData;
-        
-        // Create a memory output stream
-        juce::MemoryOutputStream out(audioData, false);
-        
-        // Write the buffer data to the stream
-        out.writeInt(loopBuffer.getNumChannels());
-        out.writeInt(loopBuffer.getNumSamples());
-        
-        for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel)
-        {
-            out.write(loopBuffer.getReadPointer(channel), 
-                     loopBuffer.getNumSamples() * sizeof(float));
-        }
-        
-        // Convert the binary data to Base64 for XML storage
-        juce::String audioBase64 = audioData.toBase64Encoding();
-        xml->setAttribute("audioData", audioBase64);
-    }
-}
-
-void LoopTrack::loadFromXml(const juce::XmlElement* xml)
-{
-    if (xml == nullptr)
-        return;
-    
-    // Stop any ongoing processes
-    stopRecording();
-    stopPlayback();
-    
-    // Load track settings
-    loopLengthInSamples = xml->getIntAttribute("loopLengthInSamples", 0);
-    initialLoopLengthInBeats = xml->getIntAttribute("initialLoopLengthInBeats", 16);
-    volume = static_cast<float>(xml->getDoubleAttribute("volume", 0.8));
-    pan = static_cast<float>(xml->getDoubleAttribute("pan", 0.0));
-    inputMonitoring = xml->getBoolAttribute("inputMonitoring", false);
-    synchronizedToTempo = xml->getBoolAttribute("synchronizedToTempo", true);
-    currentSampleRate = xml->getDoubleAttribute("sampleRate", 44100.0);
-    
-    // Reset positions
-    playPosition = 0;
-    recordPosition = 0;
-    
-    // Clear first recording flag if we have content
-    firstRecording = (loopLengthInSamples == 0);
-    
-    // If there's audio data, load it
-    juce::String audioBase64 = xml->getStringAttribute("audioData", "");
-    if (audioBase64.isNotEmpty())
-    {
-        // Create memory block from Base64 data
-        juce::MemoryBlock audioData;
-        audioData.fromBase64Encoding(audioBase64);
-        
-        // Create memory input stream
-        juce::MemoryInputStream in(audioData, false);
-        
-        // Read channel and sample count
-        const int numChannels = in.readInt();
-        const int numSamples = in.readInt();
-        
-        // Resize the buffer
-        loopBuffer.setSize(numChannels, numSamples, false, true, true);
-        
-        // Read the samples for each channel
-        for (int channel = 0; channel < numChannels; ++channel)
-        {
-            in.read(loopBuffer.getWritePointer(channel), numSamples * sizeof(float));
-        }
-    }
-    else
-    {
-        // If there's no audio data, create an empty buffer
-        loopBuffer.setSize(2, juce::jmax(1, loopLengthInSamples), false, true, true);
-        loopBuffer.clear();
-    }
-}
-
-//==============================================================================
-void LoopTrack::calculateLoopLengthInSamples(int bpm, double sampleRate)
-{
-    // Calculate how many samples in one beat
-    double samplesPerBeat = (60.0 / bpm) * sampleRate;
-    
-    // Calculate total samples for the loop (beats * samples per beat)
-    loopLengthInSamples = static_cast<int>(initialLoopLengthInBeats * samplesPerBeat);
-}
-
-void LoopTrack::resizeLoopBufferIfNeeded(int requiredLength)
-{
-    // Only resize if needed
-    if (loopBuffer.getNumSamples() < requiredLength)
-    {
-        // Create a buffer with the required length, preserving any existing content
-        loopBuffer.setSize(2, requiredLength, true, true, true);
-    }
-}
-
-// NEW: Helper method to apply panning to a buffer
-void LoopTrack::applyPanToBuffer(float* leftChannel, float* rightChannel, int numSamples)
-{
-    if (pan == 0.0f) 
-        return; // No panning needed
-        
-    float leftGain, rightGain;
-    
-    // Equal power panning law
-    if (pan <= 0.0f) // pan to the left
-    {
-        leftGain = 1.0f;
-        rightGain = 1.0f + pan; // pan is negative, so this reduces right gain
-    }
-    else // pan to the right
-    {
-        leftGain = 1.0f - pan;
-        rightGain = 1.0f;
-    }
-    
-    // Apply gains
-    for (int i = 0; i < numSamples; ++i)
-    {
-        leftChannel[i] *= leftGain;
-        rightChannel[i] *= rightGain;
-    }
-}
-
-// NEW: Return whether the full loop cycle has been recorded.
-bool LoopTrack::isLoopFinished() const
-{
-    return loopFinished;
-}
-
-// NEW: Fill from the current record position until the end of the loop with silence,
-// then mark the loop as complete.
-void LoopTrack::fillRemainingWithSilence()
-{
-    if (!loopFinished && loopLengthInSamples > recordPosition)
-    {
-        for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel)
-        {
-            loopBuffer.clear(channel, recordPosition, loopLengthInSamples - recordPosition);
-        }
-        recordPosition = loopLengthInSamples;
-        loopFinished = true;
-    }
-}
-
-// NEW: Ensure the loop cycle is complete
-void LoopTrack::completeLoopCycle()
-{
-    if (!loopFinished && loopLengthInSamples > 0)
-    {
-        // If we need to fill with silence first
-        if (recordPosition < loopLengthInSamples)
-            fillRemainingWithSilence();
-            
-        loopFinished = true;
-    }
-}
-
-// FIXED: Modified startOverdubbing to ensure it works correctly after auto-transition
-void LoopTrack::startOverdubbing()
-{
-    if (loopLengthInSamples > 0)
-    {
-        recording = true;
-        playing = true; // Ensure playback is on
-        
-        // For proper overdubbing, set record position to match playback position
-        // This ensures that newly recorded content will align with playback timing
-        recordPosition = playPosition;
-        
-        // Log the position where overdubbing started
-        juce::Logger::writeToLog("Starting overdub at position: " + juce::String(recordPosition) + 
-                              " / " + juce::String(loopLengthInSamples));
-        
-        loopFinished = true; // Mark loop as finished for proper cycling
-    }
-}
-
-//==============================================================================
-// NEW: Track settings methods
-void LoopTrack::setLoopLengthInBeats(int beats)
-{
-    // Only allow valid range (1 to 64 beats)
-    if (beats >= 1 && beats <= 64)
-    {
-        initialLoopLengthInBeats = beats;
-        // Note: actual recalculation happens in updateBPM or when recording starts
-    }
+    initialLoopLengthInBeats = numBeats;
 }
 
 int LoopTrack::getLoopLengthInBeats() const
@@ -767,12 +485,255 @@ int LoopTrack::getLoopLengthInBeats() const
     return initialLoopLengthInBeats;
 }
 
-void LoopTrack::setSynchronizedToTempo(bool syncEnabled)
+void LoopTrack::setSynchronizedToTempo(bool shouldSync)
 {
-    synchronizedToTempo = syncEnabled;
+    synchronizedToTempo = shouldSync;
 }
 
 bool LoopTrack::isSynchronizedToTempo() const
 {
     return synchronizedToTempo;
+}
+
+void LoopTrack::updateBPM(int newBpm, double sampleRate)
+{
+    // Only update the loop length if we're synchronized to tempo
+    if (synchronizedToTempo)
+    {
+        // Calculate the new loop length in samples
+        calculateLoopLengthInSamples(newBpm, sampleRate);
+        
+        // If we have recorded content, we need to resize the loop buffer
+        if (hasRecordedContent)
+        {
+            // Create a new buffer with the new length
+            juce::AudioBuffer<float> newBuffer(loopBuffer.getNumChannels(), loopLengthInSamples);
+            newBuffer.clear();
+            
+            // We need to time-stretch or time-compress the existing content
+            // For now, we'll just copy as much as we can (simple approach)
+            int samplesToCopy = juce::jmin(loopBuffer.getNumSamples(), loopLengthInSamples);
+            
+            for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel)
+            {
+                newBuffer.copyFrom(channel, 0, loopBuffer, channel, 0, samplesToCopy);
+            }
+            
+            // Replace the old buffer
+            loopBuffer = std::move(newBuffer);
+            
+            // Reset playback position to stay in sync
+            playPosition = 0;
+            recordPosition = 0;
+        }
+    }
+}
+
+//==============================================================================
+// State query methods
+bool LoopTrack::isRecording() const
+{
+    return recording;
+}
+
+bool LoopTrack::isPlaying() const
+{
+    return playing;
+}
+
+bool LoopTrack::isOverdubbing() const
+{
+    return overdubbing;
+}
+
+float LoopTrack::getPlaybackProgress() const
+{
+    if (!hasRecordedContent || loopLengthInSamples == 0)
+        return 0.0f;
+        
+    return static_cast<float>(playPosition) / loopLengthInSamples;
+}
+
+float LoopTrack::getRecordingProgress() const
+{
+    if (loopLengthInSamples == 0)
+        return 0.0f;
+        
+    return static_cast<float>(recordPosition) / loopLengthInSamples;
+}
+
+int LoopTrack::getLengthInSamples() const
+{
+    return loopLengthInSamples;
+}
+
+bool LoopTrack::isLoopFinished() const
+{
+    return loopFinished;
+}
+
+bool LoopTrack::hasContent() const
+{
+    return hasRecordedContent;
+}
+
+//==============================================================================
+void LoopTrack::calculateLoopLengthInSamples(int bpm, double sampleRate)
+{
+    // Calculate samples per beat
+    double samplesPerBeat = (60.0 / bpm) * sampleRate;
+    
+    // Calculate total samples needed for the loop
+    loopLengthInSamples = static_cast<int>(samplesPerBeat * initialLoopLengthInBeats);
+    
+    // Resize the buffer if needed
+    resizeLoopBufferIfNeeded(loopLengthInSamples);
+}
+
+void LoopTrack::resizeLoopBufferIfNeeded(int requiredLength)
+{
+    if (loopBuffer.getNumSamples() < requiredLength)
+    {
+        // Create new buffer with the required size
+        juce::AudioBuffer<float> newBuffer(2, requiredLength);
+        newBuffer.clear();
+        
+        // Copy existing content if any
+        if (loopBuffer.getNumSamples() > 0)
+        {
+            for (int channel = 0; channel < 2; ++channel)
+            {
+                newBuffer.copyFrom(channel, 0, loopBuffer,
+                                 channel, 0, loopBuffer.getNumSamples());
+            }
+        }
+        
+        // Replace the old buffer with the new one
+        loopBuffer = std::move(newBuffer);
+    }
+}
+
+void LoopTrack::applyPanToBuffer(float* leftChannel, float* rightChannel, int numSamples)
+{
+    // Convert pan value (-1 to +1) to gain coefficients
+    float leftGain = (pan <= 0.0f) ? 1.0f : (1.0f - pan);
+    float rightGain = (pan >= 0.0f) ? 1.0f : (1.0f + pan);
+    
+    // Apply pan law (constant power)
+    leftGain = std::sqrt(leftGain);
+    rightGain = std::sqrt(rightGain);
+    
+    // Apply to channels
+    for (int i = 0; i < numSamples; ++i)
+    {
+        leftChannel[i] *= leftGain;
+        rightChannel[i] *= rightGain;
+    }
+}
+
+//==============================================================================
+// Effect methods
+void LoopTrack::enableEffect(EffectType effect, bool enable)
+{
+    effectsProcessor.enableEffect(effect, enable);
+}
+
+bool LoopTrack::isEffectEnabled(EffectType effect) const
+{
+    return effectsProcessor.isEffectEnabled(effect);
+}
+
+void LoopTrack::setEffectParameter(EffectType effect, int paramIndex, float value)
+{
+    effectsProcessor.setEffectParameter(effect, paramIndex, value);
+}
+
+float LoopTrack::getEffectParameter(EffectType effect, int paramIndex) const
+{
+    return effectsProcessor.getEffectParameter(effect, paramIndex);
+}
+
+//==============================================================================
+void LoopTrack::saveToXml(juce::XmlElement* xml) const
+{
+    if (xml == nullptr)
+        return;
+        
+    xml->setAttribute("volume", volume);
+    xml->setAttribute("pan", pan);
+    xml->setAttribute("inputMonitoring", inputMonitoring);
+    xml->setAttribute("synchronizedToTempo", synchronizedToTempo);
+    xml->setAttribute("loopLengthInBeats", initialLoopLengthInBeats);
+    
+    // Save effects state
+    auto* effectsXml = xml->createNewChildElement("Effects");
+    effectsProcessor.saveToXml(effectsXml);
+    
+    // Save audio data if we have content
+    if (hasRecordedContent)
+    {
+        auto* audioXml = xml->createNewChildElement("AudioData");
+        audioXml->setAttribute("lengthInSamples", loopLengthInSamples);
+        
+        // Convert audio data to Base64
+        juce::MemoryBlock audioData;
+        int numSamples = loopBuffer.getNumSamples();
+        
+        audioData.setSize(sizeof(float) * 2 * numSamples);
+        float* ptr = static_cast<float*>(audioData.getData());
+        
+        for (int channel = 0; channel < 2; ++channel)
+        {
+            const float* channelData = loopBuffer.getReadPointer(channel);
+            std::memcpy(ptr + (channel * numSamples), channelData, sizeof(float) * numSamples);
+        }
+        
+        audioXml->setAttribute("audioData", audioData.toBase64Encoding());
+    }
+}
+
+void LoopTrack::loadFromXml(const juce::XmlElement* xml)
+{
+    if (xml == nullptr)
+        return;
+        
+    volume = static_cast<float>(xml->getDoubleAttribute("volume", 0.8));
+    pan = static_cast<float>(xml->getDoubleAttribute("pan", 0.0));
+    inputMonitoring = xml->getBoolAttribute("inputMonitoring", false);
+    synchronizedToTempo = xml->getBoolAttribute("synchronizedToTempo", true);
+    initialLoopLengthInBeats = xml->getIntAttribute("loopLengthInBeats", 16);
+    
+    // Load effects state
+    if (auto* effectsXml = xml->getChildByName("Effects"))
+    {
+        effectsProcessor.loadFromXml(effectsXml);
+    }
+    
+    // Load audio data if present
+    if (auto* audioXml = xml->getChildByName("AudioData"))
+    {
+        loopLengthInSamples = audioXml->getIntAttribute("lengthInSamples", 0);
+        juce::String audioBase64 = audioXml->getStringAttribute("audioData", "");
+        
+        if (loopLengthInSamples > 0 && audioBase64.isNotEmpty())
+        {
+            juce::MemoryBlock audioData;
+            audioData.fromBase64Encoding(audioBase64);
+            
+            // Resize buffer and copy data
+            loopBuffer.setSize(2, loopLengthInSamples);
+            float* ptr = static_cast<float*>(audioData.getData());
+            
+            for (int channel = 0; channel < 2; ++channel)
+            {
+                float* channelData = loopBuffer.getWritePointer(channel);
+                std::memcpy(channelData, ptr + (channel * loopLengthInSamples), 
+                           sizeof(float) * loopLengthInSamples);
+            }
+            
+            hasRecordedContent = true;
+            firstRecording = false;
+            loopFinished = true;
+        }
+    }
 }

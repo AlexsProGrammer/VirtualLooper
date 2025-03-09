@@ -58,7 +58,8 @@ private:
 //==============================================================================
 class MainComponent : public juce::AudioAppComponent,
                      public juce::Timer,
-                     public juce::MenuBarModel
+                     public juce::MenuBarModel,
+                     public juce::Slider::Listener // Add Slider::Listener inheritance
 {
 public:
     //==============================================================================
@@ -86,6 +87,9 @@ public:
     
     // Apply settings after settings window closes
     void applySettings();
+
+    // Add the slider callback implementation
+    void sliderValueChanged(juce::Slider* slider) override;
 
 private:
     // Method to create the menu bar
