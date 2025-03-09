@@ -101,6 +101,9 @@ public:
     // Apply settings to AudioDeviceManager
     void applyAudioSettings(juce::AudioDeviceManager& deviceManager) const;
     
+    void setButtonHoldDuration(float newDuration);
+    float getButtonHoldDuration() const;
+
 private:
     // Create default settings if none exist
     void createDefaultSettings();
@@ -111,5 +114,7 @@ private:
     // Set up property file options
     juce::PropertiesFile::Options getPropertiesFileOptions();
     
+    float buttonHoldDuration = 2.0f; // Defaults to 2 seconds
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsManager)
 };

@@ -74,6 +74,8 @@ void SettingsManager::createDefaultSettings()
     properties->setValue("defaultTrackVolume", 0.8f);
     properties->setValue("defaultTrackPan", 0.0f);
     
+    properties->setValue("buttonHoldDuration", 2.0f);
+    
     saveSettings();
 }
 
@@ -340,4 +342,14 @@ void SettingsManager::applyAudioSettings(juce::AudioDeviceManager& deviceManager
         // No saved setup, initialize with standard settings
         deviceManager.initialise(2, 2, nullptr, true);
     }
+}
+
+void SettingsManager::setButtonHoldDuration(float newDuration)
+{
+    properties->setValue("buttonHoldDuration", newDuration);
+}
+
+float SettingsManager::getButtonHoldDuration() const
+{
+    return (float)properties->getDoubleValue("buttonHoldDuration", 2.0);
 }

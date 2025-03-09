@@ -15,6 +15,7 @@
 
 #include <JuceHeader.h>
 #include "../AudioEngine.h"
+#include "../SettingsManager.h"
 
 // Forward declaration
 class EffectsPanel;
@@ -31,7 +32,12 @@ class LoopTrackComponent  : public juce::Component,
 {
 public:
     //==============================================================================
+    // Constructor called where only trackIndex & audioEngine are known:
     LoopTrackComponent(int trackIndex, AudioEngine& audioEngineToUse);
+
+    // Constructor used when we have a SettingsManager available:
+    LoopTrackComponent(int trackIndex, AudioEngine& audioEngineToUse, SettingsManager& settingsManagerToUse);
+
     ~LoopTrackComponent() override;
 
     //==============================================================================
@@ -108,6 +114,13 @@ private:
     bool anyTracksSelected() const;  // New helper method
     void updateEffectsState(); // Added missing method declaration
     
+    float getHoldTime() const
+    {
+        juce::String holdTimeString = settingsManager != nullptr ? juce::String(settingsManager->getButtonHoldDuration()) : juce::String(2.0f);
+        DBG("Hold time: " << holdTimeString);
+        return (settingsManager != nullptr) ? settingsManager->getButtonHoldDuration() : 2.0f;
+    }
+    
     //==============================================================================
     // UI Components
     juce::TextButton editButton;
@@ -121,6 +134,7 @@ private:
     // Track data
     const int trackIndex;
     AudioEngine& audioEngine;
+    SettingsManager* settingsManager = nullptr; 
     TrackState currentState;
     float currentProgress;
     int loopLengthInBeats;
@@ -141,7 +155,7 @@ private:
     bool isEditButtonBeingHeld;
     bool isSelected;
     bool isCompatible;
-    
+
     //==============================================================================
     // Effects panel reference (weak reference - not owned by this component)
     EffectsPanel* effectsPanel;

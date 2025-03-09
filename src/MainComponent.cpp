@@ -136,7 +136,7 @@ MainComponent::MainComponent()
     // Initialize loop tracks
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
     {
-        loopTracks[i].reset(new LoopTrackComponent(i, audioEngine));
+        loopTracks[i].reset(new LoopTrackComponent(i, audioEngine, settingsManager));
         
         // Connect each loop track to the track effects panel
         loopTracks[i]->setEffectsPanel(trackEffectsPanel.get());

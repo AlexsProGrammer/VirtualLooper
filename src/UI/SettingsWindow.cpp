@@ -359,6 +359,18 @@ void SettingsWindow::setupDefaultsTab()
     
     // Initialize values from settings
     updateUIFromSettings();
+
+    buttonHoldDurationSlider = std::make_unique<juce::Slider>("buttonHoldDuration");
+    buttonHoldDurationSlider->setRange(0.5, 3.0, 0.01);
+    buttonHoldDurationSlider->setTextValueSuffix(" s");
+    buttonHoldDurationSlider->setNumDecimalPlacesToDisplay(2);
+    tab->addAndMakeVisible(buttonHoldDurationSlider.get());
+
+    // Position the slider as needed
+    buttonHoldDurationSlider->setBounds(labelWidth, 340, 200, controlHeight);
+
+    // Now update its value here instead of updateUIFromSettings():
+    buttonHoldDurationSlider->setValue(settingsManager.getButtonHoldDuration(), juce::dontSendNotification);
 }
 
 //==============================================================================
@@ -496,6 +508,8 @@ void SettingsWindow::applySettings()
     settingsManager.setDefaultTrackVolume(static_cast<float>(trackVolumeSlider->getValue()));
     settingsManager.setDefaultTrackPan(static_cast<float>(trackPanSlider->getValue()));
     settingsManager.setDefaultTrackSyncToTempo(trackSyncToggle->getToggleState());
+
+    settingsManager.setButtonHoldDuration((float)buttonHoldDurationSlider->getValue());
     
     // Save settings to disk
     settingsManager.saveSettings();

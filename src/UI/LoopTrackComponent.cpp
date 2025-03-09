@@ -37,9 +37,104 @@ public:
 static RoundButtonLookAndFeel roundLookAndFeel;
 
 //==============================================================================
+LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToUse, SettingsManager& settingsMgr)
+    : trackIndex(trackIdx),
+      audioEngine(audioEngineToUse),
+      settingsManager(&settingsMgr),
+      currentState(TrackState::Empty),
+      currentProgress(0.0f),
+      loopLengthInBeats(audioEngine.getTrackLoopLength(trackIdx)),  // Get value from AudioEngine
+      syncToMasterTempo(audioEngine.getTrackSyncToTempo(trackIdx)), // Get sync value from AudioEngine
+      lastUpdateTime(juce::Time::currentTimeMillis()),
+      stopButtonMouseDownTime(0),
+      isStopButtonBeingHeld(false),
+      editButtonMouseDownTime(0),
+      isEditButtonBeingHeld(false),
+      isSelected(false),
+      isCompatible(true),  // Start all tracks as compatible
+      effectsPanel(nullptr),
+      lastLoopButtonClickTime(0),
+      isManualStateChange(false),
+      stateChangeProtectionCount(0)
+{
+    // Register this track in the static list for multi-selection management
+    allTracks.push_back(this);
+
+    // Initialize track label
+    trackLabel.setText("Track " + juce::String(trackIndex + 1), juce::dontSendNotification);
+    trackLabel.setFont(juce::Font({}, 16.0f, juce::Font::bold));
+    trackLabel.setJustificationType(juce::Justification::centredLeft);
+    trackLabel.setColour(juce::Label::textColourId, juce::Colours::white);
+    addAndMakeVisible(trackLabel);
+    
+    // Initialize edit button with mouse listeners for long-press detection
+    editButton.setButtonText("Edit");
+    editButton.addListener(this);
+    editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+    editButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    editButton.addMouseListener(this, false); // Add this to monitor mouse events
+    addAndMakeVisible(editButton);
+    
+    // Initialize volume slider
+    volumeSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    volumeSlider.setRange(0.0, 1.0, 0.01);
+    volumeSlider.setValue(audioEngine.getTrackLengthInSamples(trackIndex) > 0 ? 
+                          0.8 : audioEngine.getTrackVolume(trackIndex));
+    volumeSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    volumeSlider.setColour(juce::Slider::trackColourId, juce::Colour(100, 100, 100));
+    volumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::white);
+    volumeSlider.addListener(this);
+    addAndMakeVisible(volumeSlider);
+    
+    // Initialize stop button with mouse listeners for long-press detection
+    stopButton.setButtonText("Stop");
+    stopButton.addListener(this);
+    stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    stopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    stopButton.addMouseListener(this, false); // Add this to monitor mouse events
+    addAndMakeVisible(stopButton);
+    
+    // Initialize loop button
+    loopButton.setButtonText("REC");
+    loopButton.addListener(this);
+    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey); // Start with grey color
+    loopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    addAndMakeVisible(loopButton);
+    
+    // Initialize length label
+    lengthLabel.setText("", juce::dontSendNotification);
+    lengthLabel.setFont(juce::Font(12.0f));
+    lengthLabel.setJustificationType(juce::Justification::centredRight);
+    lengthLabel.setColour(juce::Label::textColourId, juce::Colours::white);
+    addAndMakeVisible(lengthLabel);
+    
+    // Force clear track on startup to ensure proper initial state
+    audioEngine.clearTrack(trackIndex);
+    
+    // Apply round button look and feel
+    loopButton.setLookAndFeel(&roundLookAndFeel);
+    
+    // Set the correct initial state
+    currentState = TrackState::Empty;
+    loopButton.setButtonText("REC");
+    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+    
+    // Update UI based on current state
+    updateTrackState();
+    updatePlaybackPosition();
+
+    // Start a timer to check for loop completion for auto-transition
+    startTimer(20); // Check every 20ms for smooth transitions
+
+    // After clearing track, force empty tracks to not be compatible
+    if (!audioEngine.hasContent(trackIndex))
+        setCompatible(false);
+}
+
 LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToUse)
     : trackIndex(trackIdx),
       audioEngine(audioEngineToUse),
+      settingsManager(nullptr),
       currentState(TrackState::Empty),
       currentProgress(0.0f),
       loopLengthInBeats(audioEngine.getTrackLoopLength(trackIdx)),  // Get value from AudioEngine
@@ -157,7 +252,8 @@ void LoopTrackComponent::paint(juce::Graphics& g)
     if (isStopButtonBeingHeld)
     {
         auto elapsed = juce::Time::currentTimeMillis() - stopButtonMouseDownTime;
-        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / 2000.0f); // 2 seconds
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs); // 2 seconds
         
         auto bounds = stopButton.getBounds();
         
@@ -194,7 +290,8 @@ void LoopTrackComponent::paint(juce::Graphics& g)
     if (isEditButtonBeingHeld)
     {
         auto elapsed = juce::Time::currentTimeMillis() - editButtonMouseDownTime;
-        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / 2000.0f); // 2 seconds
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs); // 2 seconds
         
         auto bounds = editButton.getBounds();
         
@@ -227,6 +324,12 @@ void LoopTrackComponent::paint(juce::Graphics& g)
     }
     
     // Note: Removed colored border for selected tracks, only edit button color is used now
+
+    if (isEditButtonBeingHeld)
+        g.drawFittedText("Holding Edit", editButton.getBounds(), juce::Justification::centred, 1);
+
+    if (isStopButtonBeingHeld)
+        g.drawFittedText("Holding Stop", stopButton.getBounds(), juce::Justification::centred, 1);
 }
 
 void LoopTrackComponent::drawLoopButton(juce::Graphics& g)
@@ -336,14 +439,19 @@ void LoopTrackComponent::mouseDown(const juce::MouseEvent& event)
 
 void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
 {
+    float holdMs = (float)(getHoldTime() * 1000.0f);
+    // auto holdDurationButton = (settingsManager != nullptr) ? settingsManager.getButtonHoldDuration() : 2.0f;
+    // juce::uint32 holdMs = (juce::uint32)(holdDurationButton * 1000.0f);
+
     if (event.eventComponent == &stopButton)
     {
         auto holdDuration = juce::Time::currentTimeMillis() - stopButtonMouseDownTime;
         isStopButtonBeingHeld = false;
         stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
         repaint();
+        DBG("Stop button hold duration: " << holdDuration << "ms  " << getHoldTime() << "ms" << "  " << holdMs);
         
-        if (holdDuration >= 2000 && currentState != TrackState::Empty)
+        if (holdDuration >= holdMs && currentState != TrackState::Empty)
         {
             // Show a brief flash confirmation that track was cleared
             stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.brighter());
@@ -386,7 +494,7 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
         repaint();
         
         // If held for 2 seconds or longer, show track settings dialog
-        if (holdDuration >= 2000)
+        if (holdDuration >= holdMs)
         {
             // Show track settings dialog
             handleEditButtonLongPress();
@@ -483,7 +591,8 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
         if (currentState != TrackState::Empty)
         {
             // Only perform normal stop action if this is a short click (not a long hold)
-            if (!isStopButtonBeingHeld || (juce::Time::currentTimeMillis() - stopButtonMouseDownTime < 2000))
+            float holdMs = (float)(getHoldTime() * 1000.0f);
+            if (!isStopButtonBeingHeld || (juce::Time::currentTimeMillis() - stopButtonMouseDownTime < holdMs))
             {
                 audioEngine.stopPlayback(trackIndex);
                 audioEngine.stopRecording(trackIndex);

@@ -86,6 +86,7 @@ private:
     std::unique_ptr<juce::Slider> defaultBPMSlider;
     std::unique_ptr<juce::Slider> defaultLoopLengthSlider;
     std::unique_ptr<juce::ToggleButton> defaultMetronomeToggle;
+    std::unique_ptr<juce::Slider> buttonHoldDurationSlider;
     
     // Track default settings components
     std::unique_ptr<juce::Slider> trackLoopLengthSlider;
