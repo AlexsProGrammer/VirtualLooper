@@ -162,32 +162,32 @@ void EffectsPanel::resized()
     auto area = getLocalBounds().reduced(10);
     
     // Title area at the top with room for selection label and reset button
-    auto titleArea = area.removeFromTop(30);
+    auto titleArea = area.removeFromTop(20);
     
-    // Position track selection label in the top right of the title area
+    // Position track selection label in the middle of the title area
     auto selectionLabelWidth = 160;
-    trackSelectionLabel.setBounds(titleArea.getRight() - selectionLabelWidth, titleArea.getY(),
+    trackSelectionLabel.setBounds(titleArea.getRight() - titleArea.getWidth()/2 - 45, titleArea.getY() - 6,
                                 selectionLabelWidth, titleArea.getHeight());
     
-    // Position reset button next to the selection label
+    // Position reset button in the top right corner
     auto resetButtonWidth = 60;
-    resetButton.setBounds(titleArea.getRight() - selectionLabelWidth - resetButtonWidth - 5, titleArea.getY() + 2,
-                         resetButtonWidth, titleArea.getHeight() - 4);
+    resetButton.setBounds(titleArea.getRight() - resetButtonWidth - 5, titleArea.getY() - 6,
+                         resetButtonWidth, titleArea.getHeight());
     
     // Add spacing after the title
-    area.removeFromTop(10);
+    // area.removeFromTop(5);
     
     // Calculate the size for each knob based on available space
     int numEffects = static_cast<int>(effectControls.size());
     int knobWidth = (area.getWidth() - (5 * (numEffects - 1))) / numEffects;
     
     // Calculate knob height - leave enough space for labels above and text boxes below
-    int knobHeight = 80; // Main knob height
+    int knobHeight = 85; // Main knob height
     int labelHeight = 20; // Label height
     int totalItemHeight = labelHeight + knobHeight;
     
     // Move whole control area higher to prevent clipping at bottom
-    auto controlArea = area.removeFromTop(totalItemHeight + 15); // Add extra space at bottom
+    auto controlArea = area.removeFromTop(totalItemHeight + 10); // Add extra space at bottom
     
     for (int i = 0; i < numEffects; ++i)
     {
@@ -203,7 +203,7 @@ void EffectsPanel::resized()
                              
         // Position knob BELOW the label with some margin
         control.knob.setBounds(controlArea.getX() + x,
-                            controlArea.getY() + labelHeight + 2, // Small gap after label
+                            controlArea.getY() + labelHeight - 5, // Small gap after label
                             knobWidth, knobHeight);
     }
     

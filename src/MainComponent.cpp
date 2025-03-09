@@ -236,8 +236,8 @@ void MainComponent::paint (juce::Graphics& g)
     // Draw section dividers with appropriate color
     juce::Colour dividerColor = settingsManager.isDarkModeEnabled() ? juce::Colours::grey : juce::Colours::lightgrey;
     g.setColour(dividerColor);
-    g.drawLine(0, 100, getWidth(), 100, 1.0f);  // Top section divider
-    g.drawLine(0, 200, getWidth(), 200, 1.0f);  // Middle section divider
+    g.drawLine(0, 180, getWidth(), 180, 1.0f);  // Top section divider
+    g.drawLine(0, 260, getWidth(), 260, 1.0f);  // Middle section divider
 }
 
 void MainComponent::resized()
@@ -248,10 +248,10 @@ void MainComponent::resized()
     menuBar.setBounds(area.removeFromTop(30));
     
     // Top section - Increase height from 70 to 100 for better effects panel visibility
-    auto topSection = area.removeFromTop(100);
+    auto topSection = area.removeFromTop(145);
     
     // Input level knob on the left
-    inputLevelKnob.setBounds(topSection.removeFromLeft(100).reduced(10));
+    inputLevelKnob.setBounds(topSection.removeFromLeft(100).reduced(15));
     
     // Effects panels - use all available height and reduce width margins for more space
     auto effectsArea = topSection.reduced(5, 2);
@@ -262,7 +262,7 @@ void MainComponent::resized()
         trackEffectsPanel->setBounds(effectsArea.reduced(2, 0));
     
     // Middle section
-    auto middleSection = area.removeFromTop(100).reduced(10);
+    auto middleSection = area.removeFromTop(80).reduced(10);
     
     // BPM controls
     auto bpmArea = middleSection.removeFromLeft(200);
