@@ -103,6 +103,10 @@ private:
     std::unique_ptr<juce::ToggleButton> defaultMetronomeToggle;
     std::unique_ptr<juce::Slider> buttonHoldDurationSlider;
     
+    // Add section label member variables
+    std::unique_ptr<juce::Label> generalSectionLabel;
+    std::unique_ptr<juce::Label> trackSectionLabel;
+    
     // Track default settings components
     std::unique_ptr<juce::Slider> trackLoopLengthSlider;
     std::unique_ptr<juce::Slider> trackVolumeSlider;
@@ -112,6 +116,13 @@ private:
     //==============================================================================
     // Audio device manager
     juce::AudioDeviceManager deviceManager;
+    
+    // Section header component class definition
+    class SectionHeaderComponent;
+    
+    // Header component pointers
+    std::unique_ptr<SectionHeaderComponent> generalHeaderComponent;
+    std::unique_ptr<SectionHeaderComponent> trackHeaderComponent;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsWindow)
 };

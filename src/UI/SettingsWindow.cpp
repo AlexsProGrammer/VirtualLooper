@@ -12,6 +12,28 @@
 
 #include "SettingsWindow.h"
 
+// Define the section header component class outside the method
+class SettingsWindow::SectionHeaderComponent : public juce::Component
+{
+public:
+    SectionHeaderComponent(const juce::String& headerText) : text(headerText) {}
+    
+    void paint(juce::Graphics& g) override
+    {
+        // Remove background fill
+        
+        // Remove border
+        
+        // Draw text
+        g.setColour(juce::Colours::white);
+        g.setFont(juce::Font(16.0f, juce::Font::bold));
+        g.drawText(text, getLocalBounds().reduced(5), juce::Justification::centredLeft, true);
+    }
+    
+private:
+    juce::String text;
+};
+
 //==============================================================================
 SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse)
     : settingsManager(settingsManagerToUse),
@@ -63,40 +85,52 @@ void SettingsWindow::paint(juce::Graphics& g)
 {
     // Fill background
     g.fillAll(juce::Colour(40, 40, 40));
+    
+    // Ensure the component has been fully created before attempting to repaint child components
+    if (isVisible() && generalSectionLabel != nullptr && trackSectionLabel != nullptr)
+    {
+        generalSectionLabel->repaint();
+        trackSectionLabel->repaint();
+    }
 }
 
 void SettingsWindow::resized()
 {
-    // Make the tabbed component fill the window
     tabs->setBounds(getLocalBounds().reduced(4));
-    
-    // Update button positions after tabs are sized
+
     if (auto* currentTab = tabs->getTabContentComponent(tabs->getCurrentTabIndex()))
     {
-        const int buttonWidth = 100;
+        const int buttonWidth  = 100;
         const int buttonHeight = 24;
-        const int resetMargin = 10;
-        
-        // Calculate position relative to current tab's width
-        int x = currentTab->getWidth() - buttonWidth - resetMargin;
-        
-        // Position buttons based on current tab
-        switch (tabs->getCurrentTabIndex())
+        const int margin       = 10;
+
+        // Example for tab 0 or 1 reset buttons...
+        if (tabs->getCurrentTabIndex() == 2)  // Defaults tab
         {
-            case 0: // Audio tab
-                if (resetAudioButton != nullptr)
-                    resetAudioButton->setBounds(x, resetMargin, buttonWidth, buttonHeight);
-                break;
-                
-            case 1: // Appearance tab
-                if (resetAppearanceButton != nullptr)
-                    resetAppearanceButton->setBounds(x, resetMargin, buttonWidth, buttonHeight);
-                break;
-                
-            case 2: // Defaults tab
-                if (resetDefaultsButton != nullptr)
-                    resetDefaultsButton->setBounds(x, resetMargin, buttonWidth, buttonHeight);
-                break;
+            const int labelWidth    = 150;
+            const int controlHeight = 24;
+
+            // Position the custom header components
+            generalHeaderComponent->setBounds(20, 10,
+                                              currentTab->getWidth() - 40, 30);
+            trackHeaderComponent->setBounds(20, 140,
+                                            currentTab->getWidth() - 40, 30);
+
+            // General defaults
+            defaultBPMSlider->setBounds(labelWidth, 50, 200, controlHeight);
+            defaultMetronomeToggle->setBounds(labelWidth, 90, 24, controlHeight);
+
+            // Track defaults
+            trackLoopLengthSlider->setBounds(labelWidth, 180, 200, controlHeight);
+            trackVolumeSlider->setBounds(labelWidth, 220, 200, controlHeight);
+            trackPanSlider->setBounds(labelWidth, 260, 200, controlHeight);
+            trackSyncToggle->setBounds(labelWidth, 300, 24, controlHeight);
+            buttonHoldDurationSlider->setBounds(labelWidth, 340, 200, controlHeight);
+
+            // Position reset button
+            if (resetDefaultsButton)
+                resetDefaultsButton->setBounds(currentTab->getWidth() - buttonWidth - margin,
+                                               margin, buttonWidth, buttonHeight);
         }
     }
 }
@@ -320,28 +354,33 @@ void SettingsWindow::setupDefaultsTab()
     const int margin = 10;
     resetDefaultsButton->setBounds(tab->getWidth() - buttonWidth - margin, margin, buttonWidth, buttonHeight);
     
-    // Create section headings with more visible styling
-    auto* generalSectionLabel = new juce::Label("generalSectionLabel", "GENERAL DEFAULTS");
-    generalSectionLabel->setFont(juce::Font(16.0f, juce::Font::bold));
-    generalSectionLabel->setJustificationType(juce::Justification::centred);
-    generalSectionLabel->setColour(juce::Label::textColourId, juce::Colours::lightblue);
-    generalSectionLabel->setColour(juce::Label::backgroundColourId, juce::Colours::darkgrey.withAlpha(0.3f));
+    // Create section headers using the custom component
+    generalHeaderComponent = std::make_unique<SectionHeaderComponent>("GENERAL DEFAULTS");
+    trackHeaderComponent = std::make_unique<SectionHeaderComponent>("LOOP TRACK DEFAULTS");
     
-    auto* trackSectionLabel = new juce::Label("trackSectionLabel", "LOOP TRACK DEFAULTS");
-    trackSectionLabel->setFont(juce::Font(16.0f, juce::Font::bold));
-    trackSectionLabel->setJustificationType(juce::Justification::centred);
-    trackSectionLabel->setColour(juce::Label::textColourId, juce::Colours::lightblue);
-    trackSectionLabel->setColour(juce::Label::backgroundColourId, juce::Colours::darkgrey.withAlpha(0.3f));
+    // Add headers to the tab
+    tab->addAndMakeVisible(generalHeaderComponent.get());
+    tab->addAndMakeVisible(trackHeaderComponent.get());
     
     // Create components for general default project settings
     defaultBPMSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-    defaultMetronomeToggle = std::make_unique<juce::ToggleButton>("Enable Metronome by Default");
+    defaultMetronomeToggle = std::make_unique<juce::ToggleButton>("");
+
+    // Create label for defaultMetronomeToggle
+    auto* defaultMetronomeLabel = new juce::Label("", "Enable Metronome by Default:");
+    defaultMetronomeLabel->attachToComponent(defaultMetronomeToggle.get(), true);
+    defaultMetronomeLabel->setColour(juce::Label::textColourId, juce::Colours::white);
     
     // Create components for track default settings
     trackLoopLengthSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
     trackVolumeSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
     trackPanSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-    trackSyncToggle = std::make_unique<juce::ToggleButton>("Sync to Master Tempo by Default");
+    trackSyncToggle = std::make_unique<juce::ToggleButton>("");
+
+    // Create label for trackSyncToggle
+    auto* trackSyncLabel = new juce::Label("", "Sync to Master Tempo by Default:");
+    trackSyncLabel->attachToComponent(trackSyncToggle.get(), true);
+    trackSyncLabel->setColour(juce::Label::textColourId, juce::Colours::white);
     
     // Setup General sliders
     defaultBPMSlider->setRange(40, 300, 1);
@@ -405,8 +444,8 @@ void SettingsWindow::setupDefaultsTab()
     trackPanLabel->setColour(juce::Label::textColourId, juce::Colours::white);
     
     // Add components to tab
-    tab->addAndMakeVisible(generalSectionLabel);
-    tab->addAndMakeVisible(trackSectionLabel);
+    tab->addAndMakeVisible(generalSectionLabel.get());
+    tab->addAndMakeVisible(trackSectionLabel.get());
     tab->addAndMakeVisible(defaultBPMSlider.get());
     tab->addAndMakeVisible(defaultMetronomeToggle.get());
     tab->addAndMakeVisible(trackLoopLengthSlider.get());
@@ -418,41 +457,53 @@ void SettingsWindow::setupDefaultsTab()
     tab->addAndMakeVisible(trackLoopLabel);
     tab->addAndMakeVisible(trackVolumeLabel);
     tab->addAndMakeVisible(trackPanLabel);
+    tab->addAndMakeVisible(defaultMetronomeLabel);
+    tab->addAndMakeVisible(trackSyncLabel);
     
     // Position components
     const int labelWidth = 150;
     const int controlHeight = 24;
     const int sectionSpacing = 40;
     
+    // Position the section headers
+    generalHeaderComponent->setBounds(20, 10, tab->getWidth() - 40, 30);
+    trackHeaderComponent->setBounds(20, 140, tab->getWidth() - 40, 30);
+    
     // General section with improved spacing
-    generalSectionLabel->setBounds(20, 10, tab->getWidth() - 40, 30);
     defaultBPMSlider->setBounds(labelWidth, 50, 200, controlHeight);
-    defaultMetronomeToggle->setBounds(20, 90, 300, controlHeight);
+    defaultMetronomeToggle->setBounds(labelWidth, 90, 24, controlHeight);
     
     // Track section with improved spacing
-    trackSectionLabel->setBounds(20, 140, tab->getWidth() - 40, 30);
     trackLoopLengthSlider->setBounds(labelWidth, 180, 200, controlHeight);
     trackVolumeSlider->setBounds(labelWidth, 220, 200, controlHeight);
     trackPanSlider->setBounds(labelWidth, 260, 200, controlHeight);
-    trackSyncToggle->setBounds(20, 300, 300, controlHeight);
+    trackSyncToggle->setBounds(labelWidth, 300, 24, controlHeight);
     
     // Pan labels positioning - aligned precisely with the slider
     panLabelsArea->setBounds(labelWidth, 280, 200, 20);
     // Position L at left edge, C in center, R at right edge of slider
     leftLabel->setBounds(0, 0, 20, 20);
-    centerLabel->setBounds(50, 0, 20, 20);
-    rightLabel->setBounds(100, 0, 20, 20);
+    centerLabel->setBounds(90, 0, 20, 20);
+    rightLabel->setBounds(180, 0, 20, 20);
     
     // Initialize values from settings
     updateUIFromSettings();
 
-    buttonHoldDurationSlider = std::make_unique<juce::Slider>("buttonHoldDuration");
+    // Create button hold duration slider with proper formatting
+    buttonHoldDurationSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
     buttonHoldDurationSlider->setRange(0.5, 3.0, 0.01);
     buttonHoldDurationSlider->setTextValueSuffix(" s");
     buttonHoldDurationSlider->setNumDecimalPlacesToDisplay(2);
+    buttonHoldDurationSlider->addListener(this);
     tab->addAndMakeVisible(buttonHoldDurationSlider.get());
 
-    // Position the slider as needed
+    // Create and attach label
+    auto* buttonHoldLabel = new juce::Label("", "Hold Duration:");
+    buttonHoldLabel->attachToComponent(buttonHoldDurationSlider.get(), true);
+    buttonHoldLabel->setColour(juce::Label::textColourId, juce::Colours::white);
+    tab->addAndMakeVisible(buttonHoldLabel);
+
+    // Position the slider under the track toggle
     buttonHoldDurationSlider->setBounds(labelWidth, 340, 200, controlHeight);
 
     // Now update its value here instead of updateUIFromSettings():
@@ -767,7 +818,7 @@ void SettingsWindow::resetDefaultSettings()
 
 //==============================================================================
 void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine)
-{
+{ 
     // Create settings window
     auto settingsWindow = new SettingsWindow(settingsManager, audioEngine);
     
@@ -782,9 +833,20 @@ void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioE
     options.resizable = false;
     options.launchAsync();
 }
-
+    
 void SettingsWindow::timerCallback()
 {
     // Update button positions periodically
     resized();
+    
+    // Ensure section headers are visible when the defaults tab is active
+    if (tabs->getCurrentTabIndex() == 2)
+    {
+        // Force repaint on the header components if they exist
+        if (generalHeaderComponent != nullptr)
+            generalHeaderComponent->repaint();
+            
+        if (trackHeaderComponent != nullptr)
+            trackHeaderComponent->repaint();
+    }
 }
