@@ -26,7 +26,8 @@ class SettingsWindow  : public juce::Component,
                         public juce::ChangeListener,
                         public juce::Button::Listener,
                         public juce::ComboBox::Listener,
-                        public juce::Slider::Listener
+                        public juce::Slider::Listener,
+                        public juce::Timer  // Add Timer inheritance
 {
 public:
     //==============================================================================
@@ -47,6 +48,9 @@ public:
     // Show the settings window as a dialog
     static void showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine);
     
+    // Add timer callback
+    void timerCallback() override;
+    
 private:
     //==============================================================================
     // Helper methods
@@ -59,10 +63,21 @@ private:
     void updateUIFromSettings();
     void changeListenerCallback(juce::ChangeBroadcaster* source);
     
+    // Add these new methods
+    void resetAudioSettings();
+    void resetAppearanceSettings();
+    void resetDefaultSettings();
+    void showResetConfirmation(const juce::String& tabName, std::function<void()> resetFunction);
+    
     //==============================================================================
     // Member variables
     SettingsManager& settingsManager;
     AudioEngine& audioEngine;
+    
+    // Add these new buttons
+    std::unique_ptr<juce::TextButton> resetAudioButton;
+    std::unique_ptr<juce::TextButton> resetAppearanceButton;
+    std::unique_ptr<juce::TextButton> resetDefaultsButton;
     
     //==============================================================================
     // UI Components

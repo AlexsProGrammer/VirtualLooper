@@ -47,6 +47,9 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     
     // Set window size
     setSize(600, 500);
+
+    // Instead, use a timer to check for tab changes
+    startTimer(50); // Check every 50ms
 }
 
 SettingsWindow::~SettingsWindow()
@@ -66,12 +69,55 @@ void SettingsWindow::resized()
 {
     // Make the tabbed component fill the window
     tabs->setBounds(getLocalBounds().reduced(4));
+    
+    // Update button positions after tabs are sized
+    if (auto* currentTab = tabs->getTabContentComponent(tabs->getCurrentTabIndex()))
+    {
+        const int buttonWidth = 100;
+        const int buttonHeight = 24;
+        const int resetMargin = 10;
+        
+        // Calculate position relative to current tab's width
+        int x = currentTab->getWidth() - buttonWidth - resetMargin;
+        
+        // Position buttons based on current tab
+        switch (tabs->getCurrentTabIndex())
+        {
+            case 0: // Audio tab
+                if (resetAudioButton != nullptr)
+                    resetAudioButton->setBounds(x, resetMargin, buttonWidth, buttonHeight);
+                break;
+                
+            case 1: // Appearance tab
+                if (resetAppearanceButton != nullptr)
+                    resetAppearanceButton->setBounds(x, resetMargin, buttonWidth, buttonHeight);
+                break;
+                
+            case 2: // Defaults tab
+                if (resetDefaultsButton != nullptr)
+                    resetDefaultsButton->setBounds(x, resetMargin, buttonWidth, buttonHeight);
+                break;
+        }
+    }
 }
 
 //==============================================================================
 void SettingsWindow::setupAudioTab()
 {
     auto* tab = tabs->getTabContentComponent(0);
+    
+    // Create reset button first
+    resetAudioButton = std::make_unique<juce::TextButton>("Reset to Default");
+    resetAudioButton->addListener(this);
+    resetAudioButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    resetAudioButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    tab->addAndMakeVisible(resetAudioButton.get());
+    
+    // Calculate initial position
+    const int buttonWidth = 100;
+    const int buttonHeight = 24;
+    const int margin = 10;
+    resetAudioButton->setBounds(tab->getWidth() - buttonWidth - margin, margin, buttonWidth, buttonHeight);
     
     // Create components for audio settings
     inputDeviceComboBox = std::make_unique<juce::ComboBox>("inputDeviceCombo");
@@ -155,13 +201,30 @@ void SettingsWindow::setupAppearanceTab()
 {
     auto* tab = tabs->getTabContentComponent(1);
     
+    // Create reset button first
+    resetAppearanceButton = std::make_unique<juce::TextButton>("Reset to Default");
+    resetAppearanceButton->addListener(this);
+    resetAppearanceButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    resetAppearanceButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    tab->addAndMakeVisible(resetAppearanceButton.get());
+    
+    // Calculate initial position
+    const int resetButtonWidth = 100;  // Changed variable name to avoid redefinition
+    const int resetButtonHeight = 24;  // Changed variable name to avoid redefinition
+    const int resetMargin = 10;       // Changed variable name to avoid redefinition
+    resetAppearanceButton->setBounds(tab->getWidth() - resetButtonWidth - resetMargin, 
+                                   resetMargin, resetButtonWidth, resetButtonHeight);
+    
     // Create components for appearance settings
     fontSizeSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
     
     // Create restart info label
     restartLabel = std::make_unique<juce::Label>("restartLabel", 
         "Note: Some appearance changes require\nrestarting the application to take full effect.");
-    restartLabel->setFont(juce::Font(14.0f, juce::Font::italic));
+    auto font = juce::Font();
+    font.setHeight(14.0f);
+    font.setItalic(true);
+    restartLabel->setFont(font);
     restartLabel->setColour(juce::Label::textColourId, juce::Colours::lightgoldenrodyellow);
     restartLabel->setJustificationType(juce::Justification::centred);
     
@@ -192,8 +255,18 @@ void SettingsWindow::setupAppearanceTab()
     auto* primaryColorLabel = new juce::Label("", "Primary Color:");
     auto* secondaryColorLabel = new juce::Label("", "Secondary Color:");
     
-    primaryColorLabel->setFont(juce::Font(14.0f, juce::Font::bold));
-    secondaryColorLabel->setFont(juce::Font(14.0f, juce::Font::bold));
+    primaryColorLabel->setFont([]() {
+        auto font = juce::Font();
+        font.setHeight(14.0f);
+        font.setBold(true);
+        return font;
+    }());
+    secondaryColorLabel->setFont([]() {
+        auto font = juce::Font();
+        font.setHeight(14.0f);
+        font.setBold(true);
+        return font;
+    }());
     
     // Add components to tab
     tab->addAndMakeVisible(fontSizeSlider.get());
@@ -233,6 +306,19 @@ void SettingsWindow::setupAppearanceTab()
 void SettingsWindow::setupDefaultsTab()
 {
     auto* tab = tabs->getTabContentComponent(2);
+    
+    // Create reset button first
+    resetDefaultsButton = std::make_unique<juce::TextButton>("Reset to Default");
+    resetDefaultsButton->addListener(this);
+    resetDefaultsButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    resetDefaultsButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    tab->addAndMakeVisible(resetDefaultsButton.get());
+    
+    // Calculate initial position
+    const int buttonWidth = 100;
+    const int buttonHeight = 24;
+    const int margin = 10;
+    resetDefaultsButton->setBounds(tab->getWidth() - buttonWidth - margin, margin, buttonWidth, buttonHeight);
     
     // Create section headings with more visible styling
     auto* generalSectionLabel = new juce::Label("generalSectionLabel", "GENERAL DEFAULTS");
@@ -588,6 +674,18 @@ void SettingsWindow::buttonClicked(juce::Button* button)
     {
         applySettings();
     }
+    else if (button == resetAudioButton.get())
+    {
+        showResetConfirmation("Audio", [this]() { resetAudioSettings(); });
+    }
+    else if (button == resetAppearanceButton.get())
+    {
+        showResetConfirmation("Appearance", [this]() { resetAppearanceSettings(); });
+    }
+    else if (button == resetDefaultsButton.get())
+    {
+        showResetConfirmation("Defaults", [this]() { resetDefaultSettings(); });
+    }
 }
 
 void SettingsWindow::comboBoxChanged(juce::ComboBox* comboBox)
@@ -604,8 +702,67 @@ void SettingsWindow::sliderValueChanged(juce::Slider* slider)
 
 void SettingsWindow::changeListenerCallback(juce::ChangeBroadcaster* source)
 {
-    if (source == primaryColorSelector.get() || source == secondaryColorSelector.get())
+    // We need to check for tab changes differently
+    if (dynamic_cast<juce::TabbedComponent*>(source) != nullptr)
+    {
+        // Update button positions when tab changes
+        resized();
+    }
+    else if (source == primaryColorSelector.get() || source == secondaryColorSelector.get())
+    {
         applySettings();
+    }
+}
+
+void SettingsWindow::showResetConfirmation(const juce::String& tabName, std::function<void()> resetFunction)
+{
+    juce::AlertWindow::showOkCancelBox(
+        juce::AlertWindow::QuestionIcon,
+        "Reset " + tabName + " Settings",
+        "Are you sure you want to reset all " + tabName.toLowerCase() + " settings to their default values?",
+        "Reset",
+        "Cancel",
+        this,
+        juce::ModalCallbackFunction::create([this, resetFunction](int result) {
+            if (result == 1) // User clicked "Reset"
+            {
+                resetFunction();
+                updateUIFromSettings();
+                applySettings();
+            }
+        }));
+}
+
+void SettingsWindow::resetAudioSettings()
+{
+    // Reset audio device settings
+    settingsManager.setDefaultSampleRate(44100);
+    settingsManager.setDefaultBufferSize(512);
+    settingsManager.setInputDeviceName("");
+    settingsManager.setOutputDeviceName("");
+    
+    // Refresh the audio devices list
+    refreshAudioDevices();
+}
+
+void SettingsWindow::resetAppearanceSettings()
+{
+    // Reset appearance settings
+    settingsManager.setPrimaryColour(juce::Colour(0xFF0099FF));
+    settingsManager.setSecondaryColour(juce::Colour(0xFFFF5500));
+    settingsManager.setFontSize(14);
+}
+
+void SettingsWindow::resetDefaultSettings()
+{
+    // Reset default project settings
+    settingsManager.setDefaultBPM(120);
+    settingsManager.setDefaultMetronomeEnabled(true);
+    settingsManager.setDefaultTrackLoopLengthInBeats(16);
+    settingsManager.setDefaultTrackVolume(0.8f);
+    settingsManager.setDefaultTrackPan(0.0f);
+    settingsManager.setDefaultTrackSyncToTempo(true);
+    settingsManager.setButtonHoldDuration(2.0f);
 }
 
 //==============================================================================
@@ -624,4 +781,10 @@ void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioE
     options.useNativeTitleBar = true;
     options.resizable = false;
     options.launchAsync();
+}
+
+void SettingsWindow::timerCallback()
+{
+    // Update button positions periodically
+    resized();
 }
