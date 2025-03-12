@@ -671,6 +671,8 @@ void SettingsWindow::buttonClicked(juce::Button* button)
             public:
                 CustomAudioSettingsLookAndFeel()
                 {
+                    // Make sure JUCE colours are initialized before using them
+                    jassert(juce::Colours::white == juce::Colour(0xffffffff));
                     setColourScheme(getDarkColourScheme());
                 }
                 

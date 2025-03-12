@@ -235,12 +235,20 @@ void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& buffe
         bufferToFill.buffer != nullptr && 
         bufferToFill.buffer->getNumChannels() > 0) {
         
-        // Safer approach - pass the buffer to pushBuffer with complete validity checks
+        // Create a temporary copy of the buffer to apply gain for visualization
+        juce::AudioBuffer<float> visualizerBuffer;
+        visualizerBuffer.makeCopyOf(*bufferToFill.buffer);
+        
+        // Apply input gain to the visualization buffer
+        float inputGain = static_cast<float>(inputLevelKnob.getValue());
+        visualizerBuffer.applyGain(inputGain);
+        
+        // Safer approach - pass the modified buffer to pushBuffer with complete validity checks
         try {
             inputLevelVisualizer->pushBuffer(
-                bufferToFill.buffer->getArrayOfReadPointers(), 
-                bufferToFill.buffer->getNumChannels(), 
-                bufferToFill.numSamples
+                visualizerBuffer.getArrayOfReadPointers(), 
+                visualizerBuffer.getNumChannels(), 
+                visualizerBuffer.getNumSamples()
             );
         }
         catch (const std::exception& e) {
@@ -248,7 +256,7 @@ void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& buffe
             juce::Logger::writeToLog("Exception in input visualizer: " + juce::String(e.what()));
             
             // Fall back to direct level setting
-            float level = bufferToFill.buffer->getMagnitude(0, bufferToFill.startSample, bufferToFill.numSamples);
+            float level = visualizerBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
             inputLevelVisualizer->setLevel(level);
         }
     }
@@ -579,6 +587,10 @@ void MainComponent::timerCallback()
     if (inputLevelVisualizer != nullptr) {
         // Get the real input level from the audio engine
         float inputLevel = audioEngine.getInputLevel();
+        
+        // Apply the input gain setting to accurately reflect what will be recorded
+        float inputGain = static_cast<float>(inputLevelKnob.getValue());
+        inputLevel *= inputGain; // Apply input gain to visualizer level
         
         // Set the visualizer level - only apply a small amount of variation to show activity
         // but maintain the accurate representation of the actual input level

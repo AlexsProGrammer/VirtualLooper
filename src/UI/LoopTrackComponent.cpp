@@ -34,7 +34,13 @@ public:
     }
 };
 // Declare a static instance to be used by all LoopTrackComponents (lifetime managed by JUCE)
-static RoundButtonLookAndFeel roundLookAndFeel;
+static RoundButtonLookAndFeel roundLookAndFeel; // returns a reference to a static local variable
+// This ensures it's only initialized when first needed, after JUCE's Colours are initialized
+juce::LookAndFeel_V4& getRoundLookAndFeel()
+{
+    static RoundButtonLookAndFeel instance;
+    return instance;
+}
 
 //==============================================================================
 LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToUse, SettingsManager& settingsMgr)
@@ -112,7 +118,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     audioEngine.clearTrack(trackIndex);
     
     // Apply round button look and feel
-    loopButton.setLookAndFeel(&roundLookAndFeel);
+    loopButton.setLookAndFeel(&getRoundLookAndFeel());
     
     // Set the correct initial state
     currentState = TrackState::Empty;
@@ -213,7 +219,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     audioEngine.clearTrack(trackIndex);
     
     // Apply round button look and feel
-    loopButton.setLookAndFeel(&roundLookAndFeel);
+    loopButton.setLookAndFeel(&getRoundLookAndFeel());
     
     // Set the correct initial state
     currentState = TrackState::Empty;
