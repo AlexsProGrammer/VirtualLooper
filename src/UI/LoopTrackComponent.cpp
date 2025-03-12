@@ -93,7 +93,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     addAndMakeVisible(volumeSlider);
     
     // Initialize undo button
-    undoButton.setButtonText("Undo");
+    undoButton.setButtonText("U"); // Undo
     undoButton.addListener(this);
     undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
     undoButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
@@ -122,11 +122,20 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     lengthLabel.setColour(juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible(lengthLabel);
     
+    // Initialize track number label (new large number label)
+    trackNumberLabel.setText(juce::String(trackIndex + 1), juce::dontSendNotification);
+    trackNumberLabel.setFont(juce::Font({}, 36.0f, juce::Font::bold));
+    trackNumberLabel.setJustificationType(juce::Justification::centredLeft);
+    trackNumberLabel.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(0.6f));
+    addAndMakeVisible(trackNumberLabel);
+    
     // Force clear track on startup to ensure proper initial state
     audioEngine.clearTrack(trackIndex);
     
     // Apply round button look and feel
     loopButton.setLookAndFeel(&getRoundLookAndFeel());
+    stopButton.setLookAndFeel(&getRoundLookAndFeel());
+    undoButton.setLookAndFeel(&getRoundLookAndFeel());
     
     // Set the correct initial state
     currentState = TrackState::Empty;
@@ -202,7 +211,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     addAndMakeVisible(volumeSlider);
     
     // Initialize undo button
-    undoButton.setButtonText("Undo");
+    undoButton.setButtonText("U"); // Undo
     undoButton.addListener(this);
     undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
     undoButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
@@ -231,11 +240,20 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     lengthLabel.setColour(juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible(lengthLabel);
     
+    // Initialize track number label (new large number label)
+    trackNumberLabel.setText(juce::String(trackIndex + 1), juce::dontSendNotification);
+    trackNumberLabel.setFont(juce::Font({}, 36.0f)); //, juce::Font::bold));
+    trackNumberLabel.setJustificationType(juce::Justification::centredLeft);
+    trackNumberLabel.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(0.6f));
+    addAndMakeVisible(trackNumberLabel);
+    
     // Force clear track on startup to ensure proper initial state
     audioEngine.clearTrack(trackIndex);
     
     // Apply round button look and feel
     loopButton.setLookAndFeel(&getRoundLookAndFeel());
+    stopButton.setLookAndFeel(&getRoundLookAndFeel());
+    undoButton.setLookAndFeel(&getRoundLookAndFeel());
     
     // Set the correct initial state
     currentState = TrackState::Empty;
@@ -303,10 +321,28 @@ void LoopTrackComponent::paint(juce::Graphics& g)
             flashColor = juce::Colours::red.withAlpha(percentComplete * 0.7f);
         }
         
-        // Draw highlight effect around the stop button with rounded corners
+        // Draw a circular highlight effect around the stop button that matches the button shape
         g.setColour(flashColor);
-        // Use rounded rectangle for the border that matches the button style
-        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
+        
+        // Calculate the circle parameters (centered on button with a bit more radius)
+        float centerX = bounds.getCentreX();
+        float centerY = bounds.getCentreY();
+        float radius = bounds.getWidth() * 0.5f + 3.0f; // Slightly larger than the button
+        
+        // Draw the circular highlight
+        g.drawEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2, 2.0f);
+        
+        // Optional: Draw a progress arc around the button
+        if (percentComplete < 1.0f) {
+            juce::Path arcPath;
+            float startAngle = -juce::MathConstants<float>::halfPi; // Start at top
+            float endAngle = startAngle + juce::MathConstants<float>::twoPi * percentComplete;
+            
+            arcPath.addArc(centerX - radius, centerY - radius, radius * 2, radius * 2, 
+                          startAngle, endAngle, true);
+            
+            g.strokePath(arcPath, juce::PathStrokeType(2.5f));
+        }
         
         // Optional: Change button color gradually to red/orange
         if (percentComplete < 1.0f) {
@@ -361,11 +397,12 @@ void LoopTrackComponent::paint(juce::Graphics& g)
     
     // Note: Removed colored border for selected tracks, only edit button color is used now
 
-    if (isEditButtonBeingHeld)
-        g.drawFittedText("Holding Edit", editButton.getBounds(), juce::Justification::centred, 1);
+    // Remove the text overlays as they can block the buttons
+    // if (isEditButtonBeingHeld)
+    //    g.drawFittedText("Holding Edit", editButton.getBounds(), juce::Justification::centred, 1);
 
-    if (isStopButtonBeingHeld)
-        g.drawFittedText("Holding Stop", stopButton.getBounds(), juce::Justification::centred, 1);
+    // if (isStopButtonBeingHeld)
+    //    g.drawFittedText("Holding Stop", stopButton.getBounds(), juce::Justification::centred, 1);
 }
 
 void LoopTrackComponent::drawLoopButton(juce::Graphics& g)
@@ -374,7 +411,7 @@ void LoopTrackComponent::drawLoopButton(juce::Graphics& g)
     juce::Rectangle<int> buttonBounds = loopButton.getBounds();
     
     // Create a slightly larger area around the button for the progress ring
-    int padding = 5;
+    int padding = 8; // Increased from 5 for a thicker ring
     juce::Rectangle<int> ringBounds = buttonBounds.expanded(padding);
     
     // Draw progress arc
@@ -396,6 +433,8 @@ void LoopTrackComponent::drawLoopButton(juce::Graphics& g)
 
         g.strokePath(arcPath, juce::PathStrokeType(static_cast<float>(padding)));
     }
+    
+    // Track number is now positioned in resized() method, not here
 }
 
 juce::Colour LoopTrackComponent::getStateColour() const
@@ -422,54 +461,119 @@ juce::Colour LoopTrackComponent::getStateColour() const
 
 void LoopTrackComponent::resized()
 {
+    // Get the available area, with slight padding
     auto area = getLocalBounds().reduced(5);
     
-    // Position track label
-    trackLabel.setBounds(area.removeFromLeft(80));
+    // Calculate dimensions based on the available space
+    float mainWidth = area.getWidth();
+    float mainHeight = area.getHeight();
     
-    // Position edit button
-    editButton.setBounds(area.removeFromLeft(60).reduced(2));
+    // Define sizes for different elements (flexible based on available space)
+    int editButtonHeight = jmin(40, (int)(mainHeight * 0.12f));
+    int labelHeight = jmin(25, (int)(mainHeight * 0.08f));
+    int sliderWidth = jmin(40, (int)(mainWidth * 0.15f));
+    int visualizerWidth = jmin(40, (int)(mainWidth * 0.15f));
     
-    // Add spacing
-    area.removeFromLeft(5);
+    // Start with track label at top
+    trackLabel.setBounds(area.removeFromTop(labelHeight));
     
-    // Position volume slider - reduced width to make space for visualizer
-    int volumeWidth = 100;  // Reduced from 120
-    int visualizerWidth = 60;
-    auto volumeArea = area.removeFromLeft(volumeWidth + visualizerWidth);
-    volumeSlider.setBounds(volumeArea.removeFromLeft(volumeWidth).reduced(0, 10));
+    // Split the remaining area into top and bottom sections
+    // Bottom section is for the main play/record/dub button - make it larger
+    int mainButtonSize = jmin(140, (int)(mainWidth * 0.55f)); // Increased from 45% to 55%
+    int bottomSectionHeight = mainButtonSize + labelHeight + 20; // Increased padding
     
-    // Position audio visualizer next to volume slider
-    // Allocate enough space for the dB text underneath (need to be taller)
+    auto topSection = area.removeFromTop(area.getHeight() - bottomSectionHeight);
+    auto bottomSection = area; // What remains is the bottom section
+    
+    // Create two columns in the top section with appropriate widths
+    auto leftColumn = topSection.removeFromLeft(topSection.getWidth() * 0.5f);
+    auto rightColumn = topSection;
+    
+    // Left column layout - compact vertical arrangement of buttons
+    // Calculate the total height needed for buttons + spacing
+    int totalButtonsHeight = editButtonHeight * 3 + 10; // 3 buttons + small spacing between them
+    
+    // Calculate available height and determine Y position to center the button group
+    int leftColumnAvailableHeight = leftColumn.getHeight();
+    // int startY = (leftColumnAvailableHeight - totalButtonsHeight) / 2;
+    
+    // If startY is negative, just start at 0 and reduce spacing
+    int startY = 0; //  jmax(0, startY);
+    
+    // Position edit button at top
+    editButton.setBounds(leftColumn.getX() + 3, 
+                         leftColumn.getY() + startY, 
+                         leftColumn.getWidth() - 6, 
+                         editButtonHeight);
+    
+    // Position undo button below edit button with minimal spacing
+    int undoButtonSize = jmin(40, (int)(leftColumn.getWidth() * 0.4f));
+    int undoButtonX = leftColumn.getCentreX() - undoButtonSize/2;
+    int undoButtonY = editButton.getBottom() + 15;
+    undoButton.setBounds(undoButtonX, 
+                         undoButtonY, 
+                         undoButtonSize, 
+                         undoButtonSize);
+    
+    // Position stop button below undo button with minimal spacing
+    int stopButtonSize = jmin(80, (int)(leftColumn.getWidth() * 0.6f));
+    int stopButtonX = leftColumn.getCentreX() - stopButtonSize/2;
+    int stopButtonY = undoButtonY + undoButtonSize + 15;
+    stopButton.setBounds(stopButtonX, 
+                         stopButtonY, 
+                         stopButtonSize, 
+                         stopButtonSize);
+    
+    // Right column layout 
+    // - Volume slider (vertical) with visualizer next to it
+    auto sliderArea = rightColumn.removeFromTop(rightColumn.getHeight() * 0.8f);
+    
+    // First position the visualizer so that the slider can take remaining width
+    int visualizerHeight = sliderArea.getHeight() - 20; // Leave space for dB label
     if (audioVisualizer != nullptr)
     {
-        // Reduce height by 10 pixels at bottom for dB text
-        audioVisualizer->setBounds(volumeArea.reduced(2, 4).withTrimmedBottom(10).withTrimmedTop(10));
+        audioVisualizer->setBounds(
+            sliderArea.getRight() - visualizerWidth - 5,
+            sliderArea.getY() + 5,
+            visualizerWidth,
+            visualizerHeight
+        );
     }
     
-    // Add spacing
-    area.removeFromLeft(5);
+    // Position volume slider - vertical
+    volumeSlider.setSliderStyle(juce::Slider::LinearVertical);
+    volumeSlider.setBounds(
+        sliderArea.getX() + 5,
+        sliderArea.getY() + 5,
+        sliderWidth,
+        visualizerHeight
+    );
     
-    // Position undo button
-    undoButton.setBounds(area.removeFromLeft(60).reduced(2));
+    // Bottom section layout
     
-    // Add spacing 
-    area.removeFromLeft(5);
+    // Position track number label at the top left of bottom section
+    int trackNumberWidth = 40;
+    int trackNumberHeight = 40;
+    trackNumberLabel.setBounds(
+        bottomSection.getX() + 5,
+        bottomSection.getY() - 15,
+        trackNumberWidth,
+        trackNumberHeight
+    );
     
-    // Position stop button
-    stopButton.setBounds(area.removeFromLeft(60).reduced(2));
+    // Position length label at bottom right
+    int lengthLabelWidth = 120;
+    lengthLabel.setBounds(
+        bottomSection.getRight() - lengthLabelWidth,
+        bottomSection.getBottom() - labelHeight,
+        lengthLabelWidth,
+        labelHeight
+    );
     
-    // Add spacing
-    area.removeFromLeft(5);
-    
-    // Position length label
-    lengthLabel.setBounds(area.removeFromRight(80));
-    
-    // Position loop button (make it square)
-    int loopButtonSize = juce::jmin(area.getWidth(), area.getHeight());
-    loopButton.setBounds(area.getX() + (area.getWidth() - loopButtonSize) / 2,
-                         area.getY() + (area.getHeight() - loopButtonSize) / 2,
-                         loopButtonSize, loopButtonSize);
+    // Position the main loop button (centered, larger size)
+    int loopButtonY = bottomSection.getY() + 5; // Less padding at top
+    int loopButtonX = bottomSection.getCentreX() - mainButtonSize / 2;
+    loopButton.setBounds(loopButtonX, loopButtonY, mainButtonSize, mainButtonSize);
 }
 
 //==============================================================================

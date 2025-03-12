@@ -137,6 +137,7 @@ private:
     juce::TextButton loopButton;
     juce::Label trackLabel;
     juce::Label lengthLabel;
+    juce::Label trackNumberLabel; // Large track number label
     
     //==============================================================================
     // Track data

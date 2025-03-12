@@ -361,25 +361,17 @@ void MainComponent::resized()
     if (&metronomeButton != nullptr)
         metronomeButton.setBounds(middleSection.removeFromLeft(100).reduced(5, 0));
     
-    // Remove old main volume slider positioning
-    // auto volumeArea = middleSection.removeFromRight(240);
-    // if (outputLevelVisualizer != nullptr)
-    //     outputLevelVisualizer->setBounds(volumeArea.removeFromLeft(60).reduced(5, 5));
-    // if (&mainVolumeSlider != nullptr)
-    //     mainVolumeSlider.setBounds(volumeArea.reduced(10, 30));
-    
-    // Bottom section - loop tracks
+    // Bottom section - loop tracks HORIZONTAL LAYOUT
     auto loopTrackArea = area.reduced(10);
-    int loopTrackHeight = loopTrackArea.getHeight() / NUM_LOOP_TRACKS;
+    
+    // Calculate width for each track instead of height
+    int loopTrackWidth = loopTrackArea.getWidth() / NUM_LOOP_TRACKS;
     
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
     {
         if (loopTracks[i] != nullptr) {
-            auto trackBounds = loopTrackArea.removeFromTop(loopTrackHeight).reduced(0, 2);
-            
-            // Remove visualizer positioning
-            
-            // Position the main track component (full width now)
+            // Remove from left instead of top to create horizontal layout
+            auto trackBounds = loopTrackArea.removeFromLeft(loopTrackWidth).reduced(2, 0);
             loopTracks[i]->setBounds(trackBounds);
         }
     }
