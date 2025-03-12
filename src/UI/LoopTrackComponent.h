@@ -101,6 +101,11 @@ public:
     // Static method to get access to all tracks
     static const std::vector<LoopTrackComponent*>& getAllTracks() { return allTracks; }
 
+    // Method to handle effect activation/deactivation
+    void onEffectStateChanged();
+    
+    // Make track index accessible for external components
+    int getTrackIndex() const { return trackIndex; }
 
 private:
     //==============================================================================

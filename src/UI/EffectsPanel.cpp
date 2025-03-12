@@ -98,8 +98,10 @@ void EffectsPanel::setupEffectControls()
                     for (int trackIndex : selectedTrackIndices) {
                         audioEngine->enableTrackEffect(trackIndex, type, active);
                     }
-                    // Update compatibility status after changing effect state
-                    updateSelectedTracksCompatiblity();
+                    
+                    // MODIFIED: Always refresh compatibility when effect state changes
+                    // This ensures double-clicking the knob for activation triggers compatibility check
+                    requestTrackCompatibilityRefresh();
                 }
             }
         };
@@ -241,8 +243,8 @@ void EffectsPanel::sliderValueChanged(juce::Slider* slider)
                     audioEngine->setTrackEffectParameter(trackIndex, control.type, control.parameterIndex, value);
                 }
                 
-                // Update compatibility after changing effect parameters
-                updateSelectedTracksCompatiblity();
+                // IMPORTANT: Always request compatibility refresh after parameter change
+                requestTrackCompatibilityRefresh();
             }
             
             // Restart timer after a short delay
@@ -581,6 +583,19 @@ void EffectsPanel::requestTrackCompatibilityRefresh()
         // Call the static method to refresh compatibility of all tracks
         // This handles the multi-track selection case
         LoopTrackComponent::refreshAllTrackCompatiblity();
+        
+        // Also notify all selected tracks that effect state changed
+        for (auto* parent = getParentComponent(); parent != nullptr; parent = parent->getParentComponent()) {
+            for (int i = 0; i < parent->getNumChildComponents(); ++i) {
+                auto* child = parent->getChildComponent(i);
+                if (auto* trackComp = dynamic_cast<LoopTrackComponent*>(child)) {
+                    if (std::find(selectedTrackIndices.begin(), selectedTrackIndices.end(), 
+                              trackComp->getTrackIndex()) != selectedTrackIndices.end()) {
+                        trackComp->onEffectStateChanged();
+                    }
+                }
+            }
+        }
     }
 }
 

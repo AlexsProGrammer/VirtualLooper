@@ -577,34 +577,22 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
                     }
                 }
                 
-                // Only allow selection of tracks with content
-                bool hasContent = audioEngine.hasContent(trackIndex);
+                // MODIFIED: Allow selecting empty tracks - remove content check
+                bool canBeSelected = true;
                 
-                // If this is the first track or it's compatible with other tracks
-                if (hasContent && (!anyOtherTrackSelected || isCompatible)) 
-                {
-                    // If this is the first track or it's compatible with other selected tracks
-                    bool canBeSelected = true;
-                    
-                    // Double check compatibility with all selected tracks
-                    if (anyOtherTrackSelected) {
-                        for (auto* track : allTracks) {
-                            if (track->isSelected && !areEffectsCompatibleWith(track)) {
-                                canBeSelected = false;
-                                break;
-                            }
-                        }
-                    }
-                    
-                    if (canBeSelected) {
-                        setSelected(true);
-                        // Update multi-selection state for other tracks
-                        updateMultiSelection(this, true);
-                        // Update effects panel with selected tracks
-                        updateSelectionState();
-                        // Force immediate compatibility check
-                        refreshAllTrackCompatiblity();
-                    }
+                // If other tracks are selected, check compatibility
+                if (anyOtherTrackSelected && !isCompatible) {
+                    canBeSelected = false;
+                }
+                
+                if (canBeSelected) {
+                    setSelected(true);
+                    // Update multi-selection state for other tracks
+                    updateMultiSelection(this, true);
+                    // Update effects panel with selected tracks
+                    updateSelectionState();
+                    // Force immediate compatibility check
+                    refreshAllTrackCompatiblity();
                 }
             }
         }
@@ -1049,25 +1037,18 @@ void LoopTrackComponent::refreshAllTrackCompatiblity()
     {
         if (!track->isSelected)
         {
-            if (!track->audioEngine.hasContent(track->trackIndex))
+            // MODIFIED: Remove content check to allow empty tracks to be selectable
+            // Compare to each selected track's effects
+            bool compatibleWithAllSelected = true;
+            for (auto* sel : selectedTracks)
             {
-                // Empty tracks stay grey
-                track->setCompatible(false);
-            }
-            else
-            {
-                // Compare to each selected track’s effects
-                bool compatibleWithAllSelected = true;
-                for (auto* sel : selectedTracks)
+                if (!track->areEffectsCompatibleWith(sel))
                 {
-                    if (!track->areEffectsCompatibleWith(sel))
-                    {
-                        compatibleWithAllSelected = false;
-                        break;
-                    }
+                    compatibleWithAllSelected = false;
+                    break;
                 }
-                track->setCompatible(compatibleWithAllSelected);
             }
+            track->setCompatible(compatibleWithAllSelected);
         }
     }
 }
@@ -1167,21 +1148,13 @@ void LoopTrackComponent::updateMultiSelection(LoopTrackComponent* primaryTrack, 
         return;
     }
 
-    // If selecting, only mark tracks with content and matching effects as compatible
+    // For all tracks (including empty ones), check compatibility with the primary track
     for (auto* track : allTracks)
     {
         if (!track->isSelected && track != primaryTrack)
         {
-            if (!track->audioEngine.hasContent(track->trackIndex))
-            {
-                // Empty track => force grey
-                track->setCompatible(false);
-            }
-            else
-            {
-                // Check effects compatibility with newly selected track
-                track->setCompatible(track->areEffectsCompatibleWith(primaryTrack));
-            }
+            // Check effects compatibility with newly selected track
+            track->setCompatible(track->areEffectsCompatibleWith(primaryTrack));
         }
     }
 }
@@ -1191,16 +1164,11 @@ bool LoopTrackComponent::areEffectsCompatibleWith(const LoopTrackComponent* othe
 {
     if (!otherTrack || otherTrack == this)
         return false;
-        
-    // For compatibility checks between tracks with content, we need strict matching
-    bool thisHasContent = audioEngine.hasContent(trackIndex);
-    bool otherHasContent = audioEngine.hasContent(otherTrack->trackIndex);
     
-    // If either track is empty, they're not compatible (can't select empty tracks)
-    if (!thisHasContent || !otherHasContent)
-        return false;  // Changed from true to false - empty tracks aren't selectable
-
-    // For each effect type, compare enabled state and ALL parameters
+    // For all tracks (empty or with content), perform the exact same effect checks
+    // This ensures consistent selection behavior regardless of track content state
+    
+    // Simply compare all effect states and parameters
     for (int i = 0; i < static_cast<int>(EffectType::Count); ++i)
     {
         auto type = static_cast<EffectType>(i);
@@ -1212,7 +1180,7 @@ bool LoopTrackComponent::areEffectsCompatibleWith(const LoopTrackComponent* othe
         if (thisEnabled != otherEnabled)
             return false;
             
-        // If effect is enabled, compare ALL parameters (not just param 0)
+        // If effect is enabled, compare ALL parameters
         if (thisEnabled)
         {
             // Check primary parameter (index 0)
@@ -1245,7 +1213,7 @@ bool LoopTrackComponent::areEffectsCompatibleWith(const LoopTrackComponent* othe
         }
     }
     
-    // All effect settings match exactly
+    // If we get here, all effect settings match exactly - tracks are compatible
     return true;
 }
 
@@ -1711,4 +1679,13 @@ bool LoopTrackComponent::anyTracksSelected() const
             return true;
     }
     return false;
+}
+
+// Add method implementation for effect activation/deactivation
+void LoopTrackComponent::onEffectStateChanged()
+{
+    // If this track is selected, refresh compatibility for all tracks
+    if (isSelected) {
+        refreshAllTrackCompatiblity();
+    }
 }
