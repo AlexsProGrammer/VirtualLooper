@@ -129,6 +129,13 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     // After clearing track, force empty tracks to not be compatible
     if (!audioEngine.hasContent(trackIndex))
         setCompatible(false);
+    
+    // Initialize audio visualizer
+    audioVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
+    audioVisualizer->setNumBars(4); // Smaller bars for compact display
+    audioVisualizer->setShowDbLabel(true); // Show dB label for track visualizers
+    audioVisualizer->setThresholds(0.65f, 0.85f); // Blue up to 65%, yellow to 85%, then red
+    addAndMakeVisible(*audioVisualizer);
 }
 
 LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToUse)
@@ -223,6 +230,13 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     // After clearing track, force empty tracks to not be compatible
     if (!audioEngine.hasContent(trackIndex))
         setCompatible(false);
+    
+    // Initialize audio visualizer
+    audioVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
+    audioVisualizer->setNumBars(4); // Smaller bars for compact display
+    audioVisualizer->setShowDbLabel(true); // Show dB label for track visualizers
+    audioVisualizer->setThresholds(0.65f, 0.85f); // Blue up to 65%, yellow to 85%, then red
+    addAndMakeVisible(*audioVisualizer);
 }
 
 LoopTrackComponent::~LoopTrackComponent()
@@ -397,8 +411,19 @@ void LoopTrackComponent::resized()
     // Add spacing
     area.removeFromLeft(5);
     
-    // Position volume slider
-    volumeSlider.setBounds(area.removeFromLeft(120).reduced(0, 10));
+    // Position volume slider - reduced width to make space for visualizer
+    int volumeWidth = 100;  // Reduced from 120
+    int visualizerWidth = 60;
+    auto volumeArea = area.removeFromLeft(volumeWidth + visualizerWidth);
+    volumeSlider.setBounds(volumeArea.removeFromLeft(volumeWidth).reduced(0, 10));
+    
+    // Position audio visualizer next to volume slider
+    // Allocate enough space for the dB text underneath (need to be taller)
+    if (audioVisualizer != nullptr)
+    {
+        // Reduce height by 10 pixels at bottom for dB text
+        audioVisualizer->setBounds(volumeArea.reduced(2, 4).withTrimmedBottom(10).withTrimmedTop(10));
+    }
     
     // Add spacing
     area.removeFromLeft(5);
@@ -1547,6 +1572,34 @@ void LoopTrackComponent::timerCallback()
     
     // Always update the playback position for visual feedback
     updatePlaybackPosition();
+    
+    // Update audio visualizer with actual track audio level
+    if (audioVisualizer != nullptr) 
+    {
+        // Get the real audio level from the audio engine
+        float audioLevel = audioEngine.getTrackRealAudioLevel(trackIndex);
+        
+        // Get the track volume to scale the level appropriately
+        float trackVolume = audioEngine.getTrackVolume(trackIndex);
+        
+        // Only show levels for tracks that are playing or recording
+        bool isActive = audioEngine.isTrackPlaying(trackIndex) || 
+                       audioEngine.isTrackRecording(trackIndex) ||
+                       audioEngine.isTrackOverdubbing(trackIndex);
+        
+        // If active, use the actual audio level (scaled by volume for better display)
+        if (isActive) {
+            // Scale by volume to match what the user hears
+            float actualLevel = audioLevel * trackVolume;
+            
+            // Set the visualizer level - limit to a reasonable range
+            audioVisualizer->setLevel(juce::jlimit(0.0f, 1.0f, actualLevel));
+        }
+        else {
+            // Not active, show no signal
+            audioVisualizer->setLevel(0.0f);
+        }
+    }
     
     isProcessingTimer = false;
 }

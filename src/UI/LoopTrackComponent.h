@@ -16,6 +16,7 @@
 #include <JuceHeader.h>
 #include "../AudioEngine.h"
 #include "../SettingsManager.h"
+#include "AdvancedAudioVisualizerComponent.h" // Make sure this include is present
 
 // Forward declaration
 class EffectsPanel;
@@ -125,6 +126,7 @@ private:
     // UI Components
     juce::TextButton editButton;
     juce::Slider volumeSlider;
+    std::unique_ptr<AdvancedAudioVisualizerComponent> audioVisualizer; // Add audio visualizer component
     juce::TextButton stopButton;
     juce::TextButton loopButton;
     juce::Label trackLabel;

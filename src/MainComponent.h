@@ -18,6 +18,7 @@
 #include "UI/EffectsPanel.h"
 #include "UI/LoopTrackComponent.h"
 #include "UI/SettingsWindow.h"
+#include "UI/AdvancedAudioVisualizerComponent.h" // Add include for our new component
 
 // Forward declaration of the AudioDeviceHelper class
 class AudioDeviceHelper;
@@ -114,6 +115,7 @@ private:
     
     // Top section
     juce::Slider inputLevelKnob;
+    std::unique_ptr<AdvancedAudioVisualizerComponent> inputLevelVisualizer; // New visualizer
     std::unique_ptr<EffectsPanel> inputEffectsPanel;
     std::unique_ptr<EffectsPanel> trackEffectsPanel;
     
@@ -122,6 +124,7 @@ private:
     juce::Slider bpmSlider;
     juce::ToggleButton metronomeButton;
     juce::Slider mainVolumeSlider;
+    std::unique_ptr<AdvancedAudioVisualizerComponent> outputLevelVisualizer; // New visualizer
     
     // Bottom section - loop tracks
     static const int NUM_LOOP_TRACKS = 5;

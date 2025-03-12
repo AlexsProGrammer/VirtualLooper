@@ -333,13 +333,9 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
         if (playing) {
             juce::Logger::writeToLog("Warning: Track is playing but has no content");
         }
-        return;
-    }
-    
-    // Defensive bounds checking
-    if (loopLengthInSamples <= 0)
-    {
-        juce::Logger::writeToLog("Error: Invalid loop length: " + juce::String(loopLengthInSamples));
+        
+        // Set level to 0 when not playing
+        currentPlaybackLevel = 0.0f;
         return;
     }
     
@@ -369,11 +365,37 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
                          numSamples);
     }
     
+    // Calculate the current audio level (RMS value) from the output buffer
+    float sumOfSquares = 0.0f;
+    for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
+    {
+        const float* channelData = outputBuffer.getReadPointer(channel);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float sample = channelData[i];
+            sumOfSquares += sample * sample;
+        }
+    }
+    
+    // Calculate RMS and apply smoothing
+    if (numSamples > 0 && outputBuffer.getNumChannels() > 0)
+    {
+        float newLevel = std::sqrt(sumOfSquares / (numSamples * outputBuffer.getNumChannels()));
+        // Apply smoothing - 70% old value, 30% new value
+        currentPlaybackLevel = 0.7f * currentPlaybackLevel + 0.3f * newLevel;
+    }
+    else
+    {
+        // No samples or channels, reset level
+        currentPlaybackLevel = 0.0f;
+    }
+    
     // Debug logging
     float outputLevel = outputBuffer.getMagnitude(0, 0, numSamples);
     if (outputLevel > 0.01f)
     {
-        juce::Logger::writeToLog("Track playback level: " + juce::String(outputLevel));
+        juce::Logger::writeToLog("Track playback level: " + juce::String(outputLevel) + 
+                              ", RMS level: " + juce::String(currentPlaybackLevel));
     }
     
     // Update play position

@@ -112,6 +112,13 @@ public:
         }
     }
     
+    // Add a new method to get the actual playback level
+    float getCurrentPlaybackLevel() const 
+    { 
+        // Return the last measured playback level
+        return currentPlaybackLevel;
+    }
+    
 private:
     //==============================================================================
     juce::AudioBuffer<float> loopBuffer;
@@ -131,6 +138,9 @@ private:
     bool firstRecording { true };
     bool loopFinished { false };
     bool hasRecordedContent { false };
+    
+    // Add a member to track the current audio level
+    float currentPlaybackLevel { 0.0f };
     
     //==============================================================================
     // Effects processor for this track

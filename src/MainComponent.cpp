@@ -82,6 +82,12 @@ MainComponent::MainComponent()
     inputLevelKnob.addListener(this); // Instead of &audioEngine
     addAndMakeVisible(inputLevelKnob);
     
+    // Initialize input level visualizer
+    inputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
+    inputLevelVisualizer->setNumBars(6); // Use fewer bars for a more compact display
+    inputLevelVisualizer->setThresholds(0.65f, 0.85f); // Blue up to 65%, yellow to 85%, then red
+    addAndMakeVisible(*inputLevelVisualizer);
+    
     // Initialize effects panels
     inputEffectsPanel.reset(new EffectsPanel("Input Effects", true));
     trackEffectsPanel.reset(new EffectsPanel("Track Effects", false));
@@ -122,16 +128,25 @@ MainComponent::MainComponent()
     };
     addAndMakeVisible(metronomeButton);
     
-    // Initialize main volume slider
-    mainVolumeSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    // Initialize main volume slider - CHANGED TO ROTARY KNOB
+    mainVolumeSlider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
     mainVolumeSlider.setRange(0.0, 1.0, 0.01);
-    mainVolumeSlider.setValue(static_cast<float>(settingsManager.getDefaultMainVolume())); // Corrected type conversion
-    mainVolumeSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    mainVolumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::white);
+    mainVolumeSlider.setValue(static_cast<float>(settingsManager.getDefaultMainVolume()));
+    mainVolumeSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 20);
+    mainVolumeSlider.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
+    mainVolumeSlider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colours::lightgreen);
+    mainVolumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::lightgreen);
+    mainVolumeSlider.setTextValueSuffix(" Out");
     mainVolumeSlider.onValueChange = [this] {
-        audioEngine.setMainVolume(static_cast<float>(mainVolumeSlider.getValue())); // Corrected type conversion
+        audioEngine.setMainVolume(static_cast<float>(mainVolumeSlider.getValue()));
     };
     addAndMakeVisible(mainVolumeSlider);
+    
+    // Initialize output level visualizer
+    outputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
+    outputLevelVisualizer->setNumBars(6); // Use more bars for main output
+    outputLevelVisualizer->setThresholds(0.65f, 0.85f);
+    addAndMakeVisible(*outputLevelVisualizer);
     
     // Initialize loop tracks
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
@@ -142,6 +157,8 @@ MainComponent::MainComponent()
         loopTracks[i]->setEffectsPanel(trackEffectsPanel.get());
         
         addAndMakeVisible(loopTracks[i].get());
+        
+        // Remove track visualizer creation and initialization
     }
     
     // Start the timer for UI updates
@@ -213,8 +230,57 @@ void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& buffe
         logOnce = false;
     }
     
+    // Push the input buffer to the input visualizer before processing - safely
+    if (inputLevelVisualizer != nullptr && 
+        bufferToFill.buffer != nullptr && 
+        bufferToFill.buffer->getNumChannels() > 0) {
+        
+        // Safer approach - pass the buffer to pushBuffer with complete validity checks
+        try {
+            inputLevelVisualizer->pushBuffer(
+                bufferToFill.buffer->getArrayOfReadPointers(), 
+                bufferToFill.buffer->getNumChannels(), 
+                bufferToFill.numSamples
+            );
+        }
+        catch (const std::exception& e) {
+            // Log any exceptions that might occur
+            juce::Logger::writeToLog("Exception in input visualizer: " + juce::String(e.what()));
+            
+            // Fall back to direct level setting
+            float level = bufferToFill.buffer->getMagnitude(0, bufferToFill.startSample, bufferToFill.numSamples);
+            inputLevelVisualizer->setLevel(level);
+        }
+    }
+    
+    // Make a copy of the buffer for output level measurement
+    juce::AudioBuffer<float> outputBuffer;
+    outputBuffer.makeCopyOf(*bufferToFill.buffer);
+    
     // Let the audio engine handle all audio processing
     audioEngine.getNextAudioBlock(bufferToFill);
+    
+    // Push the processed buffer to the output visualizer - safely
+    if (outputLevelVisualizer != nullptr && 
+        bufferToFill.buffer != nullptr && 
+        bufferToFill.buffer->getNumChannels() > 0) {
+        
+        try {
+            outputLevelVisualizer->pushBuffer(
+                bufferToFill.buffer->getArrayOfReadPointers(),
+                bufferToFill.buffer->getNumChannels(),
+                bufferToFill.numSamples
+            );
+        }
+        catch (const std::exception& e) {
+            // Log any exceptions that might occur
+            juce::Logger::writeToLog("Exception in output visualizer: " + juce::String(e.what()));
+            
+            // Fall back to direct level setting
+            float level = bufferToFill.buffer->getMagnitude(0, bufferToFill.startSample, bufferToFill.numSamples);
+            outputLevelVisualizer->setLevel(level);
+        }
+    }
 }
 
 void MainComponent::releaseResources()
@@ -247,13 +313,25 @@ void MainComponent::resized()
     // Position the menu bar at the top
     menuBar.setBounds(area.removeFromTop(30));
     
-    // Top section - Increase height from 70 to 100 for better effects panel visibility
-    auto topSection = area.removeFromTop(145);
+    // Top section - Increase height from 145 to 150 for better effects panel visibility
+    auto topSection = area.removeFromTop(150);
     
-    // Input level knob on the left
-    inputLevelKnob.setBounds(topSection.removeFromLeft(100).reduced(15));
+    // Input level knob and visualizer on the left
+    auto inputArea = topSection.removeFromLeft(120);
+    inputLevelKnob.setBounds(inputArea.removeFromTop(100).reduced(15));
     
-    // Effects panels - use all available height and reduce width margins for more space
+    // Place input level visualizer below the knob
+    inputLevelVisualizer->setBounds(inputArea.removeFromTop(40).reduced(15, 0));
+    
+    // ADDED: Main volume knob and visualizer on the right
+    auto outputArea = topSection.removeFromRight(120);
+    mainVolumeSlider.setBounds(outputArea.removeFromTop(100).reduced(15));
+    
+    // Move output level visualizer to be under main volume knob
+    if (outputLevelVisualizer != nullptr)
+        outputLevelVisualizer->setBounds(outputArea.removeFromTop(40).reduced(15, 0));
+    
+    // Effects panels - use remaining space in the middle
     auto effectsArea = topSection.reduced(5, 2);
     auto halfWidth = effectsArea.getWidth() / 2;
     if (inputEffectsPanel != nullptr)
@@ -275,9 +353,12 @@ void MainComponent::resized()
     if (&metronomeButton != nullptr)
         metronomeButton.setBounds(middleSection.removeFromLeft(100).reduced(5, 0));
     
-    // Main volume slider
-    if (&mainVolumeSlider != nullptr)
-        mainVolumeSlider.setBounds(middleSection.removeFromRight(200).reduced(10, 30));
+    // Remove old main volume slider positioning
+    // auto volumeArea = middleSection.removeFromRight(240);
+    // if (outputLevelVisualizer != nullptr)
+    //     outputLevelVisualizer->setBounds(volumeArea.removeFromLeft(60).reduced(5, 5));
+    // if (&mainVolumeSlider != nullptr)
+    //     mainVolumeSlider.setBounds(volumeArea.reduced(10, 30));
     
     // Bottom section - loop tracks
     auto loopTrackArea = area.reduced(10);
@@ -285,8 +366,14 @@ void MainComponent::resized()
     
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
     {
-        if (loopTracks[i] != nullptr)
-            loopTracks[i]->setBounds(loopTrackArea.removeFromTop(loopTrackHeight).reduced(0, 5));
+        if (loopTracks[i] != nullptr) {
+            auto trackBounds = loopTrackArea.removeFromTop(loopTrackHeight).reduced(0, 2);
+            
+            // Remove visualizer positioning
+            
+            // Position the main track component (full width now)
+            loopTracks[i]->setBounds(trackBounds);
+        }
     }
 }
 
@@ -484,6 +571,44 @@ void MainComponent::timerCallback()
             
         if (trackEffectsPanel->hasSelectedTracks())
             trackEffectsPanel->updateEffectStates();
+    }
+    
+    // Update visualizers with real audio engine data
+    
+    // Update the input level visualizer with actual input level
+    if (inputLevelVisualizer != nullptr) {
+        // Get the real input level from the audio engine
+        float inputLevel = audioEngine.getInputLevel();
+        
+        // Set the visualizer level - only apply a small amount of variation to show activity
+        // but maintain the accurate representation of the actual input level
+        if (inputLevel > 0.001f) { // Only add minor variation if there's actual signal
+            float randomFactor = 0.95f + 0.05f * (float)std::rand() / RAND_MAX;
+            inputLevel *= randomFactor;
+        }
+        
+        inputLevelVisualizer->setLevel(inputLevel);
+    }
+    
+    // Update the output level visualizer with actual output level
+    if (outputLevelVisualizer != nullptr) {
+        // Get the real output level from the audio engine
+        float outputLevel = audioEngine.getOutputLevel();
+        
+        // Set the visualizer level - use actual output level with minimal variation
+        if (outputLevel > 0.001f) { // Only add minor variation if there's actual signal
+            float randomFactor = 0.95f + 0.05f * (float)std::rand() / RAND_MAX;
+            outputLevel *= randomFactor;
+        }
+        
+        outputLevelVisualizer->setLevel(outputLevel);
+    }
+    
+    // Update loop tracks with audio engine state
+    for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+        if (loopTracks[i] != nullptr) {
+            loopTracks[i]->updateFromAudioEngine();
+        }
     }
 }
 

@@ -111,6 +111,18 @@ public:
         }
     }
 
+    // Add a method to get real audio level from a track
+    float getTrackRealAudioLevel(int trackIndex) const
+    {
+        if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+            return loopTracks[trackIndex]->getCurrentPlaybackLevel();
+        return 0.0f;
+    }
+
+    // Add methods to get actual input and output levels
+    float getInputLevel() const { return currentInputLevel; }
+    float getOutputLevel() const { return currentOutputLevel; }
+
 private:
     //==============================================================================
     // Audio setup
@@ -144,6 +156,12 @@ private:
     // Audio processing helpers
     void processInputEffects(juce::AudioBuffer<float>& buffer);
     void updateTracks();
+    
+    // Add members to track input and output levels
+    float currentInputLevel { 0.0f };
+    float inputLevelSmoothing { 0.0f };
+    float currentOutputLevel { 0.0f };
+    float outputLevelSmoothing { 0.0f };
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioEngine)
 };

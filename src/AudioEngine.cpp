@@ -26,7 +26,11 @@ AudioEngine::AudioEngine()
       metronomeActive(false),
       metronomeVolume(0.7f),
       samplesPerBeat(0),
-      inputGain(0.75f)
+      inputGain(0.75f),
+      currentInputLevel(0.0f),
+      inputLevelSmoothing(0.0f),
+      currentOutputLevel(0.0f),
+      outputLevelSmoothing(0.0f)
 {
     // Create a temporary settings manager to get default settings
     SettingsManager settingsManager;
@@ -246,14 +250,6 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
 
             loopTracks[trackIndex]->processPlayback(trackBuffer, bufferToFill.numSamples);
 
-            if (enableDebugLogging)
-            {
-                float level = trackBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
-                if (level > 0.01f)
-                    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1)
-                        + " playback level: " + juce::String(level));
-            }
-
             // Apply track effects
             trackEffects[trackIndex]->process(trackBuffer);
 
@@ -276,6 +272,16 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
         for (int i = 0; i < bufferToFill.numSamples; ++i)
             outData[i] = srcData[i];
     }
+
+    // Measure input level from the input buffer
+    float rawInputLevel = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
+    inputLevelSmoothing = 0.8f * inputLevelSmoothing + 0.2f * rawInputLevel;
+    currentInputLevel = inputLevelSmoothing;
+    
+    // Measure output level from the final output buffer
+    float rawOutputLevel = outputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
+    outputLevelSmoothing = 0.8f * outputLevelSmoothing + 0.2f * rawOutputLevel;
+    currentOutputLevel = outputLevelSmoothing;
 
     if (enableDebugLogging)
     {
