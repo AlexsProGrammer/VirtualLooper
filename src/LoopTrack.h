@@ -56,6 +56,11 @@ public:
     void clear();
     
     //==============================================================================
+    // Undo functionality
+    bool undoLastOverdub();
+    bool canUndo() const;
+    
+    //==============================================================================
     // Track settings
     void setVolume(float newVolume);
     float getVolume() const;
@@ -141,6 +146,10 @@ private:
     
     // Add a member to track the current audio level
     float currentPlaybackLevel { 0.0f };
+    
+    // Add storage for the last overdub to enable undo functionality
+    juce::AudioBuffer<float> lastOverdubBuffer;
+    bool hasLastOverdub { false };
     
     //==============================================================================
     // Effects processor for this track

@@ -908,3 +908,26 @@ void AudioEngine::loadState(const juce::XmlElement* xml)
         }
     }
 }
+
+//==============================================================================
+// Undo functionality
+bool AudioEngine::undoLastOverdub(int trackIndex)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        bool success = loopTracks[trackIndex]->undoLastOverdub();
+        if (success)
+            juce::Logger::writeToLog("Undid last overdub on track " + juce::String(trackIndex + 1));
+        return success;
+    }
+    return false;
+}
+
+bool AudioEngine::canUndoTrack(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->canUndo();
+    }
+    return false;
+}

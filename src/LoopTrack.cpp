@@ -188,6 +188,11 @@ void LoopTrack::startOverdubbing()
             // If we're at the start, make sure we properly setup for overdubbing
             loopFinished = true;
         }
+        
+        // Prepare last overdub buffer for undo functionality
+        lastOverdubBuffer.setSize(loopBuffer.getNumChannels(), loopLengthInSamples);
+        lastOverdubBuffer.clear();
+        hasLastOverdub = false;
     }
 }
 
@@ -196,6 +201,9 @@ void LoopTrack::stopOverdubbing()
     if (overdubbing) {
         overdubbing = false;
         recording = false; // Stop recording when overdub stops
+        
+        // Mark that we have an overdub that can be undone
+        hasLastOverdub = true;
     }
 }
 
@@ -231,6 +239,10 @@ void LoopTrack::clear()
     hasRecordedContent = false;
     firstRecording = true;
     loopFinished = false;
+    
+    // Clear last overdub data for undo functionality
+    lastOverdubBuffer.clear();
+    hasLastOverdub = false;
     
     // If there's an existing buffer, clear its content but keep its size
     if (loopBuffer.getNumSamples() > 0) {
@@ -301,6 +313,13 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer, in
             
             if (overdubbing)
             {
+                // When overdubbing, also store in the lastOverdubBuffer for undo functionality
+                if (channel < lastOverdubBuffer.getNumChannels())
+                {
+                    float* overdubData = lastOverdubBuffer.getWritePointer(channel);
+                    overdubData[writePos] += inputData[i];
+                }
+                
                 // Mix with existing content for overdubbing
                 loopData[writePos] += inputData[i];
             }
@@ -804,4 +823,42 @@ void LoopTrack::loadFromXml(const juce::XmlElement* xml)
             loopFinished = true;
         }
     }
+}
+
+// Add undo functionality methods
+bool LoopTrack::undoLastOverdub()
+{
+    // Check if we have an overdub to undo
+    if (!hasLastOverdub)
+    {
+        juce::Logger::writeToLog("No overdub to undo");
+        return false;
+    }
+    
+    // Subtract the last overdub from the main buffer
+    for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel)
+    {
+        if (channel < lastOverdubBuffer.getNumChannels())
+        {
+            float* loopData = loopBuffer.getWritePointer(channel);
+            const float* overdubData = lastOverdubBuffer.getReadPointer(channel);
+            
+            for (int i = 0; i < loopLengthInSamples; ++i)
+            {
+                loopData[i] -= overdubData[i];
+            }
+        }
+    }
+    
+    // Clear the overdub buffer and reset the flag
+    lastOverdubBuffer.clear();
+    hasLastOverdub = false;
+    
+    juce::Logger::writeToLog("Undid last overdub successfully");
+    return true;
+}
+
+bool LoopTrack::canUndo() const
+{
+    return hasLastOverdub;
 }

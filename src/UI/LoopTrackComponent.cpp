@@ -92,6 +92,14 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     volumeSlider.addListener(this);
     addAndMakeVisible(volumeSlider);
     
+    // Initialize undo button
+    undoButton.setButtonText("Undo");
+    undoButton.addListener(this);
+    undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
+    undoButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    undoButton.setEnabled(false); // Initially disabled until a track has an overdub to undo
+    addAndMakeVisible(undoButton);
+    
     // Initialize stop button with mouse listeners for long-press detection
     stopButton.setButtonText("Stop");
     stopButton.addListener(this);
@@ -192,6 +200,14 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     volumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::white);
     volumeSlider.addListener(this);
     addAndMakeVisible(volumeSlider);
+    
+    // Initialize undo button
+    undoButton.setButtonText("Undo");
+    undoButton.addListener(this);
+    undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
+    undoButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    undoButton.setEnabled(false); // Initially disabled until a track has an overdub to undo
+    addAndMakeVisible(undoButton);
     
     // Initialize stop button with mouse listeners for long-press detection
     stopButton.setButtonText("Stop");
@@ -434,6 +450,12 @@ void LoopTrackComponent::resized()
     // Add spacing
     area.removeFromLeft(5);
     
+    // Position undo button
+    undoButton.setBounds(area.removeFromLeft(60).reduced(2));
+    
+    // Add spacing 
+    area.removeFromLeft(5);
+    
     // Position stop button
     stopButton.setBounds(area.removeFromLeft(60).reduced(2));
     
@@ -614,6 +636,34 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
     {
         // Short clicks are now handled in mouseUp for the selection functionality
         // The settings dialog is only shown on long press
+    }
+    else if (button == &undoButton)
+    {
+        // Call the AudioEngine's undoLastOverdub method
+        bool success = audioEngine.undoLastOverdub(trackIndex);
+        
+        if (success)
+        {
+            // Show a brief flash confirmation that overdub was removed
+            undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.brighter());
+            
+            // Schedule a reset of the button color after a short delay
+            juce::Timer::callAfterDelay(300, [this]() {
+                undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
+                repaint();
+            });
+            
+            // Log success
+            juce::Logger::writeToLog("Undid last overdub on track " + juce::String(trackIndex + 1));
+        }
+        else
+        {
+            // Log failure
+            juce::Logger::writeToLog("Failed to undo overdub on track " + juce::String(trackIndex + 1));
+        }
+        
+        // Update the undo button state
+        undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex));
     }
     else if (button == &stopButton)
     {
@@ -871,6 +921,9 @@ void LoopTrackComponent::updateFromAudioEngine()
     
     // Always update visual position
     updatePlaybackPosition();
+    
+    // Update undo button enablement based on whether the track can be undone
+    undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex));
     
     // Check if effect states changed
     bool effectsChanged = false;
@@ -1606,6 +1659,9 @@ void LoopTrackComponent::timerCallback()
             audioVisualizer->setLevel(0.0f);
         }
     }
+    
+    // Update undo button enablement based on whether the track can be undone
+    undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex));
     
     isProcessingTimer = false;
 }

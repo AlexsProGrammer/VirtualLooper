@@ -123,6 +123,11 @@ public:
     float getInputLevel() const { return currentInputLevel; }
     float getOutputLevel() const { return currentOutputLevel; }
 
+    //==============================================================================
+    // Add undo functionality
+    bool undoLastOverdub(int trackIndex);
+    bool canUndoTrack(int trackIndex) const;
+
 private:
     //==============================================================================
     // Audio setup

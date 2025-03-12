@@ -127,6 +127,7 @@ private:
     juce::TextButton editButton;
     juce::Slider volumeSlider;
     std::unique_ptr<AdvancedAudioVisualizerComponent> audioVisualizer; // Add audio visualizer component
+    juce::TextButton undoButton; // New Undo button
     juce::TextButton stopButton;
     juce::TextButton loopButton;
     juce::Label trackLabel;
