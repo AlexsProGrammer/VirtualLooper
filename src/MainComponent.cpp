@@ -1,625 +1,269 @@
-/*
-  ==============================================================================
-
-    MainComponent.cpp
-    Created: 4 Mar 2025
-    Author:  JUCE Loop Station
-
-    Implementation of the main component
-
-  ==============================================================================
-*/
-
 #include "MainComponent.h"
-#include "AudioDevice.h" // Add this include for AudioDeviceHelper
 
-enum MenuIDs
-{
-    SaveProject = 1001,
-    LoadProject,
-    ExportWAV,
-    ExportMP3,
-    Settings
-};
-
-//==============================================================================
 MainComponent::MainComponent()
-    : lookAndFeel(settingsManager),
-      currentBPM(settingsManager.getDefaultBPM()),  // Use settings default BPM
-      metronomeActive(settingsManager.getDefaultMetronomeEnabled()),  // Use settings metronome state
-      metronomeVolume(settingsManager.getDefaultMetronomeVolume()),
-      metronomeCounter(0)
 {
-    // Some platforms require permissions to open input channels so request that here
-    if (juce::RuntimePermissions::isRequired (juce::RuntimePermissions::recordAudio)
-        && ! juce::RuntimePermissions::isGranted (juce::RuntimePermissions::recordAudio))
-    {
-        juce::RuntimePermissions::request (juce::RuntimePermissions::recordAudio,
-                                          [&] (bool granted) { setAudioChannels (granted ? 2 : 0, 2); });
-    }
-    else
-    {
-        // Use the AudioDeviceHelper to configure and log devices
-        AudioDeviceHelper::logAllAudioDevices(deviceManager);
-        AudioDeviceHelper::configureDefaultDevice(deviceManager);
+    setSize (1200, 500); // Adjust size as needed
 
-        // Now set up audio channels with the configured device
-        setAudioChannels(2, 2);
-        
-        // Log additional diagnostic information after setup
-        juce::Timer::callAfterDelay(500, [this]() {
-            juce::AudioDeviceManager::AudioDeviceSetup setup;
-            deviceManager.getAudioDeviceSetup(setup);
-            
-            juce::String setupInfo = "Audio setup confirmed:\n";
-            setupInfo += "- Input device: " + setup.inputDeviceName + "\n";
-            setupInfo += "- Output device: " + setup.outputDeviceName + "\n";
-            setupInfo += "- Sample rate: " + juce::String(setup.sampleRate) + " Hz\n";
-            setupInfo += "- Buffer size: " + juce::String(setup.bufferSize) + " samples\n";
-            setupInfo += "- Active input channels: " + juce::String(setup.inputChannels.countNumberOfSetBits()) + "\n";
-            setupInfo += "- Active output channels: " + juce::String(setup.outputChannels.countNumberOfSetBits());
-            
-            juce::Logger::writeToLog(setupInfo);
-        });
-    }
-    
-    // Apply the custom look and feel
-    setLookAndFeel(&lookAndFeel);
-    
-    // Initialize the menu bar
-    createMenuBar();
-    addAndMakeVisible(menuBar);
-    
-    // Initialize input level knob
-    inputLevelKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-    inputLevelKnob.setRange(0.0, 1.0, 0.01);
-    inputLevelKnob.setValue(settingsManager.getDefaultInputGain());  // Use settings default gain
-    inputLevelKnob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 20);
-    inputLevelKnob.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
-    inputLevelKnob.setColour(juce::Slider::rotarySliderFillColourId, juce::Colours::orange);
-    inputLevelKnob.setColour(juce::Slider::thumbColourId, juce::Colours::orange);
-    inputLevelKnob.setTextValueSuffix(" In");
-    inputLevelKnob.addListener(this); // Instead of &audioEngine
-    addAndMakeVisible(inputLevelKnob);
-    
-    // Initialize input level visualizer
-    inputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
-    inputLevelVisualizer->setNumBars(6); // Use fewer bars for a more compact display
-    inputLevelVisualizer->setThresholds(0.65f, 0.85f); // Blue up to 65%, yellow to 85%, then red
-    addAndMakeVisible(*inputLevelVisualizer);
-    
-    // Initialize effects panels
-    inputEffectsPanel.reset(new EffectsPanel("Input Effects", true));
-    trackEffectsPanel.reset(new EffectsPanel("Track Effects", false));
-    
-    // Connect effects panels to the audio engine
-    inputEffectsPanel->connectToAudioEngine(&audioEngine);
-    trackEffectsPanel->connectToAudioEngine(&audioEngine);
-    
-    addAndMakeVisible(inputEffectsPanel.get());
-    addAndMakeVisible(trackEffectsPanel.get());
-    
-    // Initialize BPM controls
-    bpmLabel.setText("BPM:", juce::dontSendNotification);
-    bpmLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(), 
-                               static_cast<float>(settingsManager.getFontSize()), 
-                               juce::Font::plain));
-    bpmLabel.setJustificationType(juce::Justification::centredRight);
-    bpmLabel.setColour(juce::Label::textColourId, juce::Colours::white);
-    addAndMakeVisible(bpmLabel);
-    
-    bpmSlider.setSliderStyle(juce::Slider::IncDecButtons);
-    bpmSlider.setRange(60.0, 200.0, 1.0);
-    bpmSlider.setValue(static_cast<float>(currentBPM)); // Corrected type conversion
-    bpmSlider.setTextBoxStyle(juce::Slider::TextBoxLeft, false, 60, 24);
-    bpmSlider.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
-    bpmSlider.onValueChange = [this] { 
-        currentBPM = static_cast<int>(bpmSlider.getValue()); // Corrected type conversion
-        audioEngine.setBPM(currentBPM);
-    };
-    addAndMakeVisible(bpmSlider);
-    
-    // Initialize metronome button
-    metronomeButton.setButtonText("Metronome");
-    metronomeButton.setToggleState(metronomeActive, juce::dontSendNotification);
-    metronomeButton.onStateChange = [this] {
-        metronomeActive = metronomeButton.getToggleState();
-        audioEngine.setMetronomeActive(metronomeActive);
-    };
-    addAndMakeVisible(metronomeButton);
-    
-    // Initialize main volume slider - CHANGED TO ROTARY KNOB
-    mainVolumeSlider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-    mainVolumeSlider.setRange(0.0, 1.0, 0.01);
-    mainVolumeSlider.setValue(static_cast<float>(settingsManager.getDefaultMainVolume()));
-    mainVolumeSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 20);
-    mainVolumeSlider.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
-    mainVolumeSlider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colours::lightgreen);
-    mainVolumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::lightgreen);
-    mainVolumeSlider.setTextValueSuffix(" Out");
-    mainVolumeSlider.onValueChange = [this] {
-        audioEngine.setMainVolume(static_cast<float>(mainVolumeSlider.getValue()));
-    };
-    addAndMakeVisible(mainVolumeSlider);
-    
-    // Initialize output level visualizer
-    outputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
-    outputLevelVisualizer->setNumBars(6); // Use more bars for main output
-    outputLevelVisualizer->setThresholds(0.65f, 0.85f);
-    addAndMakeVisible(*outputLevelVisualizer);
-    
-    // Initialize loop tracks
-    for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
-    {
-        loopTracks[i].reset(new LoopTrackComponent(i, audioEngine, settingsManager));
-        
-        // Connect each loop track to the track effects panel
-        loopTracks[i]->setEffectsPanel(trackEffectsPanel.get());
-        
-        addAndMakeVisible(loopTracks[i].get());
-        
-        // Remove track visualizer creation and initialization
-    }
-    
-    // Start the timer for UI updates
-    startTimer(50); // 50ms = 20 updates per second
+    // --- Top Section ---
+    inputFxKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    inputFxKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    inputFxKnob.setRange(0.0, 1.0, 0.01);
+    inputFxKnob.setValue(0.5);
+    addAndMakeVisible (inputFxKnob);
+    inputFxLabel.setText ("INPUT FX", juce::dontSendNotification);
+    inputFxLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (inputFxLabel);
 
-    // Set the component size
-    setSize (900, 700);
-    
-    // Set initial engine parameters from settings
-    audioEngine.setBPM(currentBPM);
-    audioEngine.setMetronomeActive(metronomeActive);
-    audioEngine.setMetronomeVolume(metronomeVolume);
-    audioEngine.setInputGain(settingsManager.getDefaultInputGain());
-    audioEngine.setMainVolume(settingsManager.getDefaultMainVolume());
+    inputEditButton.setButtonText ("EDIT");
+    addAndMakeVisible (inputEditButton);
+    inputEditLabel.setText ("(FX BANK: HOLD)", juce::dontSendNotification);
+    inputEditLabel.setJustificationType (juce::Justification::centred);
+    inputEditLabel.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
+    addAndMakeVisible (inputEditLabel);
+
+    inputVolumeKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    inputVolumeKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    inputVolumeKnob.setRange(0.0, 1.0, 0.01);
+    inputVolumeKnob.setValue(0.7);
+    addAndMakeVisible (inputVolumeKnob);
+    inputVolumeLabel.setText ("INPUT VOLUME", juce::dontSendNotification);
+    inputVolumeLabel.setJustificationType (juce::Justification::centred);
+    inputVolumeLabel.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
+    addAndMakeVisible (inputVolumeLabel);
+
+    displayBox.setMultiLine (true);
+    displayBox.setReadOnly (true);
+    displayBox.setColour (juce::TextEditor::backgroundColourId, juce::Colour::fromFloatRGBA(0.1f, 0.1f, 0.3f, 1.0f));
+    displayBox.setColour (juce::TextEditor::textColourId, juce::Colours::white);
+    displayBox.setText ("Memory01\nEffect Settings");
+    displayBox.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 14.0f, juce::Font::plain));
+    displayBox.setJustification (juce::Justification::centred);
+    addAndMakeVisible (displayBox);
+
+    menuButtonLeft1.setButtonText ("MENU");
+    addAndMakeVisible (menuButtonLeft1);
+    menuButtonLeft2.setButtonText ("LOOP");
+    addAndMakeVisible (menuButtonLeft2);
+
+    enterButton.setButtonText ("ENTER");
+    addAndMakeVisible (enterButton);
+    exitButton.setButtonText ("EXIT");
+    addAndMakeVisible (exitButton);
+
+    valueKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    valueKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    valueKnob.setRange(0.0, 1.0, 0.01);
+    valueKnob.setValue(0.5);
+    addAndMakeVisible (valueKnob);
+
+    outputLevelKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    outputLevelKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    outputLevelKnob.setRange(0.0, 1.0, 0.01);
+    outputLevelKnob.setValue(0.8);
+    addAndMakeVisible (outputLevelKnob);
+    outputLevelLabel.setText ("OUTPUT\nLEVEL", juce::dontSendNotification);
+    outputLevelLabel.setJustificationType (juce::Justification::centred);
+    outputLevelLabel.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
+    addAndMakeVisible (outputLevelLabel);
+
+    trackFxKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    trackFxKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    trackFxKnob.setRange(0.0, 1.0, 0.01);
+    trackFxKnob.setValue(0.5);
+    addAndMakeVisible (trackFxKnob);
+    trackFxLabel.setText ("TRACK FX", juce::dontSendNotification);
+    trackFxLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (trackFxLabel);
+
+    trackEditButton.setButtonText ("EDIT");
+    addAndMakeVisible (trackEditButton);
+    trackEditLabel.setText ("(FX BANK: HOLD)", juce::dontSendNotification);
+    trackEditLabel.setJustificationType (juce::Justification::centred);
+    trackEditLabel.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
+    addAndMakeVisible (trackEditLabel);
+
+    // --- Middle Section ---
+    inputFxButtonA.setButtonText ("A");
+    addAndMakeVisible (inputFxButtonA);
+    inputFxButtonB.setButtonText ("B");
+    addAndMakeVisible (inputFxButtonB);
+    inputFxButtonC.setButtonText ("C");
+    addAndMakeVisible (inputFxButtonC);
+    inputFxButtonD.setButtonText ("D");
+    addAndMakeVisible (inputFxButtonD);
+
+    allStartStopButton.setButtonText ("ALL\nSTART/STOP");
+    addAndMakeVisible (allStartStopButton);
+    undoRedoButton.setButtonText ("UNDO/\nREDO");
+    addAndMakeVisible (undoRedoButton);
+
+    menuKnob1.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    menuKnob1.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    menuKnob1.setRange(0.0, 1.0, 0.01);
+    menuKnob1.setValue(0.5);
+    addAndMakeVisible (menuKnob1);
+    menuKnob2.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    menuKnob2.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    menuKnob2.setRange(0.0, 1.0, 0.01);
+    menuKnob2.setValue(0.5);
+    addAndMakeVisible (menuKnob2);
+    menuKnob3.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    menuKnob3.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    menuKnob3.setRange(0.0, 1.0, 0.01);
+    menuKnob3.setValue(0.5);
+    addAndMakeVisible (menuKnob3);
+    menuKnob4.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    menuKnob4.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    menuKnob4.setRange(0.0, 1.0, 0.01);
+    menuKnob4.setValue(0.5);
+    addAndMakeVisible (menuKnob4);
+
+    tapTempoButton.setButtonText ("TAP\nTEMPO");
+    addAndMakeVisible (tapTempoButton);
+    startStopButton.setButtonText ("START/\nSTOP");
+    addAndMakeVisible (startStopButton);
+
+    trackFxButtonA.setButtonText ("A");
+    addAndMakeVisible (trackFxButtonA);
+    trackFxButtonB.setButtonText ("B");
+    addAndMakeVisible (trackFxButtonB);
+    trackFxButtonC.setButtonText ("C");
+    addAndMakeVisible (trackFxButtonC);
+    trackFxButtonD.setButtonText ("D");
+    addAndMakeVisible (trackFxButtonD);
 }
 
 MainComponent::~MainComponent()
 {
-    // Stop timer
-    stopTimer();
-    
-    // Remove the custom look and feel
-    setLookAndFeel(nullptr);
-    
-    // Shutdown audio
-    shutdownAudio();
 }
 
-//==============================================================================
-void MainComponent::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
-{
-    // Log audio setup for debugging
-    juce::Logger::writeToLog("prepareToPlay called with sample rate: " + juce::String(sampleRate) + 
-                         ", block size: " + juce::String(samplesPerBlockExpected));
-
-    // Initialize audio engine with current settings
-    audioEngine.prepareToPlay(samplesPerBlockExpected, sampleRate);
-    audioEngine.setBPM(currentBPM);
-    audioEngine.setMetronomeActive(metronomeActive);
-    
-    // Make sure the effects panels are updated
-    if (inputEffectsPanel != nullptr)
-        inputEffectsPanel->updateEffectStates();
-        
-    if (trackEffectsPanel != nullptr)
-        trackEffectsPanel->updateEffectStates();
-        
-    // Set input gain from slider
-    audioEngine.setInputGain(static_cast<float>(inputLevelKnob.getValue()));
-    
-    // Log success message
-    juce::Logger::writeToLog("Audio initialized successfully");
-}
-
-void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill)
-{
-    // Log buffer configuration to verify it
-    static bool logOnce = true;
-    if (logOnce) {
-        juce::Logger::writeToLog("AudioBuffer: numChannels = " + juce::String(bufferToFill.buffer->getNumChannels()) + 
-                             ", numSamples = " + juce::String(bufferToFill.numSamples));
-        
-        // Check for signal on the input
-        if (bufferToFill.buffer->getNumChannels() > 0) {
-            float peakLevel = bufferToFill.buffer->getMagnitude(0, bufferToFill.startSample, bufferToFill.numSamples);
-            juce::Logger::writeToLog("Input signal peak: " + juce::String(peakLevel));
-        }
-        
-        logOnce = false;
-    }
-    
-    // Push the input buffer to the input visualizer before processing - safely
-    if (inputLevelVisualizer != nullptr && 
-        bufferToFill.buffer != nullptr && 
-        bufferToFill.buffer->getNumChannels() > 0) {
-        
-        // Create a temporary copy of the buffer to apply gain for visualization
-        juce::AudioBuffer<float> visualizerBuffer;
-        visualizerBuffer.makeCopyOf(*bufferToFill.buffer);
-        
-        // Apply input gain to the visualization buffer
-        float inputGain = static_cast<float>(inputLevelKnob.getValue());
-        visualizerBuffer.applyGain(inputGain);
-        
-        // Safer approach - pass the modified buffer to pushBuffer with complete validity checks
-        try {
-            inputLevelVisualizer->pushBuffer(
-                visualizerBuffer.getArrayOfReadPointers(), 
-                visualizerBuffer.getNumChannels(), 
-                visualizerBuffer.getNumSamples()
-            );
-        }
-        catch (const std::exception& e) {
-            // Log any exceptions that might occur
-            juce::Logger::writeToLog("Exception in input visualizer: " + juce::String(e.what()));
-            
-            // Fall back to direct level setting
-            float level = visualizerBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
-            inputLevelVisualizer->setLevel(level);
-        }
-    }
-    
-    // Make a copy of the buffer for output level measurement
-    juce::AudioBuffer<float> outputBuffer;
-    outputBuffer.makeCopyOf(*bufferToFill.buffer);
-    
-    // Let the audio engine handle all audio processing
-    audioEngine.getNextAudioBlock(bufferToFill);
-    
-    // Push the processed buffer to the output visualizer - safely
-    if (outputLevelVisualizer != nullptr && 
-        bufferToFill.buffer != nullptr && 
-        bufferToFill.buffer->getNumChannels() > 0) {
-        
-        try {
-            outputLevelVisualizer->pushBuffer(
-                bufferToFill.buffer->getArrayOfReadPointers(),
-                bufferToFill.buffer->getNumChannels(),
-                bufferToFill.numSamples
-            );
-        }
-        catch (const std::exception& e) {
-            // Log any exceptions that might occur
-            juce::Logger::writeToLog("Exception in output visualizer: " + juce::String(e.what()));
-            
-            // Fall back to direct level setting
-            float level = bufferToFill.buffer->getMagnitude(0, bufferToFill.startSample, bufferToFill.numSamples);
-            outputLevelVisualizer->setLevel(level);
-        }
-    }
-}
-
-void MainComponent::releaseResources()
-{
-    // Release audio engine resources
-    audioEngine.releaseResources();
-}
-
-//==============================================================================
 void MainComponent::paint (juce::Graphics& g)
 {
-    // Fill background with current theme background color
-    if (settingsManager.isDarkModeEnabled()) {
-        g.fillAll(juce::Colour(40, 40, 40));
-    } else {
-        g.fillAll(juce::Colour(240, 240, 240));
-    }
-    
-    // Draw section dividers with appropriate color
-    juce::Colour dividerColor = settingsManager.isDarkModeEnabled() ? juce::Colours::grey : juce::Colours::lightgrey;
-    g.setColour(dividerColor);
-    g.drawLine(0, 180, getWidth(), 180, 1.0f);  // Top section divider
-    g.drawLine(0, 260, getWidth(), 260, 1.0f);  // Middle section divider
+    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+    g.setColour (juce::Colours::white);
+    //g.setFont (15.0f);
+    //g.drawFittedText ("Hello MainComponent!", getLocalBounds(), juce::Justification::centred, 1);
 }
 
 void MainComponent::resized()
 {
-    auto area = getLocalBounds();
+    int topSectionHeight = 150;
+    int middleSectionHeight = 150;
+    int margin = 10;
+    int knobSizeLarge = 100;
+    int knobSizeSmall = 50;
+    int buttonSizeSmall = 40;
+    int buttonSizeMediumWidth = 80;
+    int buttonSizeMediumHeight = 40;
+    int displayWidth = 200;
+    int displayHeight = 60;
+
+    // --- Top Section Layout ---
+    juce::Rectangle<int> totalArea = getLocalBounds();
+    juce::Rectangle<int> topSectionBounds = totalArea.removeFromTop(topSectionHeight).reduced(margin);
     
-    // Position the menu bar at the top
-    menuBar.setBounds(area.removeFromTop(30));
+    // Left side components
+    inputFxKnob.setBounds(topSectionBounds.removeFromLeft(knobSizeLarge));
+    // Move label closer to the knob
+    inputFxLabel.setBounds(inputFxKnob.getX(), inputFxKnob.getBottom() - 20, inputFxKnob.getWidth(), 20);
+
+    juce::Rectangle<int> inputAreaRight = topSectionBounds.removeFromLeft(buttonSizeSmall + knobSizeSmall + margin);
+    inputEditButton.setBounds(inputAreaRight.removeFromTop(buttonSizeSmall).reduced(0, 5));
+    inputEditLabel.setBounds(inputEditButton.getX(), inputEditButton.getBottom(), inputEditButton.getWidth(), 15);
+    inputVolumeKnob.setBounds(inputAreaRight.reduced(0, 20));
+    inputVolumeLabel.setBounds(inputVolumeKnob.getX(), inputVolumeKnob.getBottom(), inputVolumeKnob.getWidth(), 15);
+
+    // Right side components
+    juce::Rectangle<int> rightArea = topSectionBounds.removeFromRight(knobSizeLarge + buttonSizeSmall + knobSizeSmall + margin * 2);
     
-    // Top section - Increase height from 145 to 150 for better effects panel visibility
-    auto topSection = area.removeFromTop(150);
+    // Swap output and track FX positions to match the input side layout
+    trackFxKnob.setBounds(rightArea.removeFromRight(knobSizeLarge));
+    // Move label closer to the knob
+    trackFxLabel.setBounds(trackFxKnob.getX(), trackFxKnob.getBottom() - 20, trackFxKnob.getWidth(), 20);
+
+    juce::Rectangle<int> trackAreaLeft = rightArea.removeFromRight(buttonSizeSmall + knobSizeSmall + margin);
+    trackEditButton.setBounds(trackAreaLeft.removeFromTop(buttonSizeSmall).reduced(0, 5));
+    trackEditLabel.setBounds(trackEditButton.getX(), trackEditButton.getBottom(), trackEditButton.getWidth(), 15);
+    outputLevelKnob.setBounds(trackAreaLeft.reduced(0, 20));
+    outputLevelLabel.setBounds(outputLevelKnob.getX(), outputLevelKnob.getBottom(), outputLevelKnob.getWidth(), 15);
+
+    // Center components
+    int centerX = getWidth() / 2;
     
-    // Input level knob and visualizer on the left
-    auto inputArea = topSection.removeFromLeft(120);
-    inputLevelKnob.setBounds(inputArea.removeFromTop(100).reduced(15));
+    // Display area in the center
+    displayBox.setBounds(centerX - displayWidth / 2, 
+                         topSectionBounds.getCentreY() - displayHeight / 2,
+                         displayWidth, displayHeight);
     
-    // Place input level visualizer below the knob
-    inputLevelVisualizer->setBounds(inputArea.removeFromTop(40).reduced(15, 0));
+    // Buttons around the display
+    int button_spacing = 6;
+    menuButtonLeft1.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
+                             displayBox.getY() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
+    menuButtonLeft2.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
+                             menuButtonLeft1.getBottom() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
+
+    enterButton.setBounds(displayBox.getRight() + margin, 
+                         displayBox.getY() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
+    exitButton.setBounds(displayBox.getRight() + margin, 
+                        enterButton.getBottom() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
+    valueKnob.setBounds(enterButton.getRight() + margin, 
+                       displayBox.getY() + button_spacing, knobSizeSmall, displayHeight);
+
+    // --- Middle Section Layout ---
+    juce::Rectangle<int> middleSectionBounds = totalArea.removeFromTop(middleSectionHeight).reduced(margin);
+
+    int buttonRowY = middleSectionBounds.getY();
+    int knobRowY = buttonRowY + margin - 60;
+
+    // Left side buttons - A B C D
+    inputFxButtonA.setBounds(middleSectionBounds.getX(), buttonRowY, buttonSizeSmall, buttonSizeSmall);
+    inputFxButtonB.setBounds(inputFxButtonA.getRight() + margin, buttonRowY, buttonSizeSmall, buttonSizeSmall);
+    inputFxButtonC.setBounds(inputFxButtonB.getRight() + margin, buttonRowY, buttonSizeSmall, buttonSizeSmall);
+    inputFxButtonD.setBounds(inputFxButtonC.getRight() + margin, buttonRowY, buttonSizeSmall, buttonSizeSmall);
+
+    // Position buttons after input A B C D buttons with increased spacing
+    allStartStopButton.setBounds(inputFxButtonD.getRight() + margin * 3, 
+                               buttonRowY, buttonSizeMediumWidth, buttonSizeMediumHeight);
+    undoRedoButton.setBounds(allStartStopButton.getRight() + margin, 
+                           buttonRowY, buttonSizeMediumWidth, buttonSizeMediumHeight);
+
+    // Calculate a fixed area for track buttons on the right
+    int totalTrackWidth = (buttonSizeSmall * 4) + (margin * 3); // A/B/C/D
+    int trackButtonsStartX = middleSectionBounds.getRight() - totalTrackWidth;
+
+    // Calculate a block for the two tempo buttons to the left of the track buttons
+    int tempoBlockWidth = (buttonSizeMediumWidth * 2) + margin;
+    int tempoBlockStartX = trackButtonsStartX - margin * 3 - tempoBlockWidth;
+
+    startStopButton.setBounds(
+        tempoBlockStartX, 
+        buttonRowY, 
+        buttonSizeMediumWidth, 
+        buttonSizeMediumHeight);
+
+    tapTempoButton.setBounds(
+        startStopButton.getRight() + margin, 
+        buttonRowY, 
+        buttonSizeMediumWidth, 
+        buttonSizeMediumHeight);
+
+    // Now place track A/B/C/D to the right
+    trackFxButtonA.setBounds(trackButtonsStartX, buttonRowY, buttonSizeSmall, buttonSizeSmall);
+    trackFxButtonB.setBounds(trackFxButtonA.getRight() + margin, buttonRowY, buttonSizeSmall, buttonSizeSmall);
+    trackFxButtonC.setBounds(trackFxButtonB.getRight() + margin, buttonRowY, buttonSizeSmall, buttonSizeSmall);
+    trackFxButtonD.setBounds(trackFxButtonC.getRight() + margin, buttonRowY, buttonSizeSmall, buttonSizeSmall);
     
-    // ADDED: Main volume knob and visualizer on the right
-    auto outputArea = topSection.removeFromRight(120);
-    mainVolumeSlider.setBounds(outputArea.removeFromTop(100).reduced(15));
+    // Position knobs with proper spacing in the middle
+    int knobSpacing = 60;  // adjust as needed
     
-    // Move output level visualizer to be under main volume knob
-    if (outputLevelVisualizer != nullptr)
-        outputLevelVisualizer->setBounds(outputArea.removeFromTop(40).reduced(15, 0));
-    
-    // Effects panels - use remaining space in the middle
-    auto effectsArea = topSection.reduced(5, 2);
-    auto halfWidth = effectsArea.getWidth() / 2;
-    if (inputEffectsPanel != nullptr)
-        inputEffectsPanel->setBounds(effectsArea.removeFromLeft(halfWidth).reduced(2, 0));
-    if (trackEffectsPanel != nullptr)
-        trackEffectsPanel->setBounds(effectsArea.reduced(2, 0));
-    
-    // Middle section
-    auto middleSection = area.removeFromTop(80).reduced(10);
-    
-    // BPM controls
-    auto bpmArea = middleSection.removeFromLeft(200);
-    if (&bpmLabel != nullptr)
-        bpmLabel.setBounds(bpmArea.removeFromLeft(50));
-    if (&bpmSlider != nullptr)
-        bpmSlider.setBounds(bpmArea.removeFromLeft(120));
-    
-    // Metronome button
-    if (&metronomeButton != nullptr)
-        metronomeButton.setBounds(middleSection.removeFromLeft(100).reduced(5, 0));
-    
-    // Bottom section - loop tracks HORIZONTAL LAYOUT
-    auto loopTrackArea = area.reduced(10);
-    
-    // Calculate width for each track instead of height
-    int loopTrackWidth = loopTrackArea.getWidth() / NUM_LOOP_TRACKS;
-    
-    for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
-    {
-        if (loopTracks[i] != nullptr) {
-            // Remove from left instead of top to create horizontal layout
-            auto trackBounds = loopTrackArea.removeFromLeft(loopTrackWidth).reduced(2, 0);
-            loopTracks[i]->setBounds(trackBounds);
-        }
-    }
+    // Calculate positions based on knob centers rather than left edges
+    menuKnob1.setBounds(centerX - knobSpacing * 1.5 - knobSizeSmall/2, knobRowY, knobSizeSmall, knobSizeSmall);
+    menuKnob2.setBounds(centerX - knobSpacing * 0.5 - knobSizeSmall/2, knobRowY, knobSizeSmall, knobSizeSmall);
+    menuKnob3.setBounds(centerX + knobSpacing * 0.5 - knobSizeSmall/2, knobRowY, knobSizeSmall, knobSizeSmall);
+    menuKnob4.setBounds(centerX + knobSpacing * 1.5 - knobSizeSmall/2, knobRowY, knobSizeSmall, knobSizeSmall);
 }
 
-//==============================================================================
-void MainComponent::createMenuBar()
+juce::Component* createMainContentComponent()
 {
-    menuBar.setModel(this);
-}
-
-juce::StringArray MainComponent::getMenuBarNames()
-{
-    return { "File", "Settings" };
-}
-
-juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex, const juce::String& menuName)
-{
-    juce::PopupMenu menu;
-    
-    if (menuIndex == 0)  // File menu
-    {
-        menu.addItem(SaveProject, "Save Project...");
-        menu.addItem(LoadProject, "Load Project...");
-        menu.addSeparator();
-        menu.addItem(ExportWAV, "Export as WAV...");
-        menu.addItem(ExportMP3, "Export as MP3...");
-    }
-    else if (menuIndex == 1)  // Settings menu
-    {
-        menu.addItem(Settings, "Settings...");
-    }
-    
-    return menu;
-}
-
-void MainComponent::menuItemSelected(int menuItemID, int topLevelMenuIndex)
-{
-    handleMenuAction(menuItemID);
-}
-
-void MainComponent::handleMenuAction(int menuItemID)
-{
-    switch (menuItemID)
-    {
-        case SaveProject:
-            saveProject();
-            break;
-            
-        case LoadProject:
-            loadProject();
-            break;
-            
-        case ExportWAV:
-            exportAudio(false);
-            break;
-            
-        case ExportMP3:
-            exportAudio(true);
-            break;
-            
-        case Settings:
-            showSettingsWindow();
-            break;
-            
-        default:
-            break;
-    }
-}
-
-void MainComponent::saveProject()
-{
-    auto* chooser = new juce::FileChooser("Save Project",
-                                          juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
-                                          "*.jls");
-    chooser->launchAsync(juce::FileBrowserComponent::saveMode,
-        [this, chooser](const juce::FileChooser& fc)
-        {
-            auto file = fc.getResult();
-            if (file != juce::File{})
-                audioEngine.saveProject(file); // Now using saveProject method
-            delete chooser;
-        });
-}
-
-void MainComponent::loadProject()
-{
-    auto* chooser = new juce::FileChooser("Load Project",
-                                          juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
-                                          "*.jls");
-    chooser->launchAsync(juce::FileBrowserComponent::openMode,
-        [this, chooser](const juce::FileChooser& fc)
-        {
-            auto file = fc.getResult();
-            if (file != juce::File{})
-            {
-                audioEngine.loadProject(file); // Now using loadProject method
-                currentBPM = audioEngine.getBPM();
-                bpmSlider.setValue(static_cast<double>(currentBPM), juce::dontSendNotification);
-                
-                // Update all loop tracks and effect panels
-                for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
-                    loopTracks[i]->updateFromAudioEngine();
-                
-                if (inputEffectsPanel != nullptr)
-                    inputEffectsPanel->updateEffectStates();
-                
-                if (trackEffectsPanel != nullptr)
-                    trackEffectsPanel->updateEffectStates();
-            }
-            delete chooser;
-        });
-}
-
-void MainComponent::exportAudio(bool isMP3)
-{
-    juce::String extension = isMP3 ? "*.mp3" : "*.wav";
-    juce::String title = isMP3 ? "Export as MP3" : "Export as WAV";
-    
-    auto* chooser = new juce::FileChooser(title, 
-                                          juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
-                                          extension);
-    chooser->launchAsync(juce::FileBrowserComponent::saveMode,
-        [this, isMP3, chooser](const juce::FileChooser& fc)
-        {
-            auto file = fc.getResult();
-            if (file != juce::File{})
-                audioEngine.exportAudio(file, isMP3); // Now using exportAudio method
-            delete chooser;
-        });
-}
-
-void MainComponent::showSettingsWindow()
-{
-    // Open the SettingsWindow as a modal dialog
-    SettingsWindow::showSettingsDialog(settingsManager, audioEngine);
-    
-    // Register a callback to apply settings when the dialog closes
-    juce::Timer::callAfterDelay(100, [this]() {
-        // Only apply non-metronome settings to avoid toggling metronome state
-        // when closing the settings window
-        lookAndFeel.updateTheme();
-        
-        // Apply BPM from settings if it changed
-        if (currentBPM != settingsManager.getDefaultBPM()) {
-            currentBPM = settingsManager.getDefaultBPM();
-            bpmSlider.setValue(static_cast<float>(currentBPM), juce::dontSendNotification); // Corrected type conversion
-            audioEngine.setBPM(currentBPM);
-        }
-        
-        // Update font size
-        bpmLabel.setFont(juce::Font({}, static_cast<float>(settingsManager.getFontSize()), juce::Font::plain)); // Corrected constructor usage
-        
-        // Repaint to apply visual changes
-        repaint();
-    });
-}
-
-void MainComponent::applySettings()
-{
-    // Update the look and feel to apply theme changes
-    lookAndFeel.updateTheme();
-    
-    // Apply BPM from settings if it changed
-    if (currentBPM != settingsManager.getDefaultBPM()) {
-        currentBPM = settingsManager.getDefaultBPM();
-        bpmSlider.setValue(static_cast<float>(currentBPM), juce::dontSendNotification); // Corrected type conversion
-        audioEngine.setBPM(currentBPM);
-    }
-    
-    // Apply metronome state from settings
-    metronomeActive = settingsManager.getDefaultMetronomeEnabled();
-    metronomeButton.setToggleState(metronomeActive, juce::dontSendNotification);
-    audioEngine.setMetronomeActive(metronomeActive);
-    
-    // Update font size
-    bpmLabel.setFont(juce::Font({}, static_cast<float>(settingsManager.getFontSize()), juce::Font::plain)); // Corrected constructor usage
-    
-    // Repaint to apply visual changes
-    repaint();
-}
-
-void MainComponent::timerCallback()
-{
-    // Update all loop track UI components
-    for (auto& track : loopTracks)
-    {
-        track->updatePlaybackPosition();
-    }
-    
-    // Update effect panels
-    if (inputEffectsPanel != nullptr && trackEffectsPanel != nullptr)
-    {
-        // Only update the panels if they have active effects
-        if (inputEffectsPanel->hasActiveEffects())
-            inputEffectsPanel->updateEffectStates();
-            
-        if (trackEffectsPanel->hasSelectedTracks())
-            trackEffectsPanel->updateEffectStates();
-    }
-    
-    // Update visualizers with real audio engine data
-    
-    // Update the input level visualizer with actual input level
-    if (inputLevelVisualizer != nullptr) {
-        // Get the real input level from the audio engine
-        float inputLevel = audioEngine.getInputLevel();
-        
-        // Apply the input gain setting to accurately reflect what will be recorded
-        float inputGain = static_cast<float>(inputLevelKnob.getValue());
-        inputLevel *= inputGain; // Apply input gain to visualizer level
-        
-        // Set the visualizer level - only apply a small amount of variation to show activity
-        // but maintain the accurate representation of the actual input level
-        if (inputLevel > 0.001f) { // Only add minor variation if there's actual signal
-            float randomFactor = 0.95f + 0.05f * (float)std::rand() / RAND_MAX;
-            inputLevel *= randomFactor;
-        }
-        
-        inputLevelVisualizer->setLevel(inputLevel);
-    }
-    
-    // Update the output level visualizer with actual output level
-    if (outputLevelVisualizer != nullptr) {
-        // Get the real output level from the audio engine
-        float outputLevel = audioEngine.getOutputLevel();
-        
-        // Set the visualizer level - use actual output level with minimal variation
-        if (outputLevel > 0.001f) { // Only add minor variation if there's actual signal
-            float randomFactor = 0.95f + 0.05f * (float)std::rand() / RAND_MAX;
-            outputLevel *= randomFactor;
-        }
-        
-        outputLevelVisualizer->setLevel(outputLevel);
-    }
-    
-    // Update loop tracks with audio engine state
-    for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
-        if (loopTracks[i] != nullptr) {
-            loopTracks[i]->updateFromAudioEngine();
-        }
-    }
-}
-
-void MainComponent::sliderValueChanged(juce::Slider* slider)
-{
-    if (slider == &inputLevelKnob)
-    {
-        audioEngine.setInputGain(static_cast<float>(slider->getValue()));
-    }
+    return new MainComponent();
 }
