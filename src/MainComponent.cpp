@@ -156,7 +156,7 @@ void MainComponent::resized()
     int buttonSizeMediumWidth = 80;
     int buttonSizeMediumHeight = 40;
     int displayWidth = 200;
-    int displayHeight = 60;
+    int displayHeight = 80;
 
     // --- Top Section Layout ---
     juce::Rectangle<int> totalArea = getLocalBounds();
@@ -192,18 +192,18 @@ void MainComponent::resized()
     
     // Display area in the center
     displayBox.setBounds(centerX - displayWidth / 2, 
-                         topSectionBounds.getCentreY() - displayHeight / 2,
+                         topSectionBounds.getCentreY() - displayHeight / 2 - 20,
                          displayWidth, displayHeight);
     
     // Buttons around the display
-    int button_spacing = 6;
+    int button_spacing = 10;
     menuButtonLeft1.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
-                             displayBox.getY() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
+                             displayBox.getY() + button_spacing + 4, buttonSizeSmall, buttonSizeSmall / 2);
     menuButtonLeft2.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
                              menuButtonLeft1.getBottom() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
 
     enterButton.setBounds(displayBox.getRight() + margin, 
-                         displayBox.getY() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
+                         displayBox.getY() + button_spacing + 4, buttonSizeSmall, buttonSizeSmall / 2);
     exitButton.setBounds(displayBox.getRight() + margin, 
                         enterButton.getBottom() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
     valueKnob.setBounds(enterButton.getRight() + margin, 
