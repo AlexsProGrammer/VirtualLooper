@@ -27,6 +27,7 @@ public:
     //==============================================================================
     void initialise (const juce::String& commandLine) override
     {
+        (void)commandLine; // Silence unreferenced parameter warning
         // Initialize the main window with our content component
         mainWindow.reset (new MainWindow (getApplicationName()));
     }
@@ -45,6 +46,7 @@ public:
 
     void anotherInstanceStarted (const juce::String& commandLine) override
     {
+        (void)commandLine; // Silence unreferenced parameter warning
         // When another instance of the app is launched while this one is running,
         // bring this instance to the front
         mainWindow->toFront(true);

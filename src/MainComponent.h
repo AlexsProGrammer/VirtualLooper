@@ -4,6 +4,7 @@
 #include "SettingsManager.h"
 #include "UI/LoopTrackComponent.h"
 #include "UI/AdvancedAudioVisualizerComponent.h"
+#include "ui/MenuStateManager.h"
 
 // Custom LookAndFeel class to support theme changes
 class LoopStationLookAndFeel : public juce::LookAndFeel_V4
@@ -196,6 +197,11 @@ private:
     
     MenuState currentMenuState;
     
+    MenuStateManager menuState; // Directly store MenuStateManager
+
+    // Retrieves the text to display, based on the MenuStateManager
+    juce::String getDisplayText();
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
 
