@@ -516,8 +516,8 @@ void LoopTrackComponent::resized()
                          undoButtonSize);
     
     // Position stop button below undo button with minimal spacing
-    int stopButtonSize = jmin(80, (int)(leftColumn.getWidth() * 0.6f));
-    int stopButtonX = leftColumn.getCentreX() - stopButtonSize/2;
+    int stopButtonSize = jmin(leftColumn.getWidth() - 6, (int)(leftColumn.getWidth() * 0.6f));
+    int stopButtonX = leftColumn.getCentreX() - stopButtonSize / 2;
     int stopButtonY = undoButtonY + undoButtonSize + 15;
     stopButton.setBounds(stopButtonX, 
                          stopButtonY, 

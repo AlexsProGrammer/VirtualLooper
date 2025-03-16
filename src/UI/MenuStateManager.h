@@ -13,23 +13,63 @@ public:
     enum class MenuMode
     {
         None,         // No special menu, just main display info
-        InputFxList,  // “FX::I” list
-        TrackFxList,  // “FX::T” list
-        InputFxEdit,  // “FX::I::<EffectName>”
-        TrackFxEdit,  // “FX::T::<EffectName>”
+        InputFxList,  // "FX::I" list
+        TrackFxList,  // "FX::T" list
+        InputFxEdit,  // "FX::I::<EffectName>"
+        TrackFxEdit,  // "FX::T::<EffectName>"
         InputFxParamValue,   // <-- New
         TrackFxParamValue    // <-- New
     };
 
-    MenuStateManager()  = default;
+    // Parameter type enum
+    enum class ParamType
+    {
+        Float,
+        Int,
+        Enum,
+        Boolean
+    };
+
+    // Structure to hold parameter information
+    struct ParameterInfo
+    {
+        juce::String label;
+        juce::String parameterID;
+        ParamType type = ParamType::Float;
+        float minValue = 0.0f;
+        float maxValue = 1.0f;
+        float stepValue = 0.01f;
+        juce::StringArray enumValues;
+        juce::String unit;
+        float defaultValue = 0.5f;
+        juce::String description;
+        bool isMain = false;
+    };
+
+    // Structure for an effect with its parameters
+    struct EffectInfo
+    {
+        juce::String name;
+        juce::String description;
+        std::vector<ParameterInfo> parameters;
+    };
+
+    MenuStateManager();
     ~MenuStateManager() = default;
 
-    // List of available input effects
-    const juce::StringArray inputEffects { "VocalDist", "Delay", "Reverb", "Filter", "PitchShift" };
-    // List of available track effects
-    const juce::StringArray trackEffects { "GuitarAmp", "Flanger", "GranDelay", "Chorus", "BitCrusher" };
+    // Load effects from JSON
+    bool loadEffectsFromJSON(const juce::File& jsonFile);
+    bool loadEffectsFromJSON(const juce::String& jsonData);
 
-    // Holds up to 10 parameters for each effect
+    // Lists of effects (will be populated from JSON)
+    juce::StringArray inputEffects;
+    juce::StringArray trackEffects;
+
+    // Effect info maps
+    std::map<juce::String, EffectInfo> inputEffectInfos;
+    std::map<juce::String, EffectInfo> trackEffectInfos;
+
+    // Holds parameter values for each effect
     struct EffectParams
     {
         std::array<float, 10> params { 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f };
@@ -49,94 +89,57 @@ public:
     int currentParamIndex = 0;
 
     // Returns current effect name based on MenuMode
-    juce::String getCurrentEffectName() const
-    {
-        if (currentMode == MenuMode::InputFxList || currentMode == MenuMode::InputFxEdit || 
-            currentMode == MenuMode::InputFxParamValue)  // Added InputFxParamValue
-            return inputEffects[currentEffectIndex];
-        else if (currentMode == MenuMode::TrackFxList || currentMode == MenuMode::TrackFxEdit || 
-                 currentMode == MenuMode::TrackFxParamValue)  // Added TrackFxParamValue
-            return trackEffects[currentEffectIndex];
-        return {};
-    }
+    juce::String getCurrentEffectName() const;
+    
+    // Gets the current parameter info
+    ParameterInfo getCurrentParameterInfo() const;
 
-    // Cycle through effects using “value knob”
-    void scrollEffectList(int delta)
-    {
-        auto& list = (currentMode == MenuMode::InputFxList) ? inputEffects : trackEffects;
-        currentEffectIndex = (int)juce::jlimit(0, list.size() - 1, currentEffectIndex + delta);
-    }
+    // Cycle through effects using "value knob"
+    void scrollEffectList(int delta);
 
     // Enters the edit menu for the current effect
-    void enterEffectEdit()
-    {
-        if (currentMode == MenuMode::InputFxList)
-            currentMode = MenuMode::InputFxEdit;
-        else if (currentMode == MenuMode::TrackFxList)
-            currentMode = MenuMode::TrackFxEdit;
+    void enterEffectEdit();
 
-        currentParamIndex = 0;
-    }
+    // Scroll through parameters
+    void scrollEffectParams(int delta);
 
-    // Scroll through up to 10 parameters
-    void scrollEffectParams(int delta)
-    {
-        currentParamIndex = juce::jlimit(0, 9, currentParamIndex + delta);
-    }
-
-    // Apply new parameter value (0.0..1.0)
-    void adjustEffectParam(float newValue)
-    {
-        auto effectName = getCurrentEffectName();
-        if (currentMode == MenuMode::InputFxEdit)
-        {
-            auto& p = inputEffectParams[effectName].params;
-            p[currentParamIndex] = newValue;
-        }
-        else if (currentMode == MenuMode::TrackFxEdit)
-        {
-            auto& p = trackEffectParams[effectName].params;
-            p[currentParamIndex] = newValue;
-        }
-    }
+    // Apply new normalized parameter value (0.0..1.0)
+    void adjustEffectParam(float newNormalizedValue);
 
     // Exit logic: step back in menu or go to None
-    void exitMenu()
-    {
-        if (currentMode == MenuMode::InputFxEdit || currentMode == MenuMode::TrackFxEdit)
-        {
-            // Return to effect list view
-            currentMode = (currentMode == MenuMode::InputFxEdit) ? MenuMode::InputFxList
-                                                                 : MenuMode::TrackFxList;
-        }
-        else
-        {
-            // Return to main display
-            currentMode = MenuMode::None;
-        }
-    }
+    void exitMenu();
 
-    inline void enterParameterValueEdit()
-    {
-        if (currentMode == MenuMode::InputFxEdit)
-            currentMode = MenuMode::InputFxParamValue;
-        else if (currentMode == MenuMode::TrackFxEdit)
-            currentMode = MenuMode::TrackFxParamValue;
-    }
+    // Parameter value edit mode
+    void enterParameterValueEdit();
+    void confirmParameterValue();
+    void cancelParameterValue();
 
-    inline void confirmParameterValue()
-    {
-        if (currentMode == MenuMode::InputFxParamValue)
-            currentMode = MenuMode::InputFxEdit;
-        else if (currentMode == MenuMode::TrackFxParamValue)
-            currentMode = MenuMode::TrackFxEdit;
-    }
+    // Convert between normalized (0-1) and actual parameter values
+    float normalizedToActualValue(float normalizedValue, const ParameterInfo& paramInfo) const;
+    float actualToNormalizedValue(float actualValue, const ParameterInfo& paramInfo) const;
+    
+    // Get formatted value string including units if applicable
+    juce::String getFormattedParamValue(const ParameterInfo& paramInfo, float normalizedValue) const;
+    
+    // Get current parameter's actual value (for display)
+    float getCurrentParamActualValue() const;
+    
+    // Check if effect has a main parameter
+    bool effectHasMainParameter(const juce::String& effectName, bool isInputFx) const;
+    
+    // Get main parameter index for an effect
+    int getMainParameterIndex(const juce::String& effectName, bool isInputFx) const;
+    
+    // Get normalized value for effect's main parameter
+    float getEffectMainParamValue(const juce::String& effectName, bool isInputFx) const;
+    
+    // Set normalized value for effect's main parameter
+    void setEffectMainParamValue(const juce::String& effectName, bool isInputFx, float normalizedValue);
 
-    inline void cancelParameterValue()
-    {
-        if (currentMode == MenuMode::InputFxParamValue)
-            currentMode = MenuMode::InputFxEdit;
-        else if (currentMode == MenuMode::TrackFxParamValue)
-            currentMode = MenuMode::TrackFxEdit;
-    }
+private:
+    // Helper method to parse parameter info from JSON
+    ParameterInfo parseParameterFromJSON(const juce::var& paramJson);
+    
+    // Default JSON file path
+    juce::File defaultJsonFile;
 };

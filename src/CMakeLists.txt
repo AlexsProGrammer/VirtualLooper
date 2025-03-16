@@ -56,6 +56,7 @@ target_sources(JUCELoopStation PRIVATE
     UI/LoopTrackComponent.cpp
     UI/EffectsPanel.cpp
     UI/SettingsWindow.cpp
+    UI/MenuStateManager.cpp
 )
 
 # Add include directories
@@ -92,6 +93,15 @@ target_link_libraries(JUCELoopStation
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
+)
+
+# Copy effects.json to the build directory
+add_custom_command(
+    TARGET JUCELoopStation POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy
+        "${CMAKE_SOURCE_DIR}/src/data/effects.json"
+        "$<TARGET_FILE_DIR:JUCELoopStation>/effects.json"
+    COMMENT "Copying effects.json to build directory"
 )
 
 # Set output directory
