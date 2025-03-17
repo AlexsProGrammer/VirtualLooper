@@ -136,10 +136,17 @@ public:
     // Set normalized value for effect's main parameter
     void setEffectMainParamValue(const juce::String& effectName, bool isInputFx, float normalizedValue);
 
+    // Add track selection management methods
+    void clearTrackSelection();
+    void setSelectedTracks(const std::vector<int>& trackIndices);
+
 private:
     // Helper method to parse parameter info from JSON
     ParameterInfo parseParameterFromJSON(const juce::var& paramJson);
     
     // Default JSON file path
     juce::File defaultJsonFile;
+
+    // Also add missing variables to store track selections
+    std::vector<int> selectedTrackIndices;
 };

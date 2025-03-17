@@ -54,7 +54,7 @@ target_sources(JUCELoopStation PRIVATE
     
     # UI Components
     UI/LoopTrackComponent.cpp
-    UI/EffectsPanel.cpp
+    # UI/EffectsPanel.cpp
     UI/SettingsWindow.cpp
     UI/MenuStateManager.cpp
 )

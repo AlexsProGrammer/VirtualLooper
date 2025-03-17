@@ -13,160 +13,198 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "LoopTrack.h"
-#include "EffectsProcessor.h"
+#include <array>
+#include <memory>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "EffectTypes.h" // Ensure this is included so VLEffectType is recognized
 
-//==============================================================================
-class AudioEngine : public juce::AudioSource
+// Forward declarations
+class LoopTrack;
+class EffectsProcessor;
+namespace VirtualLoopStationEffects {
+  class DynamicsEffect;
+  class EQEffect;
+  class VocalDistortionEffect;
+  // class VCoderEffect;
+  class GranularDelayEffect;
+}
+namespace VirtualLoopStationTrackEffects {
+    // class TrackBeatRepeatEffect;
+}
+
+
+// Simple AudioProcessor implementation for APVTS
+class AudioEngine : public juce::AudioProcessor
 {
 public:
-    //==============================================================================
-    static const int NUM_TRACKS = 8;
-    static bool enableDebugLogging; // Add a static flag for enabling logging
-    
-    //==============================================================================
     AudioEngine();
     ~AudioEngine() override;
-    
-    //==============================================================================
-    // AudioSource interface
-    void prepareToPlay(int samplesPerBlockExpected, double sampleRate) override;
-    void getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill) override;
+
+    // AudioProcessor methods required by JUCE
+    void prepareToPlay(double sampleRate, int samplesPerBlockExpected) override;
     void releaseResources() override;
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
+
+    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    const juce::String getName() const override { return "VirtualLooper"; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return "Default"; }
+    void changeProgramName(int, const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override {}
+    void setStateInformation(const void*, int) override {}
+
+    // Our custom audio block method - now in addition to the required processBlock
+    void getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill);
+    
+    // Add method that was missing according to error
+    double getCurrentSampleRate() const { return currentSampleRate; }
+    
+    // Add method that was missing according to error
+    float getTrackRealAudioLevel(int trackIndex) const;
     
     //==============================================================================
-    // Track control methods
+    // Recording & Playback methods
     bool startRecording(int trackIndex);
     void stopRecording(int trackIndex);
+    void earlyStopRecordingAndPlay(int trackIndex);
+    void startOverdubbingAfterRecording(int trackIndex);
+    bool isTrackOverdubbing(int trackIndex) const;
     void startPlayback(int trackIndex);
     void stopPlayback(int trackIndex);
     void clearTrack(int trackIndex);
+    
     bool isTrackPlaying(int trackIndex) const;
     bool isTrackRecording(int trackIndex) const;
-    bool isTrackOverdubbing(int trackIndex) const; // Added method
+    bool isLoopFinished(int trackIndex) const;
+    
     float getTrackProgress(int trackIndex) const;
     float getRecordingProgress(int trackIndex) const;
     int getTrackLengthInSamples(int trackIndex) const;
+
+    //==============================================================================
+    // Track settings methods
     void setTrackVolume(int trackIndex, float volume);
     float getTrackVolume(int trackIndex) const;
-    void setTrackPan(int trackIndex, float pan);
-    float getTrackPan(int trackIndex) const;
-    void setTrackInputMonitoring(int trackIndex, bool enabled);
-    bool getTrackInputMonitoring(int trackIndex) const;
-    bool hasContent(int trackIndex) const;
-    bool isLoopFinished(int trackIndex) const;
     
-    //==============================================================================
-    // Track settings
     void setTrackLoopLength(int trackIndex, int beats);
     int getTrackLoopLength(int trackIndex) const;
+    
     void setTrackSyncToTempo(int trackIndex, bool syncEnabled);
     bool getTrackSyncToTempo(int trackIndex) const;
     
-    //==============================================================================
-    // Effect methods
-    void enableInputEffect(EffectType effect, bool enable);
-    void enableTrackEffect(int trackIndex, EffectType effect, bool enable);
-    bool isInputEffectEnabled(EffectType effect) const;
-    bool isTrackEffectEnabled(int trackIndex, EffectType effect) const;
-    void setEffectParameter(EffectType effect, bool isInput, int paramIndex, float value);
-    void setTrackEffectParameter(int trackIndex, EffectType effect, int paramIndex, float value);
-    float getInputEffectParameter(EffectType effect, int paramIndex) const;
-    float getTrackEffectParameter(int trackIndex, EffectType effect, int paramIndex) const;
+    void setTrackPan(int trackIndex, float pan);
+    float getTrackPan(int trackIndex) const;
     
+    void setTrackInputMonitoring(int trackIndex, bool enabled);
+    bool getTrackInputMonitoring(int trackIndex) const;
+    
+    bool hasContent(int trackIndex) const;
+
     //==============================================================================
-    // Global settings
+    // Metronome methods
     void setMetronomeActive(bool active);
     void setMetronomeVolume(float volume);
     bool isMetronomeActive() const;
     float getMetronomeVolume() const;
-    void setBPM(int newBpm);
-    int getBPM() const;
-    void setMainVolume(float volume);
-    float getMainVolume() const;
-    void setInputGain(float gain);
-    float getInputGain() const;
-    double getCurrentSampleRate() const { return currentSampleRate; }
     
     //==============================================================================
-    // Save/Load functionality
+    // Global audio settings
+    void setBPM(int bpm);
+    int getBPM() const;
+    
+    void setMainVolume(float volume);
+    float getMainVolume() const;
+    
+    void setInputGain(float gain);
+    float getInputGain() const;
+    
+    //==============================================================================
+    // Effect methods - legacy compatibility
+    void enableInputEffect(VLEffectType effect, bool enable);
+    bool isInputEffectEnabled(VLEffectType effect) const;
+    float getInputEffectParameter(VLEffectType effect, int paramIndex) const;
+    
+    void enableTrackEffect(int trackIndex, VLEffectType effect, bool enable);
+    bool isTrackEffectEnabled(int trackIndex, VLEffectType effect) const;
+    void setTrackEffectParameter(int trackIndex, VLEffectType effect, int paramIndex, float value);
+    float getTrackEffectParameter(int trackIndex, VLEffectType effect, int paramIndex) const;
+    
+    // Set effect parameter (either input or track)
+    void setEffectParameter(VLEffectType effect, bool isInputEffect, int paramIndex, float value);
+
+    // New methods for named effect control
+    void enableInputEffect(const juce::String& effectName, bool enable);
+    void enableTrackEffect(int trackIndex, const juce::String& effectName, bool enable);
+    
+    //==============================================================================
+    // Project methods
+    void saveProject(const juce::File& file);
+    void loadProject(const juce::File& file);
+    void exportAudio(const juce::File& file, bool isMP3);
+    
+    //==============================================================================
+    // Project state
     void saveState(juce::XmlElement* xml) const;
     void loadState(const juce::XmlElement* xml);
     
     //==============================================================================
-    // Add these method declarations to the public section
-    void saveProject(const juce::File& file);
-    void loadProject(const juce::File& file);
-    void exportAudio(const juce::File& file, bool isMP3);
-    void earlyStopRecordingAndPlay(int trackIndex);
-    void startOverdubbingAfterRecording(int trackIndex);
-
-    //==============================================================================
-    // Add a debug method to check audio levels
-    void checkAudioLevels(int trackIndex)
-    {
-        if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-        {
-            loopTracks[trackIndex]->printBufferLevels();
-        }
-    }
-
-    // Add a method to get real audio level from a track
-    float getTrackRealAudioLevel(int trackIndex) const
-    {
-        if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-            return loopTracks[trackIndex]->getCurrentPlaybackLevel();
-        return 0.0f;
-    }
-
-    // Add methods to get actual input and output levels
-    float getInputLevel() const { return currentInputLevel; }
-    float getOutputLevel() const { return currentOutputLevel; }
-
-    //==============================================================================
-    // Add undo functionality
+    // Undo functionality
     bool undoLastOverdub(int trackIndex);
     bool canUndoTrack(int trackIndex) const;
 
 private:
-    //==============================================================================
-    // Audio setup
-    double currentSampleRate;
-    int currentBlockSize;
-    float mainVolume;
-    float inputGain;
-    juce::int64 samplePosition;
-    
-    //==============================================================================
-    // Track management
-    std::array<std::unique_ptr<LoopTrack>, NUM_TRACKS> loopTracks;
-    
-    //==============================================================================
-    // Input effects processor
-    EffectsProcessor inputEffects;
-    
-    //==============================================================================
-    // Metronome
-    bool metronomeActive;
-    float metronomeVolume;
-    int samplesPerBeat;
-    int bpm;
+    // Parameter layout for APVTS
+    juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+    // Audio processing helpers
     void generateMetronomeSamples();
     void processMetronome(juce::AudioBuffer<float>& buffer, int numSamples);
-    juce::AudioBuffer<float> metronomeSamples;
-    juce::AudioBuffer<float> metronomeBuffer;
-    std::array<std::unique_ptr<EffectsProcessor>, NUM_TRACKS> trackEffects;
-    
-    //==============================================================================
-    // Audio processing helpers
     void processInputEffects(juce::AudioBuffer<float>& buffer);
     void updateTracks();
+
+    // Static debug flag
+    static bool enableDebugLogging;
     
-    // Add members to track input and output levels
-    float currentInputLevel { 0.0f };
-    float inputLevelSmoothing { 0.0f };
-    float currentOutputLevel { 0.0f };
-    float outputLevelSmoothing { 0.0f };
+    //==============================================================================
+    // Audio state
+    double currentSampleRate;
+    int currentBlockSize;
+    int bpm;
+    float mainVolume;
+    juce::int64 samplePosition;
+    
+    // Metronome state
+    bool metronomeActive;
+    float metronomeVolume;
+    juce::AudioBuffer<float> metronomeBuffer;
+    int samplesPerBeat;
+    
+    // Input state
+    float inputGain;
+    float currentInputLevel;
+    float inputLevelSmoothing;
+    
+    // Output state
+    float currentOutputLevel;
+    float outputLevelSmoothing;
+    
+    // APVTS for effects parameters
+    juce::AudioProcessorValueTreeState effectsAPVTS;
+    
+    //==============================================================================
+    // Loop tracks & effects
+    static constexpr int NUM_TRACKS = 4;
+    std::array<std::unique_ptr<LoopTrack>, NUM_TRACKS> loopTracks;
+    
+    // New effects architecture
+    std::unique_ptr<EffectsProcessor> inputEffects;
+    std::array<std::unique_ptr<EffectsProcessor>, NUM_TRACKS> trackEffects;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioEngine)
 };

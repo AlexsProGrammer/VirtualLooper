@@ -11,25 +11,31 @@
 */
 
 #include "LoopTrack.h"
+#include "EffectTypes.h" // Include here as well if using VLEffectType in this .cpp
 
 //==============================================================================
 LoopTrack::LoopTrack()
 {
-    // Initialize effect parameters to default values
-    effectsProcessor.setEffectParameter(EffectType::PitchShift, 0, 0.5f);
-    effectsProcessor.setEffectParameter(EffectType::Reverb, 0, 0.0f);
-    effectsProcessor.setEffectParameter(EffectType::Delay, 0, 0.0f);
-    effectsProcessor.setEffectParameter(EffectType::Filter, 0, 1000.0f);
-    effectsProcessor.setEffectParameter(EffectType::Distortion, 0, 0.0f); // Ensure Drive is set to 0
-    effectsProcessor.setEffectParameter(EffectType::Chorus, 0, 0.0f);
+    // Initialize effect parameters to default values in our compatibility maps
+    effectEnabled[VLEffectType::PitchShift] = false;
+    effectEnabled[VLEffectType::Reverb] = false;
+    effectEnabled[VLEffectType::Delay] = false;
+    effectEnabled[VLEffectType::Filter] = false;
+    effectEnabled[VLEffectType::Distortion] = false;
+    effectEnabled[VLEffectType::Chorus] = false;
     
-    // Make sure all effects are disabled by default
-    effectsProcessor.enableEffect(EffectType::PitchShift, false);
-    effectsProcessor.enableEffect(EffectType::Reverb, false);
-    effectsProcessor.enableEffect(EffectType::Delay, false);
-    effectsProcessor.enableEffect(EffectType::Filter, false);
-    effectsProcessor.enableEffect(EffectType::Distortion, false);
-    effectsProcessor.enableEffect(EffectType::Chorus, false);
+    // Initialize parameter storage vectors for each effect
+    for (auto& effect : effectEnabled) {
+        effectParameters[effect.first] = std::vector<float>(5, 0.5f); // 5 params, default 0.5
+    }
+    
+    // Set specific default values
+    effectParameters[VLEffectType::PitchShift][0] = 0.5f;
+    effectParameters[VLEffectType::Reverb][0] = 0.0f;
+    effectParameters[VLEffectType::Delay][0] = 0.0f;
+    effectParameters[VLEffectType::Filter][0] = 0.5f; // 0.5 maps to ~1000.0Hz
+    effectParameters[VLEffectType::Distortion][0] = 0.0f;
+    effectParameters[VLEffectType::Chorus][0] = 0.0f;
 }
 
 LoopTrack::~LoopTrack()
@@ -43,13 +49,12 @@ void LoopTrack::prepareToPlay(int samplesPerBlockExpected, double rate)
     currentSampleRate = rate;
     blockSize = samplesPerBlockExpected;
     
-    // Prepare effects processor
-    effectsProcessor.prepareToPlay(blockSize, currentSampleRate);
+    // No longer need to prepare effectsProcessor - AudioEngine handles this
 }
 
 void LoopTrack::releaseResources()
 {
-    effectsProcessor.releaseResources();
+    // No longer need to release effectsProcessor resources
 }
 
 //==============================================================================
@@ -250,20 +255,25 @@ void LoopTrack::clear()
     }
     
     // Reset effect parameters to default values
-    effectsProcessor.setEffectParameter(EffectType::PitchShift, 0, 0.5f);
-    effectsProcessor.setEffectParameter(EffectType::Reverb, 0, 0.0f);
-    effectsProcessor.setEffectParameter(EffectType::Delay, 0, 0.0f);
-    effectsProcessor.setEffectParameter(EffectType::Filter, 0, 1000.0f);
-    effectsProcessor.setEffectParameter(EffectType::Distortion, 0, 0.0f);
-    effectsProcessor.setEffectParameter(EffectType::Chorus, 0, 0.0f);
+    effectEnabled[VLEffectType::PitchShift] = false;
+    effectEnabled[VLEffectType::Reverb] = false;
+    effectEnabled[VLEffectType::Delay] = false;
+    effectEnabled[VLEffectType::Filter] = false;
+    effectEnabled[VLEffectType::Distortion] = false;
+    effectEnabled[VLEffectType::Chorus] = false;
     
-    // Disable all effects when clearing a track
-    effectsProcessor.enableEffect(EffectType::PitchShift, false);
-    effectsProcessor.enableEffect(EffectType::Reverb, false);
-    effectsProcessor.enableEffect(EffectType::Delay, false);
-    effectsProcessor.enableEffect(EffectType::Filter, false);
-    effectsProcessor.enableEffect(EffectType::Distortion, false);
-    effectsProcessor.enableEffect(EffectType::Chorus, false);
+    // Initialize parameter storage vectors for each effect
+    for (auto& effect : effectEnabled) {
+        effectParameters[effect.first] = std::vector<float>(5, 0.5f); // 5 params, default 0.5
+    }
+    
+    // Set specific default values
+    effectParameters[VLEffectType::PitchShift][0] = 0.5f;
+    effectParameters[VLEffectType::Reverb][0] = 0.0f;
+    effectParameters[VLEffectType::Delay][0] = 0.0f;
+    effectParameters[VLEffectType::Filter][0] = 0.5f; // 0.5 maps to ~1000.0Hz
+    effectParameters[VLEffectType::Distortion][0] = 0.0f;
+    effectParameters[VLEffectType::Chorus][0] = 0.0f;
 }
 
 //==============================================================================
@@ -274,38 +284,14 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer, in
     // Make sure loop buffer is big enough
     resizeLoopBufferIfNeeded(loopLengthInSamples);
     
-    // Process the input through effects if recording (not overdubbing)
-    juce::AudioBuffer<float> processedBuffer(numInputChannels, numSamples);
-    processedBuffer.makeCopyOf(inputBuffer);
-    
-    // CRITICAL FIX: Only apply effects to initial recording, not overdubbing 
-    // since overdubbing should keep the existing effects on the recorded audio
-    if (!overdubbing)
-    {
-        // Debug log before processing
-        float preEffectLevel = processedBuffer.getMagnitude(0, 0, numSamples);
-        juce::Logger::writeToLog("Recording pre-effect level: " + juce::String(preEffectLevel));
-        
-        effectsProcessor.process(processedBuffer);
-        
-        // Debug log after processing
-        float postEffectLevel = processedBuffer.getMagnitude(0, 0, numSamples);
-        juce::Logger::writeToLog("Recording post-effect level: " + juce::String(postEffectLevel));
-    }
-    
-    // CRITICAL FIX: Check for silence to troubleshoot input issues
-    float overallLevel = processedBuffer.getMagnitude(0, 0, numSamples);
-    if (overallLevel < 0.001f) {
-        juce::Logger::writeToLog("WARNING: Very low or no input signal being recorded!");
-    } else {
-        juce::Logger::writeToLog("Recording signal level: " + juce::String(overallLevel));
-    }
+    // We no longer process effects here - that's AudioEngine's job
+    // Just copy the input directly
     
     // Copy input samples to loop buffer
     for (int channel = 0; channel < numInputChannels && channel < loopBuffer.getNumChannels(); ++channel)
     {
         float* loopData = loopBuffer.getWritePointer(channel);
-        const float* inputData = processedBuffer.getReadPointer(channel);
+        const float* inputData = inputBuffer.getReadPointer(channel);
         
         for (int i = 0; i < numSamples; ++i)
         {
@@ -441,7 +427,7 @@ void LoopTrack::processBlock(const juce::AudioBuffer<float>& inputBuffer,
             monitorBuffer.makeCopyOf(inputBuffer);
             
             // Apply effects to monitored input
-            effectsProcessor.process(monitorBuffer);
+            // effectsProcessor.process(monitorBuffer); // No longer needed
             
             // Add to output buffer with volume and pan
             for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
@@ -501,8 +487,7 @@ void LoopTrack::mixToBuffer(juce::AudioBuffer<float>& destBuffer, int startSampl
         }
     }
     
-    // Apply effects
-    effectsProcessor.process(tempBuffer);
+    // We no longer process effects here - AudioEngine will do that
     
     // Apply volume
     tempBuffer.applyGain(volume);
@@ -719,25 +704,35 @@ void LoopTrack::applyPanToBuffer(float* leftChannel, float* rightChannel, int nu
 }
 
 //==============================================================================
-// Effect methods
-void LoopTrack::enableEffect(EffectType effect, bool enable)
+// Effect methods - simplified for compatibility
+void LoopTrack::enableEffect(VLEffectType effect, bool enable)
 {
-    effectsProcessor.enableEffect(effect, enable);
+    effectEnabled[effect] = enable;
+    // The actual enabling happens in AudioEngine
 }
 
-bool LoopTrack::isEffectEnabled(EffectType effect) const
+bool LoopTrack::isEffectEnabled(VLEffectType effect) const
 {
-    return effectsProcessor.isEffectEnabled(effect);
+    auto it = effectEnabled.find(effect);
+    if (it != effectEnabled.end())
+        return it->second;
+    return false;
 }
 
-void LoopTrack::setEffectParameter(EffectType effect, int paramIndex, float value)
+void LoopTrack::setEffectParameter(VLEffectType effect, int paramIndex, float value)
 {
-    effectsProcessor.setEffectParameter(effect, paramIndex, value);
+    if (paramIndex >= 0 && paramIndex < 5) { // Limit to 5 params per effect
+        effectParameters[effect][paramIndex] = value;
+    }
+    // The actual parameter setting happens in AudioEngine
 }
 
-float LoopTrack::getEffectParameter(EffectType effect, int paramIndex) const
+float LoopTrack::getEffectParameter(VLEffectType effect, int paramIndex) const
 {
-    return effectsProcessor.getEffectParameter(effect, paramIndex);
+    auto it = effectParameters.find(effect);
+    if (it != effectParameters.end() && paramIndex >= 0 && paramIndex < static_cast<int>(it->second.size()))
+        return it->second[paramIndex];
+    return 0.0f;
 }
 
 //==============================================================================
@@ -754,7 +749,17 @@ void LoopTrack::saveToXml(juce::XmlElement* xml) const
     
     // Save effects state
     auto* effectsXml = xml->createNewChildElement("Effects");
-    effectsProcessor.saveToXml(effectsXml);
+    for (const auto& effect : effectEnabled)
+    {
+        auto* effectXml = effectsXml->createNewChildElement("Effect");
+        effectXml->setAttribute("type", static_cast<int>(effect.first));
+        effectXml->setAttribute("enabled", effect.second);
+        
+        for (size_t i = 0; i < effectParameters.at(effect.first).size(); ++i)
+        {
+            effectXml->setAttribute("param" + juce::String(i), effectParameters.at(effect.first)[i]);
+        }
+    }
     
     // Save audio data if we have content
     if (hasRecordedContent)
@@ -793,7 +798,16 @@ void LoopTrack::loadFromXml(const juce::XmlElement* xml)
     // Load effects state
     if (auto* effectsXml = xml->getChildByName("Effects"))
     {
-        effectsProcessor.loadFromXml(effectsXml);
+        for (auto* effectXml : effectsXml->getChildIterator())
+        {
+            VLEffectType effect = static_cast<VLEffectType>(effectXml->getIntAttribute("type"));
+            effectEnabled[effect] = effectXml->getBoolAttribute("enabled");
+            
+            for (int i = 0; i < 5; ++i)
+            {
+                effectParameters[effect][i] = static_cast<float>(effectXml->getDoubleAttribute("param" + juce::String(i), 0.5));
+            }
+        }
     }
     
     // Load audio data if present

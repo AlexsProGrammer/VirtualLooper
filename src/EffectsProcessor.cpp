@@ -11,6 +11,12 @@
 */
 
 #include "EffectsProcessor.h"
+#include "Effects/Input/DynamicsEffect.h"
+#include "Effects/Input/EQEffect.h"
+#include "Effects/Input/VocalDistortionEffect.h"
+// #include "Effects/Input/VCoderEffect.h"
+#include "Effects/Input/GranularDelayEffect.h"
+// #include "Effects/Track/TrackBeatRepeatEffect.h"
 
 // Initialize the static member for distortion
 float EffectsProcessor::currentDriveAmount = 2.0f;
@@ -28,29 +34,30 @@ float EffectsProcessor::distortionFunction(float input, float driveAmount)
 }
 
 //==============================================================================
-EffectsProcessor::EffectsProcessor()
-    : effectEnabled()
+EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
+    : apvts(apvts),
+      currentSampleRate(44100.0),
+      currentBlockSize(512),
+      numChannels(2)
 {
-    // Initialize effect states
-    effectEnabled.fill(false);
+    // Initialize legacy effect states
+    effectStates.fill(false);
     
-    // Initialize effects
-    chorus = std::make_unique<juce::dsp::Chorus<float>>();
+    // Initialize effect enablement map
+    effectEnabled["Dynamics"] = false;
+    effectEnabled["EQ"] = false;
+    effectEnabled["VocalDist"] = false;
+    effectEnabled["VCoder"] = false;
+    effectEnabled["GranDelay"] = false;
+    effectEnabled["BeatRepeat"] = false;
     
-    // Initialize filter coefficients to a safe default value directly
-    // This avoids the assertion failure during initialization
-    filter.coefficients = juce::dsp::IIR::Coefficients<float>::makeFirstOrderLowPass(44100.0, 1000.0f);
-    
-    // Set default parameters for other effects
-    updateReverbSettings();
-    updateDelaySettings();
-    updatePitchSettings();
-    updateChorusSettings();
-    
-    // Store default parameter values for filters
-    filterCutoffValue = 0.5f; // normalized 0-1 value (will be mapped to 20Hz-20kHz)
-    distortionDriveValue = 0.0f;
-    distortionDriveAmount = 2.0f;
+    // Create new effect instances
+    dynamicsEffect = std::make_unique<VirtualLoopStationEffects::DynamicsEffect>(apvts);
+    eqEffect = std::make_unique<VirtualLoopStationEffects::EQEffect>(apvts);
+    // vocalDistortionEffect = std::make_unique<VirtualLoopStationEffects::VocalDistortionEffect>(apvts);
+    // vcoderEffect = std::make_unique<VirtualLoopStationEffects::VCoderEffect>(apvts);
+    // granularDelayEffect = std::make_unique<VirtualLoopStationEffects::GranularDelayEffect>(apvts);
+    // trackBeatRepeatEffect = std::make_unique<VirtualLoopStationTrackEffects::TrackBeatRepeatEffect>(apvts);
 }
 
 EffectsProcessor::~EffectsProcessor()
@@ -63,247 +70,138 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
 {
     currentSampleRate = sampleRate;
     currentBlockSize = samplesPerBlockExpected;
+    numChannels = 2;
     
-    // Prepare the work buffer
-    workBuffer.setSize(2, samplesPerBlockExpected);
+    // Prepare new effect instances
+    if (dynamicsEffect != nullptr)
+        dynamicsEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
-    // Prepare all DSP processors
-    juce::dsp::ProcessSpec spec;
-    spec.sampleRate = sampleRate;
-    spec.maximumBlockSize = samplesPerBlockExpected;
-    spec.numChannels = 2;
+    if (eqEffect != nullptr)
+        eqEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
-    delay.prepare(spec);
-    delayFeedback.prepare(spec);
-    filter.prepare(spec);
-    distortion.prepare(spec);
-    chorus->prepare(spec);
+    // if (vocalDistortionEffect != nullptr)
+    //     vocalDistortionEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
-    // Reset all processors
-    delay.reset();
-    delayFeedback.reset();
-    filter.reset();
-    distortion.reset();
-    chorus->reset();
+    // if (vcoderEffect != nullptr)
+    //     vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
-    // Now it's safe to update all settings with the correct sample rate
-    updateFilterSettings();
-    updateDelaySettings();
-    updateDistortionSettings();
+    // if (granularDelayEffect != nullptr)
+    //     granularDelayEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    // if (trackBeatRepeatEffect != nullptr)
+    //     trackBeatRepeatEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
 }
 
 void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
 {
-    const int numChannels = buffer.getNumChannels();
-    const int numSamples = buffer.getNumSamples();
-    
-    // Process each enabled effect in sequence
-    if (effectEnabled[static_cast<size_t>(EffectType::Reverb)])
-    {
-        reverb.processStereo(buffer.getWritePointer(0), 
-                            buffer.getWritePointer(1), 
-                            numSamples);
-    }
-    
-    if (effectEnabled[static_cast<size_t>(EffectType::Delay)])
-    {
-        juce::dsp::AudioBlock<float> block(buffer);
-        juce::dsp::ProcessContextReplacing<float> context(block);
-        delay.process(context);
+    // Apply new effect instances if enabled
+    if (effectEnabled["Dynamics"] && dynamicsEffect != nullptr)
+        dynamicsEffect->processBlock(buffer);
         
-        // Apply feedback
-        for (int channel = 0; channel < numChannels; ++channel)
-        {
-            float* channelData = buffer.getWritePointer(channel);
-            for (int i = 0; i < numSamples; ++i)
-            {
-                channelData[i] = channelData[i] + (delayFeedbackGain * channelData[i]);
-            }
-        }
-    }
+    if (effectEnabled["EQ"] && eqEffect != nullptr)
+        eqEffect->processBlock(buffer);
+        
+    // if (effectEnabled["VocalDist"] && vocalDistortionEffect != nullptr)
+    //     vocalDistortionEffect->processBlock(buffer);
     
-    if (effectEnabled[static_cast<size_t>(EffectType::PitchShift)])
-    {
-        pitchShiftAudio(buffer);
-    }
-    
-    if (effectEnabled[static_cast<size_t>(EffectType::Filter)])
-    {
-        juce::dsp::AudioBlock<float> block(buffer);
-        juce::dsp::ProcessContextReplacing<float> context(block);
-        filter.process(context);
-    }
-    
-    if (effectEnabled[static_cast<size_t>(EffectType::Distortion)])
-    {
-        juce::dsp::AudioBlock<float> block(buffer);
-        juce::dsp::ProcessContextReplacing<float> context(block);
-        distortion.process(context);
-    }
-    
-    if (effectEnabled[static_cast<size_t>(EffectType::Chorus)])
-    {
-        juce::dsp::AudioBlock<float> block(buffer);
-        juce::dsp::ProcessContextReplacing<float> context(block);
-        chorus->process(context);
-    }
+    // if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
+    //     vcoderEffect->processBlock(buffer);
+        
+    // if (effectEnabled["GranDelay"] && granularDelayEffect != nullptr)
+    //     granularDelayEffect->processBlock(buffer);
+        
+    // if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr)
+    //     trackBeatRepeatEffect->processBlock(buffer);
 }
 
 void EffectsProcessor::releaseResources()
 {
-    delay.reset();
-    delayFeedback.reset();
-    filter.reset();
-    distortion.reset();
-    chorus->reset();
+    // Release new effect resources
+    if (dynamicsEffect != nullptr)
+        dynamicsEffect->reset();
+        
+    if (eqEffect != nullptr)
+        eqEffect->reset();
+        
+    // if (vocalDistortionEffect != nullptr)
+    //     vocalDistortionEffect->reset();
+        
+    // if (vcoderEffect != nullptr)
+    //     vcoderEffect->reset();
+        
+    // if (granularDelayEffect != nullptr)
+    //     granularDelayEffect->reset();
+        
+    // if (trackBeatRepeatEffect != nullptr)
+    //     trackBeatRepeatEffect->reset();
 }
 
 //==============================================================================
-void EffectsProcessor::enableEffect(EffectType effect, bool enable)
+void EffectsProcessor::enableEffect(VLEffectType effect, bool enable)
 {
     auto index = static_cast<size_t>(effect);
-    if (index < effectEnabled.size())
+    if (index < effectStates.size())
     {
-        effectEnabled[index] = enable;
+        effectStates[index] = enable;
     }
 }
 
-bool EffectsProcessor::isEffectEnabled(EffectType effect) const
+bool EffectsProcessor::isEffectEnabled(VLEffectType effect) const
 {
     auto index = static_cast<size_t>(effect);
-    if (index < effectEnabled.size())
+    if (index < effectStates.size())
     {
-        return effectEnabled[index];
+        return effectStates[index];
     }
     return false;
 }
 
-void EffectsProcessor::setEffectParameter(EffectType effect, int paramIndex, float value)
+void EffectsProcessor::enableNamedEffect(const juce::String& effectName, bool enable)
 {
+    if (effectEnabled.find(effectName) != effectEnabled.end())
+    {
+        effectEnabled[effectName] = enable;
+        
+        // Log the effect state change
+        juce::Logger::writeToLog("Effect '" + effectName + "' " + 
+                              (enable ? "enabled" : "disabled"));
+    }
+    else
+    {
+        juce::Logger::writeToLog("Unknown effect: " + effectName);
+    }
+}
+
+bool EffectsProcessor::isNamedEffectEnabled(const juce::String& effectName) const
+{
+    auto it = effectEnabled.find(effectName);
+    if (it != effectEnabled.end())
+    {
+        return it->second;
+    }
+    return false;
+}
+
+void EffectsProcessor::setEffectParameter(VLEffectType effect, int paramIndex, float value)
+{
+    // Legacy parameter setting - could be adapted for new effect types
+    // or kept for backward compatibility
     switch (effect)
     {
-        case EffectType::Reverb:
-            if (paramIndex == 0) // Room size
-            {
-                juce::Reverb::Parameters params = reverb.getParameters();
-                params.roomSize = value;
-                reverb.setParameters(params);
-            }
-            break;
-            
-        case EffectType::Delay:
-            if (paramIndex == 0) // Delay time
-            {
-                delayTime = juce::jmap(value, 0.0f, 1.0f, 0.1f, 2.0f);
-                updateDelaySettings();
-            }
-            else if (paramIndex == 1) // Feedback
-            {
-                delayFeedbackGain = value;
-            }
-            break;
-            
-        case EffectType::PitchShift:
-            if (paramIndex == 0) // Pitch shift amount
-            {
-                setShiftSemitones(juce::jmap(value, 0.0f, 1.0f, -12.0f, 12.0f));
-            }
-            break;
-            
-        case EffectType::Filter:
-            if (paramIndex == 0) // Cutoff frequency
-            {
-                // Store the normalized value (0-1)
-                filterCutoffValue = value;
-                
-                if (currentSampleRate > 0.0)
-                {
-                    // Map to actual frequency (20Hz-20kHz)
-                    float frequency = juce::jmap(value, 0.0f, 1.0f, 20.0f, 20000.0f);
-                    
-                    try {
-                        // Create new coefficients safely
-                        auto coefficients = juce::dsp::IIR::Coefficients<float>::makeLowPass(
-                            currentSampleRate, juce::jlimit(20.0f, 20000.0f, frequency));
-                        
-                        // Assign to filter only if valid
-                        if (coefficients != nullptr) {
-                            *filter.coefficients = *coefficients;
-                        }
-                    }
-                    catch (const std::exception& e) {
-                        juce::Logger::writeToLog("Filter error: " + juce::String(e.what()));
-                    }
-                }
-                // If sample rate is not ready yet, we'll update during prepareToPlay
-            }
-            break;
-            
-        case EffectType::Distortion:
-            if (paramIndex == 0) // Drive amount
-            {
-                // Store the normalized value (0-1)
-                distortionDriveValue = value;
-                
-                // Map to actual drive amount (1-25)
-                distortionDriveAmount = juce::jmap(value, 0.0f, 1.0f, 1.0f, 25.0f);
-                
-                // Update the static drive amount
-                currentDriveAmount = distortionDriveAmount;
-                
-                // Use the static function (no capture)
-                distortion.functionToUse = &staticDistortionFunction;
-            }
-            break;
-            
-        case EffectType::Chorus:
-            if (paramIndex == 0) // Mix
-            {
-                // Store the value in our member variable and set in chorus
-                chorusMixValue = value;
-                chorus->setMix(value);
-            }
+        case VLEffectType::Reverb:
+        case VLEffectType::Delay:
+        case VLEffectType::PitchShift:
+        case VLEffectType::Filter:
+        case VLEffectType::Distortion:
+        case VLEffectType::Chorus:
+        default:
             break;
     }
 }
 
-float EffectsProcessor::getEffectParameter(EffectType effect, int paramIndex) const
+float EffectsProcessor::getEffectParameter(VLEffectType effect, int paramIndex) const
 {
-    switch (effect)
-    {
-        case EffectType::Reverb:
-            if (paramIndex == 0)
-                return reverb.getParameters().roomSize;
-            break;
-            
-        case EffectType::Delay:
-            if (paramIndex == 0)
-                return juce::jmap(delayTime, 0.1f, 2.0f, 0.0f, 1.0f);
-            else if (paramIndex == 1)
-                return delayFeedbackGain;
-            break;
-            
-        case EffectType::PitchShift:
-            if (paramIndex == 0)
-                return juce::jmap(pitchShiftSemitones, -12.0f, 12.0f, 0.0f, 1.0f);
-            break;
-            
-        case EffectType::Filter:
-            if (paramIndex == 0)
-                return filterCutoffValue; // Return stored normalized value
-            break;
-            
-        case EffectType::Distortion:
-            if (paramIndex == 0)
-                return distortionDriveValue; // Return stored normalized value
-            break;
-            
-        case EffectType::Chorus:
-            if (paramIndex == 0)
-                return chorusMixValue; // Return our stored value instead of calling non-existent getMix()
-            break;
-    }
-    
+    // Default implementation - return 0 for legacy effects
     return 0.0f;
 }
 
@@ -313,15 +211,17 @@ void EffectsProcessor::saveToXml(juce::XmlElement* xml) const
     if (xml == nullptr)
         return;
         
-    // Save effect states
-    for (size_t i = 0; i < effectEnabled.size(); ++i)
+    // Save legacy effect states
+    for (size_t i = 0; i < effectStates.size(); ++i)
     {
-        xml->setAttribute("effect" + juce::String(i) + "Enabled", effectEnabled[i]);
-        // Save parameters
-        xml->setAttribute("effect" + juce::String(i) + "Param0", 
-                        getEffectParameter(static_cast<EffectType>(i), 0));
-        xml->setAttribute("effect" + juce::String(i) + "Param1",
-                        getEffectParameter(static_cast<EffectType>(i), 1));
+        xml->setAttribute("effect" + juce::String(i) + "Enabled", effectStates[i]);
+    }
+    
+    // Save new effect enablement states
+    auto* newEffectsXml = xml->createNewChildElement("NamedEffects");
+    for (const auto& [name, enabled] : effectEnabled)
+    {
+        newEffectsXml->setAttribute(name + "Enabled", enabled);
     }
 }
 
@@ -330,104 +230,30 @@ void EffectsProcessor::loadFromXml(const juce::XmlElement* xml)
     if (xml == nullptr)
         return;
         
-    // Load effect states
-    for (size_t i = 0; i < effectEnabled.size(); ++i)
+    // Load legacy effect states
+    for (size_t i = 0; i < effectStates.size(); ++i)
     {
-        enableEffect(static_cast<EffectType>(i), 
+        enableEffect(static_cast<VLEffectType>(i), 
                     xml->getBoolAttribute("effect" + juce::String(i) + "Enabled", false));
-        
-        // Load parameters
-        setEffectParameter(static_cast<EffectType>(i), 0,
-                          static_cast<float>(xml->getDoubleAttribute("effect" + juce::String(i) + "Param0", 0.0)));
-        setEffectParameter(static_cast<EffectType>(i), 1,
-                          static_cast<float>(xml->getDoubleAttribute("effect" + juce::String(i) + "Param1", 0.0)));
+    }
+    
+    // Load new effect states
+    if (auto* newEffectsXml = xml->getChildByName("NamedEffects"))
+    {
+        for (auto& [name, enabled] : effectEnabled)
+        {
+            enableNamedEffect(name, newEffectsXml->getBoolAttribute(name + "Enabled", false));
+        }
     }
 }
 
 //==============================================================================
-void EffectsProcessor::updateReverbSettings()
+juce::StringArray EffectsProcessor::getAvailableEffectNames() const
 {
-    juce::Reverb::Parameters params;
-    params.roomSize = 0.5f;
-    params.damping = 0.5f;
-    params.wetLevel = 0.33f;
-    params.dryLevel = 0.4f;
-    params.width = 1.0f;
-    params.freezeMode = 0.0f;
-    reverb.setParameters(params);
-}
-
-void EffectsProcessor::updateDelaySettings()
-{
-    if (currentSampleRate > 0.0)
+    juce::StringArray names;
+    for (const auto& [name, enabled] : effectEnabled)
     {
-        int delaySamples = static_cast<int>(delayTime * currentSampleRate);
-        delay.setDelay(delaySamples);
-        delayFeedback.setGainDecibels(-6.0f); // -6dB default feedback
+        names.add(name);
     }
-}
-
-void EffectsProcessor::updatePitchSettings()
-{
-    // Basic pitch shift setup - we'll implement this later
-    pitchBuffer.setSize(2, currentBlockSize * 4);
-}
-
-void EffectsProcessor::updateFilterSettings()
-{
-    if (currentSampleRate <= 0.0)
-        currentSampleRate = 44100.0; // Use a safe default if not initialized
-        
-    try {
-        // Map normalized value to frequency range
-        float frequency = juce::jmap(filterCutoffValue, 0.0f, 1.0f, 20.0f, 20000.0f);
-        
-        // Ensure value is in valid range
-        frequency = juce::jlimit(20.0f, 20000.0f, frequency);
-        
-        // Create new filter coefficients
-        filter.coefficients = juce::dsp::IIR::Coefficients<float>::makeFirstOrderLowPass(
-            currentSampleRate, frequency);
-            
-        juce::Logger::writeToLog("Filter updated: " + juce::String(frequency) + " Hz");
-    }
-    catch (const std::exception& e) {
-        // If creation fails, use a safe default
-        juce::Logger::writeToLog("Error creating filter: " + juce::String(e.what()));
-        
-        filter.coefficients = juce::dsp::IIR::Coefficients<float>::makeFirstOrderLowPass(
-            currentSampleRate, 1000.0f);
-    }
-}
-
-void EffectsProcessor::updateDistortionSettings()
-{
-    // Use the stored normalized value
-    distortionDriveAmount = juce::jmap(distortionDriveValue, 0.0f, 1.0f, 1.0f, 25.0f);
-    
-    // Update the static drive amount
-    currentDriveAmount = distortionDriveAmount;
-    
-    // Use the static function (no capture)
-    distortion.functionToUse = &staticDistortionFunction;
-}
-
-void EffectsProcessor::updateChorusSettings()
-{
-    if (chorus)
-    {
-        chorus->setRate(1.0f);     // 1 Hz rate
-        chorus->setDepth(0.25f);   // 25% depth
-        chorus->setCentreDelay(7.0f); // 7ms centre delay
-        chorus->setFeedback(0.2f); // 20% feedback
-        chorus->setMix(0.5f);      // 50/50 dry/wet mix
-        chorusMixValue = 0.5f;     // Also update our tracking variable
-    }
-}
-
-void EffectsProcessor::pitchShiftAudio(juce::AudioBuffer<float>& buffer)
-{
-    // Implement a basic pitch shifter using overlap-add granular synthesis
-    // This is a placeholder - we'll implement proper pitch shifting later
-    buffer.applyGain(0.8f);
+    return names;
 }

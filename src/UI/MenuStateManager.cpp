@@ -583,3 +583,22 @@ void MenuStateManager::setEffectMainParamValue(const juce::String& effectName, b
         
     paramMaps[effectName].params[mainIndex] = normalizedValue;
 }
+
+void MenuStateManager::clearTrackSelection()
+{
+    selectedTrackIndices.clear();
+    juce::Logger::writeToLog("Track selection cleared");
+}
+
+void MenuStateManager::setSelectedTracks(const std::vector<int>& trackIndices)
+{
+    selectedTrackIndices = trackIndices;
+    
+    // Log for debugging
+    juce::String logMessage = "Selected tracks: ";
+    for (auto index : trackIndices)
+    {
+        logMessage += juce::String(index) + " ";
+    }
+    juce::Logger::writeToLog(logMessage);
+}

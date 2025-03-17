@@ -1,1463 +1,1655 @@
 {
-    "input_effects": [
-      {
-        "name": "Granular Delay",
-        "description": "Delay effect with granular processing and filtering for textural and rhythmic delays.",
-        "parameters": [
-          {
-            "label": "Delay Time",
-            "parameterID": "GranularDelayTime",
-            "type": "float",
-            "range": {
-              "min": 0.01,
-              "max": 2.0,
-              "step": 0.01
-            },
-            "unit": "s",
-            "default": 0.2,
-            "description": "Base delay time for the grains."
-          },
-          {
-            "label": "Grain Size",
-            "parameterID": "GrainSize",
-            "type": "float",
-            "range": {
-              "min": 0.001,
-              "max": 0.1,
-              "step": 0.001
-            },
-            "unit": "s",
-            "default": 0.02,
-            "description": "Duration of each grain."
-          },
-          {
-            "label": "Grain Density",
-            "parameterID": "GranularGrainDensity",
-            "type": "float",
-            "range": {
-              "min": 0.1,
-              "max": 10.0,
-              "step": 0.1
-            },
-            "unit": "Hz",
-            "default": 2.0,
-            "description": "Rate at which new grains are generated."
-          },
-          {
-            "label": "Feedback",
-            "parameterID": "GranularFeedback",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.2,
-            "description": "Amount of delayed signal fed back."
-          },
-          {
-            "label": "Filter Type",
-            "parameterID": "GranularFilterType",
-            "type": "enum",
-            "values": ["Low-pass", "High-pass", "Band-pass", "Notch"],
-            "unit": "",
-            "default": "Low-pass",
-            "description": "Type of filter applied to the grains."
-          },
-          {
-            "label": "Filter Cutoff",
-            "parameterID": "GranularFilterCutoff",
-            "type": "float",
-            "range": {
-              "min": 20.0,
-              "max": 20000.0,
-              "step": 1.0
-            },
-            "unit": "Hz",
-            "default": 1000.0,
-            "description": "Cutoff frequency of the grain filter."
-          },
-          {
-            "label": "Filter Resonance",
-            "parameterID": "GranularFilterResonance",
-            "type": "float",
-            "range": {
-              "min": 0.1,
-              "max": 10.0,
-              "step": 0.1
-            },
-            "unit": "",
-            "default": 1.0,
-            "description": "Resonance of the grain filter."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "GranularDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and granular delay.",
-            "main": true
-          }
-        ]
-      },
-      {
-        "name": "LoFi",
-        "description": "Degrades audio quality by reducing bit depth, sample rate, and adding noise.",
-        "parameters": [
-          {
-            "label": "Bit Depth",
-            "parameterID": "LoFiBitDepth",
-            "type": "int",
-            "range": {
-              "min": 1,
-              "max": 16,
-              "step": 1
-            },
-            "unit": "bits",
-            "default": 8,
-            "description": "Target bit depth for quantization.",
-            "main": true
-          },
-          {
-            "label": "Sample Rate Reduction",
-            "parameterID": "LoFiSampleRateReduction",
-            "type": "float",
-            "range": {
-              "min": 0.1,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "factor",
-            "default": 1.0,
-            "description": "Factor to reduce the sample rate (1=no reduction)."
-          },
-          {
-            "label": "Noise Level",
-            "parameterID": "LoFiNoiseLevel",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Amount of added static noise."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "LoFiDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and LoFi processed signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Filter",
-        "description": "Basic filter effect with Low-pass, High-pass, Band-pass, and Notch types.",
-        "parameters": [
-          {
-            "label": "Filter Type",
-            "parameterID": "FilterType",
-            "type": "enum",
-            "values": ["Low-pass", "High-pass", "Band-pass", "Notch"],
-            "unit": "",
-            "default": "Low-pass",
-            "description": "Type of filter to apply.",
-            "main": true
-          },
-          {
-            "label": "Cutoff Freq",
-            "parameterID": "FilterCutoffFreq",
-            "type": "float",
-            "range": {
-              "min": 20.0,
-              "max": 20000.0,
-              "step": 1.0
-            },
-            "unit": "Hz",
-            "default": 1000.0,
-            "description": "Cutoff frequency for LP/HP, center frequency for BP/Notch."
-          },
-          {
-            "label": "Resonance",
-            "parameterID": "FilterResonance",
-            "type": "float",
-            "range": {
-              "min": 0.1,
-              "max": 10.0,
-              "step": 0.1
-            },
-            "unit": "",
-            "default": 1.0,
-            "description": "Resonance/Q factor of the filter."
-          },
-          {
-            "label": "Gain (Band/Notch)",
-            "parameterID": "FilterGain",
-            "type": "float",
-            "range": {
-              "min": -24.0,
-              "max": 24.0,
-              "step": 0.1
-            },
-            "unit": "dB",
-            "default": 0.0,
-            "description": "Gain for Band-pass and Notch filters."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "FilterDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and filtered signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "G2B (Guitar to Bass)",
-        "description": "Simulates a bass guitar sound by transposing the input down. (Simplified octave down implementation)",
-        "parameters": [
-          {
-            "label": "Octave Shift",
-            "parameterID": "G2BOctaveShift",
-            "type": "int",
-            "range": {
-              "min": -2,
-              "max": 0,
-              "step": 1
-            },
-            "unit": "octaves",
-            "default": -1,
-            "description": "Number of octaves to shift down.",
-            "main": true
-          },
-          {
-            "label": "Semitone Shift",
-            "parameterID": "G2BSemitoneShift",
-            "type": "int",
-            "range": {
-              "min": -12,
-              "max": 12,
-              "step": 1
-            },
-            "unit": "semitones",
-            "default": 0,
-            "description": "Fine-tune pitch shift in semitones."
-          },
-          {
-            "label": "Formant Correction",
-            "parameterID": "G2BFormantCorrection",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "(Not Implemented) Adjust formant for natural bass sound."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "G2BDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and G2B effect.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Slow Gear",
-        "description": "Creates a volume swell effect, mimicking a violin-like attack.",
-        "parameters": [
-          {
-            "label": "Attack Time",
-            "parameterID": "SlowGearAttackTime",
-            "type": "float",
-            "range": {
-              "min": 0.01,
-              "max": 2.0,
-              "step": 0.01
-            },
-            "unit": "s",
-            "default": 0.2,
-            "description": "Duration of the volume swell.",
-            "main": true
-          },
-          {
-            "label": "Release Time",
-            "parameterID": "SlowGearReleaseTime",
-            "type": "float",
-            "range": {
-              "min": 0.01,
-              "max": 2.0,
-              "step": 0.01
-            },
-            "unit": "s",
-            "default": 0.05,
-            "description": "(Not Fully Implemented) Release time for volume swell."
-          },
-          {
-            "label": "Threshold",
-            "parameterID": "SlowGearThreshold",
-            "type": "float",
-            "range": {
-              "min": -60.0,
-              "max": 0.0,
-              "step": 1.0
-            },
-            "unit": "dB",
-            "default": -40.0,
-            "description": "(Not Implemented) Input level threshold for swell trigger."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "SlowGearDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and Slow Gear effect.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Transpose",
-        "description": "(Placeholder) Transposes pitch by semitones. Requires a proper pitch shifting algorithm for functionality.",
-        "parameters": [
-          {
-            "label": "Semitones",
-            "parameterID": "TransposeSemitones",
-            "type": "int",
-            "range": {
-              "min": -24,
-              "max": 24,
-              "step": 1
-            },
-            "unit": "semitones",
-            "default": 0,
-            "description": "Number of semitones to transpose.",
-            "main": true
-          },
-          {
-            "label": "Formant Correction",
-            "parameterID": "TransposeFormantCorrection",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "(Not Implemented) Formant correction during transposition."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "TransposeDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and transposed signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Pitch Bend",
-        "description": "(Placeholder) Wide-range pitch bending, including microtones. Requires a proper pitch shifting algorithm.",
-        "parameters": [
-          {
-            "label": "Pitch Bend",
-            "parameterID": "PitchBendAmount",
-            "type": "float",
-            "range": {
-              "min": -48.0,
-              "max": 48.0,
-              "step": 0.01
-            },
-            "unit": "semitones",
-            "default": 0.0,
-            "description": "Pitch bend amount in semitones (fractional for microtones).",
-            "main": true
-          },
-          {
-            "label": "Formant Correction",
-            "parameterID": "PitchBendFormantCorrection",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "(Not Implemented) Formant correction during pitch bend."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "PitchBendDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and pitch-bent signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Vocal Distortion",
-        "description": "Creates vocal distortion using overdrive, clipping, and static noise.",
-        "parameters": [
-          {
-            "label": "Drive",
-            "parameterID": "VocalDistortionDrive",
-            "type": "float",
-            "range": {
-              "min": 1.0,
-              "max": 10.0,
-              "step": 0.1
-            },
-            "unit": "",
-            "default": 3.0,
-            "description": "Amount of overdrive applied.",
-            "main": true
-          },
-          {
-            "label": "Clipping Threshold",
-            "parameterID": "VocalDistortionClipping",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.8,
-            "description": "Hard clipping threshold."
-          },
-          {
-            "label": "Noise Level",
-            "parameterID": "VocalDistortionNoise",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Amount of added static noise."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "VocalDistortionDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and distorted vocal signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "VCoder (Vocoder)",
-        "description": "(Placeholder) Vocoder effect using loop track as modulator. Requires a proper vocoder implementation.",
-        "parameters": [
-          {
-            "label": "Loop Track Select",
-            "parameterID": "VCoderLoopTrackSelect",
-            "type": "enum",
-            "values": ["Track 1", "Track 2", "Track 3", "Track 4", "Track 5"],
-            "unit": "",
-            "default": "Track 1",
-            "description": "(Not Implemented) Select loop track as modulator.",
-            "main": true
-          },
-          {
-            "label": "Bands",
-            "parameterID": "VCoderBands",
-            "type": "int",
-            "range": {
-              "min": 8,
-              "max": 32,
-              "step": 1
-            },
-            "unit": "bands",
-            "default": 16,
-            "description": "(Not Implemented) Number of frequency bands for vocoder."
-          },
-          {
-            "label": "Smoothing",
-            "parameterID": "VCoderSmoothing",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "(Not Implemented) Smoothing for modulator envelope."
-          },
-          {
-            "label": "Carrier Source",
-            "parameterID": "VCoderCarrierSource",
-            "type": "enum",
-            "values": ["Input", "Noise", "Synth"],
-            "unit": "",
-            "default": "Input",
-            "description": "(Not Implemented) Source for the carrier signal."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "VCoderDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and vocoded signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Dynamics (Compressor)",
-        "description": "Basic compressor to reduce dynamic range.",
-        "parameters": [
-          {
-            "label": "Threshold",
-            "parameterID": "DynamicsThreshold",
-            "type": "float",
-            "range": {
-              "min": -60.0,
-              "max": 0.0,
-              "step": 1.0
-            },
-            "unit": "dB",
-            "default": -12.0,
-            "description": "Compression threshold level.",
-            "main": true
-          },
-          {
-            "label": "Ratio",
-            "parameterID": "DynamicsRatio",
-            "type": "float",
-            "range": {
-              "min": 1.0,
-              "max": 20.0,
-              "step": 0.1
-            },
-            "unit": ":1",
-            "default": 4.0,
-            "description": "Compression ratio (e.g., 4:1)."
-          },
-          {
-            "label": "Attack Time",
-            "parameterID": "DynamicsAttackTime",
-            "type": "float",
-            "range": {
-              "min": 0.01,
-              "max": 100.0,
-              "step": 0.01
-            },
-            "unit": "ms",
-            "default": 10.0,
-            "description": "Compressor attack time."
-          },
-          {
-            "label": "Release Time",
-            "parameterID": "DynamicsReleaseTime",
-            "type": "float",
-            "range": {
-              "min": 50.0,
-              "max": 1000.0,
-              "step": 50.0
-            },
-            "unit": "ms",
-            "default": 200.0,
-            "description": "Compressor release time."
-          },
-          {
-            "label": "Makeup Gain",
-            "parameterID": "DynamicsMakeupGain",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 24.0,
-              "step": 0.1
-            },
-            "unit": "dB",
-            "default": 0.0,
-            "description": "Gain applied after compression."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "DynamicsDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and compressed signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "EQ (3-Band)",
-        "description": "3-band equalizer with Low, Mid, and High bands.",
-        "parameters": [
-          {
-            "label": "Low Freq",
-            "parameterID": "EQLowFreq",
-            "type": "float",
-            "range": {
-              "min": 20.0,
-              "max": 500.0,
-              "step": 1.0
-            },
-            "unit": "Hz",
-            "default": 100.0,
-            "description": "Crossover frequency for the Low band.",
-            "main": true
-          },
-          {
-            "label": "Low Gain",
-            "parameterID": "EQLowGain",
-            "type": "float",
-            "range": {
-              "min": -24.0,
-              "max": 24.0,
-              "step": 0.1
-            },
-            "unit": "dB",
-            "default": 0.0,
-            "description": "Gain for the Low frequency band."
-          },
-          {
-            "label": "Mid Freq",
-            "parameterID": "EQMidFreq",
-            "type": "float",
-            "range": {
-              "min": 200.0,
-              "max": 5000.0,
-              "step": 1.0
-            },
-            "unit": "Hz",
-            "default": 1000.0,
-            "description": "Center frequency for the Mid band."
-          },
-          {
-            "label": "Mid Gain",
-            "parameterID": "EQMidGain",
-            "type": "float",
-            "range": {
-              "min": -24.0,
-              "max": 24.0,
-              "step": 0.1
-            },
-            "unit": "dB",
-            "default": 0.0,
-            "description": "Gain for the Mid frequency band."
-          },
-          {
-            "label": "High Freq",
-            "parameterID": "EQHighFreq",
-            "type": "float",
-            "range": {
-              "min": 1000.0,
-              "max": 20000.0,
-              "step": 1.0
-            },
-            "unit": "Hz",
-            "default": 10000.0,
-            "description": "Crossover frequency for the High band."
-          },
-          {
-            "label": "High Gain",
-            "parameterID": "EQHighGain",
-            "type": "float",
-            "range": {
-              "min": -24.0,
-              "max": 24.0,
-              "step": 0.1
-            },
-            "unit": "dB",
-            "default": 0.0,
-            "description": "Gain for the High frequency band."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "EQDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and EQ'd signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Tremolo",
-        "description": "Periodic volume modulation effect.",
-        "parameters": [
-          {
-            "label": "Rate",
-            "parameterID": "TremoloRate",
-            "type": "float",
-            "range": {
-              "min": 0.1,
-              "max": 20.0,
-              "step": 0.1
-            },
-            "unit": "Hz",
-            "default": 5.0,
-            "description": "Modulation rate/frequency.",
-            "main": true
-          },
-          {
-            "label": "Depth",
-            "parameterID": "TremoloDepth",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "Modulation depth/intensity."
-          },
-          {
-            "label": "Waveform",
-            "parameterID": "TremoloWaveform",
-            "type": "enum",
-            "values": ["Sine", "Square", "Triangle", "Sawtooth"],
-            "unit": "",
-            "default": "Sine",
-            "description": "Modulation waveform."
-          },
-          {
-            "label": "Stereo Phase",
-            "parameterID": "TremoloStereoPhase",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 180.0,
-              "step": 1.0
-            },
-            "unit": "degrees",
-            "default": 0.0,
-            "description": "Phase difference between left and right channels."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "TremoloDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and tremolo effect.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Slicer",
-        "description": "Rhythmic audio slicing/gating effect.",
-        "parameters": [
-          {
-            "label": "Rate",
-            "parameterID": "SlicerRate",
-            "type": "enum",
-            "values": ["1/32", "1/16", "1/8", "1/4", "1/2", "1 Bar"],
-            "unit": "beats",
-            "default": "1/4",
-            "description": "Slicing rate/speed.",
-            "main": true
-          },
-          {
-            "label": "Duty Cycle",
-            "parameterID": "SlicerDutyCycle",
-            "type": "float",
-            "range": {
-              "min": 0.1,
-              "max": 0.9,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "Ratio of 'on' time to 'off' time."
-          },
-          {
-            "label": "Pattern",
-            "parameterID": "SlicerPattern",
-            "type": "enum",
-            "values": ["Pattern 1", "Pattern 2", "Pattern 3", "Pattern 4"],
-            "unit": "",
-            "default": "Pattern 1",
-            "description": "(Not Implemented) Select from predefined rhythmic patterns."
-          },
-          {
-            "label": "Smoothness",
-            "parameterID": "SlicerSmoothness",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "(Not Implemented) Smoothing for slice edges."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "SlicerDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and sliced signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Delay",
-        "description": "Classic delay effect with feedback and optional filtering.",
-        "parameters": [
-          {
-            "label": "Delay Time",
-            "parameterID": "DelayTime",
-            "type": "float",
-            "range": {
-              "min": 0.01,
-              "max": 2.0,
-              "step": 0.01
-            },
-            "unit": "s",
-            "default": 0.2,
-            "description": "Time between delay repeats.",
-            "main": true
-          },
-          {
-            "label": "Feedback",
-            "parameterID": "DelayFeedback",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.2,
-            "description": "Amount of delayed signal fed back."
-          },
-          {
-            "label": "Filter Type",
-            "parameterID": "DelayFilterType",
-            "type": "enum",
-            "values": ["None", "Low-pass", "High-pass"],
-            "unit": "",
-            "default": "None",
-            "description": "Filter applied to the delayed signal."
-          },
-          {
-            "label": "Filter Cutoff",
-            "parameterID": "DelayFilterCutoff",
-            "type": "float",
-            "range": {
-              "min": 20.0,
-              "max": 20000.0,
-              "step": 1.0
-            },
-            "unit": "Hz",
-            "default": 2000.0,
-            "description": "Cutoff frequency for the delay filter."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "DelayDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and delayed signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Panning Delay",
-        "description": "Stereo delay with panning effect between channels.",
-        "parameters": [
-          {
-            "label": "Base Delay Time",
-            "parameterID": "PanningDelayBaseTime",
-            "type": "float",
-            "range": {
-              "min": 0.01,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "s",
-            "default": 0.1,
-            "description": "Base delay time for both channels.",
-            "main": true
-          },
-          {
-            "label": "Pan Amount",
-            "parameterID": "PanningDelayPanAmount",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "Amount of panning difference between channels."
-          },
-          {
-            "label": "Feedback",
-            "parameterID": "PanningDelayFeedback",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.2,
-            "description": "Delay feedback amount."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "PanningDelayDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and panning delay.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Chorus",
-        "description": "Creates a rich chorus effect by duplicating and modulating the audio.",
-        "parameters": [
-          {
-            "label": "Depth",
-            "parameterID": "ChorusDepth",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "Modulation depth.",
-            "main": true
-          },
-          {
-            "label": "Rate",
-            "parameterID": "ChorusRate",
-            "type": "float",
-            "range": {
-              "min": 0.1,
-              "max": 5.0,
-              "step": 0.1
-            },
-            "unit": "Hz",
-            "default": 1.0,
-            "description": "Modulation rate."
-          },
-          {
-            "label": "Delay Time",
-            "parameterID": "ChorusDelayTime",
-            "type": "float",
-            "range": {
-              "min": 5.0,
-              "max": 30.0,
-              "step": 1.0
-            },
-            "unit": "ms",
-            "default": 15.0,
-            "description": "Base delay time for chorus voices."
-          },
-          {
-            "label": "Feedback",
-            "parameterID": "ChorusFeedback",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.2,
-            "description": "Chorus feedback amount."
-          },
-          {
-            "label": "Voices",
-            "parameterID": "ChorusVoices",
-            "type": "int",
-            "range": {
-              "min": 1,
-              "max": 4,
-              "step": 1
-            },
-            "unit": "voices",
-            "default": 2,
-            "description": "Number of chorus voices/stages."
-          },
-          {
-            "label": "Stereo Spread",
-            "parameterID": "ChorusStereoSpread",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.7,
-            "description": "Stereo separation between chorus voices."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "ChorusDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and chorus signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Reverb",
-        "description": "Simulates room acoustics using JUCE's Reverb class.",
-        "parameters": [
-          {
-            "label": "Room Size",
-            "parameterID": "ReverbRoomSize",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "Simulated room size.",
-            "main": true
-          },
-          {
-            "label": "Decay Time",
-            "parameterID": "ReverbDecayTime",
-            "type": "float",
-            "range": {
-              "min": 0.1,
-              "max": 5.0,
-              "step": 0.1
-            },
-            "unit": "s",
-            "default": 1.5,
-            "description": "Reverb decay duration."
-          },
-          {
-            "label": "Damping",
-            "parameterID": "ReverbDamping",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "High-frequency damping."
-          },
-          {
-            "label": "Pre-Delay",
-            "parameterID": "ReverbPreDelay",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 100.0,
-              "step": 1.0
-            },
-            "unit": "ms",
-            "default": 20.0,
-            "description": "Delay before reverb onset."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "ReverbDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and reverb signal.",
-            "main": false
-          }
-        ]
-      }
-    ],
-    "track_effects": [
-      {
-        "name": "Track Filter",
-        "description": "Track filter effect (same as input filter) for individual loop tracks.",
-        "parameters": [
-          {
-            "label": "Filter Type",
-            "parameterID": "TrackFilterType",
-            "type": "enum",
-            "values": ["Low-pass", "High-pass", "Band-pass", "Notch"],
-            "unit": "",
-            "default": "Low-pass",
-            "description": "Type of filter to apply.",
-            "main": true
-          },
-          {
-            "label": "Cutoff Freq",
-            "parameterID": "TrackFilterCutoffFreq",
-            "type": "float",
-            "range": {
-              "min": 20.0,
-              "max": 20000.0,
-              "step": 1.0
-            },
-            "unit": "Hz",
-            "default": 1000.0,
-            "description": "Cutoff frequency for LP/HP, center frequency for BP/Notch."
-          },
-          {
-            "label": "Resonance",
-            "parameterID": "TrackFilterResonance",
-            "type": "float",
-            "range": {
-              "min": 0.1,
-              "max": 10.0,
-              "step": 0.1
-            },
-            "unit": "",
-            "default": 1.0,
-            "description": "Resonance/Q factor of the filter."
-          },
-          {
-            "label": "Gain (Band/Notch)",
-            "parameterID": "TrackFilterGain",
-            "type": "float",
-            "range": {
-              "min": -24.0,
-              "max": 24.0,
-              "step": 0.1
-            },
-            "unit": "dB",
-            "default": 0.0,
-            "description": "Gain for Band-pass and Notch filters."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "TrackFilterDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and filtered track signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Track Delay",
-        "description": "Simplified delay effect for track processing.",
-        "parameters": [
-          {
-            "label": "Delay Time",
-            "parameterID": "TrackDelayTime",
-            "type": "float",
-            "range": {
-              "min": 0.01,
-              "max": 2.0,
-              "step": 0.01
-            },
-            "unit": "s",
-            "default": 0.2,
-            "description": "Delay time for track echo.",
-            "main": true
-          },
-          {
-            "label": "Feedback",
-            "parameterID": "TrackDelayFeedback",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.2,
-            "description": "Delay feedback for track echo."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "TrackDelayDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and delayed track signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Track Beat Repeat",
-        "description": "Rhythmic beat repeat effect for loop tracks.",
-        "parameters": [
-          {
-            "label": "Repeat Rate",
-            "parameterID": "TrackBeatRepeatRate",
-            "type": "enum",
-            "values": ["1/32", "1/16", "1/8", "1/4", "1/2", "1 Bar"],
-            "unit": "beats",
-            "default": "1/8",
-            "description": "Duration of each repeated segment.",
-            "main": true
-          },
-          {
-            "label": "Repeat Length",
-            "parameterID": "TrackBeatRepeatLength",
-            "type": "int",
-            "range": {
-              "min": 1,
-              "max": 16,
-              "step": 1
-            },
-            "unit": "repeats",
-            "default": 4,
-            "description": "Number of repeats in each burst."
-          },
-          {
-            "label": "Repeat Mode",
-            "parameterID": "TrackBeatRepeatMode",
-            "type": "enum",
-            "values": ["Forward", "Backward", "Saw", "BackAndForth"],
-            "unit": "",
-            "default": "Forward",
-            "description": "Playback direction and pattern of repeats."
-          },
-          {
-            "label": "Gate Time",
-            "parameterID": "TrackBeatRepeatGateTime",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.8,
-            "description": "Duty cycle of the repeat bursts."
-          },
-          {
-            "label": "Pitch Shift",
-            "parameterID": "TrackBeatRepeatPitchShift",
-            "type": "float",
-            "range": {
-              "min": -12.0,
-              "max": 12.0,
-              "step": 1.0
-            },
-            "unit": "semitones",
-            "default": 0.0,
-            "description": "(Not Implemented) Pitch shift applied to each repeat."
-          },
-          {
-            "label": "Fade Out",
-            "parameterID": "TrackBeatRepeatFadeOut",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.7,
-            "description": "Fade out amount for each repeat."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "TrackBeatRepeatDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and beat-repeated track signal.",
-            "main": false
-          }
-        ]
-      },
-      {
-        "name": "Track Vinyl Flick",
-        "description": "Simulates vinyl scratch effects for loop tracks.",
-        "parameters": [
-          {
-            "label": "Scratch Speed",
-            "parameterID": "TrackVinylFlickSpeed",
-            "type": "float",
-            "range": {
-              "min": -2.0,
-              "max": 2.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.5,
-            "description": "Speed of the virtual vinyl scratch.",
-            "main": true
-          },
-          {
-            "label": "Scratch Depth",
-            "parameterID": "TrackVinylFlickDepth",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.7,
-            "description": "Intensity/depth of the scratch effect."
-          },
-          {
-            "label": "Start Trigger",
-            "parameterID": "TrackVinylFlickTrigger",
-            "type": "boolean",
-            "unit": "",
-            "default": false,
-            "description": "Trigger button to initiate a scratch event."
-          },
-          {
-            "label": "Dry/Wet",
-            "parameterID": "TrackVinylFlickDryWet",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "unit": "",
-            "default": 0.0,
-            "description": "Blend between original and vinyl flick effect.",
-            "main": false
-          }
-        ]
-      }
-    ]
-  }
+  "input_effects": [
+    {
+      "name": "Granular Delay",
+      "description": "Delay effect with granular processing and filtering for textural and rhythmic delays.",
+      "parameters": [
+        {
+          "label": "Delay Time",
+          "parameterID": "GranularDelayTime",
+          "type": "float",
+          "range": {
+            "min": 0.01,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "unit": "s",
+          "default": 0.2,
+          "description": "Base delay time for the grains."
+        },
+        {
+          "label": "Grain Size",
+          "parameterID": "GrainSize",
+          "type": "float",
+          "range": {
+            "min": 0.001,
+            "max": 0.1,
+            "step": 0.001
+          },
+          "unit": "s",
+          "default": 0.02,
+          "description": "Duration of each grain."
+        },
+        {
+          "label": "Grain Density",
+          "parameterID": "GranularGrainDensity",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "unit": "Hz",
+          "default": 2.0,
+          "description": "Rate at which new grains are generated."
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "GranularFeedback",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.2,
+          "description": "Amount of delayed signal fed back."
+        },
+        {
+          "label": "Filter Type",
+          "parameterID": "GranularFilterType",
+          "type": "enum",
+          "values": ["Low-pass", "High-pass", "Band-pass", "Notch"],
+          "unit": "",
+          "default": "Low-pass",
+          "description": "Type of filter applied to the grains."
+        },
+        {
+          "label": "Filter Cutoff",
+          "parameterID": "GranularFilterCutoff",
+          "type": "float",
+          "range": {
+            "min": 20.0,
+            "max": 20000.0,
+            "step": 1.0
+          },
+          "unit": "Hz",
+          "default": 1000.0,
+          "description": "Cutoff frequency of the grain filter."
+        },
+        {
+          "label": "Filter Resonance",
+          "parameterID": "GranularFilterResonance",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Resonance of the grain filter."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "GranularDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and granular delay.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "GranDelay",
+      "description": "Granular delay effect with filter",
+      "parameters": [
+        {
+          "label": "Delay Time",
+          "parameterID": "GranDelay_DelayTime",
+          "type": "float",
+          "range": {
+            "min": 0.05,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 0.3,
+          "unit": "s",
+          "main": true
+        },
+        {
+          "label": "Grain Size",
+          "parameterID": "GranDelay_GrainSize",
+          "type": "float",
+          "range": {
+            "min": 0.01,
+            "max": 0.1,
+            "step": 0.001
+          },
+          "default": 0.02,
+          "unit": "s"
+        },
+        {
+          "label": "Grain Density",
+          "parameterID": "GranDelay_GrainDensity",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 2.0,
+          "unit": "Hz"
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "GranDelay_Feedback",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 0.95,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "label": "Filter Type",
+          "parameterID": "GranDelay_FilterType",
+          "type": "enum",
+          "values": ["LowPass", "HighPass", "BandPass", "LowShelf"],
+          "default": "LowPass"
+        },
+        {
+          "label": "Filter Cutoff",
+          "parameterID": "GranDelay_FilterCutoff",
+          "type": "float",
+          "range": {
+            "min": 100.0,
+            "max": 10000.0,
+            "step": 1.0
+          },
+          "default": 2000.0,
+          "unit": "Hz"
+        },
+        {
+          "label": "Filter Resonance",
+          "parameterID": "GranDelay_FilterResonance",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 5.0,
+            "step": 0.1
+          },
+          "default": 1.0,
+          "unit": "Q"
+        },
+        {
+          "label": "Mix",
+          "parameterID": "GranDelay_DryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        }
+      ]
+    },
+    {
+      "name": "LoFi",
+      "description": "Degrades audio quality by reducing bit depth, sample rate, and adding noise.",
+      "parameters": [
+        {
+          "label": "Bit Depth",
+          "parameterID": "LoFiBitDepth",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 16,
+            "step": 1
+          },
+          "unit": "bits",
+          "default": 8,
+          "description": "Target bit depth for quantization.",
+          "main": true
+        },
+        {
+          "label": "Sample Rate Reduction",
+          "parameterID": "LoFiSampleRateReduction",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "factor",
+          "default": 1.0,
+          "description": "Factor to reduce the sample rate (1=no reduction)."
+        },
+        {
+          "label": "Noise Level",
+          "parameterID": "LoFiNoiseLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Amount of added static noise."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "LoFiDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and LoFi processed signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Filter",
+      "description": "Basic filter effect with Low-pass, High-pass, Band-pass, and Notch types.",
+      "parameters": [
+        {
+          "label": "Filter Type",
+          "parameterID": "FilterType",
+          "type": "enum",
+          "values": ["Low-pass", "High-pass", "Band-pass", "Notch"],
+          "unit": "",
+          "default": "Low-pass",
+          "description": "Type of filter to apply.",
+          "main": true
+        },
+        {
+          "label": "Cutoff Freq",
+          "parameterID": "FilterCutoffFreq",
+          "type": "float",
+          "range": {
+            "min": 20.0,
+            "max": 20000.0,
+            "step": 1.0
+          },
+          "unit": "Hz",
+          "default": 1000.0,
+          "description": "Cutoff frequency for LP/HP, center frequency for BP/Notch."
+        },
+        {
+          "label": "Resonance",
+          "parameterID": "FilterResonance",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Resonance/Q factor of the filter."
+        },
+        {
+          "label": "Gain (Band/Notch)",
+          "parameterID": "FilterGain",
+          "type": "float",
+          "range": {
+            "min": -24.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Gain for Band-pass and Notch filters."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "FilterDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and filtered signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "G2B (Guitar to Bass)",
+      "description": "Simulates a bass guitar sound by transposing the input down. (Simplified octave down implementation)",
+      "parameters": [
+        {
+          "label": "Octave Shift",
+          "parameterID": "G2BOctaveShift",
+          "type": "int",
+          "range": {
+            "min": -2,
+            "max": 0,
+            "step": 1
+          },
+          "unit": "octaves",
+          "default": -1,
+          "description": "Number of octaves to shift down.",
+          "main": true
+        },
+        {
+          "label": "Semitone Shift",
+          "parameterID": "G2BSemitoneShift",
+          "type": "int",
+          "range": {
+            "min": -12,
+            "max": 12,
+            "step": 1
+          },
+          "unit": "semitones",
+          "default": 0,
+          "description": "Fine-tune pitch shift in semitones."
+        },
+        {
+          "label": "Formant Correction",
+          "parameterID": "G2BFormantCorrection",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "(Not Implemented) Adjust formant for natural bass sound."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "G2BDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and G2B effect.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Slow Gear",
+      "description": "Creates a volume swell effect, mimicking a violin-like attack.",
+      "parameters": [
+        {
+          "label": "Attack Time",
+          "parameterID": "SlowGearAttackTime",
+          "type": "float",
+          "range": {
+            "min": 0.01,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "unit": "s",
+          "default": 0.2,
+          "description": "Duration of the volume swell.",
+          "main": true
+        },
+        {
+          "label": "Release Time",
+          "parameterID": "SlowGearReleaseTime",
+          "type": "float",
+          "range": {
+            "min": 0.01,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "unit": "s",
+          "default": 0.05,
+          "description": "(Not Fully Implemented) Release time for volume swell."
+        },
+        {
+          "label": "Threshold",
+          "parameterID": "SlowGearThreshold",
+          "type": "float",
+          "range": {
+            "min": -60.0,
+            "max": 0.0,
+            "step": 1.0
+          },
+          "unit": "dB",
+          "default": -40.0,
+          "description": "(Not Implemented) Input level threshold for swell trigger."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "SlowGearDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and Slow Gear effect.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Transpose",
+      "description": "(Placeholder) Transposes pitch by semitones. Requires a proper pitch shifting algorithm for functionality.",
+      "parameters": [
+        {
+          "label": "Semitones",
+          "parameterID": "TransposeSemitones",
+          "type": "int",
+          "range": {
+            "min": -24,
+            "max": 24,
+            "step": 1
+          },
+          "unit": "semitones",
+          "default": 0,
+          "description": "Number of semitones to transpose.",
+          "main": true
+        },
+        {
+          "label": "Formant Correction",
+          "parameterID": "TransposeFormantCorrection",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "(Not Implemented) Formant correction during transposition."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "TransposeDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and transposed signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Pitch Bend",
+      "description": "(Placeholder) Wide-range pitch bending, including microtones. Requires a proper pitch shifting algorithm.",
+      "parameters": [
+        {
+          "label": "Pitch Bend",
+          "parameterID": "PitchBendAmount",
+          "type": "float",
+          "range": {
+            "min": -48.0,
+            "max": 48.0,
+            "step": 0.01
+          },
+          "unit": "semitones",
+          "default": 0.0,
+          "description": "Pitch bend amount in semitones (fractional for microtones).",
+          "main": true
+        },
+        {
+          "label": "Formant Correction",
+          "parameterID": "PitchBendFormantCorrection",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "(Not Implemented) Formant correction during pitch bend."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "PitchBendDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and pitch-bent signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "VocalDist",
+      "description": "Vocal distortion with formant filtering",
+      "parameters": [
+        {
+          "label": "Drive",
+          "parameterID": "VocalDist_Drive",
+          "type": "float",
+          "range": {
+            "min": 1.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 2.0,
+          "main": true
+        },
+        {
+          "label": "Tone",
+          "parameterID": "VocalDist_Tone",
+          "type": "float",
+          "range": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "label": "Formant",
+          "parameterID": "VocalDist_Formant",
+          "type": "float",
+          "range": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "label": "FM Amount",
+          "parameterID": "VocalDist_FM",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "label": "Mix",
+          "parameterID": "VocalDist_DryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        }
+      ]
+    },
+    {
+      "name": "VCoder (Vocoder)",
+      "description": "(Placeholder) Vocoder effect using loop track as modulator. Requires a proper vocoder implementation.",
+      "parameters": [
+        {
+          "label": "Loop Track Select",
+          "parameterID": "VCoderLoopTrackSelect",
+          "type": "enum",
+          "values": ["Track 1", "Track 2", "Track 3", "Track 4", "Track 5"],
+          "unit": "",
+          "default": "Track 1",
+          "description": "(Not Implemented) Select loop track as modulator.",
+          "main": true
+        },
+        {
+          "label": "Bands",
+          "parameterID": "VCoderBands",
+          "type": "int",
+          "range": {
+            "min": 8,
+            "max": 32,
+            "step": 1
+          },
+          "unit": "bands",
+          "default": 16,
+          "description": "(Not Implemented) Number of frequency bands for vocoder."
+        },
+        {
+          "label": "Smoothing",
+          "parameterID": "VCoderSmoothing",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "(Not Implemented) Smoothing for modulator envelope."
+        },
+        {
+          "label": "Carrier Source",
+          "parameterID": "VCoderCarrierSource",
+          "type": "enum",
+          "values": ["Input", "Noise", "Synth"],
+          "unit": "",
+          "default": "Input",
+          "description": "(Not Implemented) Source for the carrier signal."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "VCoderDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and vocoded signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Dynamics",
+      "description": "Compressor/limiter for dynamic control",
+      "parameters": [
+        {
+          "label": "Threshold",
+          "parameterID": "Dyn_Threshold",
+          "type": "float",
+          "range": {
+            "min": -60.0,
+            "max": 0.0,
+            "step": 0.1
+          },
+          "default": -12.0,
+          "unit": "dB",
+          "main": true
+        },
+        {
+          "label": "Ratio",
+          "parameterID": "Dyn_Ratio",
+          "type": "float",
+          "range": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "label": "Attack",
+          "parameterID": "Dyn_Attack",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 100.0,
+            "step": 0.1
+          },
+          "default": 10.0,
+          "unit": "ms"
+        },
+        {
+          "label": "Release",
+          "parameterID": "Dyn_Release",
+          "type": "float",
+          "range": {
+            "min": 10.0,
+            "max": 1000.0,
+            "step": 1.0
+          },
+          "default": 100.0,
+          "unit": "ms"
+        },
+        {
+          "label": "Makeup Gain",
+          "parameterID": "Dyn_Gain",
+          "type": "float",
+          "range": {
+            "min": -12.0,
+            "max": 12.0,
+            "step": 0.1
+          },
+          "default": 0.0,
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "EQ",
+      "description": "3-band equalizer with low shelf, mid peak, and high shelf filters",
+      "parameters": [
+        {
+          "label": "Low Gain",
+          "parameterID": "EQ_LowGain",
+          "type": "float",
+          "range": {
+            "min": -24.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "default": 0.0,
+          "unit": "dB"
+        },
+        {
+          "label": "Mid Gain",
+          "parameterID": "EQ_MidGain",
+          "type": "float",
+          "range": {
+            "min": -24.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "default": 0.0,
+          "unit": "dB"
+        },
+        {
+          "label": "High Gain",
+          "parameterID": "EQ_HighGain",
+          "type": "float",
+          "range": {
+            "min": -24.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "default": 0.0,
+          "unit": "dB"
+        },
+        {
+          "label": "Low Freq",
+          "parameterID": "EQ_LowFreq",
+          "type": "float",
+          "range": {
+            "min": 50.0,
+            "max": 500.0,
+            "step": 1.0
+          },
+          "default": 250.0,
+          "unit": "Hz",
+          "main": true
+        },
+        {
+          "label": "Mid Freq",
+          "parameterID": "EQ_MidFreq",
+          "type": "float",
+          "range": {
+            "min": 200.0,
+            "max": 5000.0,
+            "step": 1.0
+          },
+          "default": 1000.0,
+          "unit": "Hz"
+        },
+        {
+          "label": "High Freq",
+          "parameterID": "EQ_HighFreq",
+          "type": "float",
+          "range": {
+            "min": 2000.0,
+            "max": 10000.0,
+            "step": 1.0
+          },
+          "default": 5000.0,
+          "unit": "Hz"
+        },
+        {
+          "label": "Mid Q",
+          "parameterID": "EQ_MidQ",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        }
+      ]
+    },
+    {
+      "name": "Tremolo",
+      "description": "Periodic volume modulation effect.",
+      "parameters": [
+        {
+          "label": "Rate",
+          "parameterID": "TremoloRate",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "unit": "Hz",
+          "default": 5.0,
+          "description": "Modulation rate/frequency.",
+          "main": true
+        },
+        {
+          "label": "Depth",
+          "parameterID": "TremoloDepth",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Modulation depth/intensity."
+        },
+        {
+          "label": "Waveform",
+          "parameterID": "TremoloWaveform",
+          "type": "enum",
+          "values": ["Sine", "Square", "Triangle", "Sawtooth"],
+          "unit": "",
+          "default": "Sine",
+          "description": "Modulation waveform."
+        },
+        {
+          "label": "Stereo Phase",
+          "parameterID": "TremoloStereoPhase",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 180.0,
+            "step": 1.0
+          },
+          "unit": "degrees",
+          "default": 0.0,
+          "description": "Phase difference between left and right channels."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "TremoloDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and tremolo effect.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Slicer",
+      "description": "Rhythmic audio slicing/gating effect.",
+      "parameters": [
+        {
+          "label": "Rate",
+          "parameterID": "SlicerRate",
+          "type": "enum",
+          "values": ["1/32", "1/16", "1/8", "1/4", "1/2", "1 Bar"],
+          "unit": "beats",
+          "default": "1/4",
+          "description": "Slicing rate/speed.",
+          "main": true
+        },
+        {
+          "label": "Duty Cycle",
+          "parameterID": "SlicerDutyCycle",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 0.9,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Ratio of 'on' time to 'off' time."
+        },
+        {
+          "label": "Pattern",
+          "parameterID": "SlicerPattern",
+          "type": "enum",
+          "values": ["Pattern 1", "Pattern 2", "Pattern 3", "Pattern 4"],
+          "unit": "",
+          "default": "Pattern 1",
+          "description": "(Not Implemented) Select from predefined rhythmic patterns."
+        },
+        {
+          "label": "Smoothness",
+          "parameterID": "SlicerSmoothness",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "(Not Implemented) Smoothing for slice edges."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "SlicerDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and sliced signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Delay",
+      "description": "Classic delay effect with feedback and optional filtering.",
+      "parameters": [
+        {
+          "label": "Delay Time",
+          "parameterID": "DelayTime",
+          "type": "float",
+          "range": {
+            "min": 0.01,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "unit": "s",
+          "default": 0.2,
+          "description": "Time between delay repeats.",
+          "main": true
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "DelayFeedback",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.2,
+          "description": "Amount of delayed signal fed back."
+        },
+        {
+          "label": "Filter Type",
+          "parameterID": "DelayFilterType",
+          "type": "enum",
+          "values": ["None", "Low-pass", "High-pass"],
+          "unit": "",
+          "default": "None",
+          "description": "Filter applied to the delayed signal."
+        },
+        {
+          "label": "Filter Cutoff",
+          "parameterID": "DelayFilterCutoff",
+          "type": "float",
+          "range": {
+            "min": 20.0,
+            "max": 20000.0,
+            "step": 1.0
+          },
+          "unit": "Hz",
+          "default": 2000.0,
+          "description": "Cutoff frequency for the delay filter."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "DelayDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and delayed signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Panning Delay",
+      "description": "Stereo delay with panning effect between channels.",
+      "parameters": [
+        {
+          "label": "Base Delay Time",
+          "parameterID": "PanningDelayBaseTime",
+          "type": "float",
+          "range": {
+            "min": 0.01,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "s",
+          "default": 0.1,
+          "description": "Base delay time for both channels.",
+          "main": true
+        },
+        {
+          "label": "Pan Amount",
+          "parameterID": "PanningDelayPanAmount",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Amount of panning difference between channels."
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "PanningDelayFeedback",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.2,
+          "description": "Delay feedback amount."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "PanningDelayDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and panning delay.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Chorus",
+      "description": "Creates a rich chorus effect by duplicating and modulating the audio.",
+      "parameters": [
+        {
+          "label": "Depth",
+          "parameterID": "ChorusDepth",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Modulation depth.",
+          "main": true
+        },
+        {
+          "label": "Rate",
+          "parameterID": "ChorusRate",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 5.0,
+            "step": 0.1
+          },
+          "unit": "Hz",
+          "default": 1.0,
+          "description": "Modulation rate."
+        },
+        {
+          "label": "Delay Time",
+          "parameterID": "ChorusDelayTime",
+          "type": "float",
+          "range": {
+            "min": 5.0,
+            "max": 30.0,
+            "step": 1.0
+          },
+          "unit": "ms",
+          "default": 15.0,
+          "description": "Base delay time for chorus voices."
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "ChorusFeedback",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.2,
+          "description": "Chorus feedback amount."
+        },
+        {
+          "label": "Voices",
+          "parameterID": "ChorusVoices",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 4,
+            "step": 1
+          },
+          "unit": "voices",
+          "default": 2,
+          "description": "Number of chorus voices/stages."
+        },
+        {
+          "label": "Stereo Spread",
+          "parameterID": "ChorusStereoSpread",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.7,
+          "description": "Stereo separation between chorus voices."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "ChorusDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and chorus signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Reverb",
+      "description": "Simulates room acoustics using JUCE's Reverb class.",
+      "parameters": [
+        {
+          "label": "Room Size",
+          "parameterID": "ReverbRoomSize",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Simulated room size.",
+          "main": true
+        },
+        {
+          "label": "Decay Time",
+          "parameterID": "ReverbDecayTime",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 5.0,
+            "step": 0.1
+          },
+          "unit": "s",
+          "default": 1.5,
+          "description": "Reverb decay duration."
+        },
+        {
+          "label": "Damping",
+          "parameterID": "ReverbDamping",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "High-frequency damping."
+        },
+        {
+          "label": "Pre-Delay",
+          "parameterID": "ReverbPreDelay",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "unit": "ms",
+          "default": 20.0,
+          "description": "Delay before reverb onset."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "ReverbDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and reverb signal.",
+          "main": false
+        }
+      ]
+    }
+  ],
+  "track_effects": [
+    {
+      "name": "Track Filter",
+      "description": "Track filter effect (same as input filter) for individual loop tracks.",
+      "parameters": [
+        {
+          "label": "Filter Type",
+          "parameterID": "TrackFilterType",
+          "type": "enum",
+          "values": ["Low-pass", "High-pass", "Band-pass", "Notch"],
+          "unit": "",
+          "default": "Low-pass",
+          "description": "Type of filter to apply.",
+          "main": true
+        },
+        {
+          "label": "Cutoff Freq",
+          "parameterID": "TrackFilterCutoffFreq",
+          "type": "float",
+          "range": {
+            "min": 20.0,
+            "max": 20000.0,
+            "step": 1.0
+          },
+          "unit": "Hz",
+          "default": 1000.0,
+          "description": "Cutoff frequency for LP/HP, center frequency for BP/Notch."
+        },
+        {
+          "label": "Resonance",
+          "parameterID": "TrackFilterResonance",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Resonance/Q factor of the filter."
+        },
+        {
+          "label": "Gain (Band/Notch)",
+          "parameterID": "TrackFilterGain",
+          "type": "float",
+          "range": {
+            "min": -24.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Gain for Band-pass and Notch filters."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "TrackFilterDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and filtered track signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Track Delay",
+      "description": "Simplified delay effect for track processing.",
+      "parameters": [
+        {
+          "label": "Delay Time",
+          "parameterID": "TrackDelayTime",
+          "type": "float",
+          "range": {
+            "min": 0.01,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "unit": "s",
+          "default": 0.2,
+          "description": "Delay time for track echo.",
+          "main": true
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "TrackDelayFeedback",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.2,
+          "description": "Delay feedback for track echo."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "TrackDelayDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and delayed track signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Track Beat Repeat",
+      "description": "Rhythmic beat repeat effect for loop tracks.",
+      "parameters": [
+        {
+          "label": "Repeat Rate",
+          "parameterID": "TrackBeatRepeatRate",
+          "type": "enum",
+          "values": ["1/32", "1/16", "1/8", "1/4", "1/2", "1 Bar"],
+          "unit": "beats",
+          "default": "1/8",
+          "description": "Duration of each repeated segment.",
+          "main": true
+        },
+        {
+          "label": "Repeat Length",
+          "parameterID": "TrackBeatRepeatLength",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 16,
+            "step": 1
+          },
+          "unit": "repeats",
+          "default": 4,
+          "description": "Number of repeats in each burst."
+        },
+        {
+          "label": "Repeat Mode",
+          "parameterID": "TrackBeatRepeatMode",
+          "type": "enum",
+          "values": ["Forward", "Backward", "Saw", "BackAndForth"],
+          "unit": "",
+          "default": "Forward",
+          "description": "Playback direction and pattern of repeats."
+        },
+        {
+          "label": "Gate Time",
+          "parameterID": "TrackBeatRepeatGateTime",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.8,
+          "description": "Duty cycle of the repeat bursts."
+        },
+        {
+          "label": "Pitch Shift",
+          "parameterID": "TrackBeatRepeatPitchShift",
+          "type": "float",
+          "range": {
+            "min": -12.0,
+            "max": 12.0,
+            "step": 1.0
+          },
+          "unit": "semitones",
+          "default": 0.0,
+          "description": "(Not Implemented) Pitch shift applied to each repeat."
+        },
+        {
+          "label": "Fade Out",
+          "parameterID": "TrackBeatRepeatFadeOut",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.7,
+          "description": "Fade out amount for each repeat."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "TrackBeatRepeatDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and beat-repeated track signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "BeatRepeat",
+      "description": "Track Beat Repeat Effect",
+      "parameters": [
+        {
+          "label": "Rate",
+          "parameterID": "TrackBeatRepeatRate",
+          "type": "enum",
+          "values": ["1/16", "1/8", "1/4", "1/2", "1"],
+          "default": "1/8",
+          "description": "Repeat segment duration",
+          "main": true
+        },
+        {
+          "label": "Length",
+          "parameterID": "TrackBeatRepeatLength",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 16,
+            "step": 1
+          },
+          "unit": "count",
+          "default": 4,
+          "description": "Number of repeats per burst"
+        },
+        {
+          "label": "Mode",
+          "parameterID": "TrackBeatRepeatMode",
+          "type": "enum",
+          "values": ["Forward", "Backward", "Saw", "BackForth"],
+          "default": "Forward",
+          "description": "Repeat playback mode"
+        },
+        {
+          "label": "Gate",
+          "parameterID": "TrackBeatRepeatGateTime",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.8,
+          "description": "Repeat burst gate time"
+        },
+        {
+          "label": "FadeOut",
+          "parameterID": "TrackBeatRepeatFadeOut",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.7,
+          "description": "Fade-out amount for each repeat"
+        },
+        {
+          "label": "Mix",
+          "parameterID": "TrackBeatRepeatDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "%",
+          "default": 1.0,
+          "description": "Dry/Wet mix"
+        }
+      ]
+    },
+    {
+      "name": "Track Vinyl Flick",
+      "description": "Simulates vinyl scratch effects for loop tracks.",
+      "parameters": [
+        {
+          "label": "Scratch Speed",
+          "parameterID": "TrackVinylFlickSpeed",
+          "type": "float",
+          "range": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Speed of the virtual vinyl scratch.",
+          "main": true
+        },
+        {
+          "label": "Scratch Depth",
+          "parameterID": "TrackVinylFlickDepth",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.7,
+          "description": "Intensity/depth of the scratch effect."
+        },
+        {
+          "label": "Start Trigger",
+          "parameterID": "TrackVinylFlickTrigger",
+          "type": "boolean",
+          "unit": "",
+          "default": false,
+          "description": "Trigger button to initiate a scratch event."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "TrackVinylFlickDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and vinyl flick effect.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "BeatRepeat",
+      "description": "Beat repeater effect",
+      "parameters": [
+        {
+          "label": "Rate",
+          "parameterID": "BeatRepeat_Rate",
+          "type": "enum",
+          "values": ["1/1", "1/2", "1/4", "1/8", "1/16", "1/32"],
+          "default": "1/4",
+          "main": true
+        },
+        {
+          "label": "Mix",
+          "parameterID": "BeatRepeat_Mix",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "BeatRepeat_Feedback",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 0.95,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "label": "Filter",
+          "parameterID": "BeatRepeat_Filter",
+          "type": "float",
+          "range": {
+            "min": 200.0,
+            "max": 8000.0,
+            "step": 1.0
+          },
+          "default": 4000.0,
+          "unit": "Hz"
+        }
+      ]
+    }
+  ]
+}

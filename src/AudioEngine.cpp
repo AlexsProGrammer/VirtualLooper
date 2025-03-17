@@ -15,6 +15,12 @@
 #include "LoopTrack.h"
 #include "EffectsProcessor.h"
 #include <array>
+// #include "Effects/Input/DynamicsEffect.h"
+// #include "Effects/Input/EQEffect.h"
+// #include "Effects/Input/VocalDistortionEffect.h"
+// #include "Effects/Input/VCoderEffect.h"
+#include "Effects/Input/GranularDelayEffect.h"
+#include "Effects/Track/TrackBeatRepeatEffect.h"
 
 //==============================================================================
 AudioEngine::AudioEngine()
@@ -30,7 +36,9 @@ AudioEngine::AudioEngine()
       currentInputLevel(0.0f),
       inputLevelSmoothing(0.0f),
       currentOutputLevel(0.0f),
-      outputLevelSmoothing(0.0f)
+      outputLevelSmoothing(0.0f),
+      // Create an APVTS undo manager if needed, otherwise just pass nullptr
+      effectsAPVTS(*this, nullptr, "EffectsParameters", createParameterLayout())
 {
     // Create a temporary settings manager to get default settings
     SettingsManager settingsManager;
@@ -41,6 +49,9 @@ AudioEngine::AudioEngine()
     inputGain = settingsManager.getDefaultInputGain();
     metronomeActive = settingsManager.getDefaultMetronomeEnabled();
     metronomeVolume = settingsManager.getDefaultMetronomeVolume();
+    
+    // Initialize input effects processor
+    inputEffects = std::make_unique<EffectsProcessor>(effectsAPVTS);
     
     // Initialize loop tracks with settings loaded from the settings manager
     for (int i = 0; i < NUM_TRACKS; ++i)
@@ -61,11 +72,10 @@ AudioEngine::AudioEngine()
         
         // Explicitly call clear() to ensure proper initialization
         loopTracks[i]->clear();
+        
+        // Initialize track effects processor
+        trackEffects[i] = std::make_unique<EffectsProcessor>(effectsAPVTS);
     }
-
-    // Initialize trackEffects
-    for (int i = 0; i < NUM_TRACKS; ++i)
-        trackEffects[i] = std::make_unique<EffectsProcessor>();
 }
 
 AudioEngine::~AudioEngine()
@@ -76,8 +86,170 @@ AudioEngine::~AudioEngine()
 // Initialize debug logging flag
 bool AudioEngine::enableDebugLogging = true;
 
+// Add a ParameterLayout creation method for the new effects
+juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameterLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+    // Parameters for DynamicsEffect
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "Dyn_Threshold", 
+        "Threshold", 
+        juce::NormalisableRange<float>(-60.0f, 0.0f, 0.1f), 
+        -12.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "Dyn_Ratio", 
+        "Ratio", 
+        juce::NormalisableRange<float>(1.0f, 20.0f, 0.1f), 
+        4.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "Dyn_Attack", 
+        "Attack", 
+        juce::NormalisableRange<float>(0.1f, 100.0f, 0.1f, 0.5f), 
+        10.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "Dyn_Release", 
+        "Release", 
+        juce::NormalisableRange<float>(10.0f, 1000.0f, 1.0f, 0.5f), 
+        100.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "Dyn_Gain", 
+        "Makeup Gain", 
+        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 
+        0.0f));
+
+    // Add parameters for EQEffect
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_LowGain", 
+        "Low Gain", 
+        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 
+        0.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_MidGain", 
+        "Mid Gain", 
+        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 
+        0.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_HighGain", 
+        "High Gain", 
+        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 
+        0.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_LowFreq", 
+        "Low Freq", 
+        juce::NormalisableRange<float>(20.0f, 500.0f, 1.0f, 0.3f), 
+        250.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_MidFreq", 
+        "Mid Freq", 
+        juce::NormalisableRange<float>(200.0f, 5000.0f, 1.0f, 0.3f), 
+        1000.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_HighFreq", 
+        "High Freq", 
+        juce::NormalisableRange<float>(2000.0f, 20000.0f, 1.0f, 0.3f), 
+        5000.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_MidQ", 
+        "Mid Q", 
+        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
+        1.0f));
+
+    // Parameters for GranularDelayEffect
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_DelayTime", 
+        "Delay Time", 
+        juce::NormalisableRange<float>(0.01f, 2.0f, 0.01f), 
+        0.3f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_GrainSize", 
+        "Grain Size", 
+        juce::NormalisableRange<float>(0.001f, 0.1f, 0.001f), 
+        0.02f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_GrainDensity", 
+        "Grain Density", 
+        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
+        2.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_Feedback", 
+        "Feedback", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "GranDelay_FilterType", 
+        "Filter Type", 
+        juce::StringArray {"LowPass", "HighPass", "BandPass", "Notch"}, 
+        0));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_FilterCutoff", 
+        "Filter Cutoff", 
+        juce::NormalisableRange<float>(20.0f, 20000.0f, 1.0f, 0.3f), 
+        2000.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_FilterResonance", 
+        "Filter Resonance", 
+        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
+        1.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_DryWet", 
+        "Dry/Wet Mix", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+    
+    // Add parameters for VocalDistortionEffect
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "VocalDist_Drive", 
+        "Drive", 
+        juce::NormalisableRange<float>(1.0f, 10.0f, 0.1f), 
+        2.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "VocalDist_Tone", 
+        "Tone", 
+        juce::NormalisableRange<float>(-1.0f, 1.0f, 0.01f), 
+        0.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "VocalDist_Formant", 
+        "Formant", 
+        juce::NormalisableRange<float>(-1.0f, 1.0f, 0.01f), 
+        0.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "VocalDist_FM", 
+        "FM Amount", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "VocalDist_DryWet", 
+        "Mix", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+
+    return layout;
+}
+
 //==============================================================================
-void AudioEngine::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
+void AudioEngine::prepareToPlay(double sampleRate, int samplesPerBlockExpected) 
 {
     currentSampleRate = sampleRate;
     currentBlockSize = samplesPerBlockExpected;
@@ -89,15 +261,21 @@ void AudioEngine::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
     generateMetronomeSamples();
     
     // Prepare each loop track
-    for (auto& track : loopTracks)
+    for (int i = 0; i < NUM_TRACKS; ++i)
     {
-        track->prepareToPlay(samplesPerBlockExpected, sampleRate);
+        if (loopTracks[i] != nullptr)
+            loopTracks[i]->prepareToPlay(samplesPerBlockExpected, sampleRate);
     }
     
     // Prepare effects processors
-    inputEffects.prepareToPlay(samplesPerBlockExpected, sampleRate);
-    for (auto& fx : trackEffects)
-        fx->prepareToPlay(samplesPerBlockExpected, sampleRate);
+    if (inputEffects != nullptr)
+        inputEffects->prepareToPlay(samplesPerBlockExpected, sampleRate);
+    
+    for (int i = 0; i < NUM_TRACKS; ++i)
+    {
+        if (trackEffects[i] != nullptr)
+            trackEffects[i]->prepareToPlay(samplesPerBlockExpected, sampleRate);
+    }
     
     // Reset sample position
     samplePosition = 0;
@@ -196,7 +374,8 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
         juce::Logger::writeToLog("Input buffer after copy: " + juce::String(inputLevel));
 
     // Process input buffer through input effects
-    inputEffects.process(inputBuffer);
+    if (inputEffects != nullptr)
+        inputEffects->process(inputBuffer);
 
     // Debug log post-effect input level
     const float postEffectLevel = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
@@ -251,7 +430,8 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
             loopTracks[trackIndex]->processPlayback(trackBuffer, bufferToFill.numSamples);
 
             // Apply track effects
-            trackEffects[trackIndex]->process(trackBuffer);
+            if (trackEffects[trackIndex] != nullptr)
+                trackEffects[trackIndex]->process(trackBuffer);
 
             // Mix track into output buffer
             for (int ch = 0; ch < outputBuffer.getNumChannels(); ++ch)
@@ -334,15 +514,21 @@ void AudioEngine::processMetronome(juce::AudioBuffer<float>& buffer, int numSamp
 void AudioEngine::releaseResources()
 {
     // Release resources for loop tracks
-    for (auto& track : loopTracks)
+    for (int i = 0; i < NUM_TRACKS; ++i)
     {
-        track->releaseResources();
+        if (loopTracks[i] != nullptr)
+            loopTracks[i]->releaseResources();
     }
     
     // Release resources for effects processors
-    inputEffects.releaseResources();
-    for (auto& fx : trackEffects)
-        fx->releaseResources();
+    if (inputEffects != nullptr)
+        inputEffects->releaseResources();
+    
+    for (int i = 0; i < NUM_TRACKS; ++i)
+    {
+        if (trackEffects[i] != nullptr)
+            trackEffects[i]->releaseResources();
+    }
 }
 
 //==============================================================================
@@ -575,22 +761,27 @@ float AudioEngine::getInputGain() const
 }
 
 //==============================================================================
-void AudioEngine::enableInputEffect(EffectType effect, bool enable)
+void AudioEngine::enableInputEffect(VLEffectType effect, bool enable)
 {
-    inputEffects.enableEffect(effect, enable);
+    if (inputEffects != nullptr)
+        inputEffects->enableEffect(effect, enable);
 }
 
-bool AudioEngine::isInputEffectEnabled(EffectType effect) const
+bool AudioEngine::isInputEffectEnabled(VLEffectType effect) const
 {
-    return inputEffects.isEffectEnabled(effect);
+    if (inputEffects != nullptr)
+        return inputEffects->isEffectEnabled(effect);
+    return false;
 }
 
-float AudioEngine::getInputEffectParameter(EffectType effect, int paramIndex) const
+float AudioEngine::getInputEffectParameter(VLEffectType effect, int paramIndex) const
 {
-    return inputEffects.getEffectParameter(effect, paramIndex);
+    if (inputEffects != nullptr)
+        return inputEffects->getEffectParameter(effect, paramIndex);
+    return 0.0f;
 }
 
-float AudioEngine::getTrackEffectParameter(int trackIndex, EffectType effect, int paramIndex) const
+float AudioEngine::getTrackEffectParameter(int trackIndex, VLEffectType effect, int paramIndex) const
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
     {
@@ -600,18 +791,26 @@ float AudioEngine::getTrackEffectParameter(int trackIndex, EffectType effect, in
 }
 
 // Fix setEffectParameter for the trackEffects array
-void AudioEngine::setEffectParameter(EffectType effect, bool isInputEffect, int paramIndex, float value)
+void AudioEngine::setEffectParameter(VLEffectType effect, bool isInputEffect, int paramIndex, float value)
 {
     if (isInputEffect)
-        inputEffects.setEffectParameter(effect, paramIndex, value);
+    {
+        if (inputEffects != nullptr)
+            inputEffects->setEffectParameter(effect, paramIndex, value);
+    }
     else
-        for (auto& fx : trackEffects) // Apply to each effect processor in the array
-            fx->setEffectParameter(effect, paramIndex, value);
+    {
+        for (int i = 0; i < NUM_TRACKS; ++i)
+        {
+            if (trackEffects[i] != nullptr)
+                trackEffects[i]->setEffectParameter(effect, paramIndex, value);
+        }
+    }
 }
 
 // Add these methods to implement per-track effect control
 
-void AudioEngine::enableTrackEffect(int trackIndex, EffectType effect, bool enable)
+void AudioEngine::enableTrackEffect(int trackIndex, VLEffectType effect, bool enable)
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
     {
@@ -619,7 +818,7 @@ void AudioEngine::enableTrackEffect(int trackIndex, EffectType effect, bool enab
     }
 }
 
-bool AudioEngine::isTrackEffectEnabled(int trackIndex, EffectType effect) const
+bool AudioEngine::isTrackEffectEnabled(int trackIndex, VLEffectType effect) const
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
     {
@@ -628,11 +827,33 @@ bool AudioEngine::isTrackEffectEnabled(int trackIndex, EffectType effect) const
     return false;
 }
 
-void AudioEngine::setTrackEffectParameter(int trackIndex, EffectType effect, int paramIndex, float value)
+void AudioEngine::setTrackEffectParameter(int trackIndex, VLEffectType effect, int paramIndex, float value)
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
     {
         loopTracks[trackIndex]->setEffectParameter(effect, paramIndex, value); // Corrected method call
+    }
+}
+
+// Add methods to enable/disable the specific effects we're focusing on
+void AudioEngine::enableInputEffect(const juce::String& effectName, bool enable)
+{
+    if (inputEffects != nullptr)
+        inputEffects->enableNamedEffect(effectName, enable);
+    
+    // Debug log
+    juce::Logger::writeToLog("Input effect " + effectName + (enable ? " enabled" : " disabled"));
+}
+
+void AudioEngine::enableTrackEffect(int trackIndex, const juce::String& effectName, bool enable)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS && trackEffects[trackIndex] != nullptr)
+    {
+        trackEffects[trackIndex]->enableNamedEffect(effectName, enable);
+        
+        // Debug log
+        juce::Logger::writeToLog("Track " + juce::String(trackIndex) + " effect " + 
+                             effectName + (enable ? " enabled" : " disabled"));
     }
 }
 
@@ -834,7 +1055,8 @@ bool AudioEngine::hasContent(int trackIndex) const
 //==============================================================================
 void AudioEngine::processInputEffects(juce::AudioBuffer<float>& buffer)
 {
-    inputEffects.process(buffer);
+    if (inputEffects != nullptr)
+        inputEffects->process(buffer);
 }
 
 void AudioEngine::updateTracks()
@@ -861,7 +1083,8 @@ void AudioEngine::saveState(juce::XmlElement* xml) const
     
     // Save input effects
     auto* inputEffectsXml = xml->createNewChildElement("InputEffects");
-    inputEffects.saveToXml(inputEffectsXml);
+    if (inputEffects != nullptr)
+        inputEffects->saveToXml(inputEffectsXml);
     
     // Save tracks
     auto* tracksXml = xml->createNewChildElement("Tracks");
@@ -876,7 +1099,7 @@ void AudioEngine::saveState(juce::XmlElement* xml) const
 void AudioEngine::loadState(const juce::XmlElement* xml)
 {
     if (xml == nullptr)
-	return;
+        return;
         
     // Load global settings
     mainVolume = static_cast<float>(xml->getDoubleAttribute("mainVolume", 0.75));
@@ -888,7 +1111,8 @@ void AudioEngine::loadState(const juce::XmlElement* xml)
     // Load input effects
     if (auto* inputEffectsXml = xml->getChildByName("InputEffects"))
     {
-        inputEffects.loadFromXml(inputEffectsXml);
+        if (inputEffects != nullptr)
+            inputEffects->loadFromXml(inputEffectsXml);
     }
     
     // Load tracks - modern XML iteration
@@ -930,4 +1154,37 @@ bool AudioEngine::canUndoTrack(int trackIndex) const
         return loopTracks[trackIndex]->canUndo();
     }
     return false;
+}
+
+// Add the missing processBlock implementation
+
+void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+{
+    // Just pass through audio for now - our real processing happens in getNextAudioBlock
+    juce::ignoreUnused(midiMessages);
+    
+    // Optional: Process input effects if needed
+    if (inputEffects != nullptr)
+        inputEffects->process(buffer);
+    
+    // Just process each track effect on the buffer
+    for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
+    {
+        if (trackEffects[trackIndex] != nullptr)
+            trackEffects[trackIndex]->process(buffer);
+    }
+}
+
+// Add the missing getTrackRealAudioLevel implementation
+float AudioEngine::getTrackRealAudioLevel(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS && loopTracks[trackIndex] != nullptr)
+    {
+        // If you have a method in LoopTrack to get the current audio level
+        // return loopTracks[trackIndex]->getCurrentLevel();
+        
+        // Otherwise, return a reasonable default
+        return isTrackPlaying(trackIndex) ? 0.5f : 0.0f; 
+    }
+    return 0.0f;
 }

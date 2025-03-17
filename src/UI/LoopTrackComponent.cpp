@@ -11,7 +11,7 @@
 */
 
 #include "LoopTrackComponent.h"
-#include "EffectsPanel.h"
+#include "MenuStateManager.h"
 
 // Initialize the static vector to store all track components
 std::vector<LoopTrackComponent*> LoopTrackComponent::allTracks;
@@ -20,17 +20,24 @@ std::vector<LoopTrackComponent*> LoopTrackComponent::allTracks;
 class RoundButtonLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
-    void drawButtonBackground (juce::Graphics& g, juce::Button& button,
-                               const juce::Colour& backgroundColour, bool isMouseOverButton, bool isButtonDown) override
+    void drawButtonBackground(juce::Graphics& g, juce::Button& button,
+                             const juce::Colour& backgroundColour, 
+                             bool /* isMouseOverButton */, 
+                             bool /* isButtonDown */) override
     {
-        auto bounds = button.getLocalBounds().toFloat();
-        float radius = bounds.getWidth() * 0.5f;
-        // Draw a filled circle for the button background
-        g.setColour(backgroundColour);
-        g.fillEllipse(bounds);
-        // Optionally draw an outline
-        g.setColour(backgroundColour.darker());
-        g.drawEllipse(bounds, 1.0f);
+        // Use button's internal state instead of the parameters
+        bool isOver = button.isOver();
+        bool isDown = button.isDown();
+        
+        float brightnessOffset = isDown ? -0.1f : (isOver ? 0.1f : 0.0f);
+        auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
+        auto buttonColor = backgroundColour.brighter(brightnessOffset);
+        
+        g.setColour(buttonColor);
+        g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
+        
+        g.setColour(buttonColor.darker());
+        g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, 1.0f);
     }
 };
 // Declare a static instance to be used by all LoopTrackComponents (lifetime managed by JUCE)
@@ -58,7 +65,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
       isEditButtonBeingHeld(false),
       isSelected(false),
       isCompatible(true),  // Start all tracks as compatible
-      effectsPanel(nullptr),
+      menuManager(nullptr),
       lastLoopButtonClickTime(0),
       isManualStateChange(false),
       stateChangeProtectionCount(0)
@@ -176,7 +183,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
       isEditButtonBeingHeld(false),
       isSelected(false),
       isCompatible(true),  // Start all tracks as compatible
-      effectsPanel(nullptr),
+      menuManager(nullptr),
       lastLoopButtonClickTime(0),
       isManualStateChange(false),
       stateChangeProtectionCount(0)
@@ -665,7 +672,7 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
                 setSelected(false);
                 // Update multi-selection state for other tracks
                 updateMultiSelection(this, false);
-                // Update effects panel with selected tracks
+                // Update menu manager with selected tracks
                 updateSelectionState();
                 // Force immediate compatibility check
                 refreshAllTrackCompatiblity();
@@ -693,7 +700,7 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
                     setSelected(true);
                     // Update multi-selection state for other tracks
                     updateMultiSelection(this, true);
-                    // Update effects panel with selected tracks
+                    // Update menu manager with selected tracks
                     updateSelectionState();
                     // Force immediate compatibility check
                     refreshAllTrackCompatiblity();
@@ -997,8 +1004,9 @@ void LoopTrackComponent::updateFromAudioEngine()
     std::vector<float> oldParameterValues;
     
     // Store effect states for comparison
-    for (int i = 0; i < static_cast<int>(EffectType::Count); ++i) {
-        auto type = static_cast<EffectType>(i);
+    for (int i = 0; i < static_cast<int>(6); ++i)  // Assuming 6 effect types as shown earlier
+    {
+        auto type = static_cast<VLEffectType>(i);
         oldEnabledStates.push_back(audioEngine.isTrackEffectEnabled(trackIndex, type));
         
         for (int p = 0; p < 4; p++) {
@@ -1020,8 +1028,9 @@ void LoopTrackComponent::updateFromAudioEngine()
     // Check if effect states changed
     bool effectsChanged = false;
     
-    for (int i = 0; i < static_cast<int>(EffectType::Count); ++i) {
-        auto type = static_cast<EffectType>(i);
+    for (int i = 0; i < static_cast<int>(6); ++i)  // Assuming 6 effect types as shown earlier
+    {
+        auto type = static_cast<VLEffectType>(i);
         bool newEnabled = audioEngine.isTrackEffectEnabled(trackIndex, type);
         
         if (newEnabled != oldEnabledStates[i]) {
@@ -1039,7 +1048,7 @@ void LoopTrackComponent::updateFromAudioEngine()
             }
             
             // Check additional parameters for certain effects
-            if (type == EffectType::Reverb) {
+            if (type == static_cast<VLEffectType>(0)) { // Reverb
                 for (int p = 1; p <= 3; p++) {
                     newValue = audioEngine.getTrackEffectParameter(trackIndex, type, p);
                     if (std::abs(newValue - oldParameterValues[baseIdx + p]) > 0.001f) {
@@ -1048,7 +1057,7 @@ void LoopTrackComponent::updateFromAudioEngine()
                     }
                 }
             }
-            else if (type == EffectType::Delay) {
+            else if (type == static_cast<VLEffectType>(1)) { // Delay
                 newValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1); // Feedback
                 if (std::abs(newValue - oldParameterValues[baseIdx + 1]) > 0.001f) {
                     effectsChanged = true;
@@ -1212,9 +1221,16 @@ bool LoopTrackComponent::isTrackSelected() const
     return isSelected;
 }
 
-void LoopTrackComponent::setEffectsPanel(EffectsPanel* panel)
+void LoopTrackComponent::setMenuStateManager(MenuStateManager* manager)
 {
-    effectsPanel = panel;
+    menuManager = manager;
+    
+    // If now connected to menu manager, update states
+    if (menuManager != nullptr)
+    {
+        // Update the state in the menu manager
+        updateSelectionState();
+    }
 }
 
 //==============================================================================
@@ -1240,9 +1256,9 @@ void LoopTrackComponent::updateMultiSelection(LoopTrackComponent* primaryTrack, 
             for (auto* track : allTracks)
                 track->setCompatible(false);
 
-            // Clear selection in the effects panel
-            if (primaryTrack->effectsPanel != nullptr)
-                primaryTrack->effectsPanel->clearTrackSelection();
+            // Clear selection in the menu manager
+            if (primaryTrack->menuManager != nullptr)
+                primaryTrack->menuManager->clearTrackSelection();
         }
         else
         {
@@ -1267,15 +1283,18 @@ void LoopTrackComponent::updateMultiSelection(LoopTrackComponent* primaryTrack, 
 bool LoopTrackComponent::areEffectsCompatibleWith(const LoopTrackComponent* otherTrack) const
 {
     if (!otherTrack || otherTrack == this)
-        return false;
+        return true;
+        
+    // Rename the local variable to avoid hiding the class member
+    bool tracksAreCompatible = true;
     
     // For all tracks (empty or with content), perform the exact same effect checks
     // This ensures consistent selection behavior regardless of track content state
     
     // Simply compare all effect states and parameters
-    for (int i = 0; i < static_cast<int>(EffectType::Count); ++i)
+    for (int i = 0; i < static_cast<int>(6); ++i)  // Assuming 6 effect types as shown earlier
     {
-        auto type = static_cast<EffectType>(i);
+        auto type = static_cast<VLEffectType>(i);
         
         bool thisEnabled = audioEngine.isTrackEffectEnabled(trackIndex, type);
         bool otherEnabled = audioEngine.isTrackEffectEnabled(otherTrack->trackIndex, type);
@@ -1297,7 +1316,7 @@ bool LoopTrackComponent::areEffectsCompatibleWith(const LoopTrackComponent* othe
             
             // For effects with multiple parameters, check all of them
             // For Reverb, also check room size, damping, width
-            if (type == EffectType::Reverb) {
+            if (type == static_cast<VLEffectType>(0)) { // Reverb
                 for (int param = 1; param <= 3; param++) {
                     thisValue = audioEngine.getTrackEffectParameter(trackIndex, type, param);
                     otherValue = audioEngine.getTrackEffectParameter(otherTrack->trackIndex, type, param);
@@ -1307,7 +1326,7 @@ bool LoopTrackComponent::areEffectsCompatibleWith(const LoopTrackComponent* othe
                 }
             }
             // For Delay, also check feedback
-            else if (type == EffectType::Delay) {
+            else if (type == static_cast<VLEffectType>(1)) { // Delay
                 thisValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1); // Feedback
                 otherValue = audioEngine.getTrackEffectParameter(otherTrack->trackIndex, type, 1);
                 
@@ -1361,8 +1380,8 @@ void LoopTrackComponent::toggleSelected()
     // Update compatibility status
     isCompatible = trackCompatible;
     
-    // Update effects panel selection
-    if (effectsPanel != nullptr)
+    // Update menu manager selection
+    if (menuManager != nullptr)
     {
         std::vector<int> selectedIndices;
         for (auto track : allTracks)
@@ -1370,7 +1389,7 @@ void LoopTrackComponent::toggleSelected()
             if (track->isSelected)
                 selectedIndices.push_back(track->trackIndex);
         }
-        effectsPanel->setSelectedTracks(selectedIndices);
+        menuManager->setSelectedTracks(selectedIndices);
     }
     
     repaint();
@@ -1379,8 +1398,8 @@ void LoopTrackComponent::toggleSelected()
 //==============================================================================
 void LoopTrackComponent::updateSelectionState()
 {
-    // Update effects panel with selection
-    if (effectsPanel != nullptr)
+    // Update menu manager with selection
+    if (menuManager != nullptr)
     {
         // Gather all selected track indices
         std::vector<int> selectedIndices;
@@ -1393,8 +1412,8 @@ void LoopTrackComponent::updateSelectionState()
             }
         }
         
-        // Update the effects panel with selection
-        effectsPanel->setSelectedTracks(selectedIndices);
+        // Update the menu manager with selection
+        menuManager->setSelectedTracks(selectedIndices);
         
         // Force a refresh of track compatibility after selection changes
         refreshAllTrackCompatiblity();
@@ -1744,8 +1763,9 @@ void LoopTrackComponent::updateEffectsState()
     // Just check if effect states changed
     bool effectsChanged = false;
     
-    for (int i = 0; i < static_cast<int>(EffectType::Count); ++i) {
-        auto type = static_cast<EffectType>(i);
+    for (int i = 0; i < static_cast<int>(6); ++i)  // Assuming 6 effect types as shown earlier
+    {
+        auto type = static_cast<VLEffectType>(i);
         
         // Check if effect enabled state changed
         bool newEnabled = audioEngine.isTrackEffectEnabled(trackIndex, type);
@@ -1756,13 +1776,13 @@ void LoopTrackComponent::updateEffectsState()
             float newValue = audioEngine.getTrackEffectParameter(trackIndex, type, 0);
             
             // For multiple parameter effects, check other relevant parameters
-            if (type == EffectType::Reverb) {
+            if (type == static_cast<VLEffectType>(0)) { // Reverb
                 for (int p = 1; p <= 3; p++) {
                     float paramValue = audioEngine.getTrackEffectParameter(trackIndex, type, p);
                     // Just fetch value for monitoring
                 }
             }
-            else if (type == EffectType::Delay) {
+            else if (type == static_cast<VLEffectType>(1)) { // Delay
                 float feedbackValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1);
                 // Just fetch value for monitoring
             }

@@ -18,8 +18,8 @@
 #include "../SettingsManager.h"
 #include "AdvancedAudioVisualizerComponent.h" // Make sure this include is present
 
-// Forward declaration
-class EffectsPanel;
+// Replace EffectsPanel forward declaration with MenuStateManager
+class MenuStateManager;
 
 //==============================================================================
 /**
@@ -77,7 +77,7 @@ public:
     void setSelected(bool selected);
     void setCompatible(bool compatible);
     bool isTrackSelected() const;
-    void setEffectsPanel(EffectsPanel* panel);
+    void setMenuStateManager(MenuStateManager* manager);
     void toggleSelected();
     
     //==============================================================================
@@ -166,8 +166,8 @@ private:
     bool isCompatible;
 
     //==============================================================================
-    // Effects panel reference (weak reference - not owned by this component)
-    EffectsPanel* effectsPanel;
+    // Menu state manager reference (weak reference - not owned by this component)
+    MenuStateManager* menuManager;
     
     //==============================================================================
     // Static track selection management

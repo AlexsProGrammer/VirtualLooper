@@ -85,6 +85,19 @@ public:
     // Apply settings after settings window closes
     void applySettings();
 
+    // Add a method to connect the menu state manager to loop tracks
+    void connectMenuStateManagerToTracks()
+    {
+        // Connect MenuStateManager to all loop tracks
+        for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+        {
+            if (loopTracks[i] != nullptr)
+            {
+                loopTracks[i]->setMenuStateManager(&menuState);
+            }
+        }
+    }
+
 private:
     // Method to create the menu bar
     void createMenuBar();

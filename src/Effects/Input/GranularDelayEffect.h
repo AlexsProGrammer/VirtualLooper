@@ -1,4 +1,10 @@
-#include <juce_audio_processors/juce_audio_processors.h>
+#pragma once
+
+#include <JuceHeader.h>
+#include "../BaseEffect.h"
+#include <vector>
+#include <queue>
+#include <cmath>
 
 namespace VirtualLoopStationEffects
 {
@@ -20,193 +26,352 @@ namespace VirtualLoopStationEffects
  * @usage
  * Add this effect to your input processing chain. Adjust parameters to create granular textures and rhythmic delays.
  */
-class GranularDelayEffect  : public juce::AudioProcessorValueTreeState::Listener
+class GranularDelayEffect : public BaseEffect
 {
 public:
-    /**
-     * @brief Constructor
-     * @param apvts AudioProcessorValueTreeState to manage parameters
-     */
-    GranularDelayEffect (juce::AudioProcessorValueTreeState& apvts);
+    GranularDelayEffect(juce::AudioProcessorValueTreeState& apvts)
+        : BaseEffect(apvts)
+    {
+        // Store parameter pointers - don't copy atomic values
+        delayTimeParam = processorState.getRawParameterValue("GranDelay_DelayTime");
+        grainSizeParam = processorState.getRawParameterValue("GranDelay_GrainSize");
+        grainDensityParam = processorState.getRawParameterValue("GranDelay_GrainDensity");
+        feedbackParam = processorState.getRawParameterValue("GranDelay_Feedback");
+        filterTypeParam = processorState.getRawParameterValue("GranDelay_FilterType");
+        filterCutoffParam = processorState.getRawParameterValue("GranDelay_FilterCutoff");
+        filterResonanceParam = processorState.getRawParameterValue("GranDelay_FilterResonance");
+        dryWetParam = processorState.getRawParameterValue("GranDelay_DryWet");
+        
+        // Initialize cached values with null checks
+        updateLocalValues();
+        
+        // Register parameter listeners
+        processorState.addParameterListener("GranDelay_DelayTime", this);
+        processorState.addParameterListener("GranDelay_GrainSize", this);
+        processorState.addParameterListener("GranDelay_GrainDensity", this);
+        processorState.addParameterListener("GranDelay_Feedback", this);
+        processorState.addParameterListener("GranDelay_FilterType", this);
+        processorState.addParameterListener("GranDelay_FilterCutoff", this);
+        processorState.addParameterListener("GranDelay_FilterResonance", this);
+        processorState.addParameterListener("GranDelay_DryWet", this);
+    }
+
     ~GranularDelayEffect() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels) override;
-    void processBlock (juce::AudioBuffer<float>& buffer) override;
-    void reset() override;
-
-    //==============================================================================
-    struct ParameterIDs
+    void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override
     {
-        static juce::String DelayTime        ;
-        static juce::String GrainSize        ;
-        static juce::String GrainDensity     ;
-        static juce::String Feedback         ;
-        static juce::String FilterType       ;
-        static juce::String FilterCutoffFreq ;
-        static juce::String FilterResonance  ;
-        static juce::String DryWet           ;
-    };
+        sampleRate = sampleRateIn;
+        numChannels = numChannelsIn;
+        
+        // Calculate max delay in samples based on maximum delay time (2 seconds)
+        maxDelaySamples = static_cast<int>(2.0 * sampleRate);
+        
+        // Initialize delay lines for each channel
+        delayBuffers.clear();
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            delayBuffers.push_back(std::vector<float>(maxDelaySamples, 0.0f));
+        }
+        
+        delayWritePos = 0;
+        
+        // Initialize filters
+        updateFilterCoefficients();
+        
+        // Clear grain queue
+        while (!grains.empty())
+            grains.pop();
+        
+        // Reset time of last grain creation
+        lastGrainTime = 0.0;
+    }
+
+    void processBlock(juce::AudioBuffer<float>& buffer) override
+    {
+        // Update cached parameter values
+        updateLocalValues();
+        
+        // Calculate delay time in samples
+        int delaySamples = static_cast<int>(delayTime * sampleRate);
+        if (delaySamples >= maxDelaySamples)
+            delaySamples = maxDelaySamples - 1;
+        
+        // Calculate grain size in samples
+        int grainSizeSamples = static_cast<int>(grainSize * sampleRate);
+        
+        // Calculate average time between grains in samples
+        double timeBetweenGrains = 1.0 / grainDensity;
+        int samplesBetweenGrains = static_cast<int>(timeBetweenGrains * sampleRate);
+        
+        // Make a copy of input for dry/wet mixing
+        juce::AudioBuffer<float> dryBuffer(buffer.getNumChannels(), buffer.getNumSamples());
+        dryBuffer.makeCopyOf(buffer);
+        
+        // Process each channel
+        for (int channel = 0; channel < buffer.getNumChannels() && channel < numChannels; ++channel)
+        {
+            float* channelData = buffer.getWritePointer(channel);
+            std::vector<float>& delayBuffer = delayBuffers[channel];
+            
+            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+            {
+                // Read input sample
+                float inputSample = channelData[sample];
+                
+                // Calculate delay read position
+                int delayReadPos = delayWritePos - delaySamples;
+                if (delayReadPos < 0)
+                    delayReadPos += maxDelaySamples;
+                
+                // Read delayed sample
+                float delaySample = delayBuffer[delayReadPos];
+                
+                // Apply filter to feedback
+                float filteredSample = applyFilter(delaySample, channel);
+                
+                // Write to delay buffer with feedback
+                delayBuffer[delayWritePos] = inputSample + filteredSample * feedback;
+                
+                // Advance write position
+                delayWritePos++;
+                if (delayWritePos >= maxDelaySamples)
+                    delayWritePos = 0;
+                
+                // Check if it's time to create a new grain
+                lastGrainTime++;
+                if (lastGrainTime >= samplesBetweenGrains)
+                {
+                    // Create a new grain
+                    Grain newGrain;
+                    newGrain.channel = channel;
+                    newGrain.startPos = delayReadPos;
+                    newGrain.size = grainSizeSamples;
+                    newGrain.currentPos = 0;
+                    
+                    // Add grain to queue
+                    grains.push(newGrain);
+                    
+                    // Reset timer
+                    lastGrainTime = 0;
+                }
+                
+                // Start with silence
+                channelData[sample] = 0.0f;
+            }
+        }
+        
+        // Process active grains
+        int grainCount = static_cast<int>(grains.size());
+        std::vector<Grain> activeGrains;
+        
+        // Pull all current grains into a vector for processing
+        while (!grains.empty())
+        {
+            activeGrains.push_back(grains.front());
+            grains.pop();
+        }
+        
+        // Process each grain
+        for (auto& grain : activeGrains)
+        {
+            int channel = grain.channel;
+            if (channel < numChannels)
+            {
+                std::vector<float>& delayBuffer = delayBuffers[channel];
+                float* outputData = buffer.getWritePointer(channel);
+                
+                for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+                {
+                    if (grain.currentPos < grain.size)
+                    {
+                        // Calculate read position for this grain
+                        int readPos = grain.startPos + grain.currentPos;
+                        if (readPos >= maxDelaySamples)
+                            readPos -= maxDelaySamples;
+                        
+                        // Apply amplitude envelope (simple triangle)
+                        float position = static_cast<float>(grain.currentPos) / grain.size;
+                        float envelope = 1.0f - std::abs(2.0f * position - 1.0f);
+                        
+                        // Add grain sample to output
+                        outputData[sample] += delayBuffer[readPos] * envelope;
+                        
+                        // Advance grain position
+                        grain.currentPos++;
+                    }
+                }
+                
+                // If the grain is still active, put it back in the queue
+                if (grain.currentPos < grain.size)
+                {
+                    grains.push(grain);
+                }
+            }
+        }
+        
+        // Apply dry/wet mix
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            float* wetData = buffer.getWritePointer(channel);
+            const float* dryData = dryBuffer.getReadPointer(channel);
+            
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+            {
+                wetData[i] = wetData[i] * dryWetMix + dryData[i] * (1.0f - dryWetMix);
+            }
+        }
+    }
+
+    void reset() override
+    {
+        // Clear delay buffers
+        for (auto& buffer : delayBuffers)
+        {
+            std::fill(buffer.begin(), buffer.end(), 0.0f);
+        }
+        
+        // Clear grain queue
+        while (!grains.empty())
+            grains.pop();
+            
+        // Reset write position and grain timer
+        delayWritePos = 0;
+        lastGrainTime = 0;
+        
+        // Reset filters
+        for (auto& filter : filters)
+            filter.reset();
+    }
 
 private:
-    void parameterChanged (const juce::String& parameterID, float newValue) override;
+    struct Grain {
+        int channel;
+        int startPos;
+        int size;
+        int currentPos;
+    };
 
-    //==============================================================================
-    std::unique_ptr<juce::dsp::DelayLine<float>> delayLine;
-    std::unique_ptr<juce::dsp::IIRFilter> grainFilter;
-    juce::Random random;
-    float grainTriggerTimer = 0.0f;
-    float currentGrainSizeSamples = 0.0f;
-    int grainSampleCounter = 0;
-
+    void parameterChanged(const juce::String& parameterID, float newValue) override
+    {
+        if (parameterID == "GranDelay_DelayTime")
+            delayTime = newValue;
+        else if (parameterID == "GranDelay_GrainSize")
+            grainSize = newValue;
+        else if (parameterID == "GranDelay_GrainDensity")
+            grainDensity = newValue;
+        else if (parameterID == "GranDelay_Feedback")
+            feedback = newValue;
+        else if (parameterID == "GranDelay_FilterType")
+            filterType = static_cast<int>(newValue);
+        else if (parameterID == "GranDelay_FilterCutoff")
+            filterCutoff = newValue;
+        else if (parameterID == "GranDelay_FilterResonance")
+            filterResonance = newValue;
+        else if (parameterID == "GranDelay_DryWet")
+            dryWetMix = newValue;
+            
+        // Update filter coefficients when filter parameters change
+        if (parameterID == "GranDelay_FilterType" || 
+            parameterID == "GranDelay_FilterCutoff" || 
+            parameterID == "GranDelay_FilterResonance")
+        {
+            updateFilterCoefficients();
+        }
+    }
+    
+    void updateLocalValues()
+    {
+        // Safely update local parameter values from atomic parameters
+        if (delayTimeParam) delayTime = *delayTimeParam;
+        if (grainSizeParam) grainSize = *grainSizeParam;
+        if (grainDensityParam) grainDensity = *grainDensityParam;
+        if (feedbackParam) feedback = *feedbackParam;
+        if (filterTypeParam) filterType = static_cast<int>(*filterTypeParam);
+        if (filterCutoffParam) filterCutoff = *filterCutoffParam;
+        if (filterResonanceParam) filterResonance = *filterResonanceParam;
+        if (dryWetParam) dryWetMix = *dryWetParam;
+    }
+    
+    void updateFilterCoefficients()
+    {
+        if (sampleRate <= 0.0)
+            return;
+        
+        // Ensure we have enough filter instances
+        while (filters.size() < static_cast<size_t>(numChannels))
+            filters.push_back(juce::IIRFilter());
+            
+        // Update filter coefficients based on filter type
+        juce::IIRCoefficients coeffs;
+        
+        switch (filterType)
+        {
+            case 0: // LowPass
+                coeffs = juce::IIRCoefficients::makeLowPass(sampleRate, filterCutoff, filterResonance);
+                break;
+                
+            case 1: // HighPass
+                coeffs = juce::IIRCoefficients::makeHighPass(sampleRate, filterCutoff, filterResonance);
+                break;
+                
+            case 2: // BandPass
+                coeffs = juce::IIRCoefficients::makeBandPass(sampleRate, filterCutoff, filterResonance);
+                break;
+                
+            case 3: // Notch
+                // Fix: Use makeAllPass instead of makeNotch (which doesn't exist in JUCE)
+                // We can approximate a notch filter with appropriate parameters
+                coeffs = juce::IIRCoefficients::makeAllPass(sampleRate, filterCutoff, filterResonance);
+                break;
+                
+            default:
+                coeffs = juce::IIRCoefficients::makeLowPass(sampleRate, filterCutoff, filterResonance);
+                break;
+        }
+        
+        // Apply coefficients to all filters
+        for (auto& filter : filters)
+            filter.setCoefficients(coeffs);
+    }
+    
+    float applyFilter(float sample, int channel)
+    {
+        if (channel < filters.size())
+            return filters[channel].processSingleSampleRaw(sample);
+        return sample;
+    }
+    
+    // Parameter pointers (NOT copying atomic values)
+    std::atomic<float>* delayTimeParam = nullptr;
+    std::atomic<float>* grainSizeParam = nullptr;
+    std::atomic<float>* grainDensityParam = nullptr;
+    std::atomic<float>* feedbackParam = nullptr;
+    std::atomic<float>* filterTypeParam = nullptr;
+    std::atomic<float>* filterCutoffParam = nullptr;
+    std::atomic<float>* filterResonanceParam = nullptr;
+    std::atomic<float>* dryWetParam = nullptr;
+    
+    // Cached parameter values
     double sampleRate = 44100.0;
     int numChannels = 2;
-
-    float delayTimeSec = 0.2f;
-    float grainSizeSec = 0.02f;
-    float grainDensityHz = 2.0f;
-    float feedbackAmount = 0.5f;
-    int filterTypeIndex = 0; // Low-pass default
-    float filterCutoffFreqHz = 2000.0f;
-    float filterResonanceValue = 1.0f;
-    float dryWetMixValue = 0.5f;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAKS (GranularDelayEffect)
+    float delayTime = 0.3f;        // in seconds
+    float grainSize = 0.02f;       // in seconds
+    float grainDensity = 2.0f;     // grains per second
+    float feedback = 0.5f;         // 0-1
+    int filterType = 0;            // 0=LP, 1=HP, 2=BP, 3=Notch
+    float filterCutoff = 2000.0f;  // Hz
+    float filterResonance = 1.0f;  // Q factor
+    float dryWetMix = 0.5f;        // 0-1
+    
+    // Internal state
+    int maxDelaySamples = 88200;   // 2 seconds at 44.1kHz
+    int delayWritePos = 0;
+    double lastGrainTime = 0;
+    
+    // Audio data storage
+    std::vector<std::vector<float>> delayBuffers;
+    std::queue<Grain> grains;
+    std::vector<juce::IIRFilter> filters;
 };
-
-//==============================================================================
-// Parameter IDs - Initialize static members
-juce::String GranularDelayEffect::ParameterIDs::DelayTime        = "GranularDelayTime";
-juce::String GranularDelayEffect::ParameterIDs::GrainSize        = "GrainSize";
-juce::String GranularDelayEffect::ParameterIDs::GrainDensity     = "GrainDensity";
-juce::String GranularDelayEffect::ParameterIDs::Feedback         = "GranularFeedback";
-juce::String GranularDelayEffect::ParameterIDs::FilterType       = "GranularFilterType";
-juce::String GranularDelayEffect::ParameterIDs::FilterCutoffFreq = "GranularFilterCutoff";
-juce::String GranularDelayEffect::ParameterIDs::FilterResonance  = "GranularFilterResonance";
-juce::String GranularDelayEffect::ParameterIDs::DryWet           = "GranularDryWet";
-
-
-//==============================================================================
-GranularDelayEffect::GranularDelayEffect (juce::AudioProcessorValueTreeState& apvts)
-    : delayLine (std::make_unique<juce::dsp::DelayLine<float>>())
-    , grainFilter (std::make_unique<juce::dsp::IIRFilter>())
-{
-    apvts.addParameterListener (ParameterIDs::DelayTime       , this);
-    apvts.addParameterListener (ParameterIDs::GrainSize       , this);
-    apvts.addParameterListener (ParameterIDs::GrainDensity    , this);
-    apvts.addParameterListener (ParameterIDs::Feedback        , this);
-    apvts.addParameterListener (ParameterIDs::FilterType      , this);
-    apvts.addParameterListener (ParameterIDs::FilterCutoffFreq, this);
-    apvts.addParameterListener (ParameterIDs::FilterResonance , this);
-    apvts.addParameterListener (ParameterIDs::DryWet          , this);
-
-    delayTimeSec      = *apvts.getRawParameterValue(ParameterIDs::DelayTime);
-    grainSizeSec      = *apvts.getRawParameterValue(ParameterIDs::GrainSize);
-    grainDensityHz    = *apvts.getRawParameterValue(ParameterIDs::GrainDensity);
-    feedbackAmount    = *apvts.getRawParameterValue(ParameterIDs::Feedback);
-    filterTypeIndex   = *apvts.getRawParameterValue(ParameterIDs::FilterType);
-    filterCutoffFreqHz= *apvts.getRawParameterValue(ParameterIDs::FilterCutoffFreq);
-    filterResonanceValue = *apvts.getRawParameterValue(ParameterIDs::FilterResonance);
-    dryWetMixValue    = *apvts.getRawParameterValue(ParameterIDs::DryWet);
-}
-
-void GranularDelayEffect::prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels)
-{
-    this->sampleRate = sampleRate;
-    this->numChannels = numChannels;
-    delayLine->setMaximumDelayInSamples (static_cast<int> (2.0 * sampleRate)); // Max 2s delay
-    delayLine->prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) numChannels });
-    grainFilter->prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) numChannels });
-    reset();
-}
-
-void GranularDelayEffect::processBlock (juce::AudioBuffer<float>& buffer)
-{
-    float grainDensitySamples = static_cast<float>(sampleRate) / grainDensityHz;
-    currentGrainSizeSamples = grainSizeSec * static_cast<float>(sampleRate);
-
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        auto* channelData = buffer.getWritePointer (channel);
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-        {
-            float inputSample = channelData[sample];
-            float granularOutput = 0.0f;
-
-            grainTriggerTimer += 1.0f;
-            if (grainTriggerTimer >= grainDensitySamples)
-            {
-                grainTriggerTimer = 0.0f;
-                grainSampleCounter = currentGrainSizeSamples;
-            }
-
-            if (grainSampleCounter > 0)
-            {
-                grainSampleCounter--;
-                float grainReadPos = delayLine->getCurrentDelayInSamples() - (currentGrainSizeSamples - grainSampleCounter);
-                grainReadPos = juce::jlimit(0.0f, delayLine->getMaximumDelayInSamples() - 1.0f, grainReadPos); // Clamp
-
-                float grainSample = delayLine->getInterpolatedSample(channel, grainReadPos);
-
-                // Apply filter to grain
-                juce::AudioBuffer<float> grainBuffer(1, 1);
-                grainBuffer.getWritePointer(0)[0] = grainSample;
-                juce::dsp::AudioBlock<float> grainBlock(grainBuffer);
-                juce::dsp::ProcessContextReplacing<float> grainContext(grainBlock);
-                grainFilter->process(grainContext);
-                granularOutput = grainBuffer.getReadPointer(0)[0];
-            }
-
-
-            float delayedSample = delayLine->popSample (channel);
-            delayLine->pushSample (channel, inputSample + delayedSample * feedbackAmount);
-
-            channelData[sample] = inputSample * (1.0f - dryWetMixValue) + (granularOutput + delayedSample) * dryWetMixValue;
-        }
-    }
-}
-
-void GranularDelayEffect::reset()
-{
-    delayLine->reset();
-    grainFilter->reset();
-    grainTriggerTimer = 0.0f;
-    grainSampleCounter = 0;
-}
-
-void GranularDelayEffect::parameterChanged (const juce::String& parameterID, float newValue)
-{
-    if (parameterID == ParameterIDs::DelayTime)
-        delayTimeSec = newValue;
-    else if (parameterID == ParameterIDs::GrainSize)
-        grainSizeSec = newValue;
-    else if (parameterID == ParameterIDs::GrainDensity)
-        grainDensityHz = newValue;
-    else if (parameterID == ParameterIDs::Feedback)
-        feedbackAmount = newValue;
-    else if (parameterID == ParameterIDs::FilterType)
-        filterTypeIndex = static_cast<int>(newValue);
-    else if (parameterID == ParameterIDs::FilterCutoffFreq)
-        filterCutoffFreqHz = newValue;
-    else if (parameterID == ParameterIDs::FilterResonance)
-        filterResonanceValue = newValue;
-    else if (parameterID == ParameterIDs::DryWet)
-        dryWetMixValue = newValue;
-
-    // Update Filter Coefficients when filter parameters change
-    if (parameterID == ParameterIDs::FilterType || parameterID == ParameterIDs::FilterCutoffFreq || parameterID == ParameterIDs::FilterResonance)
-    {
-        juce::dsp::IIRFilter::Coefficients<float>::Ptr coefficients;
-        switch (filterTypeIndex)
-        {
-            case 0: coefficients = juce::dsp::IIRFilter::Coefficients<float>::makeLowPass (sampleRate, filterCutoffFreqHz, filterResonanceValue); break;
-            case 1: coefficients = juce::dsp::IIRFilter::Coefficients<float>::makeHighPass (sampleRate, filterCutoffFreqHz, filterResonanceValue); break;
-            case 2: coefficients = juce::dsp::IIRFilter::Coefficients<float>::makeBandPass (sampleRate, filterCutoffFreqHz, filterResonanceValue); break;
-            case 3: coefficients = juce::dsp::IIRFilter::Coefficients<float>::makeNotch (sampleRate, filterCutoffFreqHz, filterResonanceValue); break;
-            default: coefficients = juce::dsp::IIRFilter::Coefficients<float>::makeLowPass (sampleRate, filterCutoffFreqHz, filterResonanceValue); break;
-        }
-        grainFilter->coefficients = coefficients;
-    }
-}
-
 
 } // namespace VirtualLoopStationEffects

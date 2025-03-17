@@ -14,93 +14,89 @@
 
 #include <JuceHeader.h>
 #include <array>
+#include <map>
+#include <string>
+#include <memory>
+#include "EffectTypes.h" // Include this for VLEffectType definition
 
-//==============================================================================
-enum class EffectType
+// Forward declare the effect classes
+namespace VirtualLoopStationEffects
 {
-    Reverb,
-    Delay,
-    PitchShift,
-    Filter, 
-    Distortion,
-    Chorus,
-    Count
-};
+    class DynamicsEffect;
+    class EQEffect;
+    class VocalDistortionEffect;
+    // class VCoderEffect;
+    class GranularDelayEffect;
+}
 
-//==============================================================================
+namespace VirtualLoopStationTrackEffects
+{
+    // class TrackBeatRepeatEffect;
+}
+
+/**
+ * @brief Processor class that handles audio effects in a processing chain
+ */
 class EffectsProcessor
 {
 public:
-    //==============================================================================
-    EffectsProcessor();
+    EffectsProcessor(juce::AudioProcessorValueTreeState& apvts);
     ~EffectsProcessor();
 
+    // Add static member for distortion
+    static float currentDriveAmount;
+    
+    // Add static distortion function
+    static float staticDistortionFunction(float input);
+    
+    // Add instance method for distortion
+    float distortionFunction(float input, float driveAmount);
+
     //==============================================================================
+    // Main processing methods
     void prepareToPlay(int samplesPerBlockExpected, double sampleRate);
     void process(juce::AudioBuffer<float>& buffer);
     void releaseResources();
 
     //==============================================================================
-    void enableEffect(EffectType effect, bool enable);
-    bool isEffectEnabled(EffectType effect) const;
-    void setEffectParameter(EffectType effect, int paramIndex, float value);
-    float getEffectParameter(EffectType effect, int paramIndex) const;
+    // Effect control methods
+    void enableEffect(VLEffectType effect, bool enable);
+    bool isEffectEnabled(VLEffectType effect) const;
+    
+    void enableNamedEffect(const juce::String& effectName, bool enable);
+    bool isNamedEffectEnabled(const juce::String& effectName) const;
+    
+    void setEffectParameter(VLEffectType effect, int paramIndex, float value);
+    float getEffectParameter(VLEffectType effect, int paramIndex) const;
 
     //==============================================================================
+    // XML state saving/loading
     void saveToXml(juce::XmlElement* xml) const;
     void loadFromXml(const juce::XmlElement* xml);
 
+    // Get a list of available effect names
+    juce::StringArray getAvailableEffectNames() const;
+
 private:
-    //==============================================================================
-    // Effect processors
-    juce::Reverb reverb;
-    juce::dsp::DelayLine<float> delay { 192000 }; // Max 4 seconds at 48kHz
-    juce::dsp::Gain<float> delayFeedback;
-    float delayTime { 0.5f }; // 500ms default
-    float delayFeedbackGain { 0.3f };
-    float pitchShiftSemitones { 0.0f };
-    juce::AudioBuffer<float> pitchBuffer;
+    juce::AudioProcessorValueTreeState& apvts;
+    double currentSampleRate;
+    int currentBlockSize;
+    int numChannels;
 
-    // Filter and modulation effects
-    juce::dsp::IIR::Filter<float> filter;
-    juce::dsp::WaveShaper<float> distortion;
-    std::unique_ptr<juce::dsp::Chorus<float>> chorus;
+    // Map of named effects
+    std::map<juce::String, bool> effectEnabled;
+    
+    // Legacy effect enablement states (for backward compatibility)
+    // Fix: Use a constant size instead of enum value to avoid compiler errors
+    std::array<bool, 6> effectStates{}; // 6 is the number of VLEffectType values before Count
 
-    // Effect states
-    std::array<bool, static_cast<size_t>(EffectType::Count)> effectEnabled;
-    double currentSampleRate { 44100.0 };
-    int currentBlockSize { 512 };
-    
-    // Helper methods
-    void updateReverbSettings();
-    void updateDelaySettings();
-    void updatePitchSettings();
-    void updateFilterSettings();
-    void updateDistortionSettings();
-    void updateChorusSettings();
-    void pitchShiftAudio(juce::AudioBuffer<float>& buffer);
-    void setShiftSemitones(float semitones) { pitchShiftSemitones = semitones; }
+    // Modern effects
+    std::unique_ptr<VirtualLoopStationEffects::DynamicsEffect> dynamicsEffect;
+    std::unique_ptr<VirtualLoopStationEffects::EQEffect> eqEffect;
+    std::unique_ptr<VirtualLoopStationEffects::VocalDistortionEffect> vocalDistortionEffect;
+    // std::unique_ptr<VirtualLoopStationEffects::VCoderEffect> vcoderEffect;
+    std::unique_ptr<VirtualLoopStationEffects::GranularDelayEffect> granularDelayEffect;
+    // std::unique_ptr<VirtualLoopStationTrackEffects::TrackBeatRepeatEffect> trackBeatRepeatEffect;
 
-    //==============================================================================
-    // Audio buffer for internal processing
-    juce::AudioBuffer<float> workBuffer;
-
-    // Added member for chorus mix value
-    float chorusMixValue = 0.5f;
-    
-    // Added member variables to store actual parameter values
-    float filterCutoffValue = 0.5f;    // Normalized filter cutoff (0-1)
-    float distortionDriveValue = 0.0f; // Normalized distortion drive (0-1)
-    
-    // Fix: Make distortionDriveAmount non-static so each instance has its own value
-    float distortionDriveAmount = 2.0f;
-    
-    // Add a static member that can be used as a function pointer
-    static float currentDriveAmount; // Global drive amount used by the static function
-    static float staticDistortionFunction(float input); // Static function with no capture
-    
-    // Make the instance-specific version non-static
-    float distortionFunction(float input, float driveAmount);
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectsProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsProcessor)
 };

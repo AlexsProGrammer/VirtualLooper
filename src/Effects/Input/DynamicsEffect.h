@@ -1,160 +1,141 @@
-#include <juce_audio_processors/juce_audio_processors.h>
+#pragma once
+
+#include <JuceHeader.h>
+#include "../BaseEffect.h"
 
 namespace VirtualLoopStationEffects
 {
 
 /**
- * @brief Dynamics Compressor Effect.
- * Basic compressor to reduce dynamic range.
+ * @brief Dynamics Effect (Compressor/Limiter).
+ * Applies dynamic range compression to the audio signal.
  *
  * @parameters
- * - Threshold: Compression threshold in dB (-60dB to 0dB).
- * - Ratio: Compression ratio (1:1 to 20:1).
- * - AttackTime: Attack time in milliseconds (0.01ms - 100ms).
- * - ReleaseTime: Release time in milliseconds (50ms - 1000ms).
- * - MakeupGain: Makeup gain in dB (0dB to +24dB).
- * - DryWet: Dry/Wet mix (0 - 1).
+ * - Threshold: Level threshold for compression (-60dB - 0dB).
+ * - Ratio: Compression ratio (1:1 - 20:1).
+ * - Attack: Attack time (0.1ms - 100ms).
+ * - Release: Release time (10ms - 1000ms).
+ * - Gain: Makeup gain (-12dB - +12dB).
  *
  * @usage
- * Use to even out levels and add punch to audio signals.
+ * Use this effect to control dynamic range and add punch to audio.
  */
-class DynamicsEffect  : public juce::AudioProcessorValueTreeState::Listener
+class DynamicsEffect : public BaseEffect
 {
 public:
-    DynamicsEffect (juce::AudioProcessorValueTreeState& apvts);
+    DynamicsEffect(juce::AudioProcessorValueTreeState& apvts)
+        : BaseEffect(apvts)
+    {
+        // Store POINTERS to parameters, not the atomic values themselves
+        thresholdParam = processorState.getRawParameterValue("Dyn_Threshold");
+        ratioParam = processorState.getRawParameterValue("Dyn_Ratio");
+        attackParam = processorState.getRawParameterValue("Dyn_Attack");
+        releaseParam = processorState.getRawParameterValue("Dyn_Release");
+        gainParam = processorState.getRawParameterValue("Dyn_Gain");
+        
+        // Initialize values from parameters (with null checks)
+        updateLocalValues();
+        
+        // Register parameter listeners
+        processorState.addParameterListener("Dyn_Threshold", this);
+        processorState.addParameterListener("Dyn_Ratio", this);
+        processorState.addParameterListener("Dyn_Attack", this);
+        processorState.addParameterListener("Dyn_Release", this);
+        processorState.addParameterListener("Dyn_Gain", this);
+        
+        // Initialize compressor
+        updateCompressorSettings();
+    }
+    
     ~DynamicsEffect() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels) override;
-    void processBlock (juce::AudioBuffer<float>& buffer) override;
-    void reset() override;
-
-    struct ParameterIDs
+    void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override
     {
-        static juce::String Threshold;
-        static juce::String Ratio;
-        static juce::String AttackTime;
-        static juce::String ReleaseTime;
-        static juce::String MakeupGain;
-        static juce::String DryWet;
-    };
+        sampleRate = sampleRateIn;
+        numChannels = numChannelsIn;
+        
+        compressor.reset();
+        compressor.prepare({sampleRateIn, (juce::uint32)samplesPerBlock, (juce::uint32)numChannelsIn});
+        updateCompressorSettings();
+    }
+    
+    void processBlock(juce::AudioBuffer<float>& buffer) override
+    {
+        // Update local values from parameters before processing
+        updateLocalValues();
+        
+        // Process through compressor
+        juce::dsp::AudioBlock<float> block(buffer);
+        juce::dsp::ProcessContextReplacing<float> context(block);
+        compressor.process(context);
+        
+        // Apply makeup gain
+        if (gainValueDb != 0.0f)
+        {
+            float gainFactor = juce::Decibels::decibelsToGain(gainValueDb);
+            buffer.applyGain(gainFactor);
+        }
+    }
+    
+    void reset() override
+    {
+        compressor.reset();
+    }
 
 private:
-    void parameterChanged (const juce::String& parameterID, float newValue) override;
+    void parameterChanged(const juce::String& parameterID, float newValue) override
+    {
+        if (parameterID == "Dyn_Threshold")
+            thresholdValueDb = newValue;
+        else if (parameterID == "Dyn_Ratio")
+            ratioValue = newValue;
+        else if (parameterID == "Dyn_Attack")
+            attackTimeMs = newValue;
+        else if (parameterID == "Dyn_Release")
+            releaseTimeMs = newValue;
+        else if (parameterID == "Dyn_Gain")
+            gainValueDb = newValue;
+        
+        updateCompressorSettings();
+    }
+    
+    void updateLocalValues()
+    {
+        // Safely update local values from atomic parameters with null checks
+        if (thresholdParam != nullptr) thresholdValueDb = *thresholdParam;
+        if (ratioParam != nullptr) ratioValue = *ratioParam;
+        if (attackParam != nullptr) attackTimeMs = *attackParam;
+        if (releaseParam != nullptr) releaseTimeMs = *releaseParam;
+        if (gainParam != nullptr) gainValueDb = *gainParam;
+    }
+    
+    void updateCompressorSettings()
+    {
+        compressor.setThreshold(thresholdValueDb);
+        compressor.setRatio(ratioValue);
+        compressor.setAttack(attackTimeMs);
+        compressor.setRelease(releaseTimeMs);
+    }
 
-    juce::LinearSmoothedValue<float> gainReductionSmoother;
+    // Pointers to APVTS parameters (not copying atomics)
+    std::atomic<float>* thresholdParam = nullptr;
+    std::atomic<float>* ratioParam = nullptr;
+    std::atomic<float>* attackParam = nullptr;
+    std::atomic<float>* releaseParam = nullptr;
+    std::atomic<float>* gainParam = nullptr;
+
+    juce::dsp::Compressor<float> compressor;
     double sampleRate = 44100.0;
     int numChannels = 2;
 
-    float thresholdDbValue = -12.0f;
+    // Local cached copies of parameter values (non-atomic)
+    float thresholdValueDb = -12.0f;
     float ratioValue = 4.0f;
-    float attackTimeMsValue = 10.0f;
-    float releaseTimeMsValue = 200.0f;
-    float makeupGainDbValue = 0.0f;
-    float dryWetMixValue = 1.0f;
+    float attackTimeMs = 10.0f;
+    float releaseTimeMs = 100.0f;
+    float gainValueDb = 0.0f;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAKS (DynamicsEffect)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DynamicsEffect)
 };
-
-//==============================================================================
-// Parameter IDs - Initialize static members
-juce::String DynamicsEffect::ParameterIDs::Threshold     = "DynamicsThreshold";
-juce::String DynamicsEffect::ParameterIDs::Ratio         = "DynamicsRatio";
-juce::String DynamicsEffect::ParameterIDs::AttackTime    = "DynamicsAttackTime";
-juce::String DynamicsEffect::ParameterIDs::ReleaseTime   = "DynamicsReleaseTime";
-juce::String DynamicsEffect::ParameterIDs::MakeupGain    = "DynamicsMakeupGain";
-juce::String DynamicsEffect::ParameterIDs::DryWet        = "DynamicsDryWet";
-
-
-//==============================================================================
-DynamicsEffect::DynamicsEffect (juce::AudioProcessorValueTreeState& apvts)
-    : gainReductionSmoother (1.0f) // Initial gain reduction is 1.0 (no reduction)
-{
-    apvts.addParameterListener (ParameterIDs::Threshold    , this);
-    apvts.addParameterListener (ParameterIDs::Ratio        , this);
-    apvts.addParameterListener (ParameterIDs::AttackTime   , this);
-    apvts.addParameterListener (ParameterIDs::ReleaseTime  , this);
-    apvts.addParameterListener (ParameterIDs::MakeupGain   , this);
-    apvts.addParameterListener (ParameterIDs::DryWet       , this);
-
-    thresholdDbValue    = *apvts.getRawParameterValue(ParameterIDs::Threshold);
-    ratioValue        = *apvts.getRawParameterValue(ParameterIDs::Ratio);
-    attackTimeMsValue   = *apvts.getRawParameterValue(ParameterIDs::AttackTime);
-    releaseTimeMsValue  = *apvts.getRawParameterValue(ParameterIDs::ReleaseTime);
-    makeupGainDbValue   = *apvts.getRawParameterValue(ParameterIDs::MakeupGain);
-    dryWetMixValue      = *apvts.getRawParameterValue(ParameterIDs::DryWet);
-}
-
-void DynamicsEffect::prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels)
-{
-    this->sampleRate = sampleRate;
-    this->numChannels = numChannels;
-    reset();
-}
-
-void DynamicsEffect::processBlock (juce::AudioBuffer<float>& buffer)
-{
-    float thresholdLinear = juce::Decibels::decibelsToGain(thresholdDbValue);
-    float makeupGainLinear = juce::Decibels::decibelsToGain(makeupGainDbValue);
-    float attackRate = 1.0f / (attackTimeMsValue / 1000.0f * sampleRate);
-    float releaseRate = 1.0f / (releaseTimeMsValue / 1000.0f * sampleRate);
-
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        auto* channelData = buffer.getWritePointer (channel);
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-        {
-            float inputSample = channelData[sample];
-            float compressedOutput = 0.0f;
-
-            float level = std::abs(inputSample); // Simple level detection (absolute value)
-            float gainReduction = 1.0f;
-
-            if (level > thresholdLinear)
-            {
-                float overshootDb = juce::Decibels::gainToDecibels(level / thresholdLinear);
-                float gainReductionDb = overshootDb / ratioValue;
-                gainReduction = juce::Decibels::decibelsToGain(-gainReductionDb);
-            }
-
-            if (level > thresholdLinear)
-            {
-                gainReductionSmoother.setTargetValue(gainReduction);
-                gainReductionSmoother.setRate(attackRate);
-            }
-            else
-            {
-                gainReductionSmoother.setTargetValue(1.0f);
-                gainReductionSmoother.setRate(releaseRate);
-            }
-            gainReductionSmoother.processNextValue();
-            float currentGainReduction = gainReductionSmoother.getCurrentValue();
-
-            compressedOutput = inputSample * currentGainReduction * makeupGainLinear;
-
-            channelData[sample] = inputSample * (1.0f - dryWetMixValue) + compressedOutput * dryWetMixValue;
-        }
-    }
-}
-
-void DynamicsEffect::reset()
-{
-    gainReductionSmoother.reset(1.0f); // Reset gain reduction to 1.0
-}
-
-void DynamicsEffect::parameterChanged (const juce::String& parameterID, float newValue)
-{
-    if (parameterID == ParameterIDs::Threshold)
-        thresholdDbValue = newValue;
-    else if (parameterID == ParameterIDs::Ratio)
-        ratioValue = newValue;
-    else if (parameterID == ParameterIDs::AttackTime)
-        attackTimeMsValue = newValue;
-    else if (parameterID == ParameterIDs::ReleaseTime)
-        releaseTimeMsValue = newValue;
-    else if (parameterID == ParameterIDs::MakeupGain)
-        makeupGainDbValue = newValue;
-    else if (parameterID == ParameterIDs::DryWet)
-        dryWetMixValue = newValue;
-}
 
 } // namespace VirtualLoopStationEffects

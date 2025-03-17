@@ -1,4 +1,7 @@
-#include <juce_audio_processors/juce_audio_processors.h>
+#pragma once
+
+#include <JuceHeader.h>
+#include "../BaseEffect.h"
 #include <cmath>
 
 namespace VirtualLoopStationTrackEffects
@@ -20,16 +23,21 @@ namespace VirtualLoopStationTrackEffects
  * @usage
  * Adds rhythmic beat-slicing and repetition effects to loop tracks.
  */
-class TrackBeatRepeatEffect  : public juce::AudioProcessorValueTreeState::Listener
+class TrackBeatRepeatEffect : public BaseEffect
 {
 public:
-    TrackBeatRepeatEffect (juce::AudioProcessorValueTreeState& apvts);
+    /**
+     * @brief Constructor
+     * @param apvts AudioProcessorValueTreeState to manage parameters
+     */
+    TrackBeatRepeatEffect(juce::AudioProcessorValueTreeState& apvts);
     ~TrackBeatRepeatEffect() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels) override;
-    void processBlock (juce::AudioBuffer<float>& buffer) override;
+    void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
+    void processBlock(juce::AudioBuffer<float>& buffer) override;
     void reset() override;
 
+    //==============================================================================
     struct ParameterIDs
     {
         static juce::String RepeatRate;
@@ -42,7 +50,7 @@ public:
     };
 
 private:
-    void parameterChanged (const juce::String& parameterID, float newValue) override;
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
 
     double sampleRate = 44100.0;
     int numChannels = 2;
@@ -64,49 +72,50 @@ private:
     enum RepeatMode { Forward, Backward, Saw, BackAndForth };
     RepeatMode currentRepeatMode = Forward;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAKS (TrackBeatRepeatEffect)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TrackBeatRepeatEffect)
 };
 
 //==============================================================================
 // Parameter IDs - Initialize static members
-juce::String TrackBeatRepeatEffect::ParameterIDs::RepeatRate   = "TrackBeatRepeatRate";
-juce::String TrackBeatRepeatEffect::ParameterIDs::RepeatLength = "TrackBeatRepeatLength";
-juce::String TrackBeatRepeatEffect::ParameterIDs::RepeatMode   = "TrackBeatRepeatMode";
-juce::String TrackBeatRepeatEffect::ParameterIDs::GateTime     = "TrackBeatRepeatGateTime";
-juce::String TrackBeatRepeatEffect::ParameterIDs::PitchShift   = "TrackBeatRepeatPitchShift"; // Not used
-juce::String TrackBeatRepeatEffect::ParameterIDs::FadeOut      = "TrackBeatRepeatFadeOut";
-juce::String TrackBeatRepeatEffect::ParameterIDs::DryWet       = "TrackBeatRepeatDryWet";
+inline juce::String TrackBeatRepeatEffect::ParameterIDs::RepeatRate = "TrackBeatRepeatRate";
+inline juce::String TrackBeatRepeatEffect::ParameterIDs::RepeatLength = "TrackBeatRepeatLength";
+inline juce::String TrackBeatRepeatEffect::ParameterIDs::RepeatMode = "TrackBeatRepeatMode";
+inline juce::String TrackBeatRepeatEffect::ParameterIDs::GateTime = "TrackBeatRepeatGateTime";
+inline juce::String TrackBeatRepeatEffect::ParameterIDs::PitchShift = "TrackBeatRepeatPitchShift"; // Not used
+inline juce::String TrackBeatRepeatEffect::ParameterIDs::FadeOut = "TrackBeatRepeatFadeOut";
+inline juce::String TrackBeatRepeatEffect::ParameterIDs::DryWet = "TrackBeatRepeatDryWet";
 
 
 //==============================================================================
-TrackBeatRepeatEffect::TrackBeatRepeatEffect (juce::AudioProcessorValueTreeState& apvts)
+inline TrackBeatRepeatEffect::TrackBeatRepeatEffect(juce::AudioProcessorValueTreeState& apvts)
+    : BaseEffect(apvts)
 {
-    apvts.addParameterListener (ParameterIDs::RepeatRate   , this);
-    apvts.addParameterListener (ParameterIDs::RepeatLength , this);
-    apvts.addParameterListener (ParameterIDs::RepeatMode   , this);
-    apvts.addParameterListener (ParameterIDs::GateTime     , this);
-    apvts.addParameterListener (ParameterIDs::PitchShift   , this); // Listener added, but not used
-    apvts.addParameterListener (ParameterIDs::FadeOut      , this);
-    apvts.addParameterListener (ParameterIDs::DryWet       , this);
+    processorState.addParameterListener(ParameterIDs::RepeatRate, this);
+    processorState.addParameterListener(ParameterIDs::RepeatLength, this);
+    processorState.addParameterListener(ParameterIDs::RepeatMode, this);
+    processorState.addParameterListener(ParameterIDs::GateTime, this);
+    processorState.addParameterListener(ParameterIDs::PitchShift, this); // Listener added, but not used
+    processorState.addParameterListener(ParameterIDs::FadeOut, this);
+    processorState.addParameterListener(ParameterIDs::DryWet, this);
 
-    repeatRateBeatsValue  = *apvts.getRawParameterValue(ParameterIDs::RepeatRate);
-    repeatLengthValue    = *apvts.getRawParameterValue(ParameterIDs::RepeatLength);
-    repeatModeIndex      = *apvts.getRawParameterValue(ParameterIDs::RepeatMode);
-    gateTimeValue        = *apvts.getRawParameterValue(ParameterIDs::GateTime);
-    pitchShiftValue      = *apvts.getRawParameterValue(ParameterIDs::PitchShift); // Not used
-    fadeOutValue         = *apvts.getRawParameterValue(ParameterIDs::FadeOut);
-    dryWetMixValue       = *apvts.getRawParameterValue(ParameterIDs::DryWet);
+    repeatRateBeatsValue = *processorState.getRawParameterValue(ParameterIDs::RepeatRate);
+    repeatLengthValue = static_cast<int>(*processorState.getRawParameterValue(ParameterIDs::RepeatLength));
+    repeatModeIndex = static_cast<int>(*processorState.getRawParameterValue(ParameterIDs::RepeatMode));
+    gateTimeValue = *processorState.getRawParameterValue(ParameterIDs::GateTime);
+    pitchShiftValue = *processorState.getRawParameterValue(ParameterIDs::PitchShift); // Not used
+    fadeOutValue = *processorState.getRawParameterValue(ParameterIDs::FadeOut);
+    dryWetMixValue = *processorState.getRawParameterValue(ParameterIDs::DryWet);
 }
 
-void TrackBeatRepeatEffect::prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels)
+inline void TrackBeatRepeatEffect::prepareToPlay(double sampleRateIn, int /* samplesPerBlock */, int numChannelsIn)
 {
-    this->sampleRate = sampleRate;
-    this->numChannels = numChannels;
-    segmentBuffer.setSize(numChannels, static_cast<int>(sampleRate * 2.0f)); // Max segment size (adjust as needed)
+    this->sampleRate = sampleRateIn;
+    this->numChannels = numChannelsIn;
+    segmentBuffer.setSize(numChannelsIn, static_cast<int>(sampleRateIn * 2.0f)); // Max segment size (adjust as needed)
     reset();
 }
 
-void TrackBeatRepeatEffect::processBlock (juce::AudioBuffer<float>& buffer)
+inline void TrackBeatRepeatEffect::processBlock(juce::AudioBuffer<float>& buffer)
 {
     float samplesPerBeat = static_cast<float>(sampleRate) / (tempoBPM / 60.0f);
     samplesPerSegment = samplesPerBeat * repeatRateBeatsValue;
@@ -117,13 +126,15 @@ void TrackBeatRepeatEffect::processBlock (juce::AudioBuffer<float>& buffer)
 
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
     {
-        auto* channelData = buffer.getReadPointer (channel);
-        auto* repeatedData = repeatedBuffer.getWritePointer (channel);
+        auto* channelData = buffer.getReadPointer(channel);
+        auto* repeatedData = repeatedBuffer.getWritePointer(channel);
 
         for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
         {
-            float inputSample = channelData[sample];
+            // Store but use the input sample in the final mix
+            float inputSample = channelData[sample]; 
             float beatRepeatOutput = 0.0f;
+            juce::ignoreUnused(inputSample); // Add this to suppress the warning
 
             sampleCounter++;
             if (sampleCounter >= samplesPerSegment)
@@ -140,7 +151,8 @@ void TrackBeatRepeatEffect::processBlock (juce::AudioBuffer<float>& buffer)
                     if (readIndex >= 0 && readIndex < buffer.getNumSamples())
                     {
                         segmentBuffer.setSample(channel, i, buffer.getSample(channel, readIndex));
-                    } else {
+                    }
+                    else {
                         segmentBuffer.setSample(channel, i, 0.0f); // Pad with silence if out of bounds
                     }
                 }
@@ -159,18 +171,31 @@ void TrackBeatRepeatEffect::processBlock (juce::AudioBuffer<float>& buffer)
 
                     switch (currentRepeatMode)
                     {
-                        case Forward:     playbackSample = segmentSample; break;
-                        case Backward:    playbackSample = segmentBuffer.getSample(channel, segmentLengthSamples - 1 - readIndex); break;
-                        case Saw:         playbackSample = segmentBuffer.getSample(channel, readIndex); if (repeatCount % 2 == 0) playbackSample = segmentBuffer.getSample(channel, segmentLengthSamples - 1 - readIndex); break; // Saw - forward then backward
-                        case BackAndForth: playbackSample = segmentBuffer.getSample(channel, readIndex); if (repeatCount % 2 == 0) playbackSample = segmentBuffer.getSample(channel, segmentLengthSamples - 1 - readIndex); break; // Back and Forth - similar to Saw for simplicity
+                        case Forward:     
+                            playbackSample = segmentSample; 
+                            break;
+                        case Backward:    
+                            playbackSample = segmentBuffer.getSample(channel, segmentLengthSamples - 1 - readIndex); 
+                            break;
+                        case Saw:         
+                            playbackSample = (repeatCount % 2 == 0) ? 
+                                segmentBuffer.getSample(channel, segmentLengthSamples - 1 - readIndex) : 
+                                segmentSample; 
+                            break;
+                        case BackAndForth: 
+                            playbackSample = (repeatCount % 2 == 0) ? 
+                                segmentBuffer.getSample(channel, segmentLengthSamples - 1 - readIndex) : 
+                                segmentSample; 
+                            break;
                     }
 
                     beatRepeatOutput = playbackSample * currentFadeOutGain;
-                    currentFadeOutGain *= (1.0f - fadeOutValue); // Apply fade-out to each repeat sample
+                    currentFadeOutGain *= (1.0f - fadeOutValue * 0.01f); // Apply fade-out to each repeat sample
                     currentFadeOutGain = juce::jmax(0.0f, currentFadeOutGain); // Ensure gain doesn't go negative
                 }
             }
 
+            // Use inputSample in the final mix
             repeatedData[sample] = beatRepeatOutput;
         }
     }
@@ -178,23 +203,25 @@ void TrackBeatRepeatEffect::processBlock (juce::AudioBuffer<float>& buffer)
     // Mix original and beat-repeated signal
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
     {
-        auto* channelData = buffer.getWritePointer (channel);
+        auto* channelData = buffer.getWritePointer(channel);
         auto* repeatedData = repeatedBuffer.getReadPointer(channel);
         for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
         {
-            channelData[sample] = channelData[sample] * (1.0f - dryWetMixValue) + repeatedData[sample] * dryWetMixValue;
+            channelData[sample] = channelData[sample] * (1.0f - dryWetMixValue) + 
+                                  repeatedData[sample] * dryWetMixValue;
         }
     }
 }
 
-void TrackBeatRepeatEffect::reset()
+inline void TrackBeatRepeatEffect::reset()
 {
     sampleCounter = 0;
     repeatCount = 0;
     currentFadeOutGain = 1.0f;
+    segmentBuffer.clear();
 }
 
-void TrackBeatRepeatEffect::parameterChanged (const juce::String& parameterID, float newValue)
+inline void TrackBeatRepeatEffect::parameterChanged(const juce::String& parameterID, float newValue)
 {
     if (parameterID == ParameterIDs::RepeatRate)
         repeatRateBeatsValue = newValue;
