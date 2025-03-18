@@ -51,16 +51,47 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["GranDelay"] = false;
     effectEnabled["BeatRepeat"] = false;
     
-    // Create new effect instances
-    dynamicsEffect = std::make_unique<VirtualLoopStationEffects::DynamicsEffect>(apvts);
-    eqEffect = std::make_unique<VirtualLoopStationEffects::EQEffect>(apvts);
-    vocalDistortionEffect = std::make_unique<VirtualLoopStationEffects::VocalDistortionEffect>(apvts);
+    // Create new effect instances - with additional error checking
+    try {
+        dynamicsEffect = std::make_unique<VirtualLoopStationEffects::DynamicsEffect>(apvts);
+        juce::Logger::writeToLog("Dynamics effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Dynamics effect: " + juce::String(e.what()));
+        dynamicsEffect = nullptr;
+    }
+    
+    try {
+        eqEffect = std::make_unique<VirtualLoopStationEffects::EQEffect>(apvts);
+        juce::Logger::writeToLog("EQ effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating EQ effect: " + juce::String(e.what()));
+        eqEffect = nullptr;
+    }
+    
+    try {
+        vocalDistortionEffect = std::make_unique<VirtualLoopStationEffects::VocalDistortionEffect>(apvts);
+        juce::Logger::writeToLog("Vocal distortion effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Vocal distortion effect: " + juce::String(e.what()));
+        vocalDistortionEffect = nullptr;
+    }
     
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
-    granularDelayEffect = std::make_unique<VirtualLoopStationEffects::GranularDelayEffect>(apvts);
+    
+    try {
+        granularDelayEffect = std::make_unique<VirtualLoopStationEffects::GranularDelayEffect>(apvts);
+        juce::Logger::writeToLog("Granular delay effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Granular delay effect: " + juce::String(e.what()));
+        granularDelayEffect = nullptr;
+    }
+    
     trackBeatRepeatEffect = nullptr;
+    
+    // Log successful initialization
+    juce::Logger::writeToLog("EffectsProcessor initialized successfully");
 }
 
 EffectsProcessor::~EffectsProcessor()
@@ -95,26 +126,39 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
         trackBeatRepeatEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
 }
 
+// Fix the process method to handle null effect instances safely
 void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
 {
     // Apply new effect instances if enabled
     if (effectEnabled["Dynamics"] && dynamicsEffect != nullptr)
         dynamicsEffect->processBlock(buffer);
+    else if (effectEnabled["Dynamics"])
+        juce::Logger::writeToLog("WARNING: Dynamics effect enabled but pointer is null");
         
     if (effectEnabled["EQ"] && eqEffect != nullptr)
         eqEffect->processBlock(buffer);
+    else if (effectEnabled["EQ"])
+        juce::Logger::writeToLog("WARNING: EQ effect enabled but pointer is null");
         
     if (effectEnabled["VocalDist"] && vocalDistortionEffect != nullptr)
         vocalDistortionEffect->processBlock(buffer);
+    else if (effectEnabled["VocalDist"])
+        juce::Logger::writeToLog("WARNING: Vocal distortion effect enabled but pointer is null");
     
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
+    else if (effectEnabled["VCoder"])
+        juce::Logger::writeToLog("WARNING: VCoder effect enabled but pointer is null");
         
     if (effectEnabled["GranDelay"] && granularDelayEffect != nullptr)
         granularDelayEffect->processBlock(buffer);
+    else if (effectEnabled["GranDelay"])
+        juce::Logger::writeToLog("WARNING: Granular delay effect enabled but pointer is null");
         
     if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr)
         trackBeatRepeatEffect->processBlock(buffer);
+    else if (effectEnabled["BeatRepeat"])
+        juce::Logger::writeToLog("WARNING: Beat repeat effect enabled but pointer is null");
 }
 
 void EffectsProcessor::releaseResources()
@@ -211,6 +255,11 @@ float EffectsProcessor::getEffectParameter(VLEffectType effect, int paramIndex) 
 // Add methods for setting/getting named effect parameters
 void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, int paramIndex, float value)
 {
+    // Log parameter updates before attempting to apply them
+    juce::Logger::writeToLog("EffectsProcessor: Setting " + effectName + 
+                           " parameter " + juce::String(paramIndex) + 
+                           " to " + juce::String(value));
+
     if (effectName == "Dynamics" && dynamicsEffect != nullptr)
     {
         dynamicsEffect->setParameterValue(paramIndex, value);
@@ -229,17 +278,21 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     }
     else if (effectName == "GranDelay" && granularDelayEffect != nullptr)
     {
+        // Add more detailed logging for this effect since it's the one we're debugging
+        juce::Logger::writeToLog("Setting GranDelay parameter " + juce::String(paramIndex) + 
+                              " to " + juce::String(value) + 
+                              " (effect ptr: " + juce::String(reinterpret_cast<uintptr_t>(granularDelayEffect.get())) + ")");
+        
         granularDelayEffect->setParameterValue(paramIndex, value);
     }
     else if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr)
     {
         trackBeatRepeatEffect->setParameterValue(paramIndex, value);
     }
-
-    // Log parameter updates
-    juce::Logger::writeToLog("EffectsProcessor: setting " + effectName + 
-                           " parameter " + juce::String(paramIndex) + 
-                           " to " + juce::String(value));
+    else {
+        // If we get here, the effect name doesn't match any known effect
+        juce::Logger::writeToLog("WARNING: Unknown effect name or null effect pointer: " + effectName);
+    }
 }
 
 float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, int paramIndex) const

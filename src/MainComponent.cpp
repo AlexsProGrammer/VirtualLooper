@@ -167,11 +167,31 @@ MainComponent::MainComponent()
         setAudioChannels(2, 2);
     }
 
-    // Loop track creation
+    // Loop track creation with enhanced error checking
+    juce::Logger::writeToLog("Creating " + juce::String(NUM_LOOP_TRACKS) + " loop tracks");
+    
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
     {
+        juce::Logger::writeToLog("Initializing LoopTrackComponent " + juce::String(i));
+        
+        // Make sure we create each track only once
+        if (loopTracks[i] != nullptr) {
+            juce::Logger::writeToLog("WARNING: Overwriting existing track " + juce::String(i));
+        }
+        
         loopTracks[i].reset(new LoopTrackComponent(i, audioEngine, settingsManager));
+        
+        if (loopTracks[i] == nullptr) {
+            juce::Logger::writeToLog("ERROR: Failed to create LoopTrackComponent " + juce::String(i));
+            continue;
+        }
+        
         addAndMakeVisible(loopTracks[i].get());
+        
+        // Verify the track was added to the component hierarchy correctly
+        if (!loopTracks[i]->isVisible()) {
+            juce::Logger::writeToLog("WARNING: LoopTrackComponent " + juce::String(i) + " is not visible");
+        }
     }
 
     // Start UI timer
@@ -221,6 +241,8 @@ MainComponent::MainComponent()
     inputFxKnob.addListener(this);
     trackFxKnob.addListener(this);
     valueKnob.addListener(this);
+    inputVolumeKnob.addListener(this);
+    outputLevelKnob.addListener(this);
 
     // Add mouse listeners for buttons
     inputEditButton.addMouseListener(this, false);
@@ -445,14 +467,25 @@ void MainComponent::resized()
                                          40,
                                          outputLevelKnob.getHeight());
 
-    // Add loop tracks in a bottom section
+    // Add loop tracks in a bottom section with enhanced error checking
     auto loopTrackArea = totalArea.reduced(10);
     int loopTrackWidth = loopTrackArea.getWidth() / NUM_LOOP_TRACKS;
 
+    juce::Logger::writeToLog("Resizing " + juce::String(NUM_LOOP_TRACKS) + " loop tracks. Width per track: " + juce::String(loopTrackWidth));
+
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
     {
-        if (loopTracks[i] != nullptr)
-            loopTracks[i]->setBounds(loopTrackArea.removeFromLeft(loopTrackWidth).reduced(5));
+        if (loopTracks[i] != nullptr) {
+            auto trackBounds = loopTrackArea.removeFromLeft(loopTrackWidth).reduced(5);
+            loopTracks[i]->setBounds(trackBounds);
+            
+            // Verify bounds were set correctly
+            if (loopTracks[i]->getBounds().isEmpty()) {
+                juce::Logger::writeToLog("WARNING: LoopTrackComponent " + juce::String(i) + " has empty bounds");
+            }
+        } else {
+            juce::Logger::writeToLog("ERROR: Cannot resize null LoopTrackComponent " + juce::String(i));
+        }
     }
 }
 
@@ -940,32 +973,66 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                         {
                             auto& params = isInputFx ? menu.inputEffectParams[effectName] : menu.trackEffectParams[effectName];
                             float currentNormalizedValue = params.params[menu.currentParamIndex];
+                            float newNormalizedValue = currentNormalizedValue;
                             
-                            // For enums, convert to index, adjust, then back to normalized
+                            // For enums, convert to index, adjust, then use DIRECT INDEX
                             if (paramInfo.type == MenuStateManager::ParamType::Enum)
                             {
-                                int enumCount = paramInfo.enumValues.size();
-                                if (enumCount > 0)
+                                // Get the number of enum values
+                                int numEnumValues = paramInfo.enumValues.size();
+                                if (numEnumValues > 0)
                                 {
-                                    // Convert normalized value to enum index
-                                    int currentIndex = static_cast<int>(currentNormalizedValue * (enumCount - 1) + 0.5f);
+                                    // Convert normalized value to index
+                                    int currentIndex = static_cast<int>(currentNormalizedValue);
+                                    if (currentIndex >= numEnumValues) currentIndex = numEnumValues - 1;
                                     
-                                    // Apply direction and wrap
-                                    currentIndex = (currentIndex + direction + enumCount) % enumCount;
+                                    // Adjust index by direction
+                                    currentIndex = (currentIndex + direction + numEnumValues) % numEnumValues;
                                     
-                                    // Convert back to normalized value
-                                    float newNormalizedValue = (enumCount > 1) ? 
-                                        static_cast<float>(currentIndex) / static_cast<float>(enumCount - 1) : 0.0f;
+                                    // Use direct index as the new value for enum parameters (NOT normalized)
+                                    newNormalizedValue = static_cast<float>(currentIndex);
+                                    
+                                    juce::Logger::writeToLog("Enum parameter - Effect: " + effectName + 
+                                                      ", Param: " + juce::String(menu.currentParamIndex) + 
+                                                      ", New Index: " + juce::String(currentIndex) + 
+                                                      ", Value: " + paramInfo.enumValues[currentIndex]);
                                     
                                     // Apply the new value
                                     params.params[menu.currentParamIndex] = newNormalizedValue;
+                                    
+                                    // IMPORTANT: Also update the actual effect parameter with DIRECT INDEX
+                                    if (isInputFx) {
+                                        audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newNormalizedValue);
+                                        juce::Logger::writeToLog("Updated input effect " + effectName + 
+                                                          " enum parameter " + juce::String(menu.currentParamIndex) + 
+                                                          " to direct index " + juce::String(newNormalizedValue));
+                                    } else {
+                                        // Apply to all selected tracks
+                                        for (int trackIndex : menu.getSelectedTrackIndices()) {
+                                            audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, menu.currentParamIndex, newNormalizedValue);
+                                        }
+                                    }
                                 }
                             }
-                            // For boolean, just toggle between 0 and 1
+                            // For boolean, just toggle between 0 and 1 direct values
                             else if (paramInfo.type == MenuStateManager::ParamType::Boolean)
                             {
-                                // Boolean just toggles between 0 and 1
-                                params.params[menu.currentParamIndex] = (currentNormalizedValue >= 0.5f) ? 0.0f : 1.0f;
+                                // Boolean just toggles between 0 and 1 (direct values)
+                                newNormalizedValue = (currentNormalizedValue >= 0.5f) ? 0.0f : 1.0f;
+                                params.params[menu.currentParamIndex] = newNormalizedValue;
+                                
+                                // IMPORTANT: Also update the actual effect parameter
+                                if (isInputFx) {
+                                    audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newNormalizedValue);
+                                    juce::Logger::writeToLog("Updated input effect " + effectName + 
+                                                      " parameter " + juce::String(menu.currentParamIndex) + 
+                                                      " to " + juce::String(newNormalizedValue));
+                                } else {
+                                    // Apply to all selected tracks
+                                    for (int trackIndex : menu.getSelectedTrackIndices()) {
+                                        audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, menu.currentParamIndex, newNormalizedValue);
+                                    }
+                                }
                             }
                         }
                         
@@ -986,6 +1053,21 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                     if (!effectName.isEmpty()) {
                         // Update parameter value in real-time
                         menu.adjustEffectParam(newNormalizedVal);
+                        
+                        // IMPORTANT: Also update the actual effect parameter
+                        bool isInputFx = (menu.currentMode == MM::InputFxParamValue);
+                        
+                        if (isInputFx) {
+                            audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newNormalizedVal);
+                            juce::Logger::writeToLog("Updated input effect " + effectName + 
+                                              " parameter " + juce::String(menu.currentParamIndex) + 
+                                              " to " + juce::String(newNormalizedVal));
+                        } else {
+                            // Apply to all selected tracks
+                            for (int trackIndex : menu.getSelectedTrackIndices()) {
+                                audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, menu.currentParamIndex, newNormalizedVal);
+                            }
+                        }
                     }
                     
                     prevValueKnob = currentValue;

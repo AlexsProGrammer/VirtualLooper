@@ -37,6 +37,7 @@ AudioEngine::AudioEngine()
       inputLevelSmoothing(0.0f),
       currentOutputLevel(0.0f),
       outputLevelSmoothing(0.0f),
+      directMonitoringEnabled(true), // Initialize direct monitoring flag
       // Create an APVTS undo manager if needed, otherwise just pass nullptr
       effectsAPVTS(*this, nullptr, "EffectsParameters", createParameterLayout())
 {
@@ -59,6 +60,8 @@ AudioEngine::AudioEngine()
     // Initialize loop tracks with settings loaded from the settings manager
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
+        juce::Logger::writeToLog("Initializing track " + juce::String(i));
+        
         loopTracks[i] = std::make_unique<LoopTrack>();
         
         // Apply all default track settings
@@ -76,9 +79,17 @@ AudioEngine::AudioEngine()
         // Explicitly call clear() to ensure proper initialization
         loopTracks[i]->clear();
         
-        // Initialize track effects processor
+        // Initialize track effects processor - FIXED: Make sure this never becomes nullptr
         trackEffects[i] = std::make_unique<EffectsProcessor>(effectsAPVTS);
+        
+        // Verify track effect was created successfully
+        if (trackEffects[i] == nullptr) {
+            juce::Logger::writeToLog("ERROR: Failed to create effect processor for track " + juce::String(i));
+        }
     }
+    
+    // Validate track effects after initialization
+    validateTrackEffects();
 }
 
 AudioEngine::~AudioEngine()
@@ -283,10 +294,13 @@ void AudioEngine::prepareToPlay(double sampleRate, int samplesPerBlockExpected)
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
         if (loopTracks[i] != nullptr) {
+            juce::Logger::writeToLog("Preparing track " + juce::String(i));
             loopTracks[i]->prepareToPlay(samplesPerBlockExpected, currentSampleRate);
             
             // Force the correct sample rate and recalculate loop lengths
             loopTracks[i]->updateBPM(bpm, currentSampleRate);
+        } else {
+            juce::Logger::writeToLog("ERROR: Track " + juce::String(i) + " is null during prepareToPlay");
         }
     }
     
@@ -296,9 +310,18 @@ void AudioEngine::prepareToPlay(double sampleRate, int samplesPerBlockExpected)
     
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
-        if (trackEffects[i] != nullptr)
+        if (trackEffects[i] != nullptr) {
             trackEffects[i]->prepareToPlay(samplesPerBlockExpected, currentSampleRate);
+        } else {
+            // IMPORTANT FIX: If track effect is null, create it
+            juce::Logger::writeToLog("Creating missing effect processor for track " + juce::String(i));
+            trackEffects[i] = std::make_unique<EffectsProcessor>(effectsAPVTS);
+            trackEffects[i]->prepareToPlay(samplesPerBlockExpected, currentSampleRate);
+        }
     }
+    
+    // Verify effects are properly initialized
+    validateTrackEffects();
     
     // Reset sample position
     samplePosition = 0;
@@ -418,10 +441,48 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     // Create a buffer for mixed output
     juce::AudioBuffer<float> outputBuffer(2, bufferToFill.numSamples);
     outputBuffer.clear();
+
+    // NEW: Direct monitoring - add input signal directly to output
+    // This ensures the processed input is always audible through output
+    if (directMonitoringEnabled)
+    {
+        // Create a copy of the processed input for direct monitoring
+        juce::AudioBuffer<float> directInputBuffer(inputBuffer.getNumChannels(), inputBuffer.getNumSamples());
+        
+        for (int ch = 0; ch < directInputBuffer.getNumChannels(); ++ch)
+        {
+            directInputBuffer.copyFrom(ch, 0, inputBuffer, ch, 0, inputBuffer.getNumSamples());
+        }
+        
+        // Apply the main volume to the direct monitoring signal
+        directInputBuffer.applyGain(mainVolume);
+        
+        // Add this to our output buffer
+        for (int ch = 0; ch < juce::jmin(outputBuffer.getNumChannels(), directInputBuffer.getNumChannels()); ++ch)
+        {
+            outputBuffer.addFrom(ch, 0, directInputBuffer, ch, 0, directInputBuffer.getNumSamples());
+        }
+        
+        if (enableDebugLogging && shouldLogDebug)
+            juce::Logger::writeToLog("Direct monitoring active - input level: " + juce::String(postEffectLevel));
+    }
     
     // IMPORTANT: Process each track exactly ONCE per audio callback
     for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
     {
+        // Verify track and effect pointers are valid before processing
+        if (loopTracks[trackIndex] == nullptr) {
+            juce::Logger::writeToLog("ERROR: Null track pointer for track " + juce::String(trackIndex));
+            continue;
+        }
+        
+        if (trackEffects[trackIndex] == nullptr) {
+            juce::Logger::writeToLog("ERROR: Null track effect for track " + juce::String(trackIndex));
+            // Create the missing effect processor
+            trackEffects[trackIndex] = std::make_unique<EffectsProcessor>(effectsAPVTS);
+            trackEffects[trackIndex]->prepareToPlay(currentBlockSize, currentSampleRate);
+        }
+        
         // *** FIX: Ensure track is processed exactly once per audio block ***
         // This prevents the play position from advancing too quickly
         
@@ -572,6 +633,9 @@ bool AudioEngine::startRecording(int trackIndex)
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
     {
+        // Log the operation for debugging
+        logTrackOperation(trackIndex, "Starting recording");
+        
         // If track is already playing, this is an overdub request
         bool isOverdub = loopTracks[trackIndex]->isPlaying();
         
@@ -584,6 +648,7 @@ bool AudioEngine::startRecording(int trackIndex)
             return loopTracks[trackIndex]->startRecording(bpm, currentSampleRate);
         }
     }
+    juce::Logger::writeToLog("ERROR: startRecording called with invalid index: " + juce::String(trackIndex));
     return false;
 }
 
@@ -1242,29 +1307,44 @@ float AudioEngine::getTrackRealAudioLevel(int trackIndex) const
 // Implement new methods for named effects
 void AudioEngine::enableNamedEffect(const juce::String& effectName, bool enable)
 {
-    if (inputEffects != nullptr)
+    if (inputEffects != nullptr) {
         inputEffects->enableNamedEffect(effectName, enable);
-        
-    juce::Logger::writeToLog("AudioEngine: " + effectName + (enable ? " enabled" : " disabled") + " for input");
+        juce::Logger::writeToLog("AudioEngine: Input effect " + effectName + 
+                            (enable ? " enabled" : " disabled"));
+    } else {
+        juce::Logger::writeToLog("ERROR: Null inputEffects in enableNamedEffect");
+    }
 }
 
 bool AudioEngine::isNamedEffectEnabled(const juce::String& effectName) const
 {
     if (inputEffects != nullptr)
         return inputEffects->isNamedEffectEnabled(effectName);
+    
+    juce::Logger::writeToLog("ERROR: Null inputEffects in isNamedEffectEnabled");
     return false;
 }
 
 void AudioEngine::setNamedEffectParameter(const juce::String& effectName, int paramIndex, float value)
 {
-    if (inputEffects != nullptr)
+    // Add more detailed logging
+    juce::Logger::writeToLog("AudioEngine: Setting input effect " + effectName + 
+                         " param " + juce::String(paramIndex) + 
+                         " to value " + juce::String(value));
+    
+    if (inputEffects != nullptr) {
         inputEffects->setNamedEffectParameter(effectName, paramIndex, value);
+    } else {
+        juce::Logger::writeToLog("ERROR: Null inputEffects in setNamedEffectParameter");
+    }
 }
 
 float AudioEngine::getNamedEffectParameter(const juce::String& effectName, int paramIndex) const
 {
     if (inputEffects != nullptr)
         return inputEffects->getNamedEffectParameter(effectName, paramIndex);
+    
+    juce::Logger::writeToLog("ERROR: Null inputEffects in getNamedEffectParameter");
     return 0.0f;
 }
 
@@ -1273,18 +1353,79 @@ bool AudioEngine::isNamedEffectEnabled(const juce::String& effectName, int track
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS && trackEffects[trackIndex] != nullptr)
         return trackEffects[trackIndex]->isNamedEffectEnabled(effectName);
+    
+    if (trackIndex < 0 || trackIndex >= NUM_TRACKS)
+        juce::Logger::writeToLog("ERROR: Invalid track index " + juce::String(trackIndex) + " in isNamedEffectEnabled");
+    else
+        juce::Logger::writeToLog("ERROR: Null trackEffect for track " + juce::String(trackIndex) + " in isNamedEffectEnabled");
+    
     return false;
 }
 
 void AudioEngine::setTrackNamedEffectParameter(int trackIndex, const juce::String& effectName, int paramIndex, float value)
 {
-    if (trackIndex >= 0 && trackIndex < NUM_TRACKS && trackEffects[trackIndex] != nullptr)
+    // Add more detailed logging
+    juce::Logger::writeToLog("AudioEngine: Setting track " + juce::String(trackIndex) + 
+                         " effect " + effectName + 
+                         " param " + juce::String(paramIndex) + 
+                         " to value " + juce::String(value));
+    
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS && trackEffects[trackIndex] != nullptr) {
         trackEffects[trackIndex]->setNamedEffectParameter(effectName, paramIndex, value);
+    } else {
+        if (trackIndex < 0 || trackIndex >= NUM_TRACKS)
+            juce::Logger::writeToLog("ERROR: Invalid track index " + juce::String(trackIndex) + " in setTrackNamedEffectParameter");
+        else
+            juce::Logger::writeToLog("ERROR: Null trackEffect for track " + juce::String(trackIndex) + " in setTrackNamedEffectParameter");
+    }
 }
 
 float AudioEngine::getTrackNamedEffectParameter(int trackIndex, const juce::String& effectName, int paramIndex) const
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS && trackEffects[trackIndex] != nullptr)
         return trackEffects[trackIndex]->getNamedEffectParameter(effectName, paramIndex);
+    
+    if (trackIndex < 0 || trackIndex >= NUM_TRACKS)
+        juce::Logger::writeToLog("ERROR: Invalid track index " + juce::String(trackIndex) + " in getTrackNamedEffectParameter");
+    else
+        juce::Logger::writeToLog("ERROR: Null trackEffect for track " + juce::String(trackIndex) + " in getTrackNamedEffectParameter");
+    
     return 0.0f;
+}
+
+// Add new methods for direct monitoring control
+void AudioEngine::setDirectMonitoringEnabled(bool enabled)
+{
+    directMonitoringEnabled = enabled;
+    juce::Logger::writeToLog("Direct input monitoring " + juce::String(enabled ? "enabled" : "disabled"));
+}
+
+bool AudioEngine::isDirectMonitoringEnabled() const
+{
+    return directMonitoringEnabled;
+}
+
+void AudioEngine::validateTrackEffects() const
+{
+    // Log how many tracks and effects are properly initialized
+    juce::String status = "Track effects status: ";
+    for (int i = 0; i < NUM_TRACKS; ++i) {
+        status += "\nTrack " + juce::String(i) + ": ";
+        if (trackEffects[i] != nullptr) {
+            status += "Effect processor initialized";
+        } else {
+            status += "MISSING EFFECT PROCESSOR";
+        }
+    }
+    juce::Logger::writeToLog(status);
+}
+
+void AudioEngine::logTrackOperation(int trackIndex, const juce::String& operation) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS) {
+        juce::Logger::writeToLog("TRACK " + juce::String(trackIndex) + ": " + operation);
+    } else {
+        juce::Logger::writeToLog("ERROR: Invalid track index " + juce::String(trackIndex) + 
+                                " for operation: " + operation);
+    }
 }

@@ -9,20 +9,19 @@
           "parameterID": "GranDelay_DelayTime",
           "type": "float",
           "range": {
-            "min": 0.05,
+            "min": 0.01,
             "max": 2.0,
             "step": 0.01
           },
           "default": 0.3,
-          "unit": "s",
-          "main": true
+          "unit": "s"
         },
         {
           "label": "Grain Size",
           "parameterID": "GranDelay_GrainSize",
           "type": "float",
           "range": {
-            "min": 0.01,
+            "min": 0.001,
             "max": 0.1,
             "step": 0.001
           },
@@ -50,13 +49,13 @@
             "max": 0.95,
             "step": 0.01
           },
-          "default": 0.5
+          "default": 0.3
         },
         {
           "label": "Filter Type",
           "parameterID": "GranDelay_FilterType",
           "type": "enum",
-          "values": ["LowPass", "HighPass", "BandPass", "LowShelf"],
+          "values": ["LowPass", "HighPass", "BandPass", "Notch"],
           "default": "LowPass"
         },
         {
@@ -64,8 +63,8 @@
           "parameterID": "GranDelay_FilterCutoff",
           "type": "float",
           "range": {
-            "min": 100.0,
-            "max": 10000.0,
+            "min": 20.0,
+            "max": 20000.0,
             "step": 1.0
           },
           "default": 2000.0,
@@ -84,7 +83,7 @@
           "unit": "Q"
         },
         {
-          "label": "Mix",
+          "label": "Dry/Wet",
           "parameterID": "GranDelay_DryWet",
           "type": "float",
           "range": {
@@ -92,7 +91,8 @@
             "max": 1.0,
             "step": 0.01
           },
-          "default": 0.5
+          "default": 0.5,
+          "main": true
         }
       ]
     },

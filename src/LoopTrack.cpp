@@ -769,6 +769,12 @@ void LoopTrack::setEffectParameter(VLEffectType effect, int paramIndex, float va
 {
     if (paramIndex >= 0 && paramIndex < 5) { // Limit to 5 params per effect
         effectParameters[effect][paramIndex] = value;
+        
+        // Log for debugging parameter changes
+        juce::Logger::writeToLog("LoopTrack: Setting effect parameter - Effect: " + 
+                            juce::String(static_cast<int>(effect)) + 
+                            ", Param: " + juce::String(paramIndex) + 
+                            ", Value: " + juce::String(value));
     }
     // The actual parameter setting happens in AudioEngine
 }
@@ -801,9 +807,18 @@ void LoopTrack::saveToXml(juce::XmlElement* xml) const
         effectXml->setAttribute("type", static_cast<int>(effect.first));
         effectXml->setAttribute("enabled", effect.second);
         
-        for (size_t i = 0; i < effectParameters.at(effect.first).size(); ++i)
-        {
-            effectXml->setAttribute("param" + juce::String(i), effectParameters.at(effect.first)[i]);
+        // Make sure the effectParameters map contains this effect before accessing it
+        auto paramIt = effectParameters.find(effect.first);
+        if (paramIt != effectParameters.end()) {
+            for (size_t i = 0; i < paramIt->second.size(); ++i)
+            {
+                effectXml->setAttribute("param" + juce::String(i), paramIt->second[i]);
+            }
+        } else {
+            // If effect doesn't have parameters yet, use default values
+            for (size_t i = 0; i < 5; ++i) {
+                effectXml->setAttribute("param" + juce::String(i), 0.5f);  // Default mid-point value
+            }
         }
     }
     
@@ -848,6 +863,11 @@ void LoopTrack::loadFromXml(const juce::XmlElement* xml)
         {
             VLEffectType effect = static_cast<VLEffectType>(effectXml->getIntAttribute("type"));
             effectEnabled[effect] = effectXml->getBoolAttribute("enabled");
+            
+            // Ensure the effect has a parameter array
+            if (effectParameters.find(effect) == effectParameters.end()) {
+                // effectParameters[effect] = std::array<float, 5>(); // Initialize with default values // TODO: FIX
+            }
             
             for (int i = 0; i < 5; ++i)
             {

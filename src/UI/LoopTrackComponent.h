@@ -107,6 +107,9 @@ public:
     // Make track index accessible for external components
     int getTrackIndex() const { return trackIndex; }
 
+    // Add method to convert track state to string for logging
+    juce::String getStateString(TrackState state) const;
+
 private:
     //==============================================================================
     // Helper methods

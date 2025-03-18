@@ -782,32 +782,51 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
     }
     else if (button == &loopButton)
     {
+        juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": loopButton clicked. Current state: " + 
+                                getStateString(currentState));
         handleLoopButtonClick();
+    }
+}
+
+// Helper method to convert state to string for logging
+juce::String LoopTrackComponent::getStateString(TrackState state) const
+{
+    switch (state)
+    {
+        case TrackState::Empty: return "Empty";
+        case TrackState::Recording: return "Recording";
+        case TrackState::Playing: return "Playing";
+        case TrackState::Overdubbing: return "Overdubbing";
+        case TrackState::Stopped: return "Stopped";
+        default: return "Unknown";
     }
 }
 
 void LoopTrackComponent::handleLoopButtonClick()
 {
     // Remove or reduce these lines to allow immediate state switching:
-    // lastLoopButtonClickTime = juce::Time::getMillisecondCounter();
-    // isManualStateChange = true;
-    // stateChangeProtectionCount = 50; // Remove or set to 0
-
-    // Instead, update the UI right away:
     lastLoopButtonClickTime = juce::Time::getMillisecondCounter();
-    isManualStateChange = false;
-    updateTrackState(); // Make sure the new state is applied instantly
+    isManualStateChange = false; // Changed from true to false to allow immediate update
+    
+    // Add debug logs to track what's happening
+    juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": handleLoopButtonClick - State before: " + 
+                           getStateString(currentState));
 
     switch (currentState)
     {
         case TrackState::Empty:
             // Start recording from empty state
+            juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Attempting to start recording from Empty state");
             if (audioEngine.startRecording(trackIndex))
             {
                 currentState = TrackState::Recording;
                 loopButton.setButtonText("REC");
                 loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
-                juce::Logger::writeToLog("Starting recording on track " + juce::String(trackIndex + 1));
+                juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Started recording");
+            }
+            else
+            {
+                juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": FAILED to start recording");
             }
             break;
             
@@ -817,7 +836,7 @@ void LoopTrackComponent::handleLoopButtonClick()
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
             loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
-            juce::Logger::writeToLog("Early stopping recording on track " + juce::String(trackIndex + 1));
+            juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Early stopping recording");
             break;
             
         case TrackState::Playing:
@@ -827,6 +846,7 @@ void LoopTrackComponent::handleLoopButtonClick()
                 currentState = TrackState::Overdubbing;
                 loopButton.setButtonText("DUB");
                 loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::yellow);
+                juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Started overdubbing");
             }
             break;
             
@@ -836,6 +856,7 @@ void LoopTrackComponent::handleLoopButtonClick()
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
             loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
+            juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Stopped overdubbing");
             break;
             
         case TrackState::Stopped:
@@ -844,8 +865,12 @@ void LoopTrackComponent::handleLoopButtonClick()
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
             loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
+            juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Resumed playing from stopped state");
             break;
     }
+    
+    juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": handleLoopButtonClick - State after: " + 
+                           getStateString(currentState));
     
     repaint();
 }
@@ -941,17 +966,35 @@ void LoopTrackComponent::updateTrackState()
 {
     // Skip updating if we're in manual state change mode
     if (isManualStateChange) {
+        juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": updateTrackState skipped (manual state change active)");
         return;
     }
     
     // Store current state for comparison
     TrackState previousState = currentState;
     
-    // Get engine state
-    bool isRecording = audioEngine.isTrackRecording(trackIndex);
-    bool isPlaying = audioEngine.isTrackPlaying(trackIndex);
-    bool isOverdubbing = audioEngine.isTrackOverdubbing(trackIndex);
-    bool hasContent = audioEngine.hasContent(trackIndex);
+    // Get engine state - with error checking
+    bool isRecording = false;
+    bool isPlaying = false; 
+    bool isOverdubbing = false;
+    bool hasContent = false;
+    
+    // Protect against invalid track indices
+    if (trackIndex < 0 || trackIndex >= 5) {  // Assuming 5 tracks total based on user description
+        juce::Logger::writeToLog("ERROR: Invalid track index " + juce::String(trackIndex) + " in updateTrackState");
+        return;
+    }
+    
+    try {
+        isRecording = audioEngine.isTrackRecording(trackIndex);
+        isPlaying = audioEngine.isTrackPlaying(trackIndex);
+        isOverdubbing = audioEngine.isTrackOverdubbing(trackIndex);
+        hasContent = audioEngine.hasContent(trackIndex);
+    }
+    catch (const std::exception& e) {
+        juce::Logger::writeToLog("ERROR in updateTrackState for track " + juce::String(trackIndex) + ": " + e.what());
+        return;
+    }
     
     // Determine new state based on engine state
     if (isRecording && !isPlaying)
@@ -985,7 +1028,7 @@ void LoopTrackComponent::updateTrackState()
         loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
     }
     
-    // If state changed, trigger repaint
+    // If state changed, trigger repaint and log the change
     if (previousState != currentState)
     {
         repaint();

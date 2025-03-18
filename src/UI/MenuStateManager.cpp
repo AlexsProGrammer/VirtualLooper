@@ -417,11 +417,11 @@ float MenuStateManager::normalizedToActualValue(float normalizedValue, const Par
         
         case ParamType::Enum:
         {
+            // For enums, pass through the direct index value
             if (paramInfo.enumValues.isEmpty())
                 return 0.0f;
                 
-            int index = static_cast<int>(normalizedValue * (paramInfo.enumValues.size() - 1) + 0.5f);
-            return static_cast<float>(index);
+            return normalizedValue; // Pass the index directly
         }
         
         case ParamType::Boolean:
@@ -454,12 +454,11 @@ float MenuStateManager::actualToNormalizedValue(float actualValue, const Paramet
         
         case ParamType::Enum:
         {
+            // For enums, pass through the direct index value
             if (paramInfo.enumValues.isEmpty())
                 return 0.0f;
                 
-            int enumSize = paramInfo.enumValues.size();
-            int index = juce::jlimit(0, enumSize - 1, static_cast<int>(actualValue));
-            return static_cast<float>(index) / static_cast<float>(enumSize - 1);
+            return actualValue; // Pass the index directly
         }
         
         case ParamType::Boolean:
@@ -484,7 +483,8 @@ juce::String MenuStateManager::getFormattedParamValue(const ParameterInfo& param
             
         case ParamType::Enum:
         {
-            int index = static_cast<int>(actualValue + 0.5f);
+            // For enums, normalizedValue is now a direct index
+            int index = static_cast<int>(normalizedValue);
             if (index >= 0 && index < paramInfo.enumValues.size())
                 return paramInfo.enumValues[index];
             return "Invalid";

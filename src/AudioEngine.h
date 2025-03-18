@@ -169,6 +169,10 @@ public:
     bool undoLastOverdub(int trackIndex);
     bool canUndoTrack(int trackIndex) const;
 
+    // Direct monitoring control - NEW
+    void setDirectMonitoringEnabled(bool enabled);
+    bool isDirectMonitoringEnabled() const;
+
 private:
     // Parameter layout for APVTS
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -201,6 +205,9 @@ private:
     float currentInputLevel;
     float inputLevelSmoothing;
     
+    // Direct monitoring flag - NEW
+    bool directMonitoringEnabled = true;
+
     // Output state
     float currentOutputLevel;
     float outputLevelSmoothing;
@@ -210,12 +217,25 @@ private:
     
     //==============================================================================
     // Loop tracks & effects
-    static constexpr int NUM_TRACKS = 4;
+    // Make sure this constant matches NUM_LOOP_TRACKS in MainComponent.h
+    static const int NUM_TRACKS = 5;
     std::array<std::unique_ptr<LoopTrack>, NUM_TRACKS> loopTracks;
     
     // New effects architecture
     std::unique_ptr<EffectsProcessor> inputEffects;
     std::array<std::unique_ptr<EffectsProcessor>, NUM_TRACKS> trackEffects;
     
+    // Debug method to check track effect consistency
+    void validateTrackEffects() const;
+    
+    // Increase debug visibility for track operations
+    void logTrackOperation(int trackIndex, const juce::String& operation) const;
+
+    // Debug method to check track bounds
+    bool isTrackIndexValid(int trackIndex) const
+    {
+        return trackIndex >= 0 && trackIndex < NUM_TRACKS;
+    }
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioEngine)
 };
