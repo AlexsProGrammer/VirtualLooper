@@ -307,6 +307,10 @@ void MenuStateManager::scrollEffectList(int direction)
     {
         currentEffectIndex = (currentEffectIndex + direction + trackEffects.size()) % trackEffects.size();
     }
+    
+    // Add notification for owner to update UI
+    if (scrollEffectCallback)
+        scrollEffectCallback();
 }
 
 void MenuStateManager::scrollEffectParams(int direction)

@@ -46,8 +46,21 @@ LoopTrack::~LoopTrack()
 //==============================================================================
 void LoopTrack::prepareToPlay(int samplesPerBlockExpected, double rate)
 {
+    // CRITICAL FIX: Validate sample rate
+    if (rate <= 1000.0) { // If suspiciously low
+        juce::Logger::writeToLog("WARNING: LoopTrack::prepareToPlay received abnormally low sample rate: " + 
+                             juce::String(rate) + " - forcing to 44100Hz");
+        rate = 44100.0; // Force standard rate
+    }
+
+    // Store the sample rate
     currentSampleRate = rate;
     blockSize = samplesPerBlockExpected;
+    
+    // Log for debugging
+    juce::Logger::writeToLog("LoopTrack::prepareToPlay - Sample rate: " + 
+                         juce::String(currentSampleRate) + 
+                         ", Block size: " + juce::String(blockSize));
     
     // No longer need to prepare effectsProcessor - AudioEngine handles this
 }
@@ -344,6 +357,15 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
         return;
     }
     
+    // DEBUGGING: Log loop length and playback info
+    static int debugLogCounter = 0;
+    if (++debugLogCounter % 50 == 0) { // Only log every 50 calls to avoid spam
+        juce::Logger::writeToLog("LoopTrack Playback - loopLengthInSamples: " + juce::String(loopLengthInSamples) + 
+                               ", playPosition: " + juce::String(playPosition) + 
+                               ", BPM: " + juce::String(currentBpm) + 
+                               ", initialBeats: " + juce::String(initialLoopLengthInBeats));
+    }
+    
     // Direct copy method without temp buffer
     for (int channel = 0; channel < juce::jmin(loopBuffer.getNumChannels(), outputBuffer.getNumChannels()); ++channel)
     {
@@ -397,7 +419,7 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
     
     // Debug logging
     float outputLevel = outputBuffer.getMagnitude(0, 0, numSamples);
-    if (outputLevel > 0.01f)
+    if (outputLevel > 0.01f && debugLogCounter % 50 == 0)
     {
         juce::Logger::writeToLog("Track playback level: " + juce::String(outputLevel) + 
                               ", RMS level: " + juce::String(currentPlaybackLevel));
@@ -644,11 +666,43 @@ bool LoopTrack::hasContent() const
 //==============================================================================
 void LoopTrack::calculateLoopLengthInSamples(int bpm, double sampleRate)
 {
+    // Store the current BPM for debugging
+    currentBpm = bpm;
+    
+    // CRITICAL FIX: Ensure we have a valid sample rate
+    if (sampleRate <= 1000.0) { // If sample rate is suspiciously low
+        juce::Logger::writeToLog("WARNING: calculateLoopLengthInSamples received abnormally low sample rate: " + 
+                             juce::String(sampleRate) + " - forcing to 44100Hz");
+        sampleRate = 44100.0; // Force a standard sample rate as fallback
+    }
+    
+    // Safety check for BPM
+    if (bpm <= 0) {
+        juce::Logger::writeToLog("WARNING: Invalid BPM " + juce::String(bpm) + " - forcing to 120");
+        bpm = 120;
+    }
+    
     // Calculate samples per beat
     double samplesPerBeat = (60.0 / bpm) * sampleRate;
     
     // Calculate total samples needed for the loop
-    loopLengthInSamples = static_cast<int>(samplesPerBeat * initialLoopLengthInBeats);
+    int newLoopLength = static_cast<int>(samplesPerBeat * initialLoopLengthInBeats);
+    
+    // Log the calculation to debug the issue
+    juce::Logger::writeToLog("Loop length calculation: BPM=" + juce::String(bpm) + 
+                          ", SampleRate=" + juce::String(sampleRate) + 
+                          ", BeatsPerLoop=" + juce::String(initialLoopLengthInBeats) + 
+                          ", SamplesPerBeat=" + juce::String(samplesPerBeat) +
+                          ", NewLoopLength=" + juce::String(newLoopLength));
+    
+    // If the new loop length is significantly different, it might indicate a problem
+    if (loopLengthInSamples > 0 && std::abs(newLoopLength - loopLengthInSamples) > (loopLengthInSamples / 2)) {
+        juce::Logger::writeToLog("WARNING: Large change in loop length: " + 
+                              juce::String(loopLengthInSamples) + " -> " + juce::String(newLoopLength));
+    }
+    
+    // Update the loop length
+    loopLengthInSamples = newLoopLength;
     
     // Resize the buffer if needed
     resizeLoopBufferIfNeeded(loopLengthInSamples);
@@ -692,14 +746,6 @@ void LoopTrack::applyPanToBuffer(float* leftChannel, float* rightChannel, int nu
     {
         leftChannel[i] *= leftGain;
         rightChannel[i] *= rightGain;
-    }
-    
-    // Log the output gains for debug
-    if (numSamples > 0)
-    {
-        juce::Logger::writeToLog("Pan: " + juce::String(pan) + 
-                             " -> L gain: " + juce::String(leftGain) + 
-                             ", R gain: " + juce::String(rightGain));
     }
 }
 

@@ -5,6 +5,7 @@
 #include "UI/LoopTrackComponent.h"
 #include "UI/AdvancedAudioVisualizerComponent.h"
 #include "ui/MenuStateManager.h"
+#include "UI/SettingsWindow.h"
 
 // Custom LookAndFeel class to support theme changes
 class LoopStationLookAndFeel : public juce::LookAndFeel_V4
@@ -48,7 +49,8 @@ class MainComponent : public juce::AudioAppComponent,
                       public juce::Timer,
                       public juce::MenuBarModel,
                       public juce::Button::Listener,
-                      public juce::Slider::Listener
+                      public juce::Slider::Listener,
+                      public juce::MouseListener // Add this to handle mouse events
 {
 public:
     //==============================================================================
@@ -97,6 +99,14 @@ public:
             }
         }
     }
+
+    // Add mouse event handlers for button hold detection
+    void mouseDown(const juce::MouseEvent& event) override;
+    void mouseUp(const juce::MouseEvent& event) override;
+    void mouseExit(const juce::MouseEvent& event) override;
+
+    // Add the new method declaration
+    void updateEffectControls();
 
 private:
     // Method to create the menu bar
@@ -214,6 +224,19 @@ private:
 
     // Retrieves the text to display, based on the MenuStateManager
     juce::String getDisplayText();
+
+    // Helper method to get button hold duration from settings
+    float getHoldTime() const; 
+
+    // Button hold tracking variables
+    juce::int64 inputEditButtonMouseDownTime = 0;
+    bool isInputEditButtonBeingHeld = false;
+    juce::int64 trackEditButtonMouseDownTime = 0;
+    bool isTrackEditButtonBeingHeld = false;
+
+    // Private methods for button holds
+    void handleInputEditButtonHold();
+    void handleTrackEditButtonHold();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

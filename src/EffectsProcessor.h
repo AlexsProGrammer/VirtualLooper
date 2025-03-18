@@ -20,6 +20,7 @@
 #include "EffectTypes.h" // Include this for VLEffectType definition
 
 // Forward declare the effect classes
+class BaseEffect;
 namespace VirtualLoopStationEffects
 {
     class DynamicsEffect;
@@ -69,6 +70,10 @@ public:
     void setEffectParameter(VLEffectType effect, int paramIndex, float value);
     float getEffectParameter(VLEffectType effect, int paramIndex) const;
 
+    // Add methods for handling named effect parameters
+    void setNamedEffectParameter(const juce::String& effectName, int paramIndex, float value);
+    float getNamedEffectParameter(const juce::String& effectName, int paramIndex) const;
+
     //==============================================================================
     // XML state saving/loading
     void saveToXml(juce::XmlElement* xml) const;
@@ -94,9 +99,11 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::DynamicsEffect> dynamicsEffect;
     std::unique_ptr<VirtualLoopStationEffects::EQEffect> eqEffect;
     std::unique_ptr<VirtualLoopStationEffects::VocalDistortionEffect> vocalDistortionEffect;
-    // std::unique_ptr<VirtualLoopStationEffects::VCoderEffect> vcoderEffect;
+    
+    // Placeholder pointers for effects that aren't fully implemented yet
+    BaseEffect* vcoderEffect;
     std::unique_ptr<VirtualLoopStationEffects::GranularDelayEffect> granularDelayEffect;
-    // std::unique_ptr<VirtualLoopStationTrackEffects::TrackBeatRepeatEffect> trackBeatRepeatEffect;
+    BaseEffect* trackBeatRepeatEffect;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsProcessor)
 };

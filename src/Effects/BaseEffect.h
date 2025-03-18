@@ -37,9 +37,6 @@ public:
      */
     virtual void reset() = 0;
     
-protected:
-    juce::AudioProcessorValueTreeState& processorState;
-    
     /**
      * @brief Audio parameter change callback
      * 
@@ -50,6 +47,35 @@ protected:
      * @param newValue The new value of the parameter
      */
     virtual void parameterChanged(const juce::String& parameterID, float newValue) override = 0;
+    
+    /**
+     * @brief Set the value of a parameter
+     * 
+     * @param paramIndex The index of the parameter
+     * @param normalizedValue The new value of the parameter (normalized)
+     */
+    virtual void setParameterValue(int paramIndex, float normalizedValue)
+    {
+        // Default implementation - override in subclasses if needed
+        (void)paramIndex;       // Silence unused parameter warning
+        (void)normalizedValue;  // Silence unused parameter warning
+    }
+    
+    /**
+     * @brief Get the value of a parameter
+     * 
+     * @param paramIndex The index of the parameter
+     * @return The value of the parameter (normalized)
+     */
+    virtual float getParameterValue(int paramIndex) const
+    {
+        // Default implementation - override in subclasses if needed
+        (void)paramIndex;  // Silence unused parameter warning
+        return 0.0f;
+    }
+    
+protected:
+    juce::AudioProcessorValueTreeState& processorState;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BaseEffect)
 };

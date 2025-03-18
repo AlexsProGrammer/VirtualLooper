@@ -82,6 +82,62 @@ public:
         compressor.reset();
     }
 
+    // Implement the parameter value methods
+    void setParameterValue(int paramIndex, float normalizedValue) override
+    {
+        switch (paramIndex)
+        {
+            case 0: // Threshold
+                thresholdValueDb = normalizedValue * (-60.0f) + 0.0f; // -60 to 0 dB range
+                break;
+                
+            case 1: // Ratio
+                ratioValue = normalizedValue * 19.0f + 1.0f; // 1:1 to 20:1 range
+                break;
+                
+            case 2: // Attack
+                attackTimeMs = normalizedValue * 99.9f + 0.1f; // 0.1 to 100 ms
+                break;
+                
+            case 3: // Release
+                releaseTimeMs = normalizedValue * 990.0f + 10.0f; // 10 to 1000 ms
+                break;
+                
+            case 4: // Gain
+                gainValueDb = normalizedValue * 24.0f - 12.0f; // -12 to +12 dB
+                break;
+                
+            default:
+                return;
+        }
+        
+        updateCompressorSettings();
+    }
+    
+    float getParameterValue(int paramIndex) const override
+    {
+        switch (paramIndex)
+        {
+            case 0: // Threshold
+                return (thresholdValueDb - 0.0f) / (-60.0f); // Convert from -60 to 0 dB to 0-1
+                
+            case 1: // Ratio
+                return (ratioValue - 1.0f) / 19.0f; // Convert from 1-20 to 0-1
+                
+            case 2: // Attack
+                return (attackTimeMs - 0.1f) / 99.9f; // Convert from 0.1-100 to 0-1
+                
+            case 3: // Release
+                return (releaseTimeMs - 10.0f) / 990.0f; // Convert from 10-1000 to 0-1
+                
+            case 4: // Gain
+                return (gainValueDb + 12.0f) / 24.0f; // Convert from -12 to +12 dB to 0-1
+                
+            default:
+                return 0.0f;
+        }
+    }
+
 private:
     void parameterChanged(const juce::String& parameterID, float newValue) override
     {

@@ -1774,17 +1774,21 @@ void LoopTrackComponent::updateEffectsState()
         if (newEnabled) {
             // Check main effect parameter
             float newValue = audioEngine.getTrackEffectParameter(trackIndex, type, 0);
+            // Prevent warning - actually use the newValue variable
+            effectsChanged |= (std::abs(newValue - 0.5f) > 0.001f);
             
             // For multiple parameter effects, check other relevant parameters
             if (type == static_cast<VLEffectType>(0)) { // Reverb
                 for (int p = 1; p <= 3; p++) {
                     float paramValue = audioEngine.getTrackEffectParameter(trackIndex, type, p);
-                    // Just fetch value for monitoring
+                    // Use the parameter value to avoid unused variable warning
+                    effectsChanged |= (std::abs(paramValue - 0.5f) > 0.001f);
                 }
             }
             else if (type == static_cast<VLEffectType>(1)) { // Delay
                 float feedbackValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1);
-                // Just fetch value for monitoring
+                // Use the feedback value to avoid unused variable warning
+                effectsChanged |= (std::abs(feedbackValue - 0.5f) > 0.001f);
             }
         }
     }

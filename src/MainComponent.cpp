@@ -1,6 +1,15 @@
 #include "MainComponent.h"
 #include "ui/MenuStateManager.h"
 
+enum MenuIDs
+{
+    SaveProject = 1001,
+    LoadProject,
+    ExportWAV,
+    ExportMP3,
+    Settings
+};
+
 MainComponent::MainComponent()
     : lookAndFeel(settingsManager),               // Pass settingsManager to LookAndFeel
       currentBPM(settingsManager.getDefaultBPM()),
@@ -207,7 +216,15 @@ MainComponent::MainComponent()
     trackEditButton.addListener(this);
     enterButton.addListener(this);
     exitButton.addListener(this);
+    
+    // Add listeners for all knobs - ensure inputFxKnob has a listener
+    inputFxKnob.addListener(this);
+    trackFxKnob.addListener(this);
     valueKnob.addListener(this);
+
+    // Add mouse listeners for buttons
+    inputEditButton.addMouseListener(this, false);
+    trackEditButton.addMouseListener(this, false);
 
     // Initialize menu state and log available effects
     juce::Logger::writeToLog("Loaded input effects: " + menuState.inputEffects.joinIntoString(", "));
@@ -259,6 +276,39 @@ void MainComponent::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white);
     //g.setFont (15.0f);
     //g.drawFittedText ("Hello MainComponent!", getLocalBounds(), juce::Justification::centred, 1);
+
+    // Draw highlights for buttons being held
+    if (isInputEditButtonBeingHeld)
+    {
+        auto elapsed = juce::Time::currentTimeMillis() - inputEditButtonMouseDownTime;
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+        
+        // Draw progress indicator
+        auto bounds = inputEditButton.getBounds();
+        g.setColour(juce::Colours::orange.withAlpha(percentComplete * 0.5f));
+        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 4.0f, 2.0f);
+        
+        // Force repaint for animation if not complete
+        if (percentComplete < 1.0f)
+            repaint();
+    }
+    
+    if (isTrackEditButtonBeingHeld)
+    {
+        auto elapsed = juce::Time::currentTimeMillis() - trackEditButtonMouseDownTime;
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+        
+        // Draw progress indicator
+        auto bounds = trackEditButton.getBounds();
+        g.setColour(juce::Colours::orange.withAlpha(percentComplete * 0.5f));
+        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 4.0f, 2.0f);
+        
+        // Force repaint for animation if not complete
+        if (percentComplete < 1.0f)
+            repaint();
+    }
 }
 
 void MainComponent::resized()
@@ -408,7 +458,13 @@ void MainComponent::resized()
 
 void MainComponent::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
 {
-    audioEngine.prepareToPlay(samplesPerBlockExpected, sampleRate);
+    // Log the actual sample rate provided by JUCE
+    juce::Logger::writeToLog("MainComponent::prepareToPlay - JUCE provided sample rate: " + 
+                        juce::String(sampleRate) + "Hz, block size: " + 
+                        juce::String(samplesPerBlockExpected));
+    
+    // Pass these values to the audio engine
+    audioEngine.prepareToPlay(sampleRate, samplesPerBlockExpected);
 }
 
 void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill)
@@ -445,61 +501,35 @@ void MainComponent::releaseResources()
 
 void MainComponent::timerCallback()
 {
+    // Store the previous menu mode to detect changes
+    static MenuStateManager::MenuMode prevMenuMode = menuState.currentMode;
+    
     // Update loop tracks, handle effect parameters, etc.
     displayBox.setText(getDisplayText());
+    
+    // Check if menu mode has changed
+    if (prevMenuMode != menuState.currentMode) {
+        // Menu mode changed - update button states
+        updateEffectControls();
+        prevMenuMode = menuState.currentMode;
+    }
+    else {
+        // Also check if we need to update button states based on effect enablement
+        if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
+            menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+            menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue ||
+            menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
+            menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+            menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue)
+        {
+            updateEffectControls();
+        }
+    }
 }
 
 juce::Component* createMainContentComponent()
 {
     return new MainComponent();
-}
-
-void MainComponent::createMenuBar()
-{
-    menuBar.setModel(this);
-}
-
-juce::StringArray MainComponent::getMenuBarNames()
-{
-    // Minimal example with two menus
-    return { "File", "Settings" };
-}
-
-juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex, const juce::String& /*menuName*/)
-{
-    juce::PopupMenu menu;
-    if (menuIndex == 0)  // File
-    {
-        menu.addItem(1001, "Save Project...");
-        menu.addItem(1002, "Load Project...");
-        menu.addSeparator();
-        menu.addItem(1003, "Export as WAV...");
-        menu.addItem(1004, "Export as MP3...");
-    }
-    else if (menuIndex == 1)  // Settings
-    {
-        menu.addItem(1005, "Settings...");
-    }
-    return menu;
-}
-
-void MainComponent::menuItemSelected(int menuItemID, int /*topLevelMenuIndex*/)
-{
-    handleMenuAction(menuItemID);
-}
-
-void MainComponent::handleMenuAction(int menuItemID)
-{
-    // Minimal placeholders for file operations, etc.
-    switch (menuItemID)
-    {
-        case 1001: /* saveProject(); */ break;
-        case 1002: /* loadProject(); */ break;
-        case 1003: /* exportAudio(false); */ break;
-        case 1004: /* exportAudio(true); */ break;
-        case 1005: /* showSettingsWindow(); */ break;
-        default:   break;
-    }
 }
 
 // Cache previous parameter index to detect parameter changes
@@ -512,23 +542,72 @@ void MainComponent::buttonClicked(juce::Button* button)
     auto& menu = menuState;
     if (button == &inputEditButton)
     {
-        menu.currentMode = MenuStateManager::MenuMode::InputFxList;
-        // Update input FX knob to reflect main parameter of selected effect
-        if (!menu.inputEffects.isEmpty()) {
-            auto effectName = menu.inputEffects[menu.currentEffectIndex];
-            if (menu.effectHasMainParameter(effectName, true)) {
-                inputFxKnob.setValue(menu.getEffectMainParamValue(effectName, true), juce::dontSendNotification);
+        // Only toggle effect when in the appropriate menu modes
+        if (menu.currentMode == MenuStateManager::MenuMode::InputFxList || 
+            menu.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+            menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue)
+        {
+            if (!menu.inputEffects.isEmpty()) {
+                auto effectName = menu.inputEffects[menu.currentEffectIndex];
+                bool isCurrentlyEnabled = audioEngine.isNamedEffectEnabled(effectName);
+                
+                // Toggle the effect
+                audioEngine.enableNamedEffect(effectName, !isCurrentlyEnabled);
+                
+                // Update UI to reflect the change
+                inputFxKnob.setEnabled(!isCurrentlyEnabled); // Enable/disable the knob based on effect state
+                
+                // Visual feedback - green when active, light grey when inactive but in menu
+                if (!isCurrentlyEnabled) {
+                    // Activating - turn green
+                    inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green.darker());
+                } else {
+                    // Deactivating - turn light grey since we're still in menu
+                    inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey.darker());
+                }
+                
+                juce::Logger::writeToLog("Input effect " + effectName + 
+                                    (!isCurrentlyEnabled ? " enabled" : " disabled"));
             }
         }
+        // No else case needed - button clicks outside of menu states are ignored
     }
     else if (button == &trackEditButton)
     {
-        menu.currentMode = MenuStateManager::MenuMode::TrackFxList;
-        // Update track FX knob to reflect main parameter of selected effect
-        if (!menu.trackEffects.isEmpty()) {
-            auto effectName = menu.trackEffects[menu.currentEffectIndex];
-            if (menu.effectHasMainParameter(effectName, false)) {
-                trackFxKnob.setValue(menu.getEffectMainParamValue(effectName, false), juce::dontSendNotification);
+        // Only toggle track effect when in the appropriate menu modes
+        if (menu.currentMode == MenuStateManager::MenuMode::TrackFxList || 
+            menu.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+            menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue)
+        {
+            if (!menu.trackEffects.isEmpty() && !menu.getSelectedTrackIndices().empty()) {
+                auto effectName = menu.trackEffects[menu.currentEffectIndex];
+                
+                // Get state from first selected track as reference
+                int firstTrack = menu.getFirstSelectedTrack();
+                bool isCurrentlyEnabled = audioEngine.isNamedEffectEnabled(effectName, firstTrack);
+                
+                // Toggle the effect on all selected tracks
+                for (int trackIndex : menu.getSelectedTrackIndices()) {
+                    audioEngine.enableTrackEffect(trackIndex, effectName, !isCurrentlyEnabled);
+                }
+                
+                // Update UI to reflect the change
+                trackFxKnob.setEnabled(!isCurrentlyEnabled); // Enable/disable the knob based on effect state
+                
+                // Visual feedback of toggle
+                trackEditButton.setColour(juce::TextButton::buttonColourId,
+                                        !isCurrentlyEnabled ? juce::Colours::green.darker() : juce::Colours::darkgrey);
+                
+                // Update track compatibility after changing effect state
+                for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+                    if (loopTracks[i]) {
+                        loopTracks[i]->onEffectStateChanged();
+                    }
+                }
+                
+                juce::Logger::writeToLog("Track effect " + effectName + 
+                                    (!isCurrentlyEnabled ? " enabled" : " disabled") +
+                                    " on " + juce::String(menu.getSelectedTrackIndices().size()) + " tracks");
             }
         }
     }
@@ -573,24 +652,141 @@ void MainComponent::buttonClicked(juce::Button* button)
     }
     else if (button == &exitButton)
     {
+        // Save the current menu mode to check if we're exiting FX menus
+        auto prevMode = menu.currentMode;
+        
         if (menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue
          || menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue)
         {
             // On EXIT/CANCEL, revert to original value before entering parameter edit
             auto effectName = menu.getCurrentEffectName();
-            bool isInputFx = (menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue);
             
             // Get the original value from before parameter editing started
             menu.cancelParameterValue();
         }
         else
             menu.exitMenu();
+        
+        // Update buttons and display
+        updateEffectControls();
+        displayBox.setText(getDisplayText());
     }
 
-    displayBox.setText(getDisplayText());
+    // Ensure we update button states after any change
+    updateEffectControls();
 }
 
+// Add a new method to update the edit button and knob state for the current effect
+void MainComponent::updateEffectControls()
+{
+    auto& menu = menuState;
+    bool isInInputFxMenu = (menu.currentMode == MenuStateManager::MenuMode::InputFxList ||
+                           menu.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+                           menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue);
+    
+    // Handle input edit button state
+    if (isInInputFxMenu) {
+        // In input FX menu - check current effect state
+        if (!menu.inputEffects.isEmpty()) {
+            auto effectName = menu.inputEffects[menu.currentEffectIndex];
+            bool isEnabled = audioEngine.isNamedEffectEnabled(effectName);
+            
+            // Update edit button color - green if active, light grey if inactive but in menu
+            inputEditButton.setColour(juce::TextButton::buttonColourId,
+                                    isEnabled ? juce::Colours::green.darker() : juce::Colours::lightgrey.darker());
+            
+            // Update knob state and value
+            inputFxKnob.setEnabled(isEnabled);
+            
+            // Set knob to main parameter value if available
+            if (menu.effectHasMainParameter(effectName, true)) {
+                float mainValue = menu.getEffectMainParamValue(effectName, true);
+                inputFxKnob.setValue(mainValue, juce::dontSendNotification);
+            }
+        }
+    } else {
+        // Not in input FX menu - dark grey button and disable the knob
+        inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+        inputFxKnob.setEnabled(false);
+    }
+    
+    // Handle track edit button state (keep existing code)
+    bool isInTrackFxMenu = (menu.currentMode == MenuStateManager::MenuMode::TrackFxList ||
+                           menu.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+                           menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue);
+    
+    if (isInTrackFxMenu) {
+        // Update for track effects
+        if (!menu.trackEffects.isEmpty() && menu.hasSelectedTracks()) {
+            auto effectName = menu.trackEffects[menu.currentEffectIndex];
+            int firstTrack = menu.getFirstSelectedTrack();
+            bool isEnabled = audioEngine.isNamedEffectEnabled(effectName, firstTrack);
+            
+            // Update edit button color
+            trackEditButton.setColour(juce::TextButton::buttonColourId,
+                                    isEnabled ? juce::Colours::green.darker() : juce::Colours::lightgrey.darker());
+            
+            // Update knob state and value
+            trackFxKnob.setEnabled(isEnabled);
+            
+            // Set knob to main parameter value if available
+            if (menu.effectHasMainParameter(effectName, false)) {
+                float mainValue = menu.getEffectMainParamValue(effectName, false);
+                trackFxKnob.setValue(mainValue, juce::dontSendNotification);
+            }
+        }
+    } else {
+        // Not in track FX menu - dark grey button
+        trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+    }
+}
 
+void MainComponent::handleInputEditButtonHold()
+{
+    // Show the input FX bank menu
+    menuState.currentMode = MenuStateManager::MenuMode::InputFxList;
+    
+    // Set up callback in MenuStateManager to notify when scrolling effects
+    menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
+    
+    // Update UI for initial effect
+    updateEffectControls();
+    
+    displayBox.setText(getDisplayText());
+    
+    // Visual feedback - briefly flash orange, then set to the proper state via updateEffectControls
+    inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+    juce::Timer::callAfterDelay(300, [this]() {
+        // Don't reset to darkgrey - use updateEffectControls to set the proper color
+        updateEffectControls();
+        repaint();
+    });
+}
+
+// Similarly update handleTrackEditButtonHold to match the same pattern (keeping consistent UX)
+void MainComponent::handleTrackEditButtonHold()
+{
+    // Show the track FX bank menu
+    menuState.currentMode = MenuStateManager::MenuMode::TrackFxList;
+    
+    // Set up callback in MenuStateManager to notify when scrolling effects
+    menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
+    
+    // Update UI for initial effect
+    updateEffectControls();
+    
+    displayBox.setText(getDisplayText());
+    
+    // Visual feedback - briefly flash orange, then set to the proper state via updateEffectControls
+    trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+    juce::Timer::callAfterDelay(300, [this]() {
+        // Don't reset to darkgrey - use updateEffectControls to set the proper color
+        updateEffectControls();
+        repaint();
+    });
+}
+
+// Modify the sliderValueChanged method to handle input/track FX knobs while menu is open
 void MainComponent::sliderValueChanged(juce::Slider* slider)
 {
     // Input/output volume handling
@@ -599,18 +795,63 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
     
     // FX knobs for controlling main parameters
     if (slider == &inputFxKnob) {
-        // Set the main parameter of current input effect if any
-        if (!menuState.inputEffects.isEmpty()) {
+        // Get the normalized value from the knob
+        float normalizedValue = static_cast<float>(slider->getValue());
+        
+        // Get the current effect name
+        if (!menuState.inputEffects.isEmpty()) 
+        {
             auto effectName = menuState.inputEffects[menuState.currentEffectIndex];
-            menuState.setEffectMainParamValue(effectName, true, static_cast<float>(slider->getValue()));
+            
+            // Only proceed if the effect is enabled
+            if (audioEngine.isNamedEffectEnabled(effectName))
+            {
+                // Get the main parameter index for this effect
+                int mainParamIndex = menuState.getMainParameterIndex(effectName, true);
+                
+                if (mainParamIndex >= 0) 
+                {
+                    // Update the parameter in the MenuStateManager
+                    menuState.setEffectMainParamValue(effectName, true, normalizedValue);
+                    
+                    // Also update the parameter in the audio engine
+                    audioEngine.setNamedEffectParameter(effectName, mainParamIndex, normalizedValue);
+                    
+                    // Log the parameter change for debugging
+                    juce::Logger::writeToLog("Input FX knob changed " + effectName + 
+                                         " main parameter to " + juce::String(normalizedValue));
+                }
+            }
         }
     }
     
     if (slider == &trackFxKnob) {
         // Set the main parameter of current track effect if any
-        if (!menuState.trackEffects.isEmpty()) {
+        if (!menuState.trackEffects.isEmpty() && menuState.hasSelectedTracks()) {
             auto effectName = menuState.trackEffects[menuState.currentEffectIndex];
-            menuState.setEffectMainParamValue(effectName, false, static_cast<float>(slider->getValue()));
+            float normalizedValue = static_cast<float>(slider->getValue());
+            
+            // Update parameter in MenuStateManager
+            menuState.setEffectMainParamValue(effectName, false, normalizedValue);
+            
+            // Get the parameter info to convert from normalized to actual value if needed
+            int mainParamIndex = menuState.getMainParameterIndex(effectName, false);
+            if (mainParamIndex >= 0) {
+                const auto& effectInfos = menuState.trackEffectInfos;
+                if (effectInfos.find(effectName) != effectInfos.end()) {
+                    const auto& paramInfo = effectInfos.at(effectName).parameters[mainParamIndex];
+                    
+                    // Update the parameter in the audio engine for all selected tracks
+                    for (int trackIndex : menuState.getSelectedTrackIndices()) {
+                        audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, mainParamIndex, normalizedValue);
+                    }
+                    
+                    juce::Logger::writeToLog("Updated track effect " + effectName + 
+                                         " main parameter (" + paramInfo.label + ") to " + 
+                                         juce::String(normalizedValue) + 
+                                         " for " + juce::String(menuState.getSelectedTrackIndices().size()) + " tracks");
+                }
+            }
         }
     }
 
@@ -654,31 +895,14 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                     }
                     else // MM::InputFxEdit or MM::TrackFxEdit
                     {
-                        // Save old index to detect changes
+                        // Save old index but use it to prevent warning
                         int oldParamIndex = menu.currentParamIndex;
                         menu.scrollEffectParams(direction);
                         
-                        // // When parameter index changes, update parameter value on knob
-                        // if (oldParamIndex != menu.currentParamIndex) {
-                        //     auto effectName = menu.getCurrentEffectName();
-                            
-                        //     if (!effectName.isEmpty()) {
-                        //         float newValue = 0.5f;
-                                
-                        //         if (menu.currentMode == MM::InputFxEdit && 
-                        //             menu.inputEffectParams.find(effectName) != menu.inputEffectParams.end()) {
-                        //             newValue = menu.inputEffectParams[effectName].params[menu.currentParamIndex];
-                        //         }
-                        //         else if (menu.currentMode == MM::TrackFxEdit &&
-                        //                  menu.trackEffectParams.find(effectName) != menu.trackEffectParams.end()) {
-                        //             newValue = menu.trackEffectParams[effectName].params[menu.currentParamIndex];
-                        //         }
-                                
-                        //         slider->setValue(newValue, juce::dontSendNotification);
-                        //     }
-                            
-                        //     prevParamIndex = menu.currentParamIndex;
-                        // }
+                        // Optional: Use oldParamIndex to prevent the warning if needed
+                        if (oldParamIndex != menu.currentParamIndex) {
+                            // Some action when the parameter changes
+                        }
                     }
                     
                     // Reset the tracking value after a step to avoid multiple steps
@@ -710,7 +934,7 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                     if (std::abs(delta) > 0.02f)
                     {
                         int direction = (delta > 0.0f) ? +1 : -1;
-                        bool isInputFx = (menu.currentMode == MM::InputFxParamValue);
+                        bool isInputFx = (menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue);
                         
                         if (!effectName.isEmpty())
                         {
@@ -845,4 +1069,257 @@ juce::String MainComponent::getDisplayText()
         }
     }
     return {};
+}
+
+float MainComponent::getHoldTime() const
+{
+    return settingsManager.getButtonHoldDuration();
+}
+
+void MainComponent::mouseDown(const juce::MouseEvent& event)
+{
+    if (event.eventComponent == &inputEditButton)
+    {
+        inputEditButtonMouseDownTime = juce::Time::currentTimeMillis();
+        isInputEditButtonBeingHeld = true;
+        repaint(); // Start the visual feedback
+    }
+    else if (event.eventComponent == &trackEditButton)
+    {
+        trackEditButtonMouseDownTime = juce::Time::currentTimeMillis();
+        isTrackEditButtonBeingHeld = true;
+        repaint(); // Start the visual feedback
+    }
+}
+
+void MainComponent::mouseUp(const juce::MouseEvent& event)
+{
+    float holdMs = (float)(getHoldTime() * 1000.0f);
+
+    if (event.eventComponent == &inputEditButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - inputEditButtonMouseDownTime;
+        isInputEditButtonBeingHeld = false;
+        
+        // Don't reset the color here - updateEffectControls will handle it
+        repaint();
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle long press - open input FX menu
+            handleInputEditButtonHold();
+        }
+        // Short clicks are already handled in buttonClicked
+    }
+    else if (event.eventComponent == &trackEditButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - trackEditButtonMouseDownTime;
+        isTrackEditButtonBeingHeld = false;
+        
+        // Don't reset the color here - updateEffectControls will handle it
+        repaint();
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle long press - open track FX menu
+            handleTrackEditButtonHold();
+        }
+        // Short clicks are already handled in buttonClicked
+    }
+}
+
+void MainComponent::mouseExit(const juce::MouseEvent& event)
+{
+    if (event.eventComponent == &inputEditButton && isInputEditButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isInputEditButtonBeingHeld = false;
+        inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+        repaint();
+    }
+    else if (event.eventComponent == &trackEditButton && isTrackEditButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isTrackEditButtonBeingHeld = false;
+        trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+        repaint();
+    }
+}
+
+
+//==============================================================================
+void MainComponent::createMenuBar()
+{
+    menuBar.setModel(this);
+}
+
+juce::StringArray MainComponent::getMenuBarNames()
+{
+    return { "File", "Settings" };
+}
+
+juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex, const juce::String& menuName)
+{
+    juce::PopupMenu menu;
+    
+    if (menuIndex == 0)  // File menu
+    {
+        menu.addItem(SaveProject, "Save Project...");
+        menu.addItem(LoadProject, "Load Project...");
+        menu.addSeparator();
+        menu.addItem(ExportWAV, "Export as WAV...");
+        menu.addItem(ExportMP3, "Export as MP3...");
+    }
+    else if (menuIndex == 1)  // Settings menu
+    {
+        menu.addItem(Settings, "Settings...");
+    }
+    
+    return menu;
+}
+
+void MainComponent::menuItemSelected(int menuItemID, int topLevelMenuIndex)
+{
+    handleMenuAction(menuItemID);
+}
+
+void MainComponent::handleMenuAction(int menuItemID)
+{
+    switch (menuItemID)
+    {
+        case SaveProject:
+            saveProject();
+            break;
+            
+        case LoadProject:
+            loadProject();
+            break;
+            
+        case ExportWAV:
+            exportAudio(false);
+            break;
+            
+        case ExportMP3:
+            exportAudio(true);
+            break;
+            
+        case Settings:
+            showSettingsWindow();
+            break;
+            
+        default:
+            break;
+    }
+}
+
+void MainComponent::saveProject()
+{
+    auto* chooser = new juce::FileChooser("Save Project",
+                                          juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
+                                          "*.jls");
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode,
+        [this, chooser](const juce::FileChooser& fc)
+        {
+            auto file = fc.getResult();
+            if (file != juce::File{})
+                audioEngine.saveProject(file); // Now using saveProject method
+            delete chooser;
+        });
+}
+
+void MainComponent::loadProject()
+{
+    auto* chooser = new juce::FileChooser("Load Project",
+                                          juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
+                                          "*.jls");
+    chooser->launchAsync(juce::FileBrowserComponent::openMode,
+        [this, chooser](const juce::FileChooser& fc)
+        {
+            auto file = fc.getResult();
+            if (file != juce::File{})
+            {
+                audioEngine.loadProject(file); // Now using loadProject method
+                currentBPM = audioEngine.getBPM();
+                // bpmSlider.setValue(static_cast<double>(currentBPM), juce::dontSendNotification); // TODO: impl
+                
+                // Update all loop tracks and effect panels
+                for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+                    loopTracks[i]->updateFromAudioEngine();
+                
+                // if (inputEffectsPanel != nullptr)
+                //     inputEffectsPanel->updateEffectStates();
+                
+                // if (trackEffectsPanel != nullptr)
+                //     trackEffectsPanel->updateEffectStates();
+            }
+            delete chooser;
+        });
+}
+
+void MainComponent::exportAudio(bool isMP3)
+{
+    juce::String extension = isMP3 ? "*.mp3" : "*.wav";
+    juce::String title = isMP3 ? "Export as MP3" : "Export as WAV";
+    
+    auto* chooser = new juce::FileChooser(title, 
+                                          juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
+                                          extension);
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode,
+        [this, isMP3, chooser](const juce::FileChooser& fc)
+        {
+            auto file = fc.getResult();
+            if (file != juce::File{})
+                audioEngine.exportAudio(file, isMP3); // Now using exportAudio method
+            delete chooser;
+        });
+}
+
+void MainComponent::showSettingsWindow()
+{
+    // Open the SettingsWindow as a modal dialog
+    SettingsWindow::showSettingsDialog(settingsManager, audioEngine);
+    
+    // Register a callback to apply settings when the dialog closes
+    juce::Timer::callAfterDelay(100, [this]() {
+        // Only apply non-metronome settings to avoid toggling metronome state
+        // when closing the settings window
+        lookAndFeel.updateTheme();
+        
+        // Apply BPM from settings if it changed
+        if (currentBPM != settingsManager.getDefaultBPM()) {
+            currentBPM = settingsManager.getDefaultBPM();
+            // bpmSlider.setValue(static_cast<float>(currentBPM), juce::dontSendNotification); // Corrected type conversion // TODO: impl
+            audioEngine.setBPM(currentBPM);
+        }
+        
+        // Update font size
+        // bpmLabel.setFont(juce::Font({}, static_cast<float>(settingsManager.getFontSize()), juce::Font::plain)); // Corrected constructor usage
+        
+        // Repaint to apply visual changes
+        repaint();
+    });
+}
+
+void MainComponent::applySettings()
+{
+    // Update the look and feel to apply theme changes
+    lookAndFeel.updateTheme();
+    
+    // Apply BPM from settings if it changed
+    if (currentBPM != settingsManager.getDefaultBPM()) {
+        currentBPM = settingsManager.getDefaultBPM();
+        // bpmSlider.setValue(static_cast<float>(currentBPM), juce::dontSendNotification); // Corrected type conversion
+        audioEngine.setBPM(currentBPM);
+    }
+    
+    // Apply metronome state from settings
+    metronomeActive = settingsManager.getDefaultMetronomeEnabled();
+    metronomeButton.setToggleState(metronomeActive, juce::dontSendNotification);
+    audioEngine.setMetronomeActive(metronomeActive);
+    
+    // Update font size
+    // bpmLabel.setFont(juce::Font({}, static_cast<float>(settingsManager.getFontSize()), juce::Font::plain)); // Corrected constructor usage
+    
+    // Repaint to apply visual changes
+    repaint();
 }

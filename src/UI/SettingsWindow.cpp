@@ -624,7 +624,7 @@ void SettingsWindow::applySettings()
     
     int sampleRate = sampleRateText.getIntValue();
     int bufferSize = bufferSizeText.getIntValue();
-    
+    DBG("Sample Rate: " + sampleRateText + ", Buffer Size: " + bufferSizeText);
     if (sampleRate > 0)
         settingsManager.setDefaultSampleRate(sampleRate);
         

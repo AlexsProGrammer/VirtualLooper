@@ -167,6 +167,7 @@ private:
     
     // Audio processing helpers
     float currentPlaybackLevel = 0.0f;
+    int currentBpm = 120; // Add this to store the current BPM for debugging
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LoopTrack)
 };

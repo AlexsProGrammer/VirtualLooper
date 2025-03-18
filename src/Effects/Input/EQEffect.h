@@ -132,6 +132,76 @@ public:
             if (filter) filter->reset();
     }
     
+    // Implement the parameter value methods
+    void setParameterValue(int paramIndex, float normalizedValue) override
+    {
+        switch (paramIndex)
+        {
+            case 0: // LowGain
+                lowGainValue = normalizedValue * 48.0f - 24.0f; // -24 to +24 dB range
+                break;
+                
+            case 1: // MidGain
+                midGainValue = normalizedValue * 48.0f - 24.0f; // -24 to +24 dB range
+                break;
+                
+            case 2: // HighGain
+                highGainValue = normalizedValue * 48.0f - 24.0f; // -24 to +24 dB range
+                break;
+                
+            case 3: // LowFreq
+                lowFreqValue = normalizedValue * 480.0f + 20.0f; // 20 to 500 Hz range
+                break;
+                
+            case 4: // MidFreq
+                midFreqValue = normalizedValue * 4800.0f + 200.0f; // 200 to 5000 Hz range
+                break;
+                
+            case 5: // HighFreq
+                highFreqValue = normalizedValue * 18000.0f + 2000.0f; // 2000 to 20000 Hz range
+                break;
+                
+            case 6: // MidQ
+                midQValue = normalizedValue * 9.9f + 0.1f; // 0.1 to 10 range
+                break;
+                
+            default:
+                return;
+        }
+        
+        updateFilters();
+    }
+    
+    float getParameterValue(int paramIndex) const override
+    {
+        switch (paramIndex)
+        {
+            case 0: // LowGain
+                return (lowGainValue + 24.0f) / 48.0f; // Convert from -24 to +24 dB to 0-1
+                
+            case 1: // MidGain
+                return (midGainValue + 24.0f) / 48.0f; // Convert from -24 to +24 dB to 0-1
+                
+            case 2: // HighGain
+                return (highGainValue + 24.0f) / 48.0f; // Convert from -24 to +24 dB to 0-1
+                
+            case 3: // LowFreq
+                return (lowFreqValue - 20.0f) / 480.0f; // Convert from 20-500 Hz to 0-1
+                
+            case 4: // MidFreq
+                return (midFreqValue - 200.0f) / 4800.0f; // Convert from 200-5000 Hz to 0-1
+                
+            case 5: // HighFreq
+                return (highFreqValue - 2000.0f) / 18000.0f; // Convert from 2000-20000 Hz to 0-1
+                
+            case 6: // MidQ
+                return (midQValue - 0.1f) / 9.9f; // Convert from 0.1-10 to 0-1
+                
+            default:
+                return 0.0f;
+        }
+    }
+    
 private:
     void parameterChanged(const juce::String& parameterID, float newValue) override
     {

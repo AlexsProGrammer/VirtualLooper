@@ -140,6 +140,15 @@ public:
     void clearTrackSelection();
     void setSelectedTracks(const std::vector<int>& trackIndices);
 
+    // Add public accessor methods for selectedTrackIndices
+    const std::vector<int>& getSelectedTrackIndices() const { return selectedTrackIndices; }
+    void setSelectedTrackIndices(const std::vector<int>& indices) { selectedTrackIndices = indices; }
+    bool hasSelectedTracks() const { return !selectedTrackIndices.empty(); }
+    int getFirstSelectedTrack() const { return selectedTrackIndices.empty() ? -1 : selectedTrackIndices[0]; }
+
+    // Add a callback function type for notifying when effects are scrolled
+    std::function<void()> scrollEffectCallback = nullptr;
+
 private:
     // Helper method to parse parameter info from JSON
     ParameterInfo parseParameterFromJSON(const juce::var& paramJson);

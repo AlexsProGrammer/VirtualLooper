@@ -140,7 +140,18 @@ public:
 
     // New methods for named effect control
     void enableInputEffect(const juce::String& effectName, bool enable);
+    
+    // Named effect methods - keep only one declaration of each
+    void enableNamedEffect(const juce::String& effectName, bool enable);
+    bool isNamedEffectEnabled(const juce::String& effectName) const;
+    void setNamedEffectParameter(const juce::String& effectName, int paramIndex, float value);
+    float getNamedEffectParameter(const juce::String& effectName, int paramIndex) const;
+    
+    // Track effect methods - keep only one declaration of each
     void enableTrackEffect(int trackIndex, const juce::String& effectName, bool enable);
+    bool isNamedEffectEnabled(const juce::String& effectName, int trackIndex) const;
+    void setTrackNamedEffectParameter(int trackIndex, const juce::String& effectName, int paramIndex, float value);
+    float getTrackNamedEffectParameter(int trackIndex, const juce::String& effectName, int paramIndex) const;
     
     //==============================================================================
     // Project methods

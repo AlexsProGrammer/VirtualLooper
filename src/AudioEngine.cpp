@@ -15,17 +15,17 @@
 #include "LoopTrack.h"
 #include "EffectsProcessor.h"
 #include <array>
-// #include "Effects/Input/DynamicsEffect.h"
-// #include "Effects/Input/EQEffect.h"
-// #include "Effects/Input/VocalDistortionEffect.h"
+#include "Effects/Input/DynamicsEffect.h"
+#include "Effects/Input/EQEffect.h"
+#include "Effects/Input/VocalDistortionEffect.h"
 // #include "Effects/Input/VCoderEffect.h"
 #include "Effects/Input/GranularDelayEffect.h"
-#include "Effects/Track/TrackBeatRepeatEffect.h"
+// #include "Effects/Track/TrackBeatRepeatEffect.h"
 
 //==============================================================================
 AudioEngine::AudioEngine()
-    : currentSampleRate(44100.0),
-      currentBlockSize(512),
+    : currentSampleRate(44100.0),  // Default is set here but will be overridden in prepareToPlay
+      currentBlockSize(512),      // Default is set here but will be overridden in prepareToPlay
       bpm(120),
       mainVolume(0.75f),
       samplePosition(0),
@@ -49,6 +49,9 @@ AudioEngine::AudioEngine()
     inputGain = settingsManager.getDefaultInputGain();
     metronomeActive = settingsManager.getDefaultMetronomeEnabled();
     metronomeVolume = settingsManager.getDefaultMetronomeVolume();
+    
+    // IMPORTANT: Log the initial sample rate to help diagnose issues
+    juce::Logger::writeToLog("AudioEngine initial sample rate: " + juce::String(currentSampleRate));
     
     // Initialize input effects processor
     inputEffects = std::make_unique<EffectsProcessor>(effectsAPVTS);
@@ -251,11 +254,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
 //==============================================================================
 void AudioEngine::prepareToPlay(double sampleRate, int samplesPerBlockExpected) 
 {
-    currentSampleRate = sampleRate;
+    // CRITICAL FIX: Ensure we're using the correct sample rate from JUCE
+    if (sampleRate <= 1000.0) { // If something seems wrong with the sample rate
+        juce::Logger::writeToLog("WARNING: Abnormally low sample rate detected: " + juce::String(sampleRate));
+        juce::Logger::writeToLog("Forcing standard sample rate of 44100Hz");
+        currentSampleRate = 44100.0; // Force a standard sample rate as fallback
+    } else {
+        currentSampleRate = sampleRate; // Use the provided sample rate
+    }
+    
     currentBlockSize = samplesPerBlockExpected;
+    
+    // Log the sample rate being used
+    juce::Logger::writeToLog("AudioEngine::prepareToPlay - Using sample rate: " + 
+                         juce::String(currentSampleRate) + 
+                         "Hz, block size: " + juce::String(currentBlockSize));
     
     // Calculate samples per beat based on BPM
     samplesPerBeat = static_cast<int>((60.0 / bpm) * currentSampleRate);
+    
+    juce::Logger::writeToLog("Calculated samplesPerBeat: " + juce::String(samplesPerBeat) + 
+                         " (BPM: " + juce::String(bpm) + ")");
     
     // Generate metronome samples
     generateMetronomeSamples();
@@ -263,18 +282,22 @@ void AudioEngine::prepareToPlay(double sampleRate, int samplesPerBlockExpected)
     // Prepare each loop track
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
-        if (loopTracks[i] != nullptr)
-            loopTracks[i]->prepareToPlay(samplesPerBlockExpected, sampleRate);
+        if (loopTracks[i] != nullptr) {
+            loopTracks[i]->prepareToPlay(samplesPerBlockExpected, currentSampleRate);
+            
+            // Force the correct sample rate and recalculate loop lengths
+            loopTracks[i]->updateBPM(bpm, currentSampleRate);
+        }
     }
     
     // Prepare effects processors
     if (inputEffects != nullptr)
-        inputEffects->prepareToPlay(samplesPerBlockExpected, sampleRate);
+        inputEffects->prepareToPlay(samplesPerBlockExpected, currentSampleRate);
     
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
         if (trackEffects[i] != nullptr)
-            trackEffects[i]->prepareToPlay(samplesPerBlockExpected, sampleRate);
+            trackEffects[i]->prepareToPlay(samplesPerBlockExpected, currentSampleRate);
     }
     
     // Reset sample position
@@ -314,6 +337,16 @@ void AudioEngine::generateMetronomeSamples()
 
 void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill)
 {
+    // DEBUGGING: Add logging for audio engine state
+    static int audioBlockCounter = 0;
+    bool shouldLogDebug = (++audioBlockCounter % 200 == 0); // Log every 200 blocks to avoid spam
+    
+    if (shouldLogDebug) {
+        juce::Logger::writeToLog("AudioEngine state: BPM=" + juce::String(bpm) + 
+                             ", SampleRate=" + juce::String(currentSampleRate) + 
+                             ", SamplesPerBeat=" + juce::String(samplesPerBeat));
+    }
+    
     // ---------------------------------------------------------------------------------
     // IMPORTANT FIX:
     // Removing or postponing the call to clearActiveBufferRegion() ensures that
@@ -341,7 +374,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     }
 
     // Debug logging for input signal
-    if (enableDebugLogging)
+    if (enableDebugLogging && shouldLogDebug)
     {
         if (bufferToFill.buffer->getNumChannels() >= 1)
         {
@@ -370,7 +403,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
 
     // Debug log input levels
     const float inputLevel = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
-    if (enableDebugLogging && inputLevel > 0.01f)
+    if (enableDebugLogging && shouldLogDebug && inputLevel > 0.01f)
         juce::Logger::writeToLog("Input buffer after copy: " + juce::String(inputLevel));
 
     // Process input buffer through input effects
@@ -379,22 +412,24 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
 
     // Debug log post-effect input level
     const float postEffectLevel = inputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
-    if (enableDebugLogging && postEffectLevel > 0.01f)
+    if (enableDebugLogging && shouldLogDebug && postEffectLevel > 0.01f)
         juce::Logger::writeToLog("Input after effects: " + juce::String(postEffectLevel));
 
     // Create a buffer for mixed output
     juce::AudioBuffer<float> outputBuffer(2, bufferToFill.numSamples);
     outputBuffer.clear();
-
-    // ...existing code for recording & monitoring, track playback, etc. remains the same...
     
+    // IMPORTANT: Process each track exactly ONCE per audio callback
     for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
     {
+        // *** FIX: Ensure track is processed exactly once per audio block ***
+        // This prevents the play position from advancing too quickly
+        
         // Record input to tracks that are in recording mode
         if (loopTracks[trackIndex]->isRecording())
         {
             loopTracks[trackIndex]->processRecording(inputBuffer, bufferToFill.numSamples);
-            if (enableDebugLogging)
+            if (enableDebugLogging && shouldLogDebug)
                 juce::Logger::writeToLog("Recording input to track " + juce::String(trackIndex + 1));
         }
 
@@ -427,6 +462,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
             juce::AudioBuffer<float> trackBuffer(2, bufferToFill.numSamples);
             trackBuffer.clear();
 
+            // *** FIX: This is the ONLY place where processPlayback should be called
             loopTracks[trackIndex]->processPlayback(trackBuffer, bufferToFill.numSamples);
 
             // Apply track effects
@@ -463,7 +499,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     outputLevelSmoothing = 0.8f * outputLevelSmoothing + 0.2f * rawOutputLevel;
     currentOutputLevel = outputLevelSmoothing;
 
-    if (enableDebugLogging)
+    if (enableDebugLogging && shouldLogDebug)
     {
         float outLevel = outputBuffer.getMagnitude(0, 0, bufferToFill.numSamples);
         if (outLevel > 0.01f)
@@ -723,14 +759,25 @@ void AudioEngine::setBPM(int newBpm)
 {
     if (newBpm >= 40 && newBpm <= 300)
     {
+        // DEBUGGING: Log BPM change
+        juce::Logger::writeToLog("Changing BPM: " + juce::String(bpm) + " -> " + juce::String(newBpm) + 
+                              " (sample rate: " + juce::String(currentSampleRate) + ")");
+        
         bpm = newBpm;
         samplesPerBeat = static_cast<int>((60.0 / bpm) * currentSampleRate);
         
         // Update all tracks with new BPM
-        for (auto& track : loopTracks)
+        for (int i = 0; i < NUM_TRACKS; ++i)
         {
-            track->updateBPM(bpm, currentSampleRate);
+            if (loopTracks[i] != nullptr) {
+                loopTracks[i]->updateBPM(bpm, currentSampleRate);
+            }
         }
+        
+        // Log the new samples per beat calculation
+        juce::Logger::writeToLog("New BPM = " + juce::String(bpm) + ", samplesPerBeat = " + 
+                             juce::String(samplesPerBeat) + " at sample rate " + 
+                             juce::String(currentSampleRate));
     }
 }
 
@@ -1160,18 +1207,21 @@ bool AudioEngine::canUndoTrack(int trackIndex) const
 
 void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
-    // Just pass through audio for now - our real processing happens in getNextAudioBlock
+    // FIX: DO NOT process tracks here, as they are already processed in getNextAudioBlock
+    // Just apply effects directly to the buffer
     juce::ignoreUnused(midiMessages);
     
     // Optional: Process input effects if needed
     if (inputEffects != nullptr)
         inputEffects->process(buffer);
     
-    // Just process each track effect on the buffer
-    for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
-    {
-        if (trackEffects[trackIndex] != nullptr)
-            trackEffects[trackIndex]->process(buffer);
+    // DO NOT process each track here - would cause double processing!
+    // Just apply track effects directly if needed
+    
+    // DEBUGGING: Log that processBlock is being called
+    static int processBlockCounter = 0;
+    if (++processBlockCounter % 200 == 0) {
+        juce::Logger::writeToLog("WARNING: AudioEngine::processBlock called - tracks should NOT be processed here");
     }
 }
 
@@ -1186,5 +1236,55 @@ float AudioEngine::getTrackRealAudioLevel(int trackIndex) const
         // Otherwise, return a reasonable default
         return isTrackPlaying(trackIndex) ? 0.5f : 0.0f; 
     }
+    return 0.0f;
+}
+
+// Implement new methods for named effects
+void AudioEngine::enableNamedEffect(const juce::String& effectName, bool enable)
+{
+    if (inputEffects != nullptr)
+        inputEffects->enableNamedEffect(effectName, enable);
+        
+    juce::Logger::writeToLog("AudioEngine: " + effectName + (enable ? " enabled" : " disabled") + " for input");
+}
+
+bool AudioEngine::isNamedEffectEnabled(const juce::String& effectName) const
+{
+    if (inputEffects != nullptr)
+        return inputEffects->isNamedEffectEnabled(effectName);
+    return false;
+}
+
+void AudioEngine::setNamedEffectParameter(const juce::String& effectName, int paramIndex, float value)
+{
+    if (inputEffects != nullptr)
+        inputEffects->setNamedEffectParameter(effectName, paramIndex, value);
+}
+
+float AudioEngine::getNamedEffectParameter(const juce::String& effectName, int paramIndex) const
+{
+    if (inputEffects != nullptr)
+        return inputEffects->getNamedEffectParameter(effectName, paramIndex);
+    return 0.0f;
+}
+
+// Track effect methods with named effects
+bool AudioEngine::isNamedEffectEnabled(const juce::String& effectName, int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS && trackEffects[trackIndex] != nullptr)
+        return trackEffects[trackIndex]->isNamedEffectEnabled(effectName);
+    return false;
+}
+
+void AudioEngine::setTrackNamedEffectParameter(int trackIndex, const juce::String& effectName, int paramIndex, float value)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS && trackEffects[trackIndex] != nullptr)
+        trackEffects[trackIndex]->setNamedEffectParameter(effectName, paramIndex, value);
+}
+
+float AudioEngine::getTrackNamedEffectParameter(int trackIndex, const juce::String& effectName, int paramIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS && trackEffects[trackIndex] != nullptr)
+        return trackEffects[trackIndex]->getNamedEffectParameter(effectName, paramIndex);
     return 0.0f;
 }

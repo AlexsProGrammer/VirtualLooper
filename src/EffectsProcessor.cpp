@@ -54,10 +54,13 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     // Create new effect instances
     dynamicsEffect = std::make_unique<VirtualLoopStationEffects::DynamicsEffect>(apvts);
     eqEffect = std::make_unique<VirtualLoopStationEffects::EQEffect>(apvts);
-    // vocalDistortionEffect = std::make_unique<VirtualLoopStationEffects::VocalDistortionEffect>(apvts);
-    // vcoderEffect = std::make_unique<VirtualLoopStationEffects::VCoderEffect>(apvts);
-    // granularDelayEffect = std::make_unique<VirtualLoopStationEffects::GranularDelayEffect>(apvts);
-    // trackBeatRepeatEffect = std::make_unique<VirtualLoopStationTrackEffects::TrackBeatRepeatEffect>(apvts);
+    vocalDistortionEffect = std::make_unique<VirtualLoopStationEffects::VocalDistortionEffect>(apvts);
+    
+    // Add dummy pointers for effects not yet implemented
+    // These will be properly initialized once the effect classes are available
+    vcoderEffect = nullptr;
+    granularDelayEffect = std::make_unique<VirtualLoopStationEffects::GranularDelayEffect>(apvts);
+    trackBeatRepeatEffect = nullptr;
 }
 
 EffectsProcessor::~EffectsProcessor()
@@ -79,17 +82,17 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     if (eqEffect != nullptr)
         eqEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
-    // if (vocalDistortionEffect != nullptr)
-    //     vocalDistortionEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    if (vocalDistortionEffect != nullptr)
+        vocalDistortionEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
-    // if (vcoderEffect != nullptr)
-    //     vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    if (vcoderEffect != nullptr)
+        vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
-    // if (granularDelayEffect != nullptr)
-    //     granularDelayEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    if (granularDelayEffect != nullptr)
+        granularDelayEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
-    // if (trackBeatRepeatEffect != nullptr)
-    //     trackBeatRepeatEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    if (trackBeatRepeatEffect != nullptr)
+        trackBeatRepeatEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
 }
 
 void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
@@ -101,17 +104,17 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     if (effectEnabled["EQ"] && eqEffect != nullptr)
         eqEffect->processBlock(buffer);
         
-    // if (effectEnabled["VocalDist"] && vocalDistortionEffect != nullptr)
-    //     vocalDistortionEffect->processBlock(buffer);
+    if (effectEnabled["VocalDist"] && vocalDistortionEffect != nullptr)
+        vocalDistortionEffect->processBlock(buffer);
     
-    // if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
-    //     vcoderEffect->processBlock(buffer);
+    if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
+        vcoderEffect->processBlock(buffer);
         
-    // if (effectEnabled["GranDelay"] && granularDelayEffect != nullptr)
-    //     granularDelayEffect->processBlock(buffer);
+    if (effectEnabled["GranDelay"] && granularDelayEffect != nullptr)
+        granularDelayEffect->processBlock(buffer);
         
-    // if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr)
-    //     trackBeatRepeatEffect->processBlock(buffer);
+    if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr)
+        trackBeatRepeatEffect->processBlock(buffer);
 }
 
 void EffectsProcessor::releaseResources()
@@ -123,17 +126,17 @@ void EffectsProcessor::releaseResources()
     if (eqEffect != nullptr)
         eqEffect->reset();
         
-    // if (vocalDistortionEffect != nullptr)
-    //     vocalDistortionEffect->reset();
+    if (vocalDistortionEffect != nullptr)
+        vocalDistortionEffect->reset();
         
-    // if (vcoderEffect != nullptr)
-    //     vcoderEffect->reset();
+    if (vcoderEffect != nullptr)
+        vcoderEffect->reset();
         
-    // if (granularDelayEffect != nullptr)
-    //     granularDelayEffect->reset();
+    if (granularDelayEffect != nullptr)
+        granularDelayEffect->reset();
         
-    // if (trackBeatRepeatEffect != nullptr)
-    //     trackBeatRepeatEffect->reset();
+    if (trackBeatRepeatEffect != nullptr)
+        trackBeatRepeatEffect->reset();
 }
 
 //==============================================================================
@@ -202,6 +205,71 @@ void EffectsProcessor::setEffectParameter(VLEffectType effect, int paramIndex, f
 float EffectsProcessor::getEffectParameter(VLEffectType effect, int paramIndex) const
 {
     // Default implementation - return 0 for legacy effects
+    return 0.0f;
+}
+
+// Add methods for setting/getting named effect parameters
+void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, int paramIndex, float value)
+{
+    if (effectName == "Dynamics" && dynamicsEffect != nullptr)
+    {
+        dynamicsEffect->setParameterValue(paramIndex, value);
+    }
+    else if (effectName == "EQ" && eqEffect != nullptr)
+    {
+        eqEffect->setParameterValue(paramIndex, value);
+    }
+    else if (effectName == "VocalDist" && vocalDistortionEffect != nullptr)
+    {
+        vocalDistortionEffect->setParameterValue(paramIndex, value);
+    }
+    else if (effectName == "VCoder" && vcoderEffect != nullptr)
+    {
+        vcoderEffect->setParameterValue(paramIndex, value);
+    }
+    else if (effectName == "GranDelay" && granularDelayEffect != nullptr)
+    {
+        granularDelayEffect->setParameterValue(paramIndex, value);
+    }
+    else if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr)
+    {
+        trackBeatRepeatEffect->setParameterValue(paramIndex, value);
+    }
+
+    // Log parameter updates
+    juce::Logger::writeToLog("EffectsProcessor: setting " + effectName + 
+                           " parameter " + juce::String(paramIndex) + 
+                           " to " + juce::String(value));
+}
+
+float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, int paramIndex) const
+{
+    if (effectName == "Dynamics" && dynamicsEffect != nullptr)
+    {
+        return dynamicsEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "EQ" && eqEffect != nullptr)
+    {
+        return eqEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "VocalDist" && vocalDistortionEffect != nullptr)
+    {
+        return vocalDistortionEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "VCoder" && vcoderEffect != nullptr)
+    {
+        return vcoderEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "GranDelay" && granularDelayEffect != nullptr)
+    {
+        return granularDelayEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr)
+    {
+        return trackBeatRepeatEffect->getParameterValue(paramIndex);
+    }
+
+    // Default return
     return 0.0f;
 }
 

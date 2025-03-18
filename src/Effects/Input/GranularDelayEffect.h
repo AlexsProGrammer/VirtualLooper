@@ -243,6 +243,84 @@ public:
             filter.reset();
     }
 
+    // Implement the parameter value methods
+    void setParameterValue(int paramIndex, float normalizedValue) override
+    {
+        switch (paramIndex)
+        {
+            case 0: // DelayTime
+                delayTime = normalizedValue * 1.99f + 0.01f; // 0.01 to 2.0 seconds
+                break;
+                
+            case 1: // GrainSize
+                grainSize = normalizedValue * 0.099f + 0.001f; // 0.001 to 0.1 seconds
+                break;
+                
+            case 2: // GrainDensity
+                grainDensity = normalizedValue * 9.9f + 0.1f; // 0.1 to 10 Hz
+                break;
+                
+            case 3: // Feedback
+                feedback = normalizedValue; // 0.0 to 1.0
+                break;
+                
+            case 4: // FilterType
+                filterType = static_cast<int>(normalizedValue * 3.99f); // 0 to 3 (integer)
+                updateFilterCoefficients();
+                break;
+                
+            case 5: // FilterCutoff
+                filterCutoff = normalizedValue * 19980.0f + 20.0f; // 20 to 20000 Hz
+                updateFilterCoefficients();
+                break;
+                
+            case 6: // FilterResonance
+                filterResonance = normalizedValue * 9.9f + 0.1f; // 0.1 to 10
+                updateFilterCoefficients();
+                break;
+                
+            case 7: // DryWet
+                dryWetMix = normalizedValue; // 0.0 to 1.0
+                break;
+                
+            default:
+                return;
+        }
+    }
+    
+    float getParameterValue(int paramIndex) const override
+    {
+        switch (paramIndex)
+        {
+            case 0: // DelayTime
+                return (delayTime - 0.01f) / 1.99f; // Convert from 0.01-2.0 to 0-1
+                
+            case 1: // GrainSize
+                return (grainSize - 0.001f) / 0.099f; // Convert from 0.001-0.1 to 0-1
+                
+            case 2: // GrainDensity
+                return (grainDensity - 0.1f) / 9.9f; // Convert from 0.1-10 to 0-1
+                
+            case 3: // Feedback
+                return feedback; // Already 0.0-1.0
+                
+            case 4: // FilterType
+                return static_cast<float>(filterType) / 3.99f; // Convert from 0-3 to 0-1
+                
+            case 5: // FilterCutoff
+                return (filterCutoff - 20.0f) / 19980.0f; // Convert from 20-20000 to 0-1
+                
+            case 6: // FilterResonance
+                return (filterResonance - 0.1f) / 9.9f; // Convert from 0.1-10 to 0-1
+                
+            case 7: // DryWet
+                return dryWetMix; // Already 0.0-1.0
+                
+            default:
+                return 0.0f;
+        }
+    }
+
 private:
     struct Grain {
         int channel;

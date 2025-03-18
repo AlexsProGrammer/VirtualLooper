@@ -165,6 +165,60 @@ public:
         static const juce::String DryWet;
     };
 
+    // Implement the parameter value methods
+    void setParameterValue(int paramIndex, float normalizedValue) override
+    {
+        switch (paramIndex)
+        {
+            case 0: // Drive
+                driveAmount = normalizedValue * 10.0f; // 0.0 to 10.0
+                break;
+                
+            case 1: // Tone
+                toneShift = normalizedValue * 2.0f - 1.0f; // -1.0 to +1.0
+                break;
+                
+            case 2: // Formant
+                formantShift = normalizedValue * 2.0f - 1.0f; // -1.0 to +1.0
+                break;
+                
+            case 3: // FM
+                fmAmount = normalizedValue; // 0.0 to 1.0
+                break;
+                
+            case 4: // DryWet
+                dryWetMix = normalizedValue; // 0.0 to 1.0
+                break;
+                
+            default:
+                return;
+        }
+    }
+    
+    float getParameterValue(int paramIndex) const override
+    {
+        switch (paramIndex)
+        {
+            case 0: // Drive
+                return driveAmount / 10.0f; // Convert from 0-10 to 0-1
+                
+            case 1: // Tone
+                return (toneShift + 1.0f) / 2.0f; // Convert from -1 to +1 to 0-1
+                
+            case 2: // Formant
+                return (formantShift + 1.0f) / 2.0f; // Convert from -1 to +1 to 0-1
+                
+            case 3: // FM
+                return fmAmount; // Already 0.0-1.0
+                
+            case 4: // DryWet
+                return dryWetMix; // Already 0.0-1.0
+                
+            default:
+                return 0.0f;
+        }
+    }
+
 private:
     void parameterChanged(const juce::String& parameterID, float newValue) override
     {
