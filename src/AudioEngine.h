@@ -17,10 +17,12 @@
 #include <memory>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "EffectTypes.h" // Ensure this is included so VLEffectType is recognized
+#include "ui/MenuStateManager.h"
+#include "EffectsProcessor.h" // Change forward declaration to full include to access EffectsProcessor methods
 
 // Forward declarations
 class LoopTrack;
-class EffectsProcessor;
+// class EffectsProcessor;
 namespace VirtualLoopStationEffects {
   class DynamicsEffect;
   class EQEffect;
@@ -221,6 +223,9 @@ private:
     std::unique_ptr<EffectsProcessor> inputEffects;
     std::array<std::unique_ptr<EffectsProcessor>, NUM_TRACKS> trackEffects;
     
+    // Change from unique_ptr to raw pointer (non-owning)
+    MenuStateManager* menuStateManager = nullptr;
+    
     // Debug method to check track effect consistency
     void validateTrackEffects() const;
     
@@ -232,6 +237,21 @@ private:
     {
         return trackIndex >= 0 && trackIndex < NUM_TRACKS;
     }
+
+public:
+    // Modify this method to avoid direct access to EffectsProcessor method
+    void setMenuStateManager(MenuStateManager* menuManager)
+    {
+        menuStateManager = menuManager;
+        
+        // Initialize effect parameters from menu state manager
+        if (menuStateManager != nullptr) {
+            initializeEffectParameters();
+        }
+    }
+    
+    // Add a helper method to initialize effect parameters
+    void initializeEffectParameters();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioEngine)
 };

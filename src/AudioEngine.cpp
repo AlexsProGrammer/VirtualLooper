@@ -60,6 +60,8 @@ AudioEngine::AudioEngine()
     // Initialize input effects processor
     inputEffects = std::make_unique<EffectsProcessor>(effectsAPVTS);
     
+    
+    
     // Initialize loop tracks with settings loaded from the settings manager
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
@@ -1330,11 +1332,12 @@ float AudioEngine::getTrackRealAudioLevel(int trackIndex) const
 {
     if (trackIndex >= 0 && trackIndex < NUM_TRACKS && loopTracks[trackIndex] != nullptr)
     {
-        // If you have a method in LoopTrack to get the current audio level
-        // return loopTracks[trackIndex]->getCurrentLevel();
+        // Get the current audio level from the LoopTrack itself
+        float rawLevel = loopTracks[trackIndex]->getCurrentLevel();
         
-        // Otherwise, return a reasonable default
-        return isTrackPlaying(trackIndex) ? 0.5f : 0.0f; 
+        // Apply the track's volume setting
+        float trackVolume = loopTracks[trackIndex]->getVolume();
+        return rawLevel * trackVolume;
     }
     return 0.0f;
 }
@@ -1462,5 +1465,37 @@ void AudioEngine::logTrackOperation(int trackIndex, const juce::String& operatio
     } else {
         juce::Logger::writeToLog("ERROR: Invalid track index " + juce::String(trackIndex) + 
                                 " for operation: " + operation);
+    }
+}
+
+// Add the new helper method for initializing effect parameters
+void AudioEngine::initializeEffectParameters()
+{
+    if (menuStateManager == nullptr) {
+        juce::Logger::writeToLog("ERROR: Cannot initialize effect parameters, MenuStateManager is null");
+        return;
+    }
+    
+    if (inputEffects == nullptr) {
+        juce::Logger::writeToLog("ERROR: Cannot initialize effect parameters, inputEffects is null");
+        return;
+    }
+    
+    juce::Logger::writeToLog("Initializing effect parameters from MenuStateManager");
+    
+    // Now we can safely call the method
+    inputEffects->initializeDefaultParameters(menuStateManager);
+
+    // Initialize default parameters for track effects
+    for (int i = 0; i < NUM_TRACKS; ++i)
+    {
+        if (trackEffects[i] != nullptr)
+        {
+            trackEffects[i]->initializeDefaultParameters(menuStateManager);
+        }
+        else
+        {
+            juce::Logger::writeToLog("ERROR: Track effect processor for track " + juce::String(i) + " is null");
+        }
     }
 }

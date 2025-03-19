@@ -18,6 +18,7 @@
 #include <string>
 #include <memory>
 #include "EffectTypes.h" // Include this for VLEffectType definition
+#include "ui/MenuStateManager.h" // Add this include
 
 // Forward declare the effect classes
 class BaseEffect;
@@ -73,6 +74,9 @@ public:
     // Add methods for handling named effect parameters
     void setNamedEffectParameter(const juce::String& effectName, int paramIndex, float value);
     float getNamedEffectParameter(const juce::String& effectName, int paramIndex) const;
+
+    // Initialize parameters from MenuStateManager defaults
+    void initializeDefaultParameters(MenuStateManager* menuManager);
 
     //==============================================================================
     // XML state saving/loading

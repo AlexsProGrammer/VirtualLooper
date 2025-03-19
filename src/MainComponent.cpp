@@ -284,6 +284,9 @@ MainComponent::MainComponent()
             juce::Logger::writeToLog("ERROR: Track effect info missing for: " + effectName);
         }
     }
+
+    // Pass the MenuStateManager to AudioEngine
+    audioEngine.setMenuStateManager(&menuState);
 }
 
 MainComponent::~MainComponent()
@@ -306,10 +309,30 @@ void MainComponent::paint (juce::Graphics& g)
         float holdMs = (float)(getHoldTime() * 1000.0f);
         float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
         
-        // Draw progress indicator
         auto bounds = inputEditButton.getBounds();
-        g.setColour(juce::Colours::orange.withAlpha(percentComplete * 0.5f));
-        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 4.0f, 2.0f);
+        
+        // Change color based on hold progress
+        juce::Colour flashColor;
+        if (percentComplete >= 1.0f) {
+            // Use orange when fully held
+            flashColor = juce::Colours::orange.withAlpha(0.7f);
+        } else {
+            // Gradually turn orange during hold
+            flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
+        }
+        
+        // Draw highlight effect around the button with rounded corners
+        g.setColour(flashColor);
+        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
+        
+        // Change button color gradually to orange
+        if (percentComplete < 1.0f) {
+            inputEditButton.setColour(juce::TextButton::buttonColourId, 
+                                 juce::Colour(16, 16, 23).interpolatedWith(juce::Colours::orange.darker(), percentComplete));
+        } else {
+            // Use orange when fully held
+            inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        }
         
         // Force repaint for animation if not complete
         if (percentComplete < 1.0f)
@@ -322,10 +345,30 @@ void MainComponent::paint (juce::Graphics& g)
         float holdMs = (float)(getHoldTime() * 1000.0f);
         float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
         
-        // Draw progress indicator
         auto bounds = trackEditButton.getBounds();
-        g.setColour(juce::Colours::orange.withAlpha(percentComplete * 0.5f));
-        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 4.0f, 2.0f);
+        
+        // Change color based on hold progress
+        juce::Colour flashColor;
+        if (percentComplete >= 1.0f) {
+            // Use orange when fully held
+            flashColor = juce::Colours::orange.withAlpha(0.7f);
+        } else {
+            // Gradually turn orange during hold
+            flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
+        }
+        
+        // Draw highlight effect around the button with rounded corners
+        g.setColour(flashColor);
+        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
+        
+        // Change button color gradually to orange
+        if (percentComplete < 1.0f) {
+            trackEditButton.setColour(juce::TextButton::buttonColourId, 
+                                 juce::Colour(16, 16, 23).interpolatedWith(juce::Colours::orange.darker(), percentComplete));
+        } else {
+            // Use orange when fully held
+            trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        }
         
         // Force repaint for animation if not complete
         if (percentComplete < 1.0f)
@@ -500,28 +543,55 @@ void MainComponent::prepareToPlay (int samplesPerBlockExpected, double sampleRat
     audioEngine.prepareToPlay(sampleRate, samplesPerBlockExpected);
 }
 
-void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill)
+void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill)
 {
-    // Push “raw” buffer to input visualizer first
+    // Create a temporary copy of input for visualization with input gain applied
+    juce::AudioBuffer<float> inputVisualizationBuffer(bufferToFill.buffer->getNumChannels(), bufferToFill.numSamples);
+    
+    // Copy input data and apply input gain
+    for (int ch = 0; ch < bufferToFill.buffer->getNumChannels(); ++ch) {
+        inputVisualizationBuffer.copyFrom(ch, 0, 
+            *bufferToFill.buffer, ch, bufferToFill.startSample, bufferToFill.numSamples);
+    }
+    
+    // Apply input volume to the visualization buffer
+    float inputVolume = static_cast<float>(inputVolumeKnob.getValue());
+    inputVisualizationBuffer.applyGain(inputVolume);
+    
+    // Push input buffer with volume applied to input visualizer
     if (inputLevelVisualizer != nullptr)
     {
         const float* inputChannels[8];
-        int numCh = bufferToFill.buffer->getNumChannels();
+        int numCh = inputVisualizationBuffer.getNumChannels();
         for (int c = 0; c < numCh; ++c)
-            inputChannels[c] = bufferToFill.buffer->getReadPointer(c, bufferToFill.startSample);
+            inputChannels[c] = inputVisualizationBuffer.getReadPointer(c);
         
         inputLevelVisualizer->pushBuffer(inputChannels, numCh, bufferToFill.numSamples);
     }
 
+    // Process audio normally
     audioEngine.getNextAudioBlock(bufferToFill);
 
-    // Then push “processed” buffer to output visualizer
+    // Create a temporary copy of output for visualization with main volume applied
+    juce::AudioBuffer<float> outputVisualizationBuffer(bufferToFill.buffer->getNumChannels(), bufferToFill.numSamples);
+    
+    // Copy output data
+    for (int ch = 0; ch < bufferToFill.buffer->getNumChannels(); ++ch) {
+        outputVisualizationBuffer.copyFrom(ch, 0, 
+            *bufferToFill.buffer, ch, bufferToFill.startSample, bufferToFill.numSamples);
+    }
+    
+    // Apply output volume to the visualization buffer
+    float outputVolume = static_cast<float>(outputLevelKnob.getValue());
+    outputVisualizationBuffer.applyGain(outputVolume);
+    
+    // Push processed output buffer with volume applied to output visualizer
     if (outputLevelVisualizer != nullptr)
     {
         const float* outputChannels[8];
-        int numCh = bufferToFill.buffer->getNumChannels();
+        int numCh = outputVisualizationBuffer.getNumChannels();
         for (int c = 0; c < numCh; ++c)
-            outputChannels[c] = bufferToFill.buffer->getReadPointer(c, bufferToFill.startSample);
+            outputChannels[c] = outputVisualizationBuffer.getReadPointer(c);
         
         outputLevelVisualizer->pushBuffer(outputChannels, numCh, bufferToFill.numSamples);
     }
@@ -724,9 +794,9 @@ void MainComponent::updateEffectControls()
             auto effectName = menu.inputEffects[menu.currentEffectIndex];
             bool isEnabled = audioEngine.isNamedEffectEnabled(effectName);
             
-            // Update edit button color - green if active, light grey if inactive but in menu
+            // Update edit button color - green if active, darker grey if inactive but in menu
             inputEditButton.setColour(juce::TextButton::buttonColourId,
-                                    isEnabled ? juce::Colours::green.darker() : juce::Colours::lightgrey.darker());
+                                    isEnabled ? juce::Colours::green.darker() : juce::Colour(24, 30, 24));
             
             // Update knob state and value
             inputFxKnob.setEnabled(isEnabled);
@@ -738,8 +808,8 @@ void MainComponent::updateEffectControls()
             }
         }
     } else {
-        // Not in input FX menu - dark grey button and disable the knob
-        inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+        // Not in input FX menu - use default dark bluish color and disable the knob
+        inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
         inputFxKnob.setEnabled(false);
     }
     
@@ -757,7 +827,7 @@ void MainComponent::updateEffectControls()
             
             // Update edit button color
             trackEditButton.setColour(juce::TextButton::buttonColourId,
-                                    isEnabled ? juce::Colours::green.darker() : juce::Colours::lightgrey.darker());
+                                    isEnabled ? juce::Colours::green.darker() : juce::Colour(24, 30, 24));
             
             // Update knob state and value
             trackFxKnob.setEnabled(isEnabled);
@@ -769,8 +839,8 @@ void MainComponent::updateEffectControls()
             }
         }
     } else {
-        // Not in track FX menu - dark grey button
-        trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+        // Not in track FX menu - use default dark bluish color
+        trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     }
 }
 
@@ -1216,14 +1286,18 @@ void MainComponent::mouseExit(const juce::MouseEvent& event)
     {
         // Cancel the long-press if mouse leaves the button
         isInputEditButtonBeingHeld = false;
-        inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+        
+        // Don't directly set color - call updateEffectControls to set appropriate color
+        updateEffectControls();
         repaint();
     }
     else if (event.eventComponent == &trackEditButton && isTrackEditButtonBeingHeld)
     {
         // Cancel the long-press if mouse leaves the button
         isTrackEditButtonBeingHeld = false;
-        trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+        
+        // Don't directly set color - call updateEffectControls to set appropriate color
+        updateEffectControls();
         repaint();
     }
 }

@@ -411,3 +411,48 @@ juce::StringArray EffectsProcessor::getAvailableEffectNames() const
     }
     return names;
 }
+
+void EffectsProcessor::initializeDefaultParameters(MenuStateManager* menuManager)
+{
+    // Check for null pointer
+    if (!menuManager) {
+        juce::Logger::writeToLog("ERROR: Null MenuStateManager in initializeDefaultParameters");
+        return;
+    }
+
+    juce::Logger::writeToLog("Initializing effect parameters with defaults from MenuStateManager");
+    
+    // Apply default values for input effects
+    for (int i = 0; i < menuManager->inputEffects.size(); ++i) {
+        juce::String effectName = menuManager->inputEffects[i];
+        
+        // Check if this effect exists in our effects map
+        if (menuManager->inputEffectInfos.find(effectName) != menuManager->inputEffectInfos.end()) {
+            const auto& effectInfo = menuManager->inputEffectInfos[effectName];
+            
+            // For each parameter, set the default value
+            for (size_t paramIndex = 0; paramIndex < effectInfo.parameters.size(); ++paramIndex) {
+                const auto& paramInfo = effectInfo.parameters[paramIndex];
+                
+                // Get the normalized default value from MenuStateManager
+                float normalizedValue = menuManager->actualToNormalizedValue(
+                    paramInfo.defaultValue, paramInfo);
+                
+                // Store the default in MenuStateManager's parameter map
+                if (menuManager->inputEffectParams.find(effectName) != menuManager->inputEffectParams.end()) {
+                    menuManager->inputEffectParams[effectName].params[paramIndex] = normalizedValue;
+                }
+                
+                // Set the parameter on the effect instance
+                setNamedEffectParameter(effectName, static_cast<int>(paramIndex), normalizedValue);
+                
+                juce::Logger::writeToLog("Set " + effectName + " param " + 
+                                     juce::String(paramIndex) + " (" + paramInfo.label + ") to default: " + 
+                                     juce::String(normalizedValue));
+            }
+        }
+    }
+    
+    // Log that initialization is complete
+    juce::Logger::writeToLog("Default parameters initialized successfully");
+}

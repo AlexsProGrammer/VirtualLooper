@@ -70,8 +70,6 @@ public:
     }
 
     void processBlock(juce::AudioBuffer<float>& buffer) override {
-        updateLocalValues();
-        
         // Make a copy of the input for dry/wet mixing
         juce::AudioBuffer<float> dryBuffer(buffer.getNumChannels(), buffer.getNumSamples());
         dryBuffer.makeCopyOf(buffer);

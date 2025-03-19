@@ -1769,28 +1769,31 @@ void LoopTrackComponent::timerCallback()
     // Update audio visualizer with actual track audio level
     if (audioVisualizer != nullptr) 
     {
-        // Get the real audio level from the audio engine
-        float audioLevel = audioEngine.getTrackRealAudioLevel(trackIndex);
+        // Get the real-time audio level from the engine
+        float realLevel = audioEngine.getTrackRealAudioLevel(trackIndex);
         
-        // Get the track volume to scale the level appropriately
-        float trackVolume = audioEngine.getTrackVolume(trackIndex);
+        // Create a small dummy buffer with this level for the visualizer
+        const int numSamples = 512;
+        float samples[numSamples];
         
-        // Only show levels for tracks that are playing or recording
-        bool isActive = audioEngine.isTrackPlaying(trackIndex) || 
-                       audioEngine.isTrackRecording(trackIndex) ||
-                       audioEngine.isTrackOverdubbing(trackIndex);
-        
-        // If active, use the actual audio level (scaled by volume for better display)
-        if (isActive) {
-            // Scale by volume to match what the user hears
-            float actualLevel = audioLevel * trackVolume;
-            
-            // Set the visualizer level - limit to a reasonable range
-            audioVisualizer->setLevel(juce::jlimit(0.0f, 1.0f, actualLevel));
+        // Fill the buffer with the actual level (applying volume)
+        for (int i = 0; i < numSamples; ++i) {
+            // Use a small amount of variation to make visualization more natural
+            float randomVariation = 1.0f + (static_cast<float>(rand()) / RAND_MAX - 0.5f) * 0.1f;
+            samples[i] = realLevel * randomVariation;
         }
-        else {
-            // Not active, show no signal
-            audioVisualizer->setLevel(0.0f);
+        
+        // Create pointers array for the visualizer
+        const float* channels[1] = { samples };
+        
+        // Push to the visualizer
+        audioVisualizer->pushBuffer(channels, 1, numSamples);
+        
+        // Debug output for levels if they're significant
+        if (realLevel > 0.05f && currentState != TrackState::Empty) {
+            // We have audio but visualizer isn't showing it - log the level
+            // Uncomment this for debugging:
+            // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + " level: " + juce::String(realLevel));
         }
     }
     

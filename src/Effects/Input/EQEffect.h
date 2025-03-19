@@ -83,10 +83,7 @@ public:
     }
     
     void processBlock(juce::AudioBuffer<float>& buffer) override
-    {
-        // Update local values from parameters
-        updateLocalValues();
-        
+    {        
         // Process each channel through its own filters
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         {

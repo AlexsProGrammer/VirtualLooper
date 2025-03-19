@@ -61,9 +61,6 @@ public:
     
     void processBlock(juce::AudioBuffer<float>& buffer) override
     {
-        // Update local values from parameters before processing
-        updateLocalValues();
-        
         // Process through compressor
         juce::dsp::AudioBlock<float> block(buffer);
         juce::dsp::ProcessContextReplacing<float> context(block);

@@ -83,8 +83,6 @@ public:
     }
 
     void processBlock(juce::AudioBuffer<float>& buffer) override {
-        updateLocalValues();
-        
         // Calculate delay parameters
         int delaySamples = static_cast<int>(delayTime * sampleRate);
         if (delaySamples >= maxDelaySamples) delaySamples = maxDelaySamples - 1;

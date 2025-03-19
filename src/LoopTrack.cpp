@@ -341,6 +341,31 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer, in
         hasRecordedContent = true; // Ensure this is set
         juce::Logger::writeToLog("Loop cycle completed during recording");
     }
+
+    // Calculate RMS level of the input being recorded
+    float sumSquared = 0.0f;
+    
+    // Sum the squares of all samples across all channels
+    for (int channel = 0; channel < inputBuffer.getNumChannels(); ++channel)
+    {
+        const float* channelData = inputBuffer.getReadPointer(channel);
+        
+        for (int sample = 0; sample < numSamples; ++sample)
+        {
+            sumSquared += channelData[sample] * channelData[sample];
+        }
+    }
+    
+    // Calculate RMS level
+    float rmsLevel = 0.0f;
+    if (numSamples > 0 && inputBuffer.getNumChannels() > 0)
+    {
+        rmsLevel = std::sqrt(sumSquared / (numSamples * inputBuffer.getNumChannels()));
+    }
+    
+    // Apply smoothing to the level for more natural visualization during recording
+    currentAudioLevel = levelSmoothingFactor * currentAudioLevel + 
+                      (1.0f - levelSmoothingFactor) * rmsLevel;
 }
 
 void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numSamples)
@@ -427,6 +452,40 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
     
     // Update play position
     playPosition = (playPosition + numSamples) % loopLengthInSamples;
+
+    // Process playback from the loop buffer to the output buffer
+    if (playing && loopBuffer.getNumSamples() > 0)
+    {
+        // Calculate and update the current audio level after all processing
+        float sumSquared = 0.0f;
+        
+        // Sum the squares of all samples across all channels
+        for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
+        {
+            const float* channelData = outputBuffer.getReadPointer(channel);
+            
+            for (int sample = 0; sample < numSamples; ++sample)
+            {
+                sumSquared += channelData[sample] * channelData[sample];
+            }
+        }
+        
+        // Calculate RMS level
+        float rmsLevel = 0.0f;
+        if (numSamples > 0 && outputBuffer.getNumChannels() > 0)
+        {
+            rmsLevel = std::sqrt(sumSquared / (numSamples * outputBuffer.getNumChannels()));
+        }
+        
+        // Apply smoothing to the level for more natural visualization
+        currentAudioLevel = levelSmoothingFactor * currentAudioLevel + 
+                          (1.0f - levelSmoothingFactor) * rmsLevel;
+    }
+    else
+    {
+        // If not playing, gradually reduce the audio level toward zero
+        currentAudioLevel *= 0.8f;
+    }
 }
 
 void LoopTrack::processBlock(const juce::AudioBuffer<float>& inputBuffer,

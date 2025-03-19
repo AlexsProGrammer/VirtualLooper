@@ -47,8 +47,6 @@ public:
     }
 
     void processBlock(juce::AudioBuffer<float>& buffer) override {
-        updateLocalValues();
-        
         // Make a copy of the input for dry/wet mixing
         juce::AudioBuffer<float> dryBuffer(buffer.getNumChannels(), buffer.getNumSamples());
         dryBuffer.makeCopyOf(buffer);
@@ -100,7 +98,7 @@ public:
                 if (sampleCounter >= 1000000) sampleCounter = 0; // Prevent overflow
             }
         }
-        
+        juce::Logger::writeToLog("LoFiEffect::processBlock - END: drywet:" + juce::String(dryWetMix) + " noise: " + juce::String(noiseLevel) + " qantlvl: " + juce::String(quantizationLevels));
         // Apply dry/wet mix
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
             float* wetData = buffer.getWritePointer(channel);
@@ -208,7 +206,7 @@ private:
     int sampleCounter = 0;
     std::vector<float> lastSampleValues;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LoFiEffect)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LoFiEffect);
 };
 
 } // namespace VirtualLoopStationEffects

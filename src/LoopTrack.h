@@ -130,6 +130,9 @@ public:
         return currentPlaybackLevel;
     }
     
+    // Get the current audio level (for visualization)
+    float getCurrentLevel() const { return currentAudioLevel; }
+    
 private:
     void calculateLoopLengthInSamples(int bpm, double sampleRate);
     void resizeLoopBufferIfNeeded(int requiredLength);
@@ -168,6 +171,10 @@ private:
     // Audio processing helpers
     float currentPlaybackLevel = 0.0f;
     int currentBpm = 120; // Add this to store the current BPM for debugging
+    
+    // Add member variable to track current audio level
+    float currentAudioLevel = 0.0f;
+    float levelSmoothingFactor = 0.8f; // For smoothing level changes
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LoopTrack)
 };
