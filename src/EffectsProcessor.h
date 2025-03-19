@@ -23,11 +23,14 @@
 class BaseEffect;
 namespace VirtualLoopStationEffects
 {
+    class GranularDelayEffect;
+    class LoFiEffect;
+    class ReverbEffect;
     class DynamicsEffect;
     class EQEffect;
     class VocalDistortionEffect;
     // class VCoderEffect;
-    class GranularDelayEffect;
+    // class TrackBeatRepeatEffect;
 }
 
 namespace VirtualLoopStationTrackEffects
@@ -67,9 +70,6 @@ public:
     void enableNamedEffect(const juce::String& effectName, bool enable);
     bool isNamedEffectEnabled(const juce::String& effectName) const;
     
-    void setEffectParameter(VLEffectType effect, int paramIndex, float value);
-    float getEffectParameter(VLEffectType effect, int paramIndex) const;
-
     // Add methods for handling named effect parameters
     void setNamedEffectParameter(const juce::String& effectName, int paramIndex, float value);
     float getNamedEffectParameter(const juce::String& effectName, int paramIndex) const;
@@ -96,13 +96,15 @@ private:
     std::array<bool, 6> effectStates{}; // 6 is the number of VLEffectType values before Count
 
     // Modern effects
+    std::unique_ptr<VirtualLoopStationEffects::GranularDelayEffect> granularDelayEffect;
+    std::unique_ptr<VirtualLoopStationEffects::LoFiEffect> loFiEffect;
+    std::unique_ptr<VirtualLoopStationEffects::ReverbEffect> reverbEffect;
     std::unique_ptr<VirtualLoopStationEffects::DynamicsEffect> dynamicsEffect;
     std::unique_ptr<VirtualLoopStationEffects::EQEffect> eqEffect;
     std::unique_ptr<VirtualLoopStationEffects::VocalDistortionEffect> vocalDistortionEffect;
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;
-    std::unique_ptr<VirtualLoopStationEffects::GranularDelayEffect> granularDelayEffect;
     BaseEffect* trackBeatRepeatEffect;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsProcessor)

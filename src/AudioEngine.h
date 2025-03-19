@@ -125,19 +125,15 @@ public:
     float getInputGain() const;
     
     //==============================================================================
-    // Effect methods - legacy compatibility
+    // Effect methods - legacy compatibility // TODO: Remove these
     void enableInputEffect(VLEffectType effect, bool enable);
     bool isInputEffectEnabled(VLEffectType effect) const;
-    float getInputEffectParameter(VLEffectType effect, int paramIndex) const;
     
     void enableTrackEffect(int trackIndex, VLEffectType effect, bool enable);
     bool isTrackEffectEnabled(int trackIndex, VLEffectType effect) const;
     void setTrackEffectParameter(int trackIndex, VLEffectType effect, int paramIndex, float value);
     float getTrackEffectParameter(int trackIndex, VLEffectType effect, int paramIndex) const;
     
-    // Set effect parameter (either input or track)
-    void setEffectParameter(VLEffectType effect, bool isInputEffect, int paramIndex, float value);
-
     // New methods for named effect control
     void enableInputEffect(const juce::String& effectName, bool enable);
     

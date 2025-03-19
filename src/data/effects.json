@@ -112,7 +112,7 @@
           "unit": "bits",
           "default": 8,
           "description": "Target bit depth for quantization.",
-          "main": true
+          "main": false
         },
         {
           "label": "Sample Rate Reduction",
@@ -152,7 +152,80 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and LoFi processed signal.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "Reverb",
+      "description": "Simulates room acoustics using JUCE's Reverb class.",
+      "parameters": [
+        {
+          "label": "Room Size",
+          "parameterID": "ReverbRoomSize",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Simulated room size.",
           "main": false
+        },
+        {
+          "label": "Decay Time",
+          "parameterID": "ReverbDecayTime",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 5.0,
+            "step": 0.1
+          },
+          "unit": "s",
+          "default": 1.5,
+          "description": "Reverb decay duration."
+        },
+        {
+          "label": "Damping",
+          "parameterID": "ReverbDamping",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "High-frequency damping."
+        },
+        {
+          "label": "Pre-Delay",
+          "parameterID": "ReverbPreDelay",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "unit": "ms",
+          "default": 20.0,
+          "description": "Delay before reverb onset."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "ReverbDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and reverb signal.",
+          "main": true
         }
       ]
     },
@@ -167,8 +240,7 @@
           "values": ["Low-pass", "High-pass", "Band-pass", "Notch"],
           "unit": "",
           "default": "Low-pass",
-          "description": "Type of filter to apply.",
-          "main": true
+          "description": "Type of filter to apply."
         },
         {
           "label": "Cutoff Freq",
@@ -221,7 +293,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and filtered signal.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -241,7 +313,7 @@
           "unit": "octaves",
           "default": -1,
           "description": "Number of octaves to shift down.",
-          "main": true
+          "main": false
         },
         {
           "label": "Semitone Shift",
@@ -281,7 +353,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and G2B effect.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -301,7 +373,7 @@
           "unit": "s",
           "default": 0.2,
           "description": "Duration of the volume swell.",
-          "main": true
+          "main": false
         },
         {
           "label": "Release Time",
@@ -341,7 +413,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and Slow Gear effect.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -361,7 +433,7 @@
           "unit": "semitones",
           "default": 0,
           "description": "Number of semitones to transpose.",
-          "main": true
+          "main": false
         },
         {
           "label": "Formant Correction",
@@ -388,7 +460,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and transposed signal.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -408,7 +480,7 @@
           "unit": "semitones",
           "default": 0.0,
           "description": "Pitch bend amount in semitones (fractional for microtones).",
-          "main": true
+          "main": false
         },
         {
           "label": "Formant Correction",
@@ -435,7 +507,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and pitch-bent signal.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -453,7 +525,7 @@
             "step": 0.1
           },
           "default": 2.0,
-          "main": true
+          "main": false
         },
         {
           "label": "Tone",
@@ -489,7 +561,7 @@
           "default": 0.0
         },
         {
-          "label": "Mix",
+          "label": "Dry/Wet",
           "parameterID": "VocalDist_DryWet",
           "type": "float",
           "range": {
@@ -497,12 +569,13 @@
             "max": 1.0,
             "step": 0.01
           },
-          "default": 0.5
+          "default": 0.5,
+          "main": true
         }
       ]
     },
     {
-      "name": "VCoder (Vocoder)",
+      "name": "VCoder",
       "description": "(Placeholder) Vocoder effect using loop track as modulator. Requires a proper vocoder implementation.",
       "parameters": [
         {
@@ -513,7 +586,7 @@
           "unit": "",
           "default": "Track 1",
           "description": "(Not Implemented) Select loop track as modulator.",
-          "main": true
+          "main": false
         },
         {
           "label": "Bands",
@@ -562,7 +635,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and vocoded signal.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -738,7 +811,7 @@
           "unit": "Hz",
           "default": 5.0,
           "description": "Modulation rate/frequency.",
-          "main": true
+          "main": false
         },
         {
           "label": "Depth",
@@ -787,7 +860,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and tremolo effect.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -803,7 +876,7 @@
           "unit": "beats",
           "default": "1/4",
           "description": "Slicing rate/speed.",
-          "main": true
+          "main": false
         },
         {
           "label": "Duty Cycle",
@@ -852,7 +925,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and sliced signal.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -872,7 +945,7 @@
           "unit": "s",
           "default": 0.2,
           "description": "Time between delay repeats.",
-          "main": true
+          "main": false
         },
         {
           "label": "Feedback",
@@ -921,7 +994,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and delayed signal.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -941,7 +1014,7 @@
           "unit": "s",
           "default": 0.1,
           "description": "Base delay time for both channels.",
-          "main": true
+          "main": false
         },
         {
           "label": "Pan Amount",
@@ -981,7 +1054,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and panning delay.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -1001,7 +1074,7 @@
           "unit": "",
           "default": 0.5,
           "description": "Modulation depth.",
-          "main": true
+          "main": false
         },
         {
           "label": "Rate",
@@ -1080,80 +1153,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and chorus signal.",
-          "main": false
-        }
-      ]
-    },
-    {
-      "name": "Reverb",
-      "description": "Simulates room acoustics using JUCE's Reverb class.",
-      "parameters": [
-        {
-          "label": "Room Size",
-          "parameterID": "ReverbRoomSize",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.5,
-          "description": "Simulated room size.",
           "main": true
-        },
-        {
-          "label": "Decay Time",
-          "parameterID": "ReverbDecayTime",
-          "type": "float",
-          "range": {
-            "min": 0.1,
-            "max": 5.0,
-            "step": 0.1
-          },
-          "unit": "s",
-          "default": 1.5,
-          "description": "Reverb decay duration."
-        },
-        {
-          "label": "Damping",
-          "parameterID": "ReverbDamping",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.5,
-          "description": "High-frequency damping."
-        },
-        {
-          "label": "Pre-Delay",
-          "parameterID": "ReverbPreDelay",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 100.0,
-            "step": 1.0
-          },
-          "unit": "ms",
-          "default": 20.0,
-          "description": "Delay before reverb onset."
-        },
-        {
-          "label": "Dry/Wet",
-          "parameterID": "ReverbDryWet",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and reverb signal.",
-          "main": false
         }
       ]
     }
@@ -1171,7 +1171,7 @@
           "unit": "",
           "default": "Low-pass",
           "description": "Type of filter to apply.",
-          "main": true
+          "main": false
         },
         {
           "label": "Cutoff Freq",
@@ -1224,7 +1224,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and filtered track signal.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -1244,7 +1244,7 @@
           "unit": "s",
           "default": 0.2,
           "description": "Delay time for track echo.",
-          "main": true
+          "main": false
         },
         {
           "label": "Feedback",
@@ -1271,7 +1271,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and delayed track signal.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -1287,7 +1287,7 @@
           "unit": "beats",
           "default": "1/8",
           "description": "Duration of each repeated segment.",
-          "main": true
+          "main": false
         },
         {
           "label": "Repeat Length",
@@ -1362,7 +1362,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and beat-repeated track signal.",
-          "main": false
+          "main": true
         }
       ]
     },
@@ -1377,7 +1377,7 @@
           "values": ["1/16", "1/8", "1/4", "1/2", "1"],
           "default": "1/8",
           "description": "Repeat segment duration",
-          "main": true
+          "main": false
         },
         {
           "label": "Length",
@@ -1427,7 +1427,7 @@
           "description": "Fade-out amount for each repeat"
         },
         {
-          "label": "Mix",
+          "label": "Dry/Wet",
           "parameterID": "TrackBeatRepeatDryWet",
           "type": "float",
           "range": {
@@ -1437,7 +1437,8 @@
           },
           "unit": "%",
           "default": 1.0,
-          "description": "Dry/Wet mix"
+          "description": "Dry/Wet mix",
+          "main": true
         }
       ]
     },
@@ -1457,7 +1458,7 @@
           "unit": "",
           "default": 0.5,
           "description": "Speed of the virtual vinyl scratch.",
-          "main": true
+          "main": false
         },
         {
           "label": "Scratch Depth",
@@ -1492,7 +1493,7 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and vinyl flick effect.",
-          "main": false
+          "main": true
         }
       ]
     },

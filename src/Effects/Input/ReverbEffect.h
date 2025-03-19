@@ -1,7 +1,10 @@
-#include <juce_audio_processors/juce_audio_processors.h>
+#pragma once
 
-namespace VirtualLoopStationEffects
-{
+#include <JuceHeader.h>
+#include <cmath>
+#include "../BaseEffect.h"
+
+namespace VirtualLoopStationEffects {
 
 /**
  * @brief Reverb Effect.
@@ -13,146 +16,236 @@ namespace VirtualLoopStationEffects
  * - Damping: High-frequency damping (0 - 1).
  * - PreDelay: Pre-delay in milliseconds (0ms - 100ms).
  * - DryWet: Dry/Wet mix (0 - 1).
- *
- * @usage
- * Adds ambience and spatial depth to the audio signal.
  */
-class ReverbEffect  : public juce::AudioProcessorValueTreeState::Listener
-{
+class ReverbEffect : public BaseEffect {
 public:
-    ReverbEffect (juce::AudioProcessorValueTreeState& apvts);
+    ReverbEffect(juce::AudioProcessorValueTreeState& apvts)
+        : BaseEffect(apvts) {
+        roomSizeParam = processorState.getRawParameterValue("ReverbRoomSize");
+        decayTimeParam = processorState.getRawParameterValue("ReverbDecayTime");
+        dampingParam = processorState.getRawParameterValue("ReverbDamping");
+        preDelayParam = processorState.getRawParameterValue("ReverbPreDelay");
+        dryWetParam = processorState.getRawParameterValue("ReverbDryWet");
+
+        updateLocalValues();
+
+        processorState.addParameterListener("ReverbRoomSize", this);
+        processorState.addParameterListener("ReverbDecayTime", this);
+        processorState.addParameterListener("ReverbDamping", this);
+        processorState.addParameterListener("ReverbPreDelay", this);
+        processorState.addParameterListener("ReverbDryWet", this);
+    }
+    
     ~ReverbEffect() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels) override;
-    void processBlock (juce::AudioBuffer<float>& buffer) override;
-    void reset() override;
+    void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override {
+        sampleRate = sampleRateIn;
+        numChannels = numChannelsIn;
+        
+        juce::Logger::writeToLog("ReverbEffect::prepareToPlay - sampleRate: " + 
+                                juce::String(sampleRate) + ", channels: " + 
+                                juce::String(numChannels));
+        
+        // Set up reverb processor
+        reverbProcessor.reset();
+        reverbProcessor.prepare({sampleRate, static_cast<juce::uint32>(samplesPerBlock), 
+                               static_cast<juce::uint32>(numChannels)});
+        
+        // Set up pre-delay line
+        int maxPreDelaySamples = static_cast<int>(0.1 * sampleRate); // 100ms max
+        preDelayLine.reset(new juce::dsp::DelayLine<float>(maxPreDelaySamples));
+        preDelayLine->prepare({sampleRate, static_cast<juce::uint32>(samplesPerBlock), 
+                             static_cast<juce::uint32>(numChannels)});
+        
+        // For accurate reverb processing, we use dry/wet mixing separately
+        reverbProcessor.setParameters({
+            roomSizeValue,   // Room size (0-1)
+            dampingValue,    // Damping (0-1)
+            1.0f,            // Wet level (full - we'll mix later)
+            0.0f,            // Dry level (none - we'll mix later)
+            decayTimeValue   // Width (set to decay time)
+        });
+        
+        reset();
+    }
 
-    struct ParameterIDs
-    {
-        static juce::String RoomSize;
-        static juce::String DecayTime;
-        static juce::String Damping;
-        static juce::String PreDelay;
-        static juce::String DryWet;
-    };
+    void processBlock(juce::AudioBuffer<float>& buffer) override {
+        updateLocalValues();
+        
+        // Make a copy of the input for dry/wet mixing
+        juce::AudioBuffer<float> dryBuffer(buffer.getNumChannels(), buffer.getNumSamples());
+        dryBuffer.makeCopyOf(buffer);
+        
+        // Calculate pre-delay in samples
+        float preDelaySamples = preDelayValue * sampleRate / 1000.0f;
+        preDelayLine->setDelay(preDelaySamples);
+        
+        // Apply pre-delay to buffer (if needed)
+        if (preDelayValue > 0.1f) { // Only process pre-delay if it's significant
+            juce::AudioBuffer<float> delayedBuffer(buffer.getNumChannels(), buffer.getNumSamples());
+            delayedBuffer.clear();
+            
+            for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
+                float* channelData = buffer.getWritePointer(channel);
+                float* delayedData = delayedBuffer.getWritePointer(channel);
+                
+                for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+                    // Push current sample into delay line
+                    preDelayLine->pushSample(channel, channelData[sample]);
+                    
+                    // Get delayed sample
+                    delayedData[sample] = preDelayLine->popSample(channel);
+                }
+            }
+            
+            // Copy delayed signal back to main buffer
+            buffer.makeCopyOf(delayedBuffer);
+        }
+        
+        // Update reverb parameters
+        reverbProcessor.setParameters({
+            roomSizeValue,   // Room size
+            dampingValue,    // Damping
+            1.0f,            // Wet level (full)
+            0.0f,            // Dry level (none - we'll mix later)
+            decayTimeValue   // Width (set to decay time)
+        });
+        
+        // Process reverb
+        juce::dsp::AudioBlock<float> block(buffer);
+        juce::dsp::ProcessContextReplacing<float> context(block);
+        reverbProcessor.process(context);
+        
+        // Apply dry/wet mix
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
+            float* wetData = buffer.getWritePointer(channel);
+            const float* dryData = dryBuffer.getReadPointer(channel);
+            
+            for (int i = 0; i < buffer.getNumSamples(); ++i) {
+                wetData[i] = wetData[i] * dryWetMix + dryData[i] * (1.0f - dryWetMix);
+            }
+        }
+        
+        // Periodically log output level for debugging
+        static int debugCounter = 0;
+        if (++debugCounter >= 200) {
+            debugCounter = 0;
+            float maxLevel = 0.0f;
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch) {
+                maxLevel = std::max(maxLevel, buffer.getMagnitude(ch, 0, buffer.getNumSamples()));
+            }
+            juce::Logger::writeToLog("Reverb output level: " + juce::String(maxLevel));
+        }
+    }
+
+    void reset() override {
+        // Reset the reverb processor
+        reverbProcessor.reset();
+        
+        // Reset the pre-delay line if it exists
+        if (preDelayLine != nullptr) {
+            preDelayLine->reset();
+        }
+    }
+    
+    void setParameterValue(int paramIndex, float normalizedValue) override {
+        juce::Logger::writeToLog(
+            "ReverbEffect::setParameterValue - Index: " +
+            juce::String(paramIndex) + ", Value: " + juce::String(normalizedValue));
+
+        try {
+            if (paramIndex == 0) {
+                // RoomSize: normalized 0-1
+                roomSizeValue = normalizedValue;
+                juce::Logger::writeToLog("RoomSize set to: " + juce::String(roomSizeValue));
+            } else if (paramIndex == 1) {
+                // DecayTime: normalized 0-1 to float 0.1-5.0
+                decayTimeValue = normalizedValue * 4.9f + 0.1f;
+                juce::Logger::writeToLog("DecayTime set to: " + juce::String(decayTimeValue) + "s");
+            } else if (paramIndex == 2) {
+                // Damping: normalized 0-1
+                dampingValue = normalizedValue;
+                juce::Logger::writeToLog("Damping set to: " + juce::String(dampingValue));
+            } else if (paramIndex == 3) {
+                // PreDelay: normalized 0-1 to float 0-100
+                preDelayValue = normalizedValue * 100.0f;
+                juce::Logger::writeToLog("PreDelay set to: " + juce::String(preDelayValue) + "ms");
+            } else if (paramIndex == 4) {
+                // DryWet: normalized 0-1
+                dryWetMix = normalizedValue;
+                juce::Logger::writeToLog("DryWet mix set to: " + juce::String(dryWetMix));
+            } else {
+                juce::Logger::writeToLog("WARNING: Unknown parameter index: " + juce::String(paramIndex));
+                return;
+            }
+
+            juce::Logger::writeToLog(
+                "ReverbEffect::setParameterValue - END - Successfully set parameter");
+        } catch (std::exception& e) {
+            juce::Logger::writeToLog("ERROR in setParameterValue: " + juce::String(e.what()));
+        }
+    }
+
+    float getParameterValue(int paramIndex) const override {
+        switch (paramIndex) {
+            case 0: return roomSizeValue;                                    // Already in range 0-1
+            case 1: return (decayTimeValue - 0.1f) / 4.9f;                   // Convert from 0.1-5.0 to 0-1
+            case 2: return dampingValue;                                     // Already in range 0-1
+            case 3: return preDelayValue / 100.0f;                           // Convert from 0-100 to 0-1
+            case 4: return dryWetMix;                                        // Already in range 0-1
+            default: return 0.0f;
+        }
+    }
 
 private:
-    void parameterChanged (const juce::String& parameterID, float newValue) override;
+    void parameterChanged(const juce::String& parameterID, float newValue) override {
+        juce::Logger::writeToLog(
+            "ReverbEffect::parameterChanged - ID: " + parameterID +
+            ", Value: " + juce::String(newValue));
 
-    juce::Reverb reverbProcessor;
-    std::unique_ptr<juce::dsp::DelayLine<float>> preDelayLine; // For pre-delay
+        if (parameterID == "ReverbRoomSize") {
+            roomSizeValue = newValue;
+        } else if (parameterID == "ReverbDecayTime") {
+            decayTimeValue = newValue;
+        } else if (parameterID == "ReverbDamping") {
+            dampingValue = newValue;
+        } else if (parameterID == "ReverbPreDelay") {
+            preDelayValue = newValue;
+        } else if (parameterID == "ReverbDryWet") {
+            dryWetMix = newValue;
+        }
+    }
+
+    void updateLocalValues() {
+        // Update parameter values from APVTS
+        if (roomSizeParam) roomSizeValue = *roomSizeParam;
+        if (decayTimeParam) decayTimeValue = *decayTimeParam;
+        if (dampingParam) dampingValue = *dampingParam;
+        if (preDelayParam) preDelayValue = *preDelayParam;
+        if (dryWetParam) dryWetMix = *dryWetParam;
+    }
+
+    // DSP components
+    juce::dsp::Reverb reverbProcessor;
+    std::unique_ptr<juce::dsp::DelayLine<float>> preDelayLine;
+
+    // Parameter pointers
+    std::atomic<float>* roomSizeParam = nullptr;
+    std::atomic<float>* decayTimeParam = nullptr;
+    std::atomic<float>* dampingParam = nullptr;
+    std::atomic<float>* preDelayParam = nullptr;
+    std::atomic<float>* dryWetParam = nullptr;
+
+    // Parameter values
     double sampleRate = 44100.0;
     int numChannels = 2;
+    float roomSizeValue = 0.5f;      // 0.0-1.0
+    float decayTimeValue = 1.5f;     // 0.1-5.0 seconds
+    float dampingValue = 0.5f;       // 0.0-1.0
+    float preDelayValue = 20.0f;     // 0.0-100.0 ms
+    float dryWetMix = 0.0f;          // 0.0-1.0
 
-    float roomSizeValue = 0.5f;
-    float decayTimeSecValue = 1.5f;
-    float dampingValue = 0.5f;
-    float preDelayMsValue = 20.0f;
-    float dryWetMixValue = 0.5f;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAKS (ReverbEffect)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ReverbEffect)
 };
-
-//==============================================================================
-// Parameter IDs - Initialize static members
-juce::String ReverbEffect::ParameterIDs::RoomSize   = "ReverbRoomSize";
-juce::String ReverbEffect::ParameterIDs::DecayTime  = "ReverbDecayTime";
-juce::String ReverbEffect::ParameterIDs::Damping    = "ReverbDamping";
-juce::String ReverbEffect::ParameterIDs::PreDelay   = "ReverbPreDelay";
-juce::String ReverbEffect::ParameterIDs::DryWet     = "ReverbDryWet";
-
-
-//==============================================================================
-ReverbEffect::ReverbEffect (juce::AudioProcessorValueTreeState& apvts)
-    : preDelayLine(std::make_unique<juce::dsp::DelayLine<float>>())
-{
-    apvts.addParameterListener (ParameterIDs::RoomSize  , this);
-    apvts.addParameterListener (ParameterIDs::DecayTime , this);
-    apvts.addParameterListener (ParameterIDs::Damping   , this);
-    apvts.addParameterListener (ParameterIDs::PreDelay  , this);
-    apvts.addParameterListener (ParameterIDs::DryWet    , this);
-
-    roomSizeValue   = *apvts.getRawParameterValue(ParameterIDs::RoomSize);
-    decayTimeSecValue = *apvts.getRawParameterValue(ParameterIDs::DecayTime);
-    dampingValue    = *apvts.getRawParameterValue(ParameterIDs::Damping);
-    preDelayMsValue   = *apvts.getRawParameterValue(ParameterIDs::PreDelay);
-    dryWetMixValue    = *apvts.getRawParameterValue(ParameterIDs::DryWet);
-}
-
-void ReverbEffect::prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels)
-{
-    this->sampleRate = sampleRate;
-    this->numChannels = numChannels;
-    reverbProcessor.reset();
-    reverbProcessor.parameters.dryLevel = 0.0f; // Dry level handled externally
-    reverbProcessor.parameters.wetLevel = 1.0f; // Reverb is always full wet internally
-    reverbProcessor.prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) numChannels });
-
-    preDelayLine->setMaximumDelayInSamples(static_cast<int>(0.1 * sampleRate)); // Max 100ms pre-delay
-    preDelayLine->prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) numChannels });
-
-    reset();
-}
-
-void ReverbEffect::processBlock (juce::AudioBuffer<float>& buffer)
-{
-    reverbProcessor.parameters.roomSize = roomSizeValue;
-    reverbProcessor.parameters.decayTime = decayTimeSecValue;
-    reverbProcessor.parameters.damping = dampingValue;
-
-    float preDelaySamples = preDelayMsValue / 1000.0f * sampleRate;
-    preDelayLine->setDelay(preDelaySamples);
-
-    juce::AudioBuffer<float> preDelayedBuffer(buffer); // Create a copy for pre-delay processing
-
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        auto* channelData = preDelayedBuffer.getWritePointer (channel);
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-        {
-            float inputSample = buffer.getSample(channel, sample);
-            float delayedSample = preDelayLine->popSample(channel);
-            preDelayLine->pushSample(channel, inputSample);
-            channelData[sample] = delayedSample; // Pre-delayed signal in preDelayedBuffer
-        }
-    }
-
-    juce::dsp::AudioBlock<float> block { preDelayedBuffer }; // Use pre-delayed buffer for reverb processing
-    juce::dsp::ProcessContextReplacing<float> contextReplacing { block };
-    reverbProcessor.process(contextReplacing);
-
-    // Dry/Wet mix - blend original (buffer) with processed (preDelayedBuffer, which now contains reverb output)
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        auto* channelData = buffer.getWritePointer (channel);
-        auto* reverbData = preDelayedBuffer.getReadPointer(channel); // Reverb output is in preDelayedBuffer
-        auto* originalData = buffer.getReadPointer(channel); // Get original signal for dry mix
-
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-        {
-            channelData[sample] = originalData[sample] * (1.0f - dryWetMixValue) + reverbData[sample] * dryWetMixValue;
-        }
-    }
-}
-
-void ReverbEffect::reset()
-{
-    reverbProcessor.reset();
-    preDelayLine->reset();
-}
-
-void ReverbEffect::parameterChanged (const juce::String& parameterID, float newValue)
-{
-    if (parameterID == ParameterIDs::RoomSize)
-        roomSizeValue = newValue;
-    else if (parameterID == ParameterIDs::DecayTime)
-        decayTimeSecValue = newValue;
-    else if (parameterID == ParameterIDs::Damping)
-        dampingValue = newValue;
-    else if (parameterID == ParameterIDs::PreDelay)
-        preDelayMsValue = newValue;
-    else if (parameterID == ParameterIDs::DryWet)
-        dryWetMixValue = newValue;
-}
 
 } // namespace VirtualLoopStationEffects

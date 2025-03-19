@@ -19,8 +19,11 @@
 #include "Effects/Input/EQEffect.h"
 #include "Effects/Input/VocalDistortionEffect.h"
 // #include "Effects/Input/VCoderEffect.h"
-#include "Effects/Input/GranularDelayEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
+
+// Input Effects - Add new effects here
+#include "Effects/Input/GranularDelayEffect.h"
+#include "Effects/Input/LoFiEffect.h"
 
 //==============================================================================
 AudioEngine::AudioEngine()
@@ -105,6 +108,111 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
+    // Parameters for GranularDelayEffect - // TODO: not working, maybe to complex / specific paramters values and ranges
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_DelayTime", 
+        "Delay Time", 
+        juce::NormalisableRange<float>(0.01f, 2.0f, 0.01f), 
+        0.3f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_GrainSize", 
+        "Grain Size", 
+        juce::NormalisableRange<float>(0.001f, 0.1f, 0.001f), 
+        0.02f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_GrainDensity", 
+        "Grain Density", 
+        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
+        2.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_Feedback", 
+        "Feedback", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "GranDelay_FilterType", 
+        "Filter Type", 
+        juce::StringArray {"LowPass", "HighPass", "BandPass", "Notch"}, 
+        0));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_FilterCutoff", 
+        "Filter Cutoff", 
+        juce::NormalisableRange<float>(20.0f, 20000.0f, 1.0f, 0.3f), 
+        2000.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_FilterResonance", 
+        "Filter Resonance", 
+        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
+        1.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "GranDelay_DryWet", 
+        "Dry/Wet", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+
+    // Parameters for LoFiEffect
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "LoFiBitDepth", 
+        "Bit Depth", 
+        juce::NormalisableRange<float>(1.0f, 16.0f, 1.0f), 
+        8.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "LoFiSampleRateReduction", 
+        "Sample Rate Reduction", 
+        juce::NormalisableRange<float>(0.1f, 1.0f, 0.01f), 
+        1.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "LoFiNoiseLevel", 
+        "Noise Level", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "LoFiDryWet", 
+        "Dry/Wet", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.0f));
+
+    // Parameters for ReverbEffect
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "ReverbRoomSize", 
+        "Room Size", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "ReverbDecayTime", 
+        "Decay Time", 
+        juce::NormalisableRange<float>(0.1f, 5.0f, 0.1f), 
+        1.5f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "ReverbDamping", 
+        "Damping", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "ReverbPreDelay", 
+        "Pre-Delay", 
+        juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 
+        20.0f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "ReverbDryWet", 
+        "Dry/Wet", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.0f));
+
     // Parameters for DynamicsEffect
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         "Dyn_Threshold", 
@@ -178,55 +286,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         "Mid Q", 
         juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
         1.0f));
-
-    // Parameters for GranularDelayEffect
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_DelayTime", 
-        "Delay Time", 
-        juce::NormalisableRange<float>(0.01f, 2.0f, 0.01f), 
-        0.3f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_GrainSize", 
-        "Grain Size", 
-        juce::NormalisableRange<float>(0.001f, 0.1f, 0.001f), 
-        0.02f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_GrainDensity", 
-        "Grain Density", 
-        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
-        2.0f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_Feedback", 
-        "Feedback", 
-        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
-        0.5f));
-    
-    layout.add(std::make_unique<juce::AudioParameterChoice>(
-        "GranDelay_FilterType", 
-        "Filter Type", 
-        juce::StringArray {"LowPass", "HighPass", "BandPass", "Notch"}, 
-        0));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_FilterCutoff", 
-        "Filter Cutoff", 
-        juce::NormalisableRange<float>(20.0f, 20000.0f, 1.0f, 0.3f), 
-        2000.0f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_FilterResonance", 
-        "Filter Resonance", 
-        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
-        1.0f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_DryWet", 
-        "Dry/Wet Mix", 
-        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
-        0.5f));
     
     // Add parameters for VocalDistortionEffect
     layout.add(std::make_unique<juce::AudioParameterFloat>(
@@ -886,12 +945,6 @@ bool AudioEngine::isInputEffectEnabled(VLEffectType effect) const
     return false;
 }
 
-float AudioEngine::getInputEffectParameter(VLEffectType effect, int paramIndex) const
-{
-    if (inputEffects != nullptr)
-        return inputEffects->getEffectParameter(effect, paramIndex);
-    return 0.0f;
-}
 
 float AudioEngine::getTrackEffectParameter(int trackIndex, VLEffectType effect, int paramIndex) const
 {
@@ -900,24 +953,6 @@ float AudioEngine::getTrackEffectParameter(int trackIndex, VLEffectType effect, 
         return loopTracks[trackIndex]->getEffectParameter(effect, paramIndex); // Corrected method call
     }
     return 0.0f;
-}
-
-// Fix setEffectParameter for the trackEffects array
-void AudioEngine::setEffectParameter(VLEffectType effect, bool isInputEffect, int paramIndex, float value)
-{
-    if (isInputEffect)
-    {
-        if (inputEffects != nullptr)
-            inputEffects->setEffectParameter(effect, paramIndex, value);
-    }
-    else
-    {
-        for (int i = 0; i < NUM_TRACKS; ++i)
-        {
-            if (trackEffects[i] != nullptr)
-                trackEffects[i]->setEffectParameter(effect, paramIndex, value);
-        }
-    }
 }
 
 // Add these methods to implement per-track effect control
