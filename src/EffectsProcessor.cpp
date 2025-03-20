@@ -11,16 +11,7 @@
 */
 
 #include "EffectsProcessor.h"
-// Include ALL effect headers here
-#include "Effects/Input/LoFiEffect.h"
-#include "Effects/Input/GranularDelayEffect.h"
-#include "Effects/Input/ReverbEffect.h"
 
-#include "Effects/Input/DynamicsEffect.h"
-#include "Effects/Input/EQEffect.h"
-#include "Effects/Input/VocalDistortionEffect.h"
-// #include "Effects/Input/VCoderEffect.h"
-// #include "Effects/Track/TrackBeatRepeatEffect.h"
 
 // Initialize the static member for distortion
 float EffectsProcessor::currentDriveAmount = 2.0f;
@@ -51,6 +42,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["GranDelay"] = false;
     effectEnabled["LoFi"] = false;
     effectEnabled["Reverb"] = false;
+    effectEnabled["Filter"] = false;  // Add this line
     effectEnabled["Dynamics"] = false;
     effectEnabled["EQ"] = false;
     effectEnabled["VocalDist"] = false;
@@ -107,6 +99,14 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         reverbEffect = nullptr;
     }
 
+    try {
+        filterEffect = std::make_unique<VirtualLoopStationEffects::FilterEffect>(apvts);
+        juce::Logger::writeToLog("Filter effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Filter effect: " + juce::String(e.what()));
+        filterEffect = nullptr;
+    }
+    
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
@@ -147,6 +147,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (reverbEffect != nullptr)
         reverbEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (filterEffect != nullptr)
+        filterEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -189,6 +192,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     else if (effectEnabled["Reverb"])
         juce::Logger::writeToLog("WARNING: Reverb effect enabled but pointer is null");
     
+    if (effectEnabled["Filter"] && filterEffect != nullptr)
+        filterEffect->processBlock(buffer);
+    else if (effectEnabled["Filter"])
+        juce::Logger::writeToLog("WARNING: Filter effect enabled but pointer is null");
+    
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
     else if (effectEnabled["VCoder"])
@@ -220,6 +228,9 @@ void EffectsProcessor::releaseResources()
         
     if (reverbEffect != nullptr)
         reverbEffect->reset();
+        
+    if (filterEffect != nullptr)
+        filterEffect->reset();
         
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -306,6 +317,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         reverbEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Filter" && filterEffect != nullptr)
+    {
+        filterEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -345,6 +360,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Reverb" && reverbEffect != nullptr)
     {
         return reverbEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Filter" && filterEffect != nullptr)
+    {
+        return filterEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
