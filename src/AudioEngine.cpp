@@ -346,6 +346,25 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
         0.0f, "%"));
 
+    // G2B (Guitar to Bass) Effect parameters
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "G2BOctaveShift", "Octave Shift",
+        -2, 0, -1)); // Default to -1 octave
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "G2BSemitoneShift", "Semitone Shift",
+        -12, 12, 0)); // Default to 0 semitones
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "G2BFormantCorrection", "Formant Correction",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.5f, "%"));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "G2BDryWet", "Dry/Wet",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.0f, "%"));
+
     return layout;
 }
 

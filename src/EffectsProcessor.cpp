@@ -11,7 +11,18 @@
 */
 
 #include "EffectsProcessor.h"
+// Include ALL effect headers here
+#include "Effects/Input/LoFiEffect.h"
+#include "Effects/Input/GranularDelayEffect.h"
+#include "Effects/Input/ReverbEffect.h"
+#include "Effects/Input/FilterEffect.h"
+#include "Effects/Input/G2BEffect.h"
 
+#include "Effects/Input/DynamicsEffect.h"
+#include "Effects/Input/EQEffect.h"
+#include "Effects/Input/VocalDistortionEffect.h"
+// #include "Effects/Input/VCoderEffect.h"
+// #include "Effects/Track/TrackBeatRepeatEffect.h"
 
 // Initialize the static member for distortion
 float EffectsProcessor::currentDriveAmount = 2.0f;
@@ -42,10 +53,11 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["GranDelay"] = false;
     effectEnabled["LoFi"] = false;
     effectEnabled["Reverb"] = false;
-    effectEnabled["Filter"] = false;  // Add this line
+    effectEnabled["Filter"] = false;
     effectEnabled["Dynamics"] = false;
     effectEnabled["EQ"] = false;
     effectEnabled["VocalDist"] = false;
+    effectEnabled["G2B"] = false;
     effectEnabled["VCoder"] = false;
 
     effectEnabled["BeatRepeat"] = false;
@@ -106,6 +118,14 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         juce::Logger::writeToLog("ERROR creating Filter effect: " + juce::String(e.what()));
         filterEffect = nullptr;
     }
+
+    try {
+        g2bEffect = std::make_unique<VirtualLoopStationEffects::G2BEffect>(apvts);
+        juce::Logger::writeToLog("G2B effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating G2B effect: " + juce::String(e.what()));
+        g2bEffect = nullptr;
+    }
     
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
@@ -150,6 +170,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (filterEffect != nullptr)
         filterEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (g2bEffect != nullptr)
+        g2bEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -196,6 +219,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
         filterEffect->processBlock(buffer);
     else if (effectEnabled["Filter"])
         juce::Logger::writeToLog("WARNING: Filter effect enabled but pointer is null");
+
+    if (effectEnabled["G2B"] && g2bEffect != nullptr)
+        g2bEffect->processBlock(buffer);
+    else if (effectEnabled["G2B"])
+        juce::Logger::writeToLog("WARNING: G2B effect enabled but pointer is null");
     
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
@@ -231,6 +259,9 @@ void EffectsProcessor::releaseResources()
         
     if (filterEffect != nullptr)
         filterEffect->reset();
+
+    if (g2bEffect != nullptr)
+        g2bEffect->reset();
         
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -321,6 +352,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         filterEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "G2B" && g2bEffect != nullptr)
+    {
+        g2bEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -364,6 +399,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Filter" && filterEffect != nullptr)
     {
         return filterEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "G2B" && g2bEffect != nullptr)
+    {
+        return g2bEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {

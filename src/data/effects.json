@@ -298,7 +298,7 @@
       ]
     },
     {
-      "name": "G2B (Guitar to Bass)",
+      "name": "G2B",
       "description": "Simulates a bass guitar sound by transposing the input down. (Simplified octave down implementation)",
       "parameters": [
         {

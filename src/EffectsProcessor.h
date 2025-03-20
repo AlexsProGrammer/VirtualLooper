@@ -20,18 +20,6 @@
 #include "EffectTypes.h" // Include this for VLEffectType definition
 #include "ui/MenuStateManager.h" // Add this include
 
-// Include ALL effect headers here
-#include "Effects/Input/LoFiEffect.h"
-#include "Effects/Input/GranularDelayEffect.h"
-#include "Effects/Input/ReverbEffect.h"
-#include "Effects/Input/FilterEffect.h"
-
-#include "Effects/Input/DynamicsEffect.h"
-#include "Effects/Input/EQEffect.h"
-#include "Effects/Input/VocalDistortionEffect.h"
-// #include "Effects/Input/VCoderEffect.h"
-// #include "Effects/Track/TrackBeatRepeatEffect.h"
-
 // Forward declare the effect classes
 class BaseEffect;
 namespace VirtualLoopStationEffects
@@ -43,6 +31,7 @@ namespace VirtualLoopStationEffects
     class DynamicsEffect;
     class EQEffect;
     class VocalDistortionEffect;
+    class G2BEffect; // Add this line
     // class VCoderEffect;
 }
 
@@ -119,6 +108,7 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::EQEffect> eqEffect;
     std::unique_ptr<VirtualLoopStationEffects::VocalDistortionEffect> vocalDistortionEffect;
     std::unique_ptr<VirtualLoopStationEffects::FilterEffect> filterEffect;  // Add this member
+    std::unique_ptr<VirtualLoopStationEffects::G2BEffect> g2bEffect; // Add this line
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;
