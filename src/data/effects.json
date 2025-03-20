@@ -55,7 +55,12 @@
           "label": "Filter Type",
           "parameterID": "GranDelay_FilterType",
           "type": "enum",
-          "values": ["LowPass", "HighPass", "BandPass", "Notch"],
+          "values": [
+            "LowPass",
+            "HighPass",
+            "BandPass",
+            "Notch"
+          ],
           "default": "LowPass"
         },
         {
@@ -237,7 +242,12 @@
           "label": "Filter Type",
           "parameterID": "FilterType",
           "type": "enum",
-          "values": ["Low-pass", "High-pass", "Band-pass", "Notch"],
+          "values": [
+            "Low-pass",
+            "High-pass",
+            "Band-pass",
+            "Notch"
+          ],
           "unit": "",
           "default": "Low-pass",
           "description": "Type of filter to apply."
@@ -299,38 +309,11 @@
     },
     {
       "name": "G2B",
-      "description": "Simulates a bass guitar sound by transposing the input down. (Simplified octave down implementation)",
+      "description": "Transforms a guitar sound into a bass sound. Simulates a bass guitar sound from an input guitar signal, allowing guitarists to create bass lines or thicken their sound. This effect is inspired by the 'G2B' effect found in loop stations like the RC-505.",
       "parameters": [
         {
-          "label": "Octave Shift",
-          "parameterID": "G2BOctaveShift",
-          "type": "int",
-          "range": {
-            "min": -2,
-            "max": 0,
-            "step": 1
-          },
-          "unit": "octaves",
-          "default": -1,
-          "description": "Number of octaves to shift down.",
-          "main": false
-        },
-        {
-          "label": "Semitone Shift",
-          "parameterID": "G2BSemitoneShift",
-          "type": "int",
-          "range": {
-            "min": -12,
-            "max": 12,
-            "step": 1
-          },
-          "unit": "semitones",
-          "default": 0,
-          "description": "Fine-tune pitch shift in semitones."
-        },
-        {
-          "label": "Formant Correction",
-          "parameterID": "G2BFormantCorrection",
+          "label": "Balance",
+          "parameterID": "G2BBalance",
           "type": "float",
           "range": {
             "min": 0.0,
@@ -339,68 +322,81 @@
           },
           "unit": "",
           "default": 0.5,
-          "description": "(Not Implemented) Adjust formant for natural bass sound."
+          "description": "Adjusts the volume balance between the direct guitar sound and the processed bass sound. At 0, only the direct guitar sound is heard. At 1, only the G2B processed bass sound is heard. Values in between create a mix of both.",
+          "main": true
         },
         {
-          "label": "Dry/Wet",
-          "parameterID": "G2BDryWet",
-          "type": "float",
+          "label": "Mode",
+          "parameterID": "G2BMode",
+          "type": "int",
           "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
+            "min": 1,
+            "max": 2,
+            "step": 1
           },
           "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and G2B effect.",
-          "main": true
+          "default": 2,
+          "description": "Specifies the operating mode (algorithm) for the G2B effect. Mode 1 uses an algorithm similar to previous RC series loop stations, which may offer a more classic or basic bass sound. Mode 2 uses a newer algorithm, potentially providing a more refined, deeper, and harmonically rich bass sound.",
+          "main": false
         }
       ]
     },
     {
       "name": "SlowGear",
-      "description": "Creates a volume swell effect, mimicking a violin-like attack.",
+      "description": "Produces a volume-swell effect, creating a 'violin-like' sound by gradually increasing the volume after a note is played.",
       "parameters": [
         {
-          "label": "Attack Time",
-          "parameterID": "SlowGearAttackTime",
-          "type": "float",
+          "label": "Sensitivity",
+          "parameterID": "SlowGearSensitivity",
+          "type": "int",
           "range": {
-            "min": 0.01,
-            "max": 2.0,
-            "step": 0.01
+            "min": 0,
+            "max": 100,
+            "step": 1
           },
-          "unit": "s",
-          "default": 0.2,
-          "description": "Duration of the volume swell.",
-          "main": false
+          "unit": "",
+          "default": 50,
+          "description": "Sets the effect's sensitivity to the input signal, determining how easily the volume-swell is triggered by picking or other sound events."
         },
         {
-          "label": "Release Time",
-          "parameterID": "SlowGearReleaseTime",
-          "type": "float",
+          "label": "Rise Time",
+          "parameterID": "SlowGearRiseTime",
+          "type": "int",
           "range": {
-            "min": 0.01,
-            "max": 2.0,
-            "step": 0.01
+            "min": 0,
+            "max": 100,
+            "step": 1
           },
-          "unit": "s",
-          "default": 0.05,
-          "description": "(Not Fully Implemented) Release time for volume swell."
+          "unit": "",
+          "default": 50,
+          "description": "Sets the time (in arbitrary units) it takes for the volume to reach its maximum level after the effect is triggered. Higher values result in a slower, more gradual swell.",
+          "main": true
         },
         {
-          "label": "Threshold",
-          "parameterID": "SlowGearThreshold",
-          "type": "float",
+          "label": "Level",
+          "parameterID": "SlowGearLevel",
+          "type": "int",
           "range": {
-            "min": -60.0,
-            "max": 0.0,
-            "step": 1.0
+            "min": 0,
+            "max": 100,
+            "step": 1
           },
-          "unit": "dB",
-          "default": -40.0,
-          "description": "(Not Implemented) Input level threshold for swell trigger."
+          "unit": "",
+          "default": 50,
+          "description": "Sets the overall output volume of the effect."
         },
+        {
+          "label": "Mode",
+          "parameterID": "SlowGearMode",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 2,
+            "step": 1
+          },
+          "unit": "",
+          "default": 2,
+          "description": "Specifies the operating mode for the effect. Mode 1 uses an algorithm similar to previous RC series, while Mode 2 uses a newer algorithm."        },
         {
           "label": "Dry/Wet",
           "parameterID": "SlowGearDryWet",
@@ -411,15 +407,15 @@
             "step": 0.01
           },
           "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and Slow Gear effect.",
-          "main": true
+          "default": 1.0,
+          "description": "Controls the blend between the original (dry) signal and the processed (wet) signal. 0.0 is fully dry, 1.0 is fully wet.",
+          "main": false
         }
       ]
     },
     {
       "name": "Transpose",
-      "description": "(Placeholder) Transposes pitch by semitones. Requires a proper pitch shifting algorithm for functionality.",
+      "description": "Transposes pitch by semitones.",
       "parameters": [
         {
           "label": "Semitones",
@@ -446,7 +442,7 @@
           },
           "unit": "",
           "default": 0.5,
-          "description": "(Not Implemented) Formant correction during transposition."
+          "description": "Formant correction during transposition."
         },
         {
           "label": "Dry/Wet",
@@ -493,7 +489,7 @@
           },
           "unit": "",
           "default": 0.5,
-          "description": "(Not Implemented) Formant correction during pitch bend."
+          "description": "Formant correction during pitch bend."
         },
         {
           "label": "Dry/Wet",
@@ -582,10 +578,16 @@
           "label": "Loop Track Select",
           "parameterID": "VCoderLoopTrackSelect",
           "type": "enum",
-          "values": ["Track 1", "Track 2", "Track 3", "Track 4", "Track 5"],
+          "values": [
+            "Track 1",
+            "Track 2",
+            "Track 3",
+            "Track 4",
+            "Track 5"
+          ],
           "unit": "",
           "default": "Track 1",
-          "description": "(Not Implemented) Select loop track as modulator.",
+          "description": "Select loop track as modulator.",
           "main": false
         },
         {
@@ -599,7 +601,7 @@
           },
           "unit": "bands",
           "default": 16,
-          "description": "(Not Implemented) Number of frequency bands for vocoder."
+          "description": "Number of frequency bands for vocoder."
         },
         {
           "label": "Smoothing",
@@ -612,16 +614,20 @@
           },
           "unit": "",
           "default": 0.5,
-          "description": "(Not Implemented) Smoothing for modulator envelope."
+          "description": "Smoothing for modulator envelope."
         },
         {
           "label": "Carrier Source",
           "parameterID": "VCoderCarrierSource",
           "type": "enum",
-          "values": ["Input", "Noise", "Synth"],
+          "values": [
+            "Input",
+            "Noise",
+            "Synth"
+          ],
           "unit": "",
           "default": "Input",
-          "description": "(Not Implemented) Source for the carrier signal."
+          "description": "Source for the carrier signal."
         },
         {
           "label": "Dry/Wet",
@@ -830,7 +836,12 @@
           "label": "Waveform",
           "parameterID": "TremoloWaveform",
           "type": "enum",
-          "values": ["Sine", "Square", "Triangle", "Sawtooth"],
+          "values": [
+            "Sine",
+            "Square",
+            "Triangle",
+            "Sawtooth"
+          ],
           "unit": "",
           "default": "Sine",
           "description": "Modulation waveform."
@@ -872,7 +883,14 @@
           "label": "Rate",
           "parameterID": "SlicerRate",
           "type": "enum",
-          "values": ["1/32", "1/16", "1/8", "1/4", "1/2", "1 Bar"],
+          "values": [
+            "1/32",
+            "1/16",
+            "1/8",
+            "1/4",
+            "1/2",
+            "1 Bar"
+          ],
           "unit": "beats",
           "default": "1/4",
           "description": "Slicing rate/speed.",
@@ -895,10 +913,15 @@
           "label": "Pattern",
           "parameterID": "SlicerPattern",
           "type": "enum",
-          "values": ["Pattern 1", "Pattern 2", "Pattern 3", "Pattern 4"],
+          "values": [
+            "Pattern 1",
+            "Pattern 2",
+            "Pattern 3",
+            "Pattern 4"
+          ],
           "unit": "",
           "default": "Pattern 1",
-          "description": "(Not Implemented) Select from predefined rhythmic patterns."
+          "description": "Select from predefined rhythmic patterns."
         },
         {
           "label": "Smoothness",
@@ -911,7 +934,7 @@
           },
           "unit": "",
           "default": 0.0,
-          "description": "(Not Implemented) Smoothing for slice edges."
+          "description": "Smoothing for slice edges."
         },
         {
           "label": "Dry/Wet",
@@ -964,7 +987,11 @@
           "label": "Filter Type",
           "parameterID": "DelayFilterType",
           "type": "enum",
-          "values": ["None", "Low-pass", "High-pass"],
+          "values": [
+            "None",
+            "Low-pass",
+            "High-pass"
+          ],
           "unit": "",
           "default": "None",
           "description": "Filter applied to the delayed signal."
@@ -1167,7 +1194,12 @@
           "label": "Filter Type",
           "parameterID": "TrackFilterType",
           "type": "enum",
-          "values": ["Low-pass", "High-pass", "Band-pass", "Notch"],
+          "values": [
+            "Low-pass",
+            "High-pass",
+            "Band-pass",
+            "Notch"
+          ],
           "unit": "",
           "default": "Low-pass",
           "description": "Type of filter to apply.",
@@ -1283,7 +1315,14 @@
           "label": "Repeat Rate",
           "parameterID": "TrackBeatRepeatRate",
           "type": "enum",
-          "values": ["1/32", "1/16", "1/8", "1/4", "1/2", "1 Bar"],
+          "values": [
+            "1/32",
+            "1/16",
+            "1/8",
+            "1/4",
+            "1/2",
+            "1 Bar"
+          ],
           "unit": "beats",
           "default": "1/8",
           "description": "Duration of each repeated segment.",
@@ -1306,7 +1345,12 @@
           "label": "Repeat Mode",
           "parameterID": "TrackBeatRepeatMode",
           "type": "enum",
-          "values": ["Forward", "Backward", "Saw", "BackAndForth"],
+          "values": [
+            "Forward",
+            "Backward",
+            "Saw",
+            "BackAndForth"
+          ],
           "unit": "",
           "default": "Forward",
           "description": "Playback direction and pattern of repeats."
@@ -1335,7 +1379,7 @@
           },
           "unit": "semitones",
           "default": 0.0,
-          "description": "(Not Implemented) Pitch shift applied to each repeat."
+          "description": "Pitch shift applied to each repeat."
         },
         {
           "label": "Fade Out",
@@ -1374,7 +1418,13 @@
           "label": "Rate",
           "parameterID": "TrackBeatRepeatRate",
           "type": "enum",
-          "values": ["1/16", "1/8", "1/4", "1/2", "1"],
+          "values": [
+            "1/16",
+            "1/8",
+            "1/4",
+            "1/2",
+            "1"
+          ],
           "default": "1/8",
           "description": "Repeat segment duration",
           "main": false
@@ -1396,7 +1446,12 @@
           "label": "Mode",
           "parameterID": "TrackBeatRepeatMode",
           "type": "enum",
-          "values": ["Forward", "Backward", "Saw", "BackForth"],
+          "values": [
+            "Forward",
+            "Backward",
+            "Saw",
+            "BackForth"
+          ],
           "default": "Forward",
           "description": "Repeat playback mode"
         },
@@ -1505,7 +1560,14 @@
           "label": "Rate",
           "parameterID": "BeatRepeat_Rate",
           "type": "enum",
-          "values": ["1/1", "1/2", "1/4", "1/8", "1/16", "1/32"],
+          "values": [
+            "1/1",
+            "1/2",
+            "1/4",
+            "1/8",
+            "1/16",
+            "1/32"
+          ],
           "default": "1/4",
           "main": true
         },

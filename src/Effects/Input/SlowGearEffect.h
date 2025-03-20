@@ -11,10 +11,11 @@ namespace VirtualLoopStationEffects
  * Creates a volume swell effect, similar to a violin's attack.
  *
  * @parameters
- * - AttackTime: Volume swell attack time (0.01s - 2s).
- * - ReleaseTime: Volume swell release time (0.01s - 2s).
- * - Threshold: Input level threshold to trigger swell (-60 dB to 0 dB).
- * - DryWet: Dry/Wet mix (0 - 1).
+ * - Sensitivity: Sets the effect's sensitivity to input (0-100).
+ * - RiseTime: Duration of the volume swell (0-100).
+ * - Level: Overall output volume (0-100).
+ * - Mode: Operating mode (1 or 2).
+ * - DryWet: Dry/Wet mix (0-1).
  *
  * @usage
  * Apply to input to create a slow attack effect, useful for pads or violin-like swells.
@@ -26,18 +27,20 @@ public:
         : BaseEffect(apvts)
     {
         // Store parameter pointers - don't copy atomic values
-        attackTimeParam = processorState.getRawParameterValue("SlowGearAttackTime");
-        releaseTimeParam = processorState.getRawParameterValue("SlowGearReleaseTime");
-        thresholdParam = processorState.getRawParameterValue("SlowGearThreshold");
+        sensitivityParam = processorState.getRawParameterValue("SlowGearSensitivity");
+        riseTimeParam = processorState.getRawParameterValue("SlowGearRiseTime");
+        levelParam = processorState.getRawParameterValue("SlowGearLevel");
+        modeParam = processorState.getRawParameterValue("SlowGearMode");
         dryWetParam = processorState.getRawParameterValue("SlowGearDryWet");
         
         // Initialize cached values with null checks
         updateLocalValues();
         
         // Register parameter listeners
-        processorState.addParameterListener("SlowGearAttackTime", this);
-        processorState.addParameterListener("SlowGearReleaseTime", this);
-        processorState.addParameterListener("SlowGearThreshold", this);
+        processorState.addParameterListener("SlowGearSensitivity", this);
+        processorState.addParameterListener("SlowGearRiseTime", this);
+        processorState.addParameterListener("SlowGearLevel", this);
+        processorState.addParameterListener("SlowGearMode", this);
         processorState.addParameterListener("SlowGearDryWet", this);
         
         juce::Logger::writeToLog("SlowGearEffect initialized");
@@ -54,28 +57,18 @@ public:
                                juce::String(sampleRate) + ", channels: " + 
                                juce::String(numChannels));
         
-        // Initialize gain envelope
-        gainEnvelope.reset(sampleRate, 0.01); // Start with fast response for proper initialization
-        gainEnvelope.setCurrentAndTargetValue(0.0f); // Start with zero gain
-        
-        // Reset state variables
-        isSwelling = false;
-        silenceCounter = 0;
-        silenceThreshold = static_cast<int>(sampleRate * 0.05); // 50ms of silence to reset
-        
-        // Initialize per-channel envelope followers
+        // Initialize envelope followers for each channel
         envelopeFollowers.clear();
         for (int ch = 0; ch < numChannels; ++ch)
         {
-            envelopeFollowers.push_back(std::make_unique<juce::SmoothedValue<float>>());
-            envelopeFollowers.back()->reset(sampleRate, 0.01); // 10ms release time for envelope follower
-            envelopeFollowers.back()->setCurrentAndTargetValue(0.0f);
+            envelopeFollowers.push_back(0.0f);
         }
         
-        // Convert threshold from dB to linear amplitude
-        currentThresholdLevel = juce::Decibels::decibelsToGain(thresholdDb);
+        // Calculate derived values
+        triggerThreshold = mapSensitivityToThreshold(sensitivity);
+        riseTimeInSamples = calculateRiseTimeInSamples(riseTime, sampleRate);
         
-        // Reset the state
+        // Reset the effect state
         reset();
     }
     
@@ -83,76 +76,80 @@ public:
     {
         // Make a copy of the input for dry/wet mixing
         juce::AudioBuffer<float> dryBuffer;
-        if (dryWetMixValue < 1.0f)
+        if (dryWetMixValue <= 1.0f)
         {
             dryBuffer.makeCopyOf(buffer);
         }
         
-        // Convert threshold from dB to linear
-        currentThresholdLevel = juce::Decibels::decibelsToGain(thresholdDb);
-        
-        // Update attack/release time
-        gainEnvelope.reset(sampleRate, attackTimeSec);
-        
         // Process each channel
-        bool noteDetected = false;
-        
         for (int channel = 0; channel < buffer.getNumChannels() && channel < numChannels; ++channel)
         {
             auto* channelData = buffer.getWritePointer(channel);
             
-            // First pass: analyze the audio to detect onsets
-            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-            {
-                float inputSample = std::abs(channelData[sample]);
-                
-                // Update the envelope follower for this channel
-                envelopeFollowers[channel]->setTargetValue(inputSample);
-                float envelopeValue = envelopeFollowers[channel]->getNextValue();
-                
-                // Check if we've detected a note onset
-                if (!isSwelling && envelopeValue > currentThresholdLevel)
-                {
-                    noteDetected = true;
-                    break;
-                }
-                
-                // Check if we've reached silence
-                if (isSwelling && envelopeValue < currentThresholdLevel * 0.5f)
-                {
-                    silenceCounter++;
-                    if (silenceCounter > silenceThreshold)
-                    {
-                        // Reset for the next note
-                        isSwelling = false;
-                        silenceCounter = 0;
-                        gainEnvelope.setCurrentAndTargetValue(0.0f);
-                    }
-                }
-                else
-                {
-                    silenceCounter = 0;
-                }
-            }
-            
-            if (noteDetected)
-            {
-                // Start the volume swell
-                isSwelling = true;
-                silenceCounter = 0;
-                gainEnvelope.setCurrentAndTargetValue(0.0f); // Reset
-                gainEnvelope.setTargetValue(1.0f); // Target full volume
-                noteDetected = false; // Reset for next channel
-            }
-            
-            // Second pass: apply the volume swell
             for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
             {
                 float inputSample = channelData[sample];
-                float currentGain = gainEnvelope.getNextValue();
+                float outputSample = 0.0f;
                 
-                // Apply the volume swell
-                channelData[sample] = inputSample * currentGain;
+                // Onset Detection
+                bool onsetDetected = false;
+                
+                // Update envelope follower
+                float envValue = std::abs(inputSample);
+                envelopeFollowers[channel] = envelopeFollowers[channel] * 0.9f + envValue * 0.1f;
+                
+                if (currentMode == 1) // Mode 1: Simple threshold-based
+                {
+                    if (!isSwelling && std::abs(inputSample) > triggerThreshold)
+                    {
+                        onsetDetected = true;
+                    }
+                }
+                else // Mode 2: Envelope-based
+                {
+                    if (!isSwelling && envelopeFollowers[channel] > triggerThreshold)
+                    {
+                        onsetDetected = true;
+                    }
+                }
+                
+                // Handle onset detection
+                if (onsetDetected)
+                {
+                    resetSwellState();
+                    isSwelling = true;
+                }
+                
+                // Process volume swell
+                if (isSwelling)
+                {
+                    samplesProcessedSinceTrigger++;
+                    float normalizedRiseTime = static_cast<float>(samplesProcessedSinceTrigger) / riseTimeInSamples;
+                    
+                    if (normalizedRiseTime >= 1.0f)
+                    {
+                        normalizedRiseTime = 1.0f;
+                        isSwelling = false;
+                    }
+                    
+                    // Apply envelope shape based on mode
+                    if (currentMode == 1)
+                    {
+                        // Mode 1: Linear ramp
+                        currentVolumeMultiplier = normalizedRiseTime;
+                    }
+                    else
+                    {
+                        // Mode 2: Exponential curve for more natural sound
+                        currentVolumeMultiplier = juce::jlimit(0.0f, 1.0f, std::pow(normalizedRiseTime, 2.0f));
+                    }
+                }
+                
+                // Apply volume swell and level
+                outputSample = inputSample * currentVolumeMultiplier * (level / 100.0f);
+                
+                // Write the processed sample
+                channelData[sample] = outputSample;
             }
         }
         
@@ -174,19 +171,14 @@ public:
     
     void reset() override
     {
-        // Reset gain envelope
-        gainEnvelope.setCurrentAndTargetValue(0.0f);
-        
         // Reset envelope followers
         for (auto& follower : envelopeFollowers)
         {
-            if (follower)
-                follower->setCurrentAndTargetValue(0.0f);
+            follower = 0.0f;
         }
         
-        // Reset state
-        isSwelling = false;
-        silenceCounter = 0;
+        // Reset swell state
+        resetSwellState();
     }
 
     void setParameterValue(int paramIndex, float normalizedValue) override
@@ -197,19 +189,24 @@ public:
 
         try {
             if (paramIndex == 0) {
-                // AttackTime: 0.01 to 2.0 seconds
-                attackTimeSec = 0.01f + normalizedValue * 1.99f;
-                juce::Logger::writeToLog("AttackTime set to: " + juce::String(attackTimeSec) + "s");
+                // Sensitivity: 0 to 100
+                sensitivity = static_cast<int>(normalizedValue * 100.0f);
+                triggerThreshold = mapSensitivityToThreshold(sensitivity);
+                juce::Logger::writeToLog("Sensitivity set to: " + juce::String(sensitivity));
             } else if (paramIndex == 1) {
-                // ReleaseTime: 0.01 to 2.0 seconds (not fully implemented)
-                releaseTimeSec = 0.01f + normalizedValue * 1.99f;
-                juce::Logger::writeToLog("ReleaseTime set to: " + juce::String(releaseTimeSec) + "s");
+                // RiseTime: 0 to 100
+                riseTime = static_cast<int>(normalizedValue * 100.0f);
+                riseTimeInSamples = calculateRiseTimeInSamples(riseTime, sampleRate);
+                juce::Logger::writeToLog("RiseTime set to: " + juce::String(riseTime));
             } else if (paramIndex == 2) {
-                // Threshold: -60 to 0 dB
-                thresholdDb = -60.0f + normalizedValue * 60.0f;
-                currentThresholdLevel = juce::Decibels::decibelsToGain(thresholdDb);
-                juce::Logger::writeToLog("Threshold set to: " + juce::String(thresholdDb) + "dB");
+                // Level: 0 to 100
+                level = static_cast<int>(normalizedValue * 100.0f);
+                juce::Logger::writeToLog("Level set to: " + juce::String(level));
             } else if (paramIndex == 3) {
+                // Mode: 1 or 2
+                currentMode = static_cast<int>(normalizedValue) + 1; // Convert 0-1 range to 1-2
+                juce::Logger::writeToLog("Mode set to: " + juce::String(currentMode));
+            } else if (paramIndex == 4) {
                 // DryWet: 0.0 to 1.0
                 dryWetMixValue = normalizedValue;
                 juce::Logger::writeToLog("DryWet mix set to: " + juce::String(dryWetMixValue));
@@ -229,10 +226,11 @@ public:
     {
         switch (paramIndex)
         {
-            case 0: return (attackTimeSec - 0.01f) / 1.99f; // Convert from 0.01-2.0 to 0-1
-            case 1: return (releaseTimeSec - 0.01f) / 1.99f; // Convert from 0.01-2.0 to 0-1
-            case 2: return (thresholdDb + 60.0f) / 60.0f; // Convert from -60-0 to 0-1
-            case 3: return dryWetMixValue; // Already in range 0-1
+            case 0: return static_cast<float>(sensitivity) / 100.0f; // Convert from 0-100 to 0-1
+            case 1: return static_cast<float>(riseTime) / 100.0f; // Convert from 0-100 to 0-1
+            case 2: return static_cast<float>(level) / 100.0f; // Convert from 0-100 to 0-1
+            case 3: return static_cast<float>(currentMode - 1); // Convert from 1-2 to 0-1
+            case 4: return dryWetMixValue; // Already in range 0-1
             default: return 0.0f;
         }
     }
@@ -244,28 +242,23 @@ private:
             "SlowGearEffect::parameterChanged - ID: " + parameterID +
             ", Value: " + juce::String(newValue));
 
-        if (parameterID == "SlowGearAttackTime")
+        if (parameterID == "SlowGearSensitivity")
         {
-            attackTimeSec = newValue;
-            if (gainEnvelope.isSmoothing())
-            {
-                // Update the attack time while maintaining current position
-                float currentValue = gainEnvelope.getCurrentValue();
-                gainEnvelope.reset(sampleRate, attackTimeSec);
-                gainEnvelope.setCurrentAndTargetValue(currentValue);
-                gainEnvelope.setTargetValue(isSwelling ? 1.0f : 0.0f);
-            }
+            sensitivity = static_cast<int>(newValue);
+            triggerThreshold = mapSensitivityToThreshold(sensitivity);
         }
-        else if (parameterID == "SlowGearReleaseTime")
+        else if (parameterID == "SlowGearRiseTime")
         {
-            releaseTimeSec = newValue;
-            // Release time is used for the silence detection threshold
-            silenceThreshold = static_cast<int>(sampleRate * releaseTimeSec);
+            riseTime = static_cast<int>(newValue);
+            riseTimeInSamples = calculateRiseTimeInSamples(riseTime, sampleRate);
         }
-        else if (parameterID == "SlowGearThreshold")
+        else if (parameterID == "SlowGearLevel")
         {
-            thresholdDb = newValue;
-            currentThresholdLevel = juce::Decibels::decibelsToGain(thresholdDb);
+            level = static_cast<int>(newValue);
+        }
+        else if (parameterID == "SlowGearMode")
+        {
+            currentMode = static_cast<int>(newValue);
         }
         else if (parameterID == "SlowGearDryWet")
         {
@@ -276,36 +269,79 @@ private:
     void updateLocalValues()
     {
         // Safely update local cached values from atomic parameters with null checks
-        if (attackTimeParam) attackTimeSec = *attackTimeParam;
-        if (releaseTimeParam) releaseTimeSec = *releaseTimeParam;
-        if (thresholdParam) thresholdDb = *thresholdParam;
+        if (sensitivityParam) sensitivity = static_cast<int>(*sensitivityParam);
+        if (riseTimeParam) riseTime = static_cast<int>(*riseTimeParam);
+        if (levelParam) level = static_cast<int>(*levelParam);
+        if (modeParam) currentMode = static_cast<int>(*modeParam);
         if (dryWetParam) dryWetMixValue = *dryWetParam;
         
-        // Update computed values
-        currentThresholdLevel = juce::Decibels::decibelsToGain(thresholdDb);
+        // Update derived values
+        triggerThreshold = mapSensitivityToThreshold(sensitivity);
+        riseTimeInSamples = calculateRiseTimeInSamples(riseTime, sampleRate);
+    }
+    
+    float mapSensitivityToThreshold(int sensitivityValue)
+    {
+        // Map sensitivity (0-100) to a trigger threshold value in linear amplitude
+        float normalizedValue = static_cast<float>(sensitivityValue) / 100.0f;
+        float dbThreshold = juce::jmap(normalizedValue, -60.0f, -6.0f); // Map to dB range
+        return juce::Decibels::decibelsToGain(dbThreshold);
+    }
+    
+    int calculateRiseTimeInSamples(int riseTimeValue, double sampleRate)
+    {
+        // Map rise time (0-100) to a duration in seconds and convert to samples
+        float normalizedValue = static_cast<float>(riseTimeValue) / 100.0f;
+        float riseDuration = mapToLogarithmic(normalizedValue, 0.01f, 2.0f); // Map to 10ms - 2s
+        return static_cast<int>(riseDuration * sampleRate);
+    }
+    
+    float mapToLogarithmic(float value, float minLog, float maxLog)
+    {
+        // Ensure value is within the 0-1 range
+        value = juce::jlimit(0.0f, 1.0f, value);
+        
+        // Calculate the logarithmic range (in log10 scale)
+        float logMin = std::log10(minLog);
+        float logMax = std::log10(maxLog);
+        float logRange = logMax - logMin;
+        
+        // Map the linear value to a logarithmic scale
+        float logValue = std::pow(10.0f, logMin + value * logRange);
+        
+        return logValue;
+    }
+    
+    void resetSwellState()
+    {
+        currentVolumeMultiplier = 0.0f;
+        samplesProcessedSinceTrigger = 0;
+        isSwelling = false;
     }
 
     // Parameter pointers
-    std::atomic<float>* attackTimeParam = nullptr;
-    std::atomic<float>* releaseTimeParam = nullptr;
-    std::atomic<float>* thresholdParam = nullptr;
+    std::atomic<float>* sensitivityParam = nullptr;
+    std::atomic<float>* riseTimeParam = nullptr;
+    std::atomic<float>* levelParam = nullptr;
+    std::atomic<float>* modeParam = nullptr;
     std::atomic<float>* dryWetParam = nullptr;
 
     // Parameter values
     double sampleRate = 44100.0;
     int numChannels = 2;
-    float attackTimeSec = 0.2f;    // Default 200ms attack
-    float releaseTimeSec = 0.05f;  // Default 50ms release
-    float thresholdDb = -40.0f;    // Default -40dB threshold
-    float dryWetMixValue = 0.0f;   // Default fully dry
+    int sensitivity = 50;       // 0-100
+    int riseTime = 50;          // 0-100
+    int level = 50;             // 0-100
+    int currentMode = 2;        // 1 or 2
+    float dryWetMixValue = 0.0f; // 0.0-1.0
 
     // Internal state
-    juce::SmoothedValue<float> gainEnvelope;
-    std::vector<std::unique_ptr<juce::SmoothedValue<float>>> envelopeFollowers;
-    float currentThresholdLevel = 0.01f; // Linear amplitude threshold
-    bool isSwelling = false;
-    int silenceCounter = 0;
-    int silenceThreshold = 2205; // Default: ~50ms at 44.1kHz
+    std::vector<float> envelopeFollowers;
+    float triggerThreshold = 0.01f;       // Linear amplitude threshold
+    float currentVolumeMultiplier = 0.0f; // Current volume envelope
+    int riseTimeInSamples = 0;            // Rise time in samples
+    int samplesProcessedSinceTrigger = 0; // Counter for tracking swell
+    bool isSwelling = false;              // Is a swell currently in progress
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SlowGearEffect)
 };

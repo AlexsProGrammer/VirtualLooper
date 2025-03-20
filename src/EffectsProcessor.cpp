@@ -17,7 +17,8 @@
 #include "Effects/Input/ReverbEffect.h"
 #include "Effects/Input/FilterEffect.h"
 #include "Effects/Input/G2BEffect.h"
-#include "Effects/Input/SlowGearEffect.h" // Add this line
+#include "Effects/Input/SlowGearEffect.h"
+#include "Effects/Input/TransposeEffect.h"
 
 #include "Effects/Input/DynamicsEffect.h"
 #include "Effects/Input/EQEffect.h"
@@ -60,6 +61,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["VocalDist"] = false;
     effectEnabled["G2B"] = false;
     effectEnabled["SlowGear"] = false; // Add this line
+    effectEnabled["Transpose"] = false; // Add this line
     effectEnabled["VCoder"] = false;
 
     effectEnabled["BeatRepeat"] = false;
@@ -138,6 +140,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         slowGearEffect = nullptr;
     }
     
+    // Add Transpose effect creation
+    try {
+        transposeEffect = std::make_unique<VirtualLoopStationEffects::TransposeEffect>(apvts);
+        juce::Logger::writeToLog("Transpose effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Transpose effect: " + juce::String(e.what()));
+        transposeEffect = nullptr;
+    }
+    
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
@@ -187,6 +198,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (slowGearEffect != nullptr)
         slowGearEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (transposeEffect != nullptr)
+        transposeEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -244,6 +258,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     else if (effectEnabled["SlowGear"])
         juce::Logger::writeToLog("WARNING: SlowGear effect enabled but pointer is null");
     
+    if (effectEnabled["Transpose"] && transposeEffect != nullptr)
+        transposeEffect->processBlock(buffer);
+    else if (effectEnabled["Transpose"])
+        juce::Logger::writeToLog("WARNING: Transpose effect enabled but pointer is null");
+    
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
     else if (effectEnabled["VCoder"])
@@ -284,6 +303,9 @@ void EffectsProcessor::releaseResources()
         
     if (slowGearEffect != nullptr)
         slowGearEffect->reset();
+        
+    if (transposeEffect != nullptr)
+        transposeEffect->reset();
         
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -382,6 +404,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         slowGearEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Transpose" && transposeEffect != nullptr)
+    {
+        transposeEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -433,6 +459,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "SlowGear" && slowGearEffect != nullptr)
     {
         return slowGearEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Transpose" && transposeEffect != nullptr)
+    {
+        return transposeEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {

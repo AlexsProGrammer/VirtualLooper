@@ -338,48 +338,74 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         0.0f, "%"));
 
     // G2B (Guitar to Bass) Effect parameters
-    layout.add(std::make_unique<juce::AudioParameterInt>(
-        "G2BOctaveShift", "Octave Shift",
-        -2, 0, -1)); // Default to -1 octave
-    
-    layout.add(std::make_unique<juce::AudioParameterInt>(
-        "G2BSemitoneShift", "Semitone Shift",
-        -12, 12, 0)); // Default to 0 semitones
-    
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "G2BFormantCorrection", "Formant Correction",
-        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-        0.5f, "%"));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "G2BDryWet", "Dry/Wet",
-        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-        0.0f, "%"));
+        "G2BBalance",             // parameter ID
+        "G2B Balance",            // parameter name
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),  // range
+        0.5f));                   // default value
 
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "G2BMode",                // parameter ID
+        "G2B Mode",               // parameter name
+        1,                        // minimum value
+        2,                        // maximum value
+        2));                      // default value
+
+    
     // Add SlowGear effect parameters
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "SlowGearAttackTime",       // parameter ID
-        "Slow Gear Attack Time",    // parameter name
-        juce::NormalisableRange<float>(0.01f, 2.0f, 0.01f),  // range
-        0.2f));                     // default value
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "SlowGearSensitivity",    // parameter ID
+        "Slow Gear Sensitivity",  // parameter name
+        0,                        // minimum value
+        100,                      // maximum value
+        50));                     // default value
+
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "SlowGearRiseTime",       // parameter ID
+        "Slow Gear Rise Time",    // parameter name
+        0,                        // minimum value
+        100,                      // maximum value
+        50));                     // default value
+
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "SlowGearLevel",          // parameter ID
+        "Slow Gear Level",        // parameter name
+        0,                        // minimum value
+        100,                      // maximum value
+        50));                     // default value
+
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "SlowGearMode",           // parameter ID
+        "Slow Gear Mode",         // parameter name
+        1,                        // minimum value
+        2,                        // maximum value
+        2));                      // default value
 
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "SlowGearReleaseTime",      // parameter ID
-        "Slow Gear Release Time",   // parameter name
-        juce::NormalisableRange<float>(0.01f, 2.0f, 0.01f),  // range
-        0.05f));                    // default value
+        "SlowGearDryWet",         // parameter ID
+        "Slow Gear Dry/Wet",      // parameter name
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),  // range
+        0.0f));                   // default value
+
+    // Add Transpose effect parameters
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "TransposeSemitones",        // parameter ID
+        "Transpose Semitones",       // parameter name
+        -24,                         // minimum value
+        24,                          // maximum value
+        0));                         // default value
 
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "SlowGearThreshold",        // parameter ID
-        "Slow Gear Threshold",      // parameter name
-        juce::NormalisableRange<float>(-60.0f, 0.0f, 1.0f),  // range
-        -40.0f));                   // default value
+        "TransposeFormantCorrection", // parameter ID
+        "Transpose Formant Correction", // parameter name
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), // range
+        0.5f));                      // default value
 
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "SlowGearDryWet",           // parameter ID
-        "Slow Gear Dry/Wet",        // parameter name
-        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),   // range
-        0.0f));                     // default value
+        "TransposeDryWet",           // parameter ID
+        "Transpose Dry/Wet",         // parameter name
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), // range
+        0.0f));                      // default value
 
     return layout;
 }

@@ -12,10 +12,8 @@ namespace VirtualLoopStationEffects
  * Transforms guitar audio to sound like a bass by pitch shifting and filtering.
  *
  * @parameters
- * - OctaveShift: Number of octaves to shift down (-2 to 0).
- * - SemitoneShift: Fine-tune semitone shift (-12 to +12).
- * - FormantCorrection: Formant correction amount (0 - 1, placeholder for future implementation).
- * - DryWet: Dry/Wet mix (0 - 1).
+ * - Balance: Mix between dry guitar and bass sound (0 - 1).
+ * - Mode: Operating mode (1 or 2) for different bass algorithms.
  *
  * @usage
  * Apply to guitar input to create bass guitar sounds.
@@ -27,19 +25,17 @@ public:
         : BaseEffect(apvts)
     {
         // Store parameter pointers - don't copy atomic values
-        octaveShiftParam = processorState.getRawParameterValue("G2BOctaveShift");
-        semitoneShiftParam = processorState.getRawParameterValue("G2BSemitoneShift");
-        formantCorrectionParam = processorState.getRawParameterValue("G2BFormantCorrection");
-        dryWetParam = processorState.getRawParameterValue("G2BDryWet");
+        balanceParam = processorState.getRawParameterValue("G2BBalance");
+        modeParam = processorState.getRawParameterValue("G2BMode");
         
         // Initialize cached values with null checks
         updateLocalValues();
         
         // Register parameter listeners
-        processorState.addParameterListener("G2BOctaveShift", this);
-        processorState.addParameterListener("G2BSemitoneShift", this);
-        processorState.addParameterListener("G2BFormantCorrection", this);
-        processorState.addParameterListener("G2BDryWet", this);
+        processorState.addParameterListener("G2BBalance", this);
+        processorState.addParameterListener("G2BMode", this);
+        
+        juce::Logger::writeToLog("G2BEffect initialized");
     }
     
     ~G2BEffect() override = default;
@@ -50,112 +46,51 @@ public:
         numChannels = numChannelsIn;
         
         juce::Logger::writeToLog("G2BEffect::prepareToPlay - sampleRate: " + 
-                                juce::String(sampleRate) + ", channels: " + 
-                                juce::String(numChannels));
+                               juce::String(sampleRate) + ", channels: " + 
+                               juce::String(numChannels));
         
-        // Initialize pitch shifter
-        const int maxDelayLength = static_cast<int>(sampleRate * 2.0); // 2 seconds max delay
-        delayBuffer.setSize(numChannels, maxDelayLength);
+        // Initialize delay buffer for pitch shifting
+        const int bufferSize = static_cast<int>(sampleRate * 2.0); // 2 seconds max
+        delayBuffer.setSize(numChannels, bufferSize);
         delayBuffer.clear();
         
-        // Initialize filters - one per channel
+        // Initialize read positions
+        writePos = 0;
+        readPos.resize(numChannels, 0.0f);
+        
+        // Initialize filters - one per channel for each mode
         lowpassFilters.clear();
+        subHarmonicFilters.clear();
+        
         for (int ch = 0; ch < numChannels; ++ch)
         {
+            // Main low-pass filters
             lowpassFilters.push_back(std::make_unique<juce::IIRFilter>());
+            
+            // Mode 2 sub-harmonic filters
+            subHarmonicFilters.push_back(std::make_unique<juce::IIRFilter>());
         }
+        
+        // Initialize crossfade parameters for smoother sound
+        crossfadeLength = static_cast<int>(sampleRate * 0.01); // 10ms crossfade
+        crossfadePos.resize(numChannels, 0);
+        isCrossfading.resize(numChannels, false);
+        crossfadeStartPos.resize(numChannels, 0);
         
         // Update filters with current settings
         updateFilters();
         
-        // Clear processing state
-        writePos = 0;
-        readPos.resize(numChannels, 0.0f);
-        
+        // Reset state
         reset();
     }
     
     void processBlock(juce::AudioBuffer<float>& buffer) override
     {
-        // Make a copy of the input for dry/wet mixing
-        juce::AudioBuffer<float> dryBuffer;
-        if (dryWetMix < 1.0f)
-        {
-            dryBuffer.makeCopyOf(buffer);
-        }
-        
-        // Calculate pitch shift related values
-        // Combine octave and semitone shift to get total semitones
-        int totalSemitones = (octaveShift * 12) + semitoneShift;
-        float pitchRatio = std::pow(2.0f, totalSemitones / 12.0f);
-        
-        // Process each channel
-        for (int channel = 0; channel < buffer.getNumChannels() && channel < numChannels; ++channel)
-        {
-            float* channelData = buffer.getWritePointer(channel);
-            
-            // Process each sample
-            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-            {
-                // Get the input sample
-                float inputSample = channelData[sample];
-                
-                // Store in delay buffer
-                delayBuffer.setSample(channel, writePos, inputSample);
-                
-                // Calculate read position for pitch shifting
-                float currentReadPos = readPos[channel];
-                
-                // Read from delay buffer with linear interpolation
-                float delayedSample = 0.0f;
-                int readPosInt = static_cast<int>(currentReadPos);
-                float readPosFrac = currentReadPos - readPosInt;
-                
-                if (readPosInt < delayBuffer.getNumSamples() - 1)
-                {
-                    float sample1 = delayBuffer.getSample(channel, readPosInt);
-                    float sample2 = delayBuffer.getSample(channel, readPosInt + 1);
-                    delayedSample = sample1 + readPosFrac * (sample2 - sample1);
-                }
-                
-                // Apply low-pass filter for bass-like tone shaping
-                if (channel < lowpassFilters.size() && lowpassFilters[channel])
-                {
-                    delayedSample = lowpassFilters[channel]->processSingleSampleRaw(delayedSample);
-                }
-                
-                // Update pitch-shifted read position
-                currentReadPos += pitchRatio;
-                if (currentReadPos >= delayBuffer.getNumSamples() - 2)
-                {
-                    // Reset read position if we're too close to the write position
-                    // This creates a "timbral discontinuity" but prevents delay buffer overrun
-                    currentReadPos = 0.0f;
-                }
-                readPos[channel] = currentReadPos;
-                
-                // Apply the pitch-shifted sample to output
-                channelData[sample] = delayedSample;
-            }
-        }
-        
-        // Update write position
-        writePos = (writePos + buffer.getNumSamples()) % delayBuffer.getNumSamples();
-        
-        // Apply dry/wet mix
-        if (dryWetMix < 1.0f)
-        {
-            for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-            {
-                float* wetData = buffer.getWritePointer(channel);
-                const float* dryData = dryBuffer.getReadPointer(channel);
-                
-                for (int i = 0; i < buffer.getNumSamples(); ++i)
-                {
-                    wetData[i] = dryData[i] * (1.0f - dryWetMix) + wetData[i] * dryWetMix;
-                }
-            }
-        }
+        // Choose the right processing method based on mode
+        if (mode == 1)
+            processMode1(buffer);
+        else
+            processMode2(buffer);
     }
     
     void reset() override
@@ -164,19 +99,39 @@ public:
         delayBuffer.clear();
         
         // Reset read positions
-        for (auto& pos : readPos)
+        for (size_t i = 0; i < readPos.size(); ++i)
         {
-            pos = 0.0f;
+            readPos[i] = 0.0f;
+        }
+        
+        // Reset crossfade states
+        for (size_t i = 0; i < crossfadePos.size() && i < isCrossfading.size() && i < crossfadeStartPos.size(); ++i)
+        {
+            crossfadePos[i] = 0;
+            isCrossfading[i] = false;
+            crossfadeStartPos[i] = 0;
         }
         
         // Reset write position
         writePos = 0;
         
-        // Reset filters
+        // Reset all filters
         for (auto& filter : lowpassFilters)
         {
             if (filter)
                 filter->reset();
+        }
+        
+        for (auto& filter : subHarmonicFilters)
+        {
+            if (filter)
+                filter->reset();
+        }
+        
+        // Reset sub-harmonic detection
+        for (auto& rectifier : subHarmonicRectifiers)
+        {
+            rectifier = 0.0f;
         }
     }
 
@@ -188,28 +143,18 @@ public:
 
         try {
             if (paramIndex == 0) {
-                // OctaveShift: -2 to 0
-                octaveShift = static_cast<int>(normalizedValue * 2.0f) - 2;
-                juce::Logger::writeToLog("OctaveShift set to: " + juce::String(octaveShift));
+                // Balance: 0.0 to 1.0
+                balance = normalizedValue;
+                juce::Logger::writeToLog("Balance set to: " + juce::String(balance));
             } else if (paramIndex == 1) {
-                // SemitoneShift: -12 to 12
-                semitoneShift = static_cast<int>(normalizedValue * 24.0f) - 12;
-                juce::Logger::writeToLog("SemitoneShift set to: " + juce::String(semitoneShift));
-            } else if (paramIndex == 2) {
-                // FormantCorrection: 0 to 1 (currently not fully implemented)
-                formantCorrection = normalizedValue;
-                juce::Logger::writeToLog("FormantCorrection set to: " + juce::String(formantCorrection));
-            } else if (paramIndex == 3) {
-                // DryWet: 0 to 1
-                dryWetMix = normalizedValue;
-                juce::Logger::writeToLog("DryWet mix set to: " + juce::String(dryWetMix));
+                // Mode: 1 or 2
+                mode = static_cast<int>(normalizedValue) + 1; // Convert 0-1 range to 1-2
+                updateFilters(); // Update filters when mode changes
+                juce::Logger::writeToLog("Mode set to: " + juce::String(mode));
             } else {
                 juce::Logger::writeToLog("WARNING: Unknown parameter index: " + juce::String(paramIndex));
                 return;
             }
-
-            // Update filter cutoff based on octave shift
-            updateFilters();
 
             juce::Logger::writeToLog(
                 "G2BEffect::setParameterValue - END - Successfully set parameter");
@@ -222,10 +167,8 @@ public:
     {
         switch (paramIndex)
         {
-            case 0: return static_cast<float>(octaveShift + 2) / 2.0f; // Convert from -2-0 to 0-1
-            case 1: return static_cast<float>(semitoneShift + 12) / 24.0f; // Convert from -12-12 to 0-1
-            case 2: return formantCorrection; // Already in range 0-1
-            case 3: return dryWetMix; // Already in range 0-1
+            case 0: return balance; // Already in range 0-1
+            case 1: return static_cast<float>(mode - 1); // Convert from 1-2 to 0-1
             default: return 0.0f;
         }
     }
@@ -237,32 +180,25 @@ private:
             "G2BEffect::parameterChanged - ID: " + parameterID +
             ", Value: " + juce::String(newValue));
 
-        if (parameterID == "G2BOctaveShift")
+        if (parameterID == "G2BBalance")
         {
-            octaveShift = static_cast<int>(newValue);
-            updateFilters();
+            balance = newValue;
         }
-        else if (parameterID == "G2BSemitoneShift")
+        else if (parameterID == "G2BMode")
         {
-            semitoneShift = static_cast<int>(newValue);
-        }
-        else if (parameterID == "G2BFormantCorrection")
-        {
-            formantCorrection = newValue;
-        }
-        else if (parameterID == "G2BDryWet")
-        {
-            dryWetMix = newValue;
+            mode = static_cast<int>(newValue);
+            updateFilters(); // Update filters when mode changes
         }
     }
 
     void updateLocalValues()
     {
         // Safely update local cached values from atomic parameters with null checks
-        if (octaveShiftParam) octaveShift = static_cast<int>(*octaveShiftParam);
-        if (semitoneShiftParam) semitoneShift = static_cast<int>(*semitoneShiftParam);
-        if (formantCorrectionParam) formantCorrection = *formantCorrectionParam;
-        if (dryWetParam) dryWetMix = *dryWetParam;
+        if (balanceParam) balance = *balanceParam;
+        if (modeParam) mode = static_cast<int>(*modeParam);
+        
+        // Initialize sub-harmonic rectifiers
+        subHarmonicRectifiers.resize(numChannels, 0.0f);
         
         // Update filters based on new values
         updateFilters();
@@ -270,53 +206,291 @@ private:
 
     void updateFilters()
     {
-        if (sampleRate <= 0.0 || lowpassFilters.empty())
+        if (sampleRate <= 0.0)
             return;
 
         try {
-            // Calculate filter cutoff frequency based on octave shift
-            // Lower cutoff for deeper shifts to sound more bass-like
-            float baseCutoff = 800.0f;
-            float cutoffFreq = baseCutoff * std::pow(2.0f, octaveShift * 0.5f);
-            
-            // Limit cutoff to reasonable range
-            cutoffFreq = juce::jlimit(100.0f, 2000.0f, cutoffFreq);
-            
-            // Apply to all filters
-            juce::IIRCoefficients coeffs = juce::IIRCoefficients::makeLowPass(sampleRate, cutoffFreq, 0.7f);
-            
-            for (auto& filter : lowpassFilters)
+            // Create filter coefficients based on mode
+            if (mode == 1)
             {
-                if (filter)
-                    filter->setCoefficients(coeffs);
+                // Mode 1: Basic low-pass filter
+                float cutoffFreq = 250.0f;
+                float resonance = 0.7f;
+                
+                juce::IIRCoefficients coeffs = juce::IIRCoefficients::makeLowPass(sampleRate, cutoffFreq, resonance);
+                
+                for (auto& filter : lowpassFilters)
+                {
+                    if (filter)
+                        filter->setCoefficients(coeffs);
+                }
+            }
+            else // Mode 2
+            {
+                // Mode 2: Different cutoff for main low-pass
+                float cutoffFreq = 200.0f;
+                float resonance = 0.7f;
+                
+                juce::IIRCoefficients coeffs = juce::IIRCoefficients::makeLowPass(sampleRate, cutoffFreq, resonance);
+                
+                for (auto& filter : lowpassFilters)
+                {
+                    if (filter)
+                        filter->setCoefficients(coeffs);
+                }
+                
+                // Sub-harmonic filter (lower cutoff to isolate fundamental)
+                float subCutoffFreq = 100.0f;
+                juce::IIRCoefficients subCoeffs = juce::IIRCoefficients::makeLowPass(sampleRate, subCutoffFreq, resonance);
+                
+                for (auto& filter : subHarmonicFilters)
+                {
+                    if (filter)
+                        filter->setCoefficients(subCoeffs);
+                }
             }
             
-            juce::Logger::writeToLog("G2B filters updated with cutoff: " + juce::String(cutoffFreq) + " Hz");
+            juce::Logger::writeToLog("G2B filters updated for mode: " + juce::String(mode));
         }
         catch (std::exception& e) {
             juce::Logger::writeToLog("ERROR updating G2B filters: " + juce::String(e.what()));
         }
     }
+    
+    void processMode1(juce::AudioBuffer<float>& buffer)
+    {
+        // Make a copy of the input for dry/wet mixing
+        juce::AudioBuffer<float> dryBuffer;
+        dryBuffer.makeCopyOf(buffer);
+        
+        // Calculate pitch ratio for octave down (2^(-12/12) = 0.5)
+        float pitchRatio = 0.5f;
+        
+        // Process each channel
+        for (int channel = 0; channel < buffer.getNumChannels() && channel < numChannels; ++channel)
+        {
+            auto* channelData = buffer.getWritePointer(channel);
+            float currentReadPos = readPos[channel];
+            
+            // Process each sample
+            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+            {
+                float inputSample = channelData[sample];
+                
+                // Store input in delay buffer
+                delayBuffer.setSample(channel, writePos, inputSample);
+                
+                // Read from delay buffer with linear interpolation
+                float outputSample = 0.0f;
+                int readPosInt = static_cast<int>(currentReadPos);
+                float readPosFrac = currentReadPos - readPosInt;
+                
+                // Wrap read position
+                int wrappedReadPos = readPosInt % delayBuffer.getNumSamples();
+                int wrappedReadPosNext = (wrappedReadPos + 1) % delayBuffer.getNumSamples();
+                
+                if (wrappedReadPos >= 0 && wrappedReadPosNext < delayBuffer.getNumSamples())
+                {
+                    float sample1 = delayBuffer.getSample(channel, wrappedReadPos);
+                    float sample2 = delayBuffer.getSample(channel, wrappedReadPosNext);
+                    outputSample = sample1 + readPosFrac * (sample2 - sample1);
+                }
+                
+                // Apply crossfading if needed
+                if (isCrossfading[channel])
+                {
+                    float fadePos = static_cast<float>(crossfadePos[channel]) / crossfadeLength;
+                    outputSample = outputSample * fadePos + 
+                                  delayBuffer.getSample(channel, crossfadeStartPos[channel]) * (1.0f - fadePos);
+                    
+                    crossfadePos[channel]++;
+                    if (crossfadePos[channel] >= crossfadeLength)
+                    {
+                        isCrossfading[channel] = false;
+                    }
+                }
+                
+                // Apply low-pass filter (for bass tone)
+                if (channel < lowpassFilters.size() && lowpassFilters[channel])
+                {
+                    outputSample = lowpassFilters[channel]->processSingleSampleRaw(outputSample);
+                }
+                
+                // Update read position
+                currentReadPos += pitchRatio;
+                
+                // Handle buffer wrap-around with crossfading
+                if (currentReadPos >= delayBuffer.getNumSamples() - crossfadeLength)
+                {
+                    crossfadeStartPos[channel] = wrappedReadPos;
+                    crossfadePos[channel] = 0;
+                    isCrossfading[channel] = true;
+                    currentReadPos = 0.0f;
+                }
+                
+                readPos[channel] = currentReadPos;
+                
+                // Store processed sample
+                channelData[sample] = outputSample;
+            }
+        }
+        
+        // Update write position with wrap-around
+        writePos = (writePos + buffer.getNumSamples()) % delayBuffer.getNumSamples();
+        
+        // Apply balance mixing
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            float* wetData = buffer.getWritePointer(channel);
+            const float* dryData = dryBuffer.getReadPointer(channel);
+            
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+            {
+                wetData[i] = dryData[i] * (1.0f - balance) + wetData[i] * balance;
+            }
+        }
+    }
+    
+    void processMode2(juce::AudioBuffer<float>& buffer)
+    {
+        // Make a copy of the input for dry/wet mixing
+        juce::AudioBuffer<float> dryBuffer;
+        dryBuffer.makeCopyOf(buffer);
+        
+        // Process bass signal similar to Mode 1, but with additional sub-harmonic generation
+        float pitchRatio = 0.5f;
+        
+        // Process each channel
+        for (int channel = 0; channel < buffer.getNumChannels() && channel < numChannels; ++channel)
+        {
+            auto* channelData = buffer.getWritePointer(channel);
+            float currentReadPos = readPos[channel];
+            
+            // Process each sample for pitch shifting
+            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+            {
+                float inputSample = channelData[sample];
+                
+                // Store input in delay buffer
+                delayBuffer.setSample(channel, writePos, inputSample);
+                
+                // Read from delay buffer with linear interpolation
+                float outputSample = 0.0f;
+                int readPosInt = static_cast<int>(currentReadPos);
+                float readPosFrac = currentReadPos - readPosInt;
+                
+                // Wrap read position
+                int wrappedReadPos = readPosInt % delayBuffer.getNumSamples();
+                int wrappedReadPosNext = (wrappedReadPos + 1) % delayBuffer.getNumSamples();
+                
+                if (wrappedReadPos >= 0 && wrappedReadPosNext < delayBuffer.getNumSamples())
+                {
+                    float sample1 = delayBuffer.getSample(channel, wrappedReadPos);
+                    float sample2 = delayBuffer.getSample(channel, wrappedReadPosNext);
+                    outputSample = sample1 + readPosFrac * (sample2 - sample1);
+                }
+                
+                // Apply crossfading if needed
+                if (isCrossfading[channel])
+                {
+                    float fadePos = static_cast<float>(crossfadePos[channel]) / crossfadeLength;
+                    outputSample = outputSample * fadePos + 
+                                  delayBuffer.getSample(channel, crossfadeStartPos[channel]) * (1.0f - fadePos);
+                    
+                    crossfadePos[channel]++;
+                    if (crossfadePos[channel] >= crossfadeLength)
+                    {
+                        isCrossfading[channel] = false;
+                    }
+                }
+                
+                // Apply low-pass filter for basic bass tone
+                if (channel < lowpassFilters.size() && lowpassFilters[channel])
+                {
+                    outputSample = lowpassFilters[channel]->processSingleSampleRaw(outputSample);
+                }
+                
+                // Update read position
+                currentReadPos += pitchRatio;
+                
+                // Handle buffer wrap-around with crossfading
+                if (currentReadPos >= delayBuffer.getNumSamples() - crossfadeLength)
+                {
+                    crossfadeStartPos[channel] = wrappedReadPos;
+                    crossfadePos[channel] = 0;
+                    isCrossfading[channel] = true;
+                    currentReadPos = 0.0f;
+                }
+                
+                readPos[channel] = currentReadPos;
+                
+                // Store processed sample (will enhance with sub-harmonic later)
+                channelData[sample] = outputSample;
+            }
+            
+            // Enhanced Mode 2: Add sub-harmonic content
+            // First isolate low frequencies
+            float* data = channelData;
+            float& rectifier = subHarmonicRectifiers[channel];
+            
+            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+            {
+                // Filter to get low-frequency content
+                float lowFreqSample = 0.0f;
+                if (channel < subHarmonicFilters.size() && subHarmonicFilters[channel])
+                {
+                    lowFreqSample = subHarmonicFilters[channel]->processSingleSampleRaw(data[sample]);
+                }
+                
+                // Generate sub-harmonic by rectification and filtering
+                rectifier = 0.9f * rectifier + 0.1f * std::abs(lowFreqSample);
+                
+                // Mix in the sub-harmonic
+                data[sample] = data[sample] + (rectifier * 0.3f); // 30% mix of sub-harmonic
+            }
+        }
+        
+        // Update write position with wrap-around
+        writePos = (writePos + buffer.getNumSamples()) % delayBuffer.getNumSamples();
+        
+        // Apply balance mixing
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            float* wetData = buffer.getWritePointer(channel);
+            const float* dryData = dryBuffer.getReadPointer(channel);
+            
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+            {
+                wetData[i] = dryData[i] * (1.0f - balance) + wetData[i] * balance;
+            }
+        }
+    }
 
     // Parameter pointers
-    std::atomic<float>* octaveShiftParam = nullptr;
-    std::atomic<float>* semitoneShiftParam = nullptr;
-    std::atomic<float>* formantCorrectionParam = nullptr;
-    std::atomic<float>* dryWetParam = nullptr;
+    std::atomic<float>* balanceParam = nullptr;
+    std::atomic<float>* modeParam = nullptr;
 
-    // Local cached parameter values
+    // Parameter values
     double sampleRate = 44100.0;
     int numChannels = 2;
-    int octaveShift = -1;         // -2 to 0 (default -1)
-    int semitoneShift = 0;        // -12 to 12
-    float formantCorrection = 0.5f; // 0.0 to 1.0 (not yet fully implemented)
-    float dryWetMix = 0.0f;       // 0.0 to 1.0
+    float balance = 0.5f;         // 0.0 to 1.0
+    int mode = 2;                 // 1 or 2
 
-    // Audio processing state
+    // Audio processing state - pitch shifting
     juce::AudioBuffer<float> delayBuffer;
     int writePos = 0;
     std::vector<float> readPos;
+    
+    // Crossfading to avoid clicks on wrap-around
+    std::vector<int> crossfadePos;
+    std::vector<int> crossfadeStartPos;
+    std::vector<bool> isCrossfading;
+    int crossfadeLength = 0;
+    
+    // DSP filters
     std::vector<std::unique_ptr<juce::IIRFilter>> lowpassFilters;
+    std::vector<std::unique_ptr<juce::IIRFilter>> subHarmonicFilters;
+    std::vector<float> subHarmonicRectifiers;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(G2BEffect)
 };
