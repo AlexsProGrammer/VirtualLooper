@@ -16,24 +16,12 @@
 #include <array>
 #include <memory>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include "EffectTypes.h" // Ensure this is included so VLEffectType is recognized
+#include "EffectTypes.h" // Ensure this is included so legacy VLEffectType is recognized + // TODO: remove VLEffectType in all files
 #include "ui/MenuStateManager.h"
-#include "EffectsProcessor.h" // Change forward declaration to full include to access EffectsProcessor methods
+#include "EffectsProcessor.h"
 
 // Forward declarations
 class LoopTrack;
-// class EffectsProcessor;
-namespace VirtualLoopStationEffects {
-  class DynamicsEffect;
-  class EQEffect;
-  class VocalDistortionEffect;
-  // class VCoderEffect;
-  class GranularDelayEffect;
-}
-namespace VirtualLoopStationTrackEffects {
-    // class TrackBeatRepeatEffect;
-}
-
 
 // Simple AudioProcessor implementation for APVTS
 class AudioEngine : public juce::AudioProcessor

@@ -15,15 +15,6 @@
 #include "LoopTrack.h"
 #include "EffectsProcessor.h"
 #include <array>
-#include "Effects/Input/DynamicsEffect.h"
-#include "Effects/Input/EQEffect.h"
-#include "Effects/Input/VocalDistortionEffect.h"
-// #include "Effects/Input/VCoderEffect.h"
-// #include "Effects/Track/TrackBeatRepeatEffect.h"
-
-// Input Effects - Add new effects here
-#include "Effects/Input/GranularDelayEffect.h"
-#include "Effects/Input/LoFiEffect.h"
 
 //==============================================================================
 AudioEngine::AudioEngine()
@@ -364,6 +355,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         "G2BDryWet", "Dry/Wet",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
         0.0f, "%"));
+
+    // Add SlowGear effect parameters
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "SlowGearAttackTime",       // parameter ID
+        "Slow Gear Attack Time",    // parameter name
+        juce::NormalisableRange<float>(0.01f, 2.0f, 0.01f),  // range
+        0.2f));                     // default value
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "SlowGearReleaseTime",      // parameter ID
+        "Slow Gear Release Time",   // parameter name
+        juce::NormalisableRange<float>(0.01f, 2.0f, 0.01f),  // range
+        0.05f));                    // default value
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "SlowGearThreshold",        // parameter ID
+        "Slow Gear Threshold",      // parameter name
+        juce::NormalisableRange<float>(-60.0f, 0.0f, 1.0f),  // range
+        -40.0f));                   // default value
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "SlowGearDryWet",           // parameter ID
+        "Slow Gear Dry/Wet",        // parameter name
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),   // range
+        0.0f));                     // default value
 
     return layout;
 }

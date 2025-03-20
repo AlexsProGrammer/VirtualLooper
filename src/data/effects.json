@@ -358,7 +358,7 @@
       ]
     },
     {
-      "name": "Slow Gear",
+      "name": "SlowGear",
       "description": "Creates a volume swell effect, mimicking a violin-like attack.",
       "parameters": [
         {
@@ -465,7 +465,7 @@
       ]
     },
     {
-      "name": "Pitch Bend",
+      "name": "PitchBend",
       "description": "(Placeholder) Wide-range pitch bending, including microtones. Requires a proper pitch shifting algorithm.",
       "parameters": [
         {

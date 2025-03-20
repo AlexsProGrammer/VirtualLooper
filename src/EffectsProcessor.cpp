@@ -17,6 +17,7 @@
 #include "Effects/Input/ReverbEffect.h"
 #include "Effects/Input/FilterEffect.h"
 #include "Effects/Input/G2BEffect.h"
+#include "Effects/Input/SlowGearEffect.h" // Add this line
 
 #include "Effects/Input/DynamicsEffect.h"
 #include "Effects/Input/EQEffect.h"
@@ -58,6 +59,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["EQ"] = false;
     effectEnabled["VocalDist"] = false;
     effectEnabled["G2B"] = false;
+    effectEnabled["SlowGear"] = false; // Add this line
     effectEnabled["VCoder"] = false;
 
     effectEnabled["BeatRepeat"] = false;
@@ -127,6 +129,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         g2bEffect = nullptr;
     }
     
+    // Add SlowGear effect creation
+    try {
+        slowGearEffect = std::make_unique<VirtualLoopStationEffects::SlowGearEffect>(apvts);
+        juce::Logger::writeToLog("SlowGear effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating SlowGear effect: " + juce::String(e.what()));
+        slowGearEffect = nullptr;
+    }
+    
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
@@ -173,6 +184,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (g2bEffect != nullptr)
         g2bEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (slowGearEffect != nullptr)
+        slowGearEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -225,6 +239,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     else if (effectEnabled["G2B"])
         juce::Logger::writeToLog("WARNING: G2B effect enabled but pointer is null");
     
+    if (effectEnabled["SlowGear"] && slowGearEffect != nullptr)
+        slowGearEffect->processBlock(buffer);
+    else if (effectEnabled["SlowGear"])
+        juce::Logger::writeToLog("WARNING: SlowGear effect enabled but pointer is null");
+    
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
     else if (effectEnabled["VCoder"])
@@ -262,6 +281,9 @@ void EffectsProcessor::releaseResources()
 
     if (g2bEffect != nullptr)
         g2bEffect->reset();
+        
+    if (slowGearEffect != nullptr)
+        slowGearEffect->reset();
         
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -356,6 +378,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         g2bEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "SlowGear" && slowGearEffect != nullptr)
+    {
+        slowGearEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -403,6 +429,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "G2B" && g2bEffect != nullptr)
     {
         return g2bEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "SlowGear" && slowGearEffect != nullptr)
+    {
+        return slowGearEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {

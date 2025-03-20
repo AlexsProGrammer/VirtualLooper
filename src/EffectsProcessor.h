@@ -31,7 +31,8 @@ namespace VirtualLoopStationEffects
     class DynamicsEffect;
     class EQEffect;
     class VocalDistortionEffect;
-    class G2BEffect; // Add this line
+    class G2BEffect;
+    class SlowGearEffect;
     // class VCoderEffect;
 }
 
@@ -107,8 +108,9 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::DynamicsEffect> dynamicsEffect;
     std::unique_ptr<VirtualLoopStationEffects::EQEffect> eqEffect;
     std::unique_ptr<VirtualLoopStationEffects::VocalDistortionEffect> vocalDistortionEffect;
-    std::unique_ptr<VirtualLoopStationEffects::FilterEffect> filterEffect;  // Add this member
-    std::unique_ptr<VirtualLoopStationEffects::G2BEffect> g2bEffect; // Add this line
+    std::unique_ptr<VirtualLoopStationEffects::FilterEffect> filterEffect;
+    std::unique_ptr<VirtualLoopStationEffects::G2BEffect> g2bEffect;
+    std::unique_ptr<VirtualLoopStationEffects::SlowGearEffect> slowGearEffect;
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;
