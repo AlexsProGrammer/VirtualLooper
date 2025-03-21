@@ -396,7 +396,8 @@
           },
           "unit": "",
           "default": 2,
-          "description": "Specifies the operating mode for the effect. Mode 1 uses an algorithm similar to previous RC series, while Mode 2 uses a newer algorithm."        },
+          "description": "Specifies the operating mode for the effect. Mode 1 uses an algorithm similar to previous RC series, while Mode 2 uses a newer algorithm."
+        },
         {
           "label": "Dry/Wet",
           "parameterID": "SlowGearDryWet",
@@ -415,21 +416,34 @@
     },
     {
       "name": "Transpose",
-      "description": "Transposes pitch by semitones.",
+      "description": "Transposes the pitch of the audio signal. Offers two modes: Mode 1 emulates the classic RC series transposition algorithm, while Mode 2 provides a new, potentially more advanced algorithm.",
       "parameters": [
         {
-          "label": "Semitones",
+          "label": "Transpose",
           "parameterID": "TransposeSemitones",
           "type": "int",
           "range": {
-            "min": -24,
-            "max": 24,
+            "min": -12,
+            "max": 12,
             "step": 1
           },
           "unit": "semitones",
           "default": 0,
-          "description": "Number of semitones to transpose.",
-          "main": false
+          "description": "Sets the amount of transposition in semitone units. Positive values raise the pitch, negative values lower it. 0 is no transposition.",
+          "main": true
+        },
+        {
+          "label": "Mode",
+          "parameterID": "TransposeMode",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 2,
+            "step": 1
+          },
+          "unit": "",
+          "default": 2,
+          "description": "Specifies the operating mode for the transposition effect. Choose between Mode 1 for a classic RC series sound and Mode 2 for a newer algorithm."
         },
         {
           "label": "Formant Correction",
@@ -442,7 +456,7 @@
           },
           "unit": "",
           "default": 0.5,
-          "description": "Formant correction during transposition."
+          "description": "Adjusts formant correction during transposition. Formant correction helps to maintain the natural timbre of sounds, especially voices, when pitch is shifted. A value of 0.0 means no formant correction, while 1.0 represents full formant correction. Experiment to find the best setting for your desired sound."
         },
         {
           "label": "Dry/Wet",
@@ -455,32 +469,30 @@
           },
           "unit": "",
           "default": 0.0,
-          "description": "Blend between original and transposed signal.",
-          "main": true
+          "description": "Controls the blend between the original (dry) audio signal and the transposed (wet) audio signal. 0.0 outputs only the original signal, 1.0 outputs only the transposed signal, and values in between mix the two."
         }
       ]
     },
     {
       "name": "PitchBend",
-      "description": "(Placeholder) Wide-range pitch bending, including microtones. Requires a proper pitch shifting algorithm.",
+      "description": "Creates a pitch bend effect, allowing for octave-based pitch shifting with adjustable bend range and different algorithm modes to emulate the RC-505 and RC-505mk2 styles.",
       "parameters": [
         {
-          "label": "Pitch Bend",
-          "parameterID": "PitchBendAmount",
-          "type": "float",
+          "label": "Pitch",
+          "parameterID": "PitchBendPitch",
+          "type": "int",
           "range": {
-            "min": -48.0,
-            "max": 48.0,
-            "step": 0.01
+            "min": -3,
+            "max": 4,
+            "step": 1
           },
-          "unit": "semitones",
-          "default": 0.0,
-          "description": "Pitch bend amount in semitones (fractional for microtones).",
-          "main": false
+          "unit": "octaves",
+          "default": 0,
+          "description": "Sets the amount of pitch shift in octave steps. Values range from -3 octaves down to +4 octaves up. 0 is no pitch shift."
         },
         {
-          "label": "Formant Correction",
-          "parameterID": "PitchBendFormantCorrection",
+          "label": "Bend",
+          "parameterID": "PitchBendBend",
           "type": "float",
           "range": {
             "min": 0.0,
@@ -489,7 +501,25 @@
           },
           "unit": "",
           "default": 0.5,
-          "description": "Formant correction during pitch bend."
+          "description": "Sets the range of the pitch bend effect as a percentage of the 'Pitch' parameter. At 100%, the full octave range set by 'Pitch' is used. At 0%, no pitch bending occurs regardless of the 'Pitch' setting. This effectively scales the pitch shift.",
+          "main": true
+        },
+        {
+          "label": "Mode",
+          "parameterID": "PitchBendMode",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 2,
+            "step": 1
+          },
+          "unit": "",
+          "default": 1,
+          "description": "Specifies the operating mode for the pitch bend effect, influencing the algorithm used for pitch shifting. Mode 1 emulates the algorithm from the previous RC series (RC-505 style). Mode 2 uses a new algorithm (RC-505mk2 style).",
+          "options": [
+            {"value": 1, "description": "RC-505 Mode: Emulates the pitch shifting algorithm from the original RC-505. May have a more characteristic, potentially less clean, sound."},
+            {"value": 2, "description": "RC-505mk2 Mode: Uses a newer pitch shifting algorithm, aiming for improved sound quality and potentially different sonic characteristics."}
+          ]
         },
         {
           "label": "Dry/Wet",
@@ -502,8 +532,8 @@
           },
           "unit": "",
           "default": 0.0,
-          "description": "Blend between original and pitch-bent signal.",
-          "main": true
+          "description": "Controls the blend between the original (dry) signal and the pitch-bent (wet) signal. 0% is fully dry (no effect), 100% is fully wet (only pitch-bent signal).",
+          "main": false
         }
       ]
     },

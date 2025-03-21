@@ -391,9 +391,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
     layout.add(std::make_unique<juce::AudioParameterInt>(
         "TransposeSemitones",        // parameter ID
         "Transpose Semitones",       // parameter name
-        -24,                         // minimum value
-        24,                          // maximum value
+        -12,                         // minimum value
+        12,                          // maximum value
         0));                         // default value
+
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "TransposeMode",             // parameter ID
+        "Transpose Mode",            // parameter name
+        1,                           // minimum value
+        2,                           // maximum value
+        2));                         // default value (mode 2 by default)
 
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         "TransposeFormantCorrection", // parameter ID
