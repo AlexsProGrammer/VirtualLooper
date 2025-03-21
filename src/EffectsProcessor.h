@@ -18,7 +18,7 @@
 #include <string>
 #include <memory>
 #include "EffectTypes.h" // Include this for VLEffectType definition
-#include "ui/MenuStateManager.h" // Add this include
+#include "UI/MenuStateManager.h" // Add this include
 
 // Forward declare the effect classes
 class BaseEffect;

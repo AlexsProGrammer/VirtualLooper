@@ -17,7 +17,7 @@
 #include <memory>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "EffectTypes.h" // Ensure this is included so legacy VLEffectType is recognized + // TODO: remove VLEffectType in all files
-#include "ui/MenuStateManager.h"
+#include "UI/MenuStateManager.h"
 #include "EffectsProcessor.h"
 
 // Forward declarations

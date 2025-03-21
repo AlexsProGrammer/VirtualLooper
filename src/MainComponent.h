@@ -4,7 +4,7 @@
 #include "SettingsManager.h"
 #include "UI/LoopTrackComponent.h"
 #include "UI/AdvancedAudioVisualizerComponent.h"
-#include "ui/MenuStateManager.h"
+#include "UI/MenuStateManager.h"
 #include "UI/SettingsWindow.h"
 
 // Custom LookAndFeel class to support theme changes
@@ -49,8 +49,7 @@ class MainComponent : public juce::AudioAppComponent,
                       public juce::Timer,
                       public juce::MenuBarModel,
                       public juce::Button::Listener,
-                      public juce::Slider::Listener,
-                      public juce::MouseListener // Add this to handle mouse events
+                      public juce::Slider::Listener
 {
 public:
     //==============================================================================
