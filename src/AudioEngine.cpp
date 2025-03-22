@@ -534,6 +534,76 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
     layout.add(std::make_unique<juce::AudioParameterInt>(
         "SlicerCompGain", "Slicer Comp Gain", 0, 20, 2)); // Range: 0 to 20 dB, default: 2dB
 
+    // Delay Effect parameters
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "DelayTime", 
+        "Delay Time", 
+        juce::NormalisableRange<float>(1.0f, 2000.0f, 1.0f), 
+        200.0f, "ms"));
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "DelayFeedback", 
+        "Delay Feedback", 
+        1, 16, 
+        8));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "DelayDirectLevel", 
+        "Delay Direct Level", 
+        juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 
+        100.0f, "%"));
+    
+    // Create frequency choice strings for LowCut and HighCut filters
+    juce::StringArray cutFrequencies;
+    cutFrequencies.add("FLAT");
+    cutFrequencies.add("20.0 Hz");
+    cutFrequencies.add("25.0 Hz");
+    cutFrequencies.add("31.5 Hz");
+    cutFrequencies.add("40.0 Hz");
+    cutFrequencies.add("50.0 Hz");
+    cutFrequencies.add("63.0 Hz");
+    cutFrequencies.add("80.0 Hz");
+    cutFrequencies.add("100 Hz");
+    cutFrequencies.add("125 Hz");
+    cutFrequencies.add("160 Hz");
+    cutFrequencies.add("200 Hz");
+    cutFrequencies.add("250 Hz");
+    cutFrequencies.add("315 Hz");
+    cutFrequencies.add("400 Hz");
+    cutFrequencies.add("500 Hz");
+    cutFrequencies.add("630 Hz");
+    cutFrequencies.add("800 Hz");
+    cutFrequencies.add("1.0 kHz");
+    cutFrequencies.add("1.25 kHz");
+    cutFrequencies.add("1.6 kHz");
+    cutFrequencies.add("2.0 kHz");
+    cutFrequencies.add("2.5 kHz");
+    cutFrequencies.add("3.15 kHz");
+    cutFrequencies.add("4.0 kHz");
+    cutFrequencies.add("5.0 kHz");
+    cutFrequencies.add("6.3 kHz");
+    cutFrequencies.add("8.0 kHz");
+    cutFrequencies.add("10.0 kHz");
+    cutFrequencies.add("12.5 kHz");
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "DelayLowCutFreq", 
+        "Delay Low Cut Frequency", 
+        cutFrequencies, 
+        0)); // Default to FLAT
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "DelayHighCutFreq", 
+        "Delay High Cut Frequency", 
+        cutFrequencies, 
+        0)); // Default to FLAT
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "DelayEffectLevel", 
+        "Delay Effect Level", 
+        juce::NormalisableRange<float>(0.0f, 120.0f, 1.0f), 
+        50.0f, "%"));
+
     return layout;
 }
 

@@ -60,6 +60,8 @@ target_sources(JUCELoopStation PRIVATE
 
     Effects/Extra/OLAPitchShifter.cpp
     Effects/Extra/PhaseVocoderPitchShifter.cpp
+
+    Effects/Input/DelayEffect.cpp
 )
 
 # Add include directories

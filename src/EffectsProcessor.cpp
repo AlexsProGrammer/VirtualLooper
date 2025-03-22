@@ -27,6 +27,7 @@
 #include "Effects/Input/PitchBendEffect.h"  // Add this line
 #include "Effects/Input/TremoloEffect.h"    // Add this line
 #include "Effects/Input/SlicerEffect.h"     // Add this line
+#include "Effects/Input/DelayEffect.h"      // Add this line
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
 
@@ -70,6 +71,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["PitchBend"] = false;
     effectEnabled["Tremolo"] = false; // Add this line
     effectEnabled["Slicer"] = false; // Add this line
+    effectEnabled["Delay"] = false; // Add this line
     effectEnabled["VCoder"] = false;
 
     effectEnabled["BeatRepeat"] = false;
@@ -193,6 +195,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         slicerEffect = nullptr;
     }
     
+    // Add Delay effect creation
+    try {
+        delayEffect = std::make_unique<VirtualLoopStationEffects::DelayEffect>(apvts);
+        juce::Logger::writeToLog("Delay effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Delay effect: " + juce::String(e.what()));
+        delayEffect = nullptr;
+    }
+    
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
@@ -257,6 +268,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (slicerEffect != nullptr)
         slicerEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (delayEffect != nullptr) // Add this block
+        delayEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -339,6 +353,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     else if (effectEnabled["Slicer"])
         juce::Logger::writeToLog("WARNING: Slicer effect enabled but pointer is null");
     
+    if (effectEnabled["Delay"] && delayEffect != nullptr) // Add this block
+        delayEffect->processBlock(buffer);
+    else if (effectEnabled["Delay"])
+        juce::Logger::writeToLog("WARNING: Delay effect enabled but pointer is null");
+    
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
     else if (effectEnabled["VCoder"])
@@ -394,6 +413,9 @@ void EffectsProcessor::releaseResources()
         
     if (slicerEffect != nullptr)
         slicerEffect->reset();
+        
+    if (delayEffect != nullptr) // Add this block
+        delayEffect->reset();
         
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -512,6 +534,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         slicerEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Delay" && delayEffect != nullptr) // Add this block
+    {
+        delayEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -583,6 +609,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Slicer" && slicerEffect != nullptr)
     {
         return slicerEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Delay" && delayEffect != nullptr) // Add this block
+    {
+        return delayEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {

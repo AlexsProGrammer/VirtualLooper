@@ -17,9 +17,8 @@
 #include <map>
 #include <string>
 #include <memory>
-#include "EffectTypes.h" // Include this for VLEffectType definition
-#include "UI/MenuStateManager.h" // Add this include
-#include "Effects/Input/SlicerEffect.h" // Add this include
+#include "EffectTypes.h" // Include this for VLEffectType definition // TODO: remove legacy effect states
+#include "UI/MenuStateManager.h"
 
 // Forward declare the effect classes
 class BaseEffect;
@@ -39,6 +38,7 @@ namespace VirtualLoopStationEffects
     class PitchBendEffect;
     class TremoloEffect; // Add this line
     class SlicerEffect; // Add this line
+    class DelayEffect; // Add this line
     // class VCoderEffect;
 }
 
@@ -122,6 +122,7 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::PitchBendEffect> pitchBendEffect;
     std::unique_ptr<VirtualLoopStationEffects::SlicerEffect> slicerEffect; // Add this line
     std::unique_ptr<VirtualLoopStationEffects::TremoloEffect> tremoloEffect; // Add this line
+    std::unique_ptr<VirtualLoopStationEffects::DelayEffect> delayEffect; // Add this line
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;
