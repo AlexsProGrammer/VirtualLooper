@@ -101,54 +101,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-    // Parameters for GranularDelayEffect - // TODO: not working, maybe to complex / specific paramters values and ranges
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_DelayTime", 
-        "Delay Time", 
-        juce::NormalisableRange<float>(0.01f, 2.0f, 0.01f), 
-        0.3f));
+    // Parameters for GranularDelayEffect - update to match the JSON configuration
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "GranularDelayTime", 
+        "Granular Delay Time", 
+        0, 100, 
+        50)); // Range: 0-100, default: 50
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "GranularDelayFeedback", 
+        "Granular Delay Feedback", 
+        0, 100, 
+        70)); // Range: 0-100, default: 70
     
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_GrainSize", 
-        "Grain Size", 
-        juce::NormalisableRange<float>(0.001f, 0.1f, 0.001f), 
-        0.02f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_GrainDensity", 
-        "Grain Density", 
-        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
-        2.0f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_Feedback", 
-        "Feedback", 
+        "GranularDelayEffectLevel", 
+        "Granular Delay Effect Level", 
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
-        0.5f));
-    
-    layout.add(std::make_unique<juce::AudioParameterChoice>(
-        "GranDelay_FilterType", 
-        "Filter Type", 
-        juce::StringArray {"LowPass", "HighPass", "BandPass", "Notch"}, 
-        0));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_FilterCutoff", 
-        "Filter Cutoff", 
-        juce::NormalisableRange<float>(20.0f, 20000.0f, 1.0f, 0.3f), 
-        2000.0f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_FilterResonance", 
-        "Filter Resonance", 
-        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
-        1.0f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "GranDelay_DryWet", 
-        "Dry/Wet", 
-        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
-        0.5f));
+        0.5f)); // Range: 0-1, default: 0.5
 
     // Parameters for LoFiEffect
     layout.add(std::make_unique<juce::AudioParameterFloat>(

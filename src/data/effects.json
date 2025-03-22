@@ -1,7 +1,7 @@
 {
   "input_effects": [
     {
-      "name": "Granular Delay",
+      "name": "GranDelay",
       "description": "Repeats short portions of the input sound, giving it a buzzy character or producing the effect of playing a roll. This effect emulates the granular delay found in the RC-505 Loop Station, known for its unique textural and rhythmic capabilities.",
       "parameters": [
         {
@@ -1482,6 +1482,84 @@
           "unit": "",
           "default": 1.0,
           "description": "Controls the blend between the original (dry) signal and the processed (wet) 'Electric' effect signal. 0.0 is fully dry (no effect), 1.0 is fully wet (only effect).",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "Robot",
+      "description": "Cyber-robot voice effect inspired by the Roland RC-505. Transforms the input voice to sound like a robot, offering control over pitch, formant, and algorithm mode.",
+      "parameters": [
+        {
+          "label": "Note",
+          "parameterID": "RobotNote",
+          "type": "enum",
+          "values": [
+            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+          ],
+          "unit": "",
+          "default": "C",
+          "description": "Sets the fixed pitch for the robot voice. Choose from musical notes C to B.",
+          "main": true
+        },
+        {
+          "label": "Formant",
+          "parameterID": "RobotFormant",
+          "type": "float",
+          "range": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Adjusts the formant characteristics of the robot voice. Negative values give a more masculine character, while positive values make the voice more feminine. Range from -1.0 (most masculine) to +1.0 (most feminine).",
+          "main": false
+        },
+        {
+          "label": "Mode",
+          "parameterID": "RobotMode",
+          "type": "enum",
+          "values": [
+            "Mode 1",
+            "Mode 2"
+          ],
+          "unit": "",
+          "default": "Mode 1",
+          "description": "Specifies the operating mode for the effect algorithm. Mode 1: Operates using an algorithm similar to previous RC series, providing a classic robot voice sound. Mode 2: Operates using a new algorithm, potentially offering a different or more modern robot voice character."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "RobotDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Controls the blend between the original (dry) audio signal and the robot voice effect (wet) signal. 0.0 is fully dry (no effect), 1.0 is fully wet (only robot voice).",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Warp",
+      "description": "Produces a dream-like sound by subtly manipulating pitch, time, and spectral characteristics of the audio. It creates an ethereal, slightly unstable, and evolving texture, often described as 'warped' or 'dreamy'.  The effect is designed to add a unique character to loops, transforming them into something more atmospheric and less static.",
+      "parameters": [
+        {
+          "label": "Level",
+          "parameterID": "WarpLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Adjusts the intensity of the warp effect. At 0, the effect is bypassed. Higher values increase the depth and prominence of the warping, making the sound more dream-like and distorted.",
           "main": true
         }
       ]
