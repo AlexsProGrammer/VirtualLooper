@@ -7,16 +7,18 @@ namespace VirtualLoopStationEffects
 {
 
 /**
- * @brief Simple 3-band EQ effect with extremely robust parameter handling
+ * @brief Advanced 4-band EQ effect similar to a Roland RC-505 Loopstation EQ
  * 
  * @parameters:
- * - lowGain: Gain for the low shelf filter (-24 to +24 dB)
- * - midGain: Gain for the mid-band filter (-24 to +24 dB)
- * - highGain: Gain for the high shelf filter (-24 to +24 dB)
- * - lowFreq: Cutoff frequency for low shelf (20-500 Hz)
- * - midFreq: Center frequency for mid band (200-5000 Hz)
- * - highFreq: Cutoff frequency for high shelf (2000-20000 Hz)
- * - midQ: Q factor for mid band (0.1-10)
+ * - LO: Low shelf gain (-20 to +20 dB)
+ * - LO-MID: Low-mid peak gain (-20 to +20 dB)
+ * - LO-MID FREQ: Low-mid center frequency (20 to 10000 Hz)
+ * - LO-MID Q: Low-mid Q factor (0.5 to 16, in 6 steps)
+ * - HI-MID: High-mid peak gain (-20 to +20 dB)
+ * - HI-MID FREQ: High-mid center frequency (20 to 10000 Hz)
+ * - HI-MID Q: High-mid Q factor (0.5 to 16, in 6 steps)
+ * - HIGH: High shelf gain (-20 to +20 dB)
+ * - LEVEL: Overall output level (0-100%)
  */
 class EQEffect : public BaseEffect
 {
@@ -25,25 +27,29 @@ public:
         : BaseEffect(apvts)
     {
         // Store POINTERS to parameters instead of copying atomic values
-        lowGainParam = processorState.getRawParameterValue("EQ_LowGain");
-        midGainParam = processorState.getRawParameterValue("EQ_MidGain");
-        highGainParam = processorState.getRawParameterValue("EQ_HighGain");
-        lowFreqParam = processorState.getRawParameterValue("EQ_LowFreq");
-        midFreqParam = processorState.getRawParameterValue("EQ_MidFreq");
-        highFreqParam = processorState.getRawParameterValue("EQ_HighFreq");
-        midQParam = processorState.getRawParameterValue("EQ_MidQ");
+        loGainParam = processorState.getRawParameterValue("EQ_LO");
+        loMidGainParam = processorState.getRawParameterValue("EQ_LO_MID");
+        loMidFreqParam = processorState.getRawParameterValue("EQ_LO_MID_FREQ");
+        loMidQParam = processorState.getRawParameterValue("EQ_LO_MID_Q");
+        hiMidGainParam = processorState.getRawParameterValue("EQ_HI_MID");
+        hiMidFreqParam = processorState.getRawParameterValue("EQ_HI_MID_FREQ");
+        hiMidQParam = processorState.getRawParameterValue("EQ_HI_MID_Q");
+        highGainParam = processorState.getRawParameterValue("EQ_HIGH");
+        levelParam = processorState.getRawParameterValue("EQ_LEVEL");
         
         // Initialize local values from parameters (with null checks)
         updateLocalValues();
         
         // Register parameter listeners
-        processorState.addParameterListener("EQ_LowGain", this);
-        processorState.addParameterListener("EQ_MidGain", this);
-        processorState.addParameterListener("EQ_HighGain", this);
-        processorState.addParameterListener("EQ_LowFreq", this);
-        processorState.addParameterListener("EQ_MidFreq", this);
-        processorState.addParameterListener("EQ_HighFreq", this);
-        processorState.addParameterListener("EQ_MidQ", this);
+        processorState.addParameterListener("EQ_LO", this);
+        processorState.addParameterListener("EQ_LO_MID", this);
+        processorState.addParameterListener("EQ_LO_MID_FREQ", this);
+        processorState.addParameterListener("EQ_LO_MID_Q", this);
+        processorState.addParameterListener("EQ_HI_MID", this);
+        processorState.addParameterListener("EQ_HI_MID_FREQ", this);
+        processorState.addParameterListener("EQ_HI_MID_Q", this);
+        processorState.addParameterListener("EQ_HIGH", this);
+        processorState.addParameterListener("EQ_LEVEL", this);
     }
     
     ~EQEffect() override = default;
@@ -62,19 +68,22 @@ public:
         
         // Clear and reset filters
         lowShelfFilters.clear();
-        peakFilters.clear();
+        loMidPeakFilters.clear();
+        hiMidPeakFilters.clear();
         highShelfFilters.clear();
         
         // Create one filter per channel
         for (int ch = 0; ch < numChannelsIn; ++ch)
         {
             lowShelfFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-            peakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
+            loMidPeakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
+            hiMidPeakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
             highShelfFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
             
             // Prepare each filter
             lowShelfFilters.back()->prepare(spec);
-            peakFilters.back()->prepare(spec);
+            loMidPeakFilters.back()->prepare(spec);
+            hiMidPeakFilters.back()->prepare(spec);
             highShelfFilters.back()->prepare(spec);
         }
         
@@ -91,7 +100,8 @@ public:
             if (ch >= lowShelfFilters.size())
             {
                 lowShelfFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-                peakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
+                loMidPeakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
+                hiMidPeakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
                 highShelfFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
                 
                 // Update filters after adding new ones
@@ -108,11 +118,17 @@ public:
                 if (lowShelfFilters[ch])
                     channelData[i] = lowShelfFilters[ch]->processSample(channelData[i]);
                 
-                if (peakFilters[ch])
-                    channelData[i] = peakFilters[ch]->processSample(channelData[i]);
+                if (loMidPeakFilters[ch])
+                    channelData[i] = loMidPeakFilters[ch]->processSample(channelData[i]);
+                
+                if (hiMidPeakFilters[ch])
+                    channelData[i] = hiMidPeakFilters[ch]->processSample(channelData[i]);
                 
                 if (highShelfFilters[ch])
                     channelData[i] = highShelfFilters[ch]->processSample(channelData[i]);
+                
+                // Apply level (output gain)
+                channelData[i] *= levelValue / 100.0f;
             }
         }
     }
@@ -122,7 +138,10 @@ public:
         for (auto& filter : lowShelfFilters)
             if (filter) filter->reset();
             
-        for (auto& filter : peakFilters)
+        for (auto& filter : loMidPeakFilters)
+            if (filter) filter->reset();
+            
+        for (auto& filter : hiMidPeakFilters)
             if (filter) filter->reset();
             
         for (auto& filter : highShelfFilters)
@@ -134,32 +153,40 @@ public:
     {
         switch (paramIndex)
         {
-            case 0: // LowGain
-                lowGainValue = normalizedValue * 48.0f - 24.0f; // -24 to +24 dB range
+            case 0: // LO
+                loGainValue = normalizedValue * 40.0f - 20.0f; // -20 to +20 dB range
                 break;
                 
-            case 1: // MidGain
-                midGainValue = normalizedValue * 48.0f - 24.0f; // -24 to +24 dB range
+            case 1: // LO-MID
+                loMidGainValue = normalizedValue * 40.0f - 20.0f; // -20 to +20 dB range
                 break;
                 
-            case 2: // HighGain
-                highGainValue = normalizedValue * 48.0f - 24.0f; // -24 to +24 dB range
+            case 2: // LO-MID FREQ
+                loMidFreqValue = normalizedValue * 9980.0f + 20.0f; // 20 to 10000 Hz range
                 break;
                 
-            case 3: // LowFreq
-                lowFreqValue = normalizedValue * 480.0f + 20.0f; // 20 to 500 Hz range
+            case 3: // LO-MID Q
+                loMidQIndex = static_cast<int>(normalizedValue * 5.0f); // 0 to 5 index
                 break;
                 
-            case 4: // MidFreq
-                midFreqValue = normalizedValue * 4800.0f + 200.0f; // 200 to 5000 Hz range
+            case 4: // HI-MID
+                hiMidGainValue = normalizedValue * 40.0f - 20.0f; // -20 to +20 dB range
                 break;
                 
-            case 5: // HighFreq
-                highFreqValue = normalizedValue * 18000.0f + 2000.0f; // 2000 to 20000 Hz range
+            case 5: // HI-MID FREQ
+                hiMidFreqValue = normalizedValue * 9980.0f + 20.0f; // 20 to 10000 Hz range
                 break;
                 
-            case 6: // MidQ
-                midQValue = normalizedValue * 9.9f + 0.1f; // 0.1 to 10 range
+            case 6: // HI-MID Q
+                hiMidQIndex = static_cast<int>(normalizedValue * 5.0f); // 0 to 5 index
+                break;
+                
+            case 7: // HIGH
+                highGainValue = normalizedValue * 40.0f - 20.0f; // -20 to +20 dB range
+                break;
+                
+            case 8: // LEVEL
+                levelValue = normalizedValue * 100.0f; // 0 to 100% range
                 break;
                 
             default:
@@ -173,26 +200,32 @@ public:
     {
         switch (paramIndex)
         {
-            case 0: // LowGain
-                return (lowGainValue + 24.0f) / 48.0f; // Convert from -24 to +24 dB to 0-1
+            case 0: // LO
+                return (loGainValue + 20.0f) / 40.0f; // Convert from -20 to +20 dB to 0-1
                 
-            case 1: // MidGain
-                return (midGainValue + 24.0f) / 48.0f; // Convert from -24 to +24 dB to 0-1
+            case 1: // LO-MID
+                return (loMidGainValue + 20.0f) / 40.0f; // Convert from -20 to +20 dB to 0-1
                 
-            case 2: // HighGain
-                return (highGainValue + 24.0f) / 48.0f; // Convert from -24 to +24 dB to 0-1
+            case 2: // LO-MID FREQ
+                return (loMidFreqValue - 20.0f) / 9980.0f; // Convert from 20-10000 Hz to 0-1
                 
-            case 3: // LowFreq
-                return (lowFreqValue - 20.0f) / 480.0f; // Convert from 20-500 Hz to 0-1
+            case 3: // LO-MID Q
+                return static_cast<float>(loMidQIndex) / 5.0f; // Convert from 0-5 index to 0-1
                 
-            case 4: // MidFreq
-                return (midFreqValue - 200.0f) / 4800.0f; // Convert from 200-5000 Hz to 0-1
+            case 4: // HI-MID
+                return (hiMidGainValue + 20.0f) / 40.0f; // Convert from -20 to +20 dB to 0-1
                 
-            case 5: // HighFreq
-                return (highFreqValue - 2000.0f) / 18000.0f; // Convert from 2000-20000 Hz to 0-1
+            case 5: // HI-MID FREQ
+                return (hiMidFreqValue - 20.0f) / 9980.0f; // Convert from 20-10000 Hz to 0-1
                 
-            case 6: // MidQ
-                return (midQValue - 0.1f) / 9.9f; // Convert from 0.1-10 to 0-1
+            case 6: // HI-MID Q
+                return static_cast<float>(hiMidQIndex) / 5.0f; // Convert from 0-5 index to 0-1
+                
+            case 7: // HIGH
+                return (highGainValue + 20.0f) / 40.0f; // Convert from -20 to +20 dB to 0-1
+                
+            case 8: // LEVEL
+                return levelValue / 100.0f; // Convert from 0-100% to 0-1
                 
             default:
                 return 0.0f;
@@ -203,20 +236,24 @@ private:
     void parameterChanged(const juce::String& parameterID, float newValue) override
     {
         // Update local cached values directly
-        if (parameterID == "EQ_LowGain")
-            lowGainValue = newValue;
-        else if (parameterID == "EQ_MidGain")
-            midGainValue = newValue;
-        else if (parameterID == "EQ_HighGain") 
+        if (parameterID == "EQ_LO")
+            loGainValue = newValue;
+        else if (parameterID == "EQ_LO_MID")
+            loMidGainValue = newValue;
+        else if (parameterID == "EQ_LO_MID_FREQ") 
+            loMidFreqValue = newValue;
+        else if (parameterID == "EQ_LO_MID_Q")
+            loMidQIndex = static_cast<int>(newValue);
+        else if (parameterID == "EQ_HI_MID")
+            hiMidGainValue = newValue;
+        else if (parameterID == "EQ_HI_MID_FREQ")
+            hiMidFreqValue = newValue;
+        else if (parameterID == "EQ_HI_MID_Q")
+            hiMidQIndex = static_cast<int>(newValue);
+        else if (parameterID == "EQ_HIGH")
             highGainValue = newValue;
-        else if (parameterID == "EQ_LowFreq")
-            lowFreqValue = newValue;
-        else if (parameterID == "EQ_MidFreq")
-            midFreqValue = newValue;
-        else if (parameterID == "EQ_HighFreq")
-            highFreqValue = newValue;
-        else if (parameterID == "EQ_MidQ")
-            midQValue = newValue;
+        else if (parameterID == "EQ_LEVEL")
+            levelValue = newValue;
             
         // Update filters with new parameter values
         updateFilters();
@@ -225,13 +262,15 @@ private:
     void updateLocalValues()
     {
         // Safely update local cached values from atomic parameters with null checks
-        if (lowGainParam) lowGainValue = *lowGainParam;
-        if (midGainParam) midGainValue = *midGainParam;
+        if (loGainParam) loGainValue = *loGainParam;
+        if (loMidGainParam) loMidGainValue = *loMidGainParam;
+        if (loMidFreqParam) loMidFreqValue = *loMidFreqParam;
+        if (loMidQParam) loMidQIndex = static_cast<int>(*loMidQParam);
+        if (hiMidGainParam) hiMidGainValue = *hiMidGainParam;
+        if (hiMidFreqParam) hiMidFreqValue = *hiMidFreqParam;
+        if (hiMidQParam) hiMidQIndex = static_cast<int>(*hiMidQParam);
         if (highGainParam) highGainValue = *highGainParam;
-        if (lowFreqParam) lowFreqValue = *lowFreqParam;
-        if (midFreqParam) midFreqValue = *midFreqParam;
-        if (highFreqParam) highFreqValue = *highFreqParam;
-        if (midQParam) midQValue = *midQParam;
+        if (levelParam) levelValue = *levelParam;
     }
     
     void updateFilters()
@@ -248,75 +287,68 @@ private:
         
         try 
         {
-            // Use ultra-safe approach: hard-code values that are guaranteed to work
-            // based on the filter implementation requirements
+            // Get the current Q values from our lookup table (safe index access)
+            float loMidQ = qValues[juce::jlimit(0, 5, loMidQIndex)];
+            float hiMidQ = qValues[juce::jlimit(0, 5, hiMidQIndex)];
             
             // Calculate gain factors from dB values (safely capped)
-            float lowGainCapped = juce::jlimit(-24.0f, 24.0f, lowGainValue);
-            float midGainCapped = juce::jlimit(-24.0f, 24.0f, midGainValue);
-            float highGainCapped = juce::jlimit(-24.0f, 24.0f, highGainValue);
+            float loGainCapped = juce::jlimit(-20.0f, 20.0f, loGainValue);
+            float loMidGainCapped = juce::jlimit(-20.0f, 20.0f, loMidGainValue);
+            float hiMidGainCapped = juce::jlimit(-20.0f, 20.0f, hiMidGainValue);
+            float highGainCapped = juce::jlimit(-20.0f, 20.0f, highGainValue);
             
-            float lowGainFactor = std::pow(10.0f, lowGainCapped / 20.0f);
-            float midGainFactor = std::pow(10.0f, midGainCapped / 20.0f);
+            float loGainFactor = std::pow(10.0f, loGainCapped / 20.0f);
+            float loMidGainFactor = std::pow(10.0f, loMidGainCapped / 20.0f);
+            float hiMidGainFactor = std::pow(10.0f, hiMidGainCapped / 20.0f);
             float highGainFactor = std::pow(10.0f, highGainCapped / 20.0f);
             
-            // Calculate Nyquist frequency once
-            float nyquist = (float)(sampleRate * 0.5);
+            // Ensure frequencies are in valid range
+            float nyquist = static_cast<float>(sampleRate * 0.5);
+            float safeLoMidFreq = juce::jlimit(20.0f, nyquist * 0.95f, loMidFreqValue);
+            float safeHiMidFreq = juce::jlimit(20.0f, nyquist * 0.95f, hiMidFreqValue);
             
-            // Manual safe clamping instead of jlimit to avoid possible ordering issues
-            // Low frequency: between 20Hz and 1/3 of Nyquist
-            float safeLowFreq = lowFreqValue;
-            if (safeLowFreq < 20.0f) safeLowFreq = 20.0f;
-            float lowMaxFreq = nyquist / 3.0f; // 1/3 of Nyquist as safe maximum
-            if (lowMaxFreq < 100.0f) lowMaxFreq = 100.0f; // Ensure minimum value
-            if (safeLowFreq > lowMaxFreq) safeLowFreq = lowMaxFreq;
+            // Use default cutoff frequencies for shelf filters
+            float lowShelfFreq = 150.0f; // From RC-505 specs
+            float highShelfFreq = 10000.0f; // From RC-505 specs
             
-            // Mid frequency: between 200Hz and 2/3 of Nyquist
-            float safeMidFreq = midFreqValue;
-            if (safeMidFreq < 200.0f) safeMidFreq = 200.0f;
-            float midMaxFreq = nyquist * 2.0f / 3.0f; // 2/3 of Nyquist as safe maximum
-            if (midMaxFreq < 400.0f) midMaxFreq = 400.0f; // Ensure minimum value
-            if (safeMidFreq > midMaxFreq) safeMidFreq = midMaxFreq;
+            // Make sure shelf frequencies are in valid range
+            if (lowShelfFreq >= nyquist) lowShelfFreq = nyquist * 0.25f;
+            if (highShelfFreq >= nyquist) highShelfFreq = nyquist * 0.75f;
             
-            // High frequency: between 2000Hz and Nyquist * 0.95 (leave margin)
-            float safeHighFreq = highFreqValue;
-            if (safeHighFreq < 2000.0f) safeHighFreq = 2000.0f;
-            float highMaxFreq = nyquist * 0.95f; // 95% of Nyquist as safe maximum
-            if (highMaxFreq < 2100.0f) highMaxFreq = 2100.0f; // Ensure minimum value
-            if (safeHighFreq > highMaxFreq) safeHighFreq = highMaxFreq;
+            // Log filter parameters for debugging
+            juce::Logger::writeToLog("EQ Filter parameters: LowShelf=" + juce::String(lowShelfFreq) + 
+                                 "Hz, LoMid=" + juce::String(safeLoMidFreq) + 
+                                 "Hz (Q=" + juce::String(loMidQ) + "), HiMid=" + 
+                                 juce::String(safeHiMidFreq) + "Hz (Q=" + 
+                                 juce::String(hiMidQ) + "), HighShelf=" + 
+                                 juce::String(highShelfFreq) + "Hz");
             
-            // Ensure Q is positive and reasonable
-            float safeMidQ = midQValue;
-            if (safeMidQ < 0.1f) safeMidQ = 0.1f;
-            if (safeMidQ > 10.0f) safeMidQ = 10.0f;
-            
-            // Log safe frequency values for debugging
-            juce::Logger::writeToLog("EQ Filter frequencies - low: " + juce::String(safeLowFreq) + 
-                                 ", mid: " + juce::String(safeMidFreq) + 
-                                 ", high: " + juce::String(safeHighFreq) +
-                                 ", nyquist: " + juce::String(nyquist));
-            
-            // Create filter coefficients with EXTREMELY SAFE values
-            // These should never trigger assertions regardless of sample rate
+            // Create filter coefficients
             auto lowCoeffs = juce::dsp::IIR::Coefficients<float>::makeLowShelf(
-                sampleRate, safeLowFreq, 0.7f, lowGainFactor);
+                sampleRate, lowShelfFreq, 0.7071f, loGainFactor);
                 
-            auto midCoeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
-                sampleRate, safeMidFreq, safeMidQ, midGainFactor);
+            auto loMidCoeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
+                sampleRate, safeLoMidFreq, loMidQ, loMidGainFactor);
+                
+            auto hiMidCoeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
+                sampleRate, safeHiMidFreq, hiMidQ, hiMidGainFactor);
                 
             auto highCoeffs = juce::dsp::IIR::Coefficients<float>::makeHighShelf(
-                sampleRate, safeHighFreq, 0.7f, highGainFactor);
+                sampleRate, highShelfFreq, 0.7071f, highGainFactor);
             
             // Apply coefficients to filters only if all were successfully created
-            if (lowCoeffs && midCoeffs && highCoeffs) 
+            if (lowCoeffs && loMidCoeffs && hiMidCoeffs && highCoeffs) 
             {
                 for (int channel = 0; channel < numChannels; ++channel)
                 {
                     if (channel < (int)lowShelfFilters.size())
                         lowShelfFilters[channel]->coefficients = lowCoeffs;
                         
-                    if (channel < (int)peakFilters.size())
-                        peakFilters[channel]->coefficients = midCoeffs;
+                    if (channel < (int)loMidPeakFilters.size())
+                        loMidPeakFilters[channel]->coefficients = loMidCoeffs;
+                        
+                    if (channel < (int)hiMidPeakFilters.size())
+                        hiMidPeakFilters[channel]->coefficients = hiMidCoeffs;
                         
                     if (channel < (int)highShelfFilters.size())
                         highShelfFilters[channel]->coefficients = highCoeffs;
@@ -336,29 +368,37 @@ private:
     }
 
     // Parameter pointers (NOT copying atomic values)
-    std::atomic<float>* lowGainParam = nullptr;
-    std::atomic<float>* midGainParam = nullptr;
+    std::atomic<float>* loGainParam = nullptr;
+    std::atomic<float>* loMidGainParam = nullptr;
+    std::atomic<float>* loMidFreqParam = nullptr;
+    std::atomic<float>* loMidQParam = nullptr;
+    std::atomic<float>* hiMidGainParam = nullptr;
+    std::atomic<float>* hiMidFreqParam = nullptr;
+    std::atomic<float>* hiMidQParam = nullptr;
     std::atomic<float>* highGainParam = nullptr;
-    std::atomic<float>* lowFreqParam = nullptr;
-    std::atomic<float>* midFreqParam = nullptr;
-    std::atomic<float>* highFreqParam = nullptr;
-    std::atomic<float>* midQParam = nullptr;
+    std::atomic<float>* levelParam = nullptr;
 
     // Local cached parameter values for processing
-    float lowGainValue = 0.0f;
-    float midGainValue = 0.0f;
+    float loGainValue = 0.0f;
+    float loMidGainValue = 0.0f;
+    float loMidFreqValue = 800.0f;
+    int loMidQIndex = 1;
+    float hiMidGainValue = 0.0f;
+    float hiMidFreqValue = 3150.0f;
+    int hiMidQIndex = 1;
     float highGainValue = 0.0f;
-    float lowFreqValue = 250.0f;
-    float midFreqValue = 1000.0f;
-    float highFreqValue = 5000.0f;
-    float midQValue = 1.0f;
+    float levelValue = 50.0f;
+    
+    // Q value lookup table
+    const std::array<float, 6> qValues = { 0.5f, 1.0f, 2.0f, 4.0f, 8.0f, 16.0f };
     
     double sampleRate = 44100.0;
     int numChannels = 2;
     
     // One set of filters per channel
     std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> lowShelfFilters;
-    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> peakFilters;
+    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> loMidPeakFilters;
+    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> hiMidPeakFilters;
     std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> highShelfFilters;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQEffect)

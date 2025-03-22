@@ -911,78 +911,116 @@
     },
     {
       "name": "Slicer",
-      "description": "Rhythmic audio slicing/gating effect.",
+      "description": "Rhythmically slices the input audio signal based on a selectable pattern, creating rhythmic gating and stuttering effects. Inspired by the RC-505's Pattern Slicer, this effect allows for dynamic and expressive rhythmic manipulation of sound.",
       "parameters": [
         {
           "label": "Rate",
           "parameterID": "SlicerRate",
           "type": "enum",
           "values": [
-            "1/32",
-            "1/16",
-            "1/8",
-            "1/4",
+            "4 MEAS",
+            "2 MEAS",
+            "1 MEAS",
             "1/2",
-            "1 Bar"
+            "1/4",
+            "1/8",
+            "1/16",
+            "1/32",
+            "1/3",
+            "1/6",
+            "1/12",
+            "1/24",
+            "1/48",
+            "1/96",
+            "0-100 (ms)"
           ],
-          "unit": "beats",
+          "unit": "",
           "default": "1/4",
-          "description": "Slicing rate/speed.",
+          "description": "Sets the rate at which the sound will be sliced. Options include musical measures (tempo-synced if possible), standard rhythmic subdivisions, and millisecond-based timing for tempo-independent operation.  '0-100 (ms)' allows for fine-grained control over the slice duration in milliseconds, where 0 is the fastest rate and 100 is the slowest (inversely proportional to slice frequency).",
           "main": false
         },
         {
-          "label": "Duty Cycle",
-          "parameterID": "SlicerDutyCycle",
-          "type": "float",
+          "label": "Duty",
+          "parameterID": "SlicerDuty",
+          "type": "int",
           "range": {
-            "min": 0.1,
-            "max": 0.9,
-            "step": 0.01
+            "min": 1,
+            "max": 99,
+            "step": 1
           },
-          "unit": "",
-          "default": 0.5,
-          "description": "Ratio of 'on' time to 'off' time."
+          "unit": "%",
+          "default": 50,
+          "description": "Adjusts the duty cycle of the slice pattern, determining the length of the 'on' portion of each slice. A higher duty cycle results in longer segments of sound and shorter silences, while a lower duty cycle creates shorter sounds and longer silences. Expressed as a percentage (1-99%).",
+          "main": false
+        },
+        {
+          "label": "Attack",
+          "parameterID": "SlicerAttack",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "%",
+          "default": 35,
+          "description": "Sets the attack volume of the slice pattern. Controls the fade-in time at the beginning of each 'on' slice. A higher value creates a smoother, more gradual onset of the sound within each slice, while a lower value results in a sharper, more immediate start.",
+          "main": false
         },
         {
           "label": "Pattern",
           "parameterID": "SlicerPattern",
           "type": "enum",
           "values": [
-            "Pattern 1",
-            "Pattern 2",
-            "Pattern 3",
-            "Pattern 4"
+            "P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10",
+            "P11", "P12", "P13", "P14", "P15", "P16", "P17", "P18", "P19", "P20"
           ],
           "unit": "",
-          "default": "Pattern 1",
-          "description": "Select from predefined rhythmic patterns."
+          "default": "P01",
+          "description": "Selects the slice pattern to be used for cutting the sound. Each pattern (P01-P20) represents a different rhythmic sequence of on/off states.  These patterns should be pre-designed to offer a variety of rhythmic textures, from simple gates to complex syncopations. Refer to RC-505 pattern slicer patterns for inspiration.",
+          "main": false
         },
         {
-          "label": "Smoothness",
-          "parameterID": "SlicerSmoothness",
-          "type": "float",
+          "label": "Depth",
+          "parameterID": "SlicerDepth",
+          "type": "int",
           "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
+            "min": 0,
+            "max": 100,
+            "step": 1
           },
-          "unit": "",
-          "default": 0.0,
-          "description": "Smoothing for slice edges."
-        },
-        {
-          "label": "Dry/Wet",
-          "parameterID": "SlicerDryWet",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and sliced signal.",
+          "unit": "%",
+          "default": 0,
+          "description": "Adjusts the depth to which the slice pattern is applied. Controls the intensity of the slicing effect. At 0%, the effect is bypassed, and the original signal passes through unaffected.  At 100%, the slicing effect is fully applied, completely muting the 'off' portions of the pattern. Intermediate values blend the sliced signal with the original, creating a subtler effect.",
           "main": true
+        },
+        {
+          "label": "Comp Threshold",
+          "parameterID": "SlicerCompThreshold",
+          "type": "int",
+          "range": {
+            "min": -30,
+            "max": 0,
+            "step": 1
+          },
+          "unit": "dB",
+          "default": -30,
+          "description": "Sets the threshold for the built-in compressor. When the input signal level exceeds this threshold, compression is applied to even out the dynamics of the sliced signal.  A lower threshold will trigger compression more frequently, resulting in a more consistent output level.",
+          "main": false
+        },
+        {
+          "label": "Comp Gain",
+          "parameterID": "SlicerCompGain",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 20,
+            "step": 1
+          },
+          "unit": "dB",
+          "default": 2,
+          "description": "Sets the makeup gain for the built-in compressor. This allows you to compensate for any reduction in volume caused by the compression. Increasing the gain will boost the overall output level, particularly useful after compression reduces the dynamic range.",
+          "main": false
         }
       ]
     },

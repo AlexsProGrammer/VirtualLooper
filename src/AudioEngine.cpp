@@ -227,49 +227,61 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         20, 
         0)); // Range: -20 to 20, default: 0
 
-    // Add parameters for EQEffect
+    // Add parameters for EQEffect    
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "EQ_LowGain", 
+        "EQ_LO", 
         "Low Gain", 
-        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 
+        juce::NormalisableRange<float>(-20.0f, 20.0f, 0.1f), 
         0.0f));
         
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "EQ_MidGain", 
-        "Mid Gain", 
-        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 
+        "EQ_LO_MID", 
+        "Lo-Mid Gain", 
+        juce::NormalisableRange<float>(-20.0f, 20.0f, 0.1f), 
         0.0f));
         
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "EQ_HighGain", 
+        "EQ_LO_MID_FREQ", 
+        "Lo-Mid Freq", 
+        juce::NormalisableRange<float>(20.0f, 10000.0f, 1.0f, 0.3f), 
+        800.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "EQ_LO_MID_Q", 
+        "Lo-Mid Q", 
+        0, 5, 
+        1));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_HI_MID", 
+        "Hi-Mid Gain", 
+        juce::NormalisableRange<float>(-20.0f, 20.0f, 0.1f), 
+        0.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_HI_MID_FREQ", 
+        "Hi-Mid Freq", 
+        juce::NormalisableRange<float>(20.0f, 10000.0f, 1.0f, 0.3f), 
+        3150.0f));
+        
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "EQ_HI_MID_Q", 
+        "Hi-Mid Q", 
+        0, 5, 
+        1));
+        
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "EQ_HIGH", 
         "High Gain", 
-        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 
+        juce::NormalisableRange<float>(-20.0f, 20.0f, 0.1f), 
         0.0f));
         
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "EQ_LowFreq", 
-        "Low Freq", 
-        juce::NormalisableRange<float>(20.0f, 500.0f, 1.0f, 0.3f), 
-        250.0f));
-        
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "EQ_MidFreq", 
-        "Mid Freq", 
-        juce::NormalisableRange<float>(200.0f, 5000.0f, 1.0f, 0.3f), 
-        1000.0f));
-        
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "EQ_HighFreq", 
-        "High Freq", 
-        juce::NormalisableRange<float>(2000.0f, 20000.0f, 1.0f, 0.3f), 
-        5000.0f));
-        
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "EQ_MidQ", 
-        "Mid Q", 
-        juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 
-        1.0f));
-    
+        "EQ_LEVEL", 
+        "Level", 
+        juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 
+        50.0f));
+
     // Add parameters for VocalDistortionEffect
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         "VocalDist_Drive", 
