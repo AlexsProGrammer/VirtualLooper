@@ -604,6 +604,81 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 120.0f, 1.0f), 
         50.0f, "%"));
 
+    // Add parameters for PanningDelayEffect
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "PanningDelayTime", 
+        "Panning Delay Time", 
+        juce::NormalisableRange<float>(1.0f, 2000.0f, 1.0f), 
+        200.0f, "ms"));
+
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "PanningDelayFeedback", 
+        "Panning Delay Feedback", 
+        1, 16, 
+        4, "repeats"));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "PanningDelayDirectLevel", 
+        "Panning Delay Direct Level", 
+        juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 
+        100.0f, "%"));
+
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "PanningDelayLowCutFreq", 
+        "Panning Delay Low Cut Frequency", 
+        juce::StringArray {"FLAT", "20Hz", "40Hz", "80Hz", "160Hz", "320Hz", "640Hz", "1.25kHz", "2.5kHz", "5kHz", "10kHz", "12.5kHz"}, 
+        0)); // Default to FLAT
+
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "PanningDelayHighCutFreq", 
+        "Panning Delay High Cut Frequency", 
+        juce::StringArray {"FLAT", "20Hz", "40Hz", "80Hz", "160Hz", "320Hz", "640Hz", "1.25kHz", "2.5kHz", "5kHz", "10kHz", "12.5kHz"}, 
+        0)); // Default to FLAT
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "PanningDelayEffectLevel", 
+        "Panning Delay Effect Level", 
+        juce::NormalisableRange<float>(0.0f, 120.0f, 1.0f), 
+        100.0f, "%"));
+
+    // Add Chorus Effect parameters
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "ChorusRate", 
+        "Chorus Rate", 
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.01f), 
+        50.0f, "%"));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "ChorusDepth", 
+        "Chorus Depth", 
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.01f), 
+        50.0f, "%"));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "ChorusDirectLevel", 
+        "Chorus Direct Level", 
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.01f), 
+        100.0f, "%"));
+    
+    // Create frequency choice strings for low and high cut filters (reuse the same array)
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "ChorusLowCutFreq", 
+        "Chorus Low Cut Frequency", 
+        cutFrequencies, 
+        0)); // Default to FLAT
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "ChorusHighCutFreq", 
+        "Chorus High Cut Frequency", 
+        cutFrequencies, 
+        0)); // Default to FLAT
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "ChorusEffectLevel", 
+        "Chorus Effect Level", 
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.01f), 
+        50.0f, "%"));
+
     return layout;
 }
 

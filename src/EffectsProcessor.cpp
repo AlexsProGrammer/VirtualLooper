@@ -28,6 +28,8 @@
 #include "Effects/Input/TremoloEffect.h"    // Add this line
 #include "Effects/Input/SlicerEffect.h"     // Add this line
 #include "Effects/Input/DelayEffect.h"      // Add this line
+#include "Effects/Input/PanningDelayEffect.h" // Add this line
+#include "Effects/Input/ChorusEffect.h" // Add this line
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
 
@@ -73,6 +75,8 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["Slicer"] = false; // Add this line
     effectEnabled["Delay"] = false; // Add this line
     effectEnabled["VCoder"] = false;
+    effectEnabled["PanningDelay"] = false; // Add this line
+    effectEnabled["Chorus"] = false; // Add this line
 
     effectEnabled["BeatRepeat"] = false;
     
@@ -204,6 +208,24 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         delayEffect = nullptr;
     }
     
+    // Add PanningDelay effect creation
+    try {
+        panningDelayEffect = std::make_unique<VirtualLoopStationEffects::PanningDelayEffect>(apvts);
+        juce::Logger::writeToLog("PanningDelay effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating PanningDelay effect: " + juce::String(e.what()));
+        panningDelayEffect = nullptr;
+    }
+    
+    // Create Chorus effect
+    try {
+        chorusEffect = std::make_unique<VirtualLoopStationEffects::ChorusEffect>(apvts);
+        juce::Logger::writeToLog("Chorus effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Chorus effect: " + juce::String(e.what()));
+        chorusEffect = nullptr;
+    }
+    
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
@@ -271,6 +293,12 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (delayEffect != nullptr) // Add this block
         delayEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (panningDelayEffect != nullptr) // Add this block
+        panningDelayEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (chorusEffect != nullptr)
+        chorusEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -358,6 +386,16 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     else if (effectEnabled["Delay"])
         juce::Logger::writeToLog("WARNING: Delay effect enabled but pointer is null");
     
+    if (effectEnabled["PanningDelay"] && panningDelayEffect != nullptr) // Add this block
+        panningDelayEffect->processBlock(buffer);
+    else if (effectEnabled["PanningDelay"])
+        juce::Logger::writeToLog("WARNING: PanningDelay effect enabled but pointer is null");
+    
+    if (effectEnabled["Chorus"] && chorusEffect != nullptr)
+        chorusEffect->processBlock(buffer);
+    else if (effectEnabled["Chorus"])
+        juce::Logger::writeToLog("WARNING: Chorus effect enabled but pointer is null");
+    
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
     else if (effectEnabled["VCoder"])
@@ -417,6 +455,12 @@ void EffectsProcessor::releaseResources()
     if (delayEffect != nullptr) // Add this block
         delayEffect->reset();
         
+    if (panningDelayEffect != nullptr) // Add this block
+        panningDelayEffect->reset();
+        
+    if (chorusEffect != nullptr)
+        chorusEffect->reset();
+    
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
         
@@ -538,6 +582,14 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         delayEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "PanningDelay" && panningDelayEffect != nullptr) // Add this block
+    {
+        panningDelayEffect->setParameterValue(paramIndex, value);
+    }
+    else if (effectName == "Chorus" && chorusEffect != nullptr)
+    {
+        chorusEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -613,6 +665,14 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Delay" && delayEffect != nullptr) // Add this block
     {
         return delayEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "PanningDelay" && panningDelayEffect != nullptr) // Add this block
+    {
+        return panningDelayEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Chorus" && chorusEffect != nullptr)
+    {
+        return chorusEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {

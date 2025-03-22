@@ -62,6 +62,8 @@ target_sources(JUCELoopStation PRIVATE
     Effects/Extra/PhaseVocoderPitchShifter.cpp
 
     Effects/Input/DelayEffect.cpp
+    Effects/Input/PanningDelayEffect.cpp
+    Effects/Input/ChorusEffect.cpp
 )
 
 # Add include directories

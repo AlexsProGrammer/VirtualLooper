@@ -39,6 +39,8 @@ namespace VirtualLoopStationEffects
     class TremoloEffect; // Add this line
     class SlicerEffect; // Add this line
     class DelayEffect; // Add this line
+    class PanningDelayEffect;  // Add this line
+    class ChorusEffect; // Add this line
     // class VCoderEffect;
 }
 
@@ -123,6 +125,8 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::SlicerEffect> slicerEffect; // Add this line
     std::unique_ptr<VirtualLoopStationEffects::TremoloEffect> tremoloEffect; // Add this line
     std::unique_ptr<VirtualLoopStationEffects::DelayEffect> delayEffect; // Add this line
+    std::unique_ptr<VirtualLoopStationEffects::PanningDelayEffect> panningDelayEffect; // Add this line
+    std::unique_ptr<VirtualLoopStationEffects::ChorusEffect> chorusEffect; // Add this line
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;

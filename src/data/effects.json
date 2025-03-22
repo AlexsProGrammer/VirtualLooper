@@ -1,162 +1,99 @@
 {
   "input_effects": [
     {
-      "name": "GranDelay",
-      "description": "Granular delay effect with filter",
+      "name": "Granular Delay",
+      "description": "Repeats short portions of the input sound, giving it a buzzy character or producing the effect of playing a roll. This effect emulates the granular delay found in the RC-505 Loop Station, known for its unique textural and rhythmic capabilities.",
       "parameters": [
         {
-          "label": "Delay Time",
-          "parameterID": "GranDelay_DelayTime",
-          "type": "float",
+          "label": "Time",
+          "parameterID": "GranularDelayTime",
+          "type": "int",
           "range": {
-            "min": 0.01,
-            "max": 2.0,
-            "step": 0.01
+            "min": 0,
+            "max": 100,
+            "step": 1
           },
-          "default": 0.3,
-          "unit": "s"
-        },
-        {
-          "label": "Grain Size",
-          "parameterID": "GranDelay_GrainSize",
-          "type": "float",
-          "range": {
-            "min": 0.001,
-            "max": 0.1,
-            "step": 0.001
-          },
-          "default": 0.02,
-          "unit": "s"
-        },
-        {
-          "label": "Grain Density",
-          "parameterID": "GranDelay_GrainDensity",
-          "type": "float",
-          "range": {
-            "min": 0.1,
-            "max": 10.0,
-            "step": 0.1
-          },
-          "default": 2.0,
-          "unit": "Hz"
+          "unit": "",
+          "default": 50,
+          "description": "Sets the spacing or interval between the start of each grain repetition. Lower values result in faster, more frequent repetitions, creating a denser, roll-like effect. Higher values increase the spacing, leading to more distinct, spaced-out grains and a less dense texture. This parameter effectively controls the rhythm and density of the granular delay.",
+          "main": true
         },
         {
           "label": "Feedback",
-          "parameterID": "GranDelay_Feedback",
-          "type": "float",
+          "parameterID": "GranularDelayFeedback",
+          "type": "int",
           "range": {
-            "min": 0.0,
-            "max": 0.95,
-            "step": 0.01
+            "min": 0,
+            "max": 100,
+            "step": 1
           },
-          "default": 0.3
+          "unit": "",
+          "default": 70,
+          "description": "Determines the length or duration of each individual grain that is repeated.  Higher values result in longer grains, which can create a smoother, more sustained repetition or a more pronounced 'roll' effect if the time parameter is also low. Lower values produce shorter grains, leading to a more choppy, percussive, and 'buzzy' texture. This parameter influences the sonic character of the grains themselves and contributes to the overall texture of the effect.",
+          "main": false
         },
         {
-          "label": "Filter Type",
-          "parameterID": "GranDelay_FilterType",
-          "type": "enum",
-          "values": [
-            "LowPass",
-            "HighPass",
-            "BandPass",
-            "Notch"
-          ],
-          "default": "LowPass"
-        },
-        {
-          "label": "Filter Cutoff",
-          "parameterID": "GranDelay_FilterCutoff",
-          "type": "float",
-          "range": {
-            "min": 20.0,
-            "max": 20000.0,
-            "step": 1.0
-          },
-          "default": 2000.0,
-          "unit": "Hz"
-        },
-        {
-          "label": "Filter Resonance",
-          "parameterID": "GranDelay_FilterResonance",
-          "type": "float",
-          "range": {
-            "min": 0.1,
-            "max": 5.0,
-            "step": 0.1
-          },
-          "default": 1.0,
-          "unit": "Q"
-        },
-        {
-          "label": "Dry/Wet",
-          "parameterID": "GranDelay_DryWet",
+          "label": "E.Level",
+          "parameterID": "GranularDelayEffectLevel",
           "type": "float",
           "range": {
             "min": 0.0,
             "max": 1.0,
             "step": 0.01
           },
-          "default": 0.0,
-          "main": true
+          "unit": "",
+          "default": 0.5,
+          "description": "Controls the output volume or mix level of the granular delay effect. At 0, no effect signal is heard (dry signal only). At 1, only the effect signal is heard (wet signal only). Values in between blend the original input signal with the granular delay effect, allowing you to adjust the intensity of the effect within the overall mix. This is essentially a dry/wet control for the granular delay.",
+          "main": false
         }
       ]
     },
     {
       "name": "LoFi",
-      "description": "Degrades audio quality by reducing bit depth, sample rate, and adding noise.",
+      "description": "Intentionally degrades the sound to create a distinctive lo-fidelity character, reminiscent of vintage samplers and lo-fi recordings. This effect introduces bit depth reduction and sample rate reduction, along with a balance control to blend the degraded signal with the original.",
       "parameters": [
         {
           "label": "Bit Depth",
-          "parameterID": "LoFiBitDepth",
+          "parameterID": "BitDepth",
+          "type": "enum",
+          "values": [
+            "OFF",
+            "8",
+            "3",
+            "1"
+          ],
+          "unit": "bits",
+          "default": "OFF",
+          "description": "Sets the bit depth of the processed audio. Lower bit depths introduce more quantization noise and distortion, resulting in a crunchy, lo-fi sound. 'OFF' disables bit depth reduction, preserving the original bit depth."
+        },
+        {
+          "label": "Sample Rate",
+          "parameterID": "SampleRate",
+          "type": "enum",
+          "values": [
+            "OFF",
+            "1/2",
+            "1/4",
+            "1/8",
+            "1/16",
+            "1/32"
+          ],
+          "unit": "fraction of original",
+          "default": "OFF",
+          "description": "Reduces the sample rate of the processed audio. Lower sample rates reduce the high-frequency content and can introduce aliasing, contributing to a lo-fi, muffled, or gritty sound. 'OFF' disables sample rate reduction, maintaining the original sample rate."
+        },
+        {
+          "label": "Balance",
+          "parameterID": "Balance",
           "type": "int",
           "range": {
-            "min": 1,
-            "max": 16,
+            "min": 0,
+            "max": 100,
             "step": 1
           },
-          "unit": "bits",
-          "default": 8,
-          "description": "Target bit depth for quantization.",
-          "main": false
-        },
-        {
-          "label": "Sample Rate Reduction",
-          "parameterID": "LoFiSampleRateReduction",
-          "type": "float",
-          "range": {
-            "min": 0.1,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "factor",
-          "default": 1.0,
-          "description": "Factor to reduce the sample rate (1=no reduction)."
-        },
-        {
-          "label": "Noise Level",
-          "parameterID": "LoFiNoiseLevel",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.0,
-          "description": "Amount of added static noise."
-        },
-        {
-          "label": "Dry/Wet",
-          "parameterID": "LoFiDryWet",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and LoFi processed signal.",
+          "unit": "%",
+          "default": 50,
+          "description": "Adjusts the balance between the original (direct) sound and the processed (effect) sound. 0 is fully direct, 100 is fully effect, and 50 is an equal blend of both.",
           "main": true
         }
       ]
@@ -1407,6 +1344,144 @@
           "unit": "%",
           "default": 50.0,
           "description": "Controls the volume of the processed chorus effect signal. This parameter, combined with 'Direct Level', allows you to balance the wet/dry mix of the chorus.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "Radio",
+      "description": "Simulates the lo-fi, compressed sound of a radio broadcast. This effect adds blurring and reduces the dynamic range, creating a vintage radio voice effect. Use it to give vocals, instruments, or loops a retro, nostalgic feel, reminiscent of old radio transmissions or walkie-talkies.",
+      "parameters": [
+        {
+          "label": "LO-FI",
+          "parameterID": "RadioLoFi",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 10,
+            "step": 1
+          },
+          "unit": "",
+          "default": 5,
+          "description": "Sets the amount of blurring applied to the signal. Higher values increase the blurring effect, reducing clarity and simulating a more distant or low-quality radio signal. This parameter primarily controls a low-pass filter cutoff frequency, with 1 being the least blurred (highest cutoff) and 10 being the most blurred (lowest cutoff).",
+          "main": true
+        },
+        {
+          "label": "LEVEL",
+          "parameterID": "RadioLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Sets the output volume of the radio effect. This controls the overall level of the processed signal, allowing you to balance the effect with the dry signal or other elements in your mix. 0 is silence, and 1 is the maximum volume. This is a post-effect gain control."
+        }
+      ]
+    },
+    {
+      "name": "ElectricEffect",
+      "description": "Creates a 'mechanical' voice effect by adjusting the pitch in steps, mimicking the RC-505 Electric effect. This effect introduces stepped pitch changes, formant manipulation for gender-like voice alteration, and adjustable speed and stability for the pitch modulation. It can operate chromatically or within a specified musical key.",
+      "parameters": [
+        {
+          "label": "Shift",
+          "parameterID": "ElectricShift",
+          "type": "int",
+          "range": {
+            "min": -12,
+            "max": 12,
+            "step": 1
+          },
+          "unit": "semitones",
+          "default": 0,
+          "description": "Sets the base pitch shift amount in semitones. Positive values raise the pitch, negative values lower it. This is the general transposition around which the stepped effect is built.",
+          "main": true
+        },
+        {
+          "label": "Formant",
+          "parameterID": "ElectricFormant",
+          "type": "int",
+          "range": {
+            "min": -50,
+            "max": 50,
+            "step": 1
+          },
+          "unit": "",
+          "default": 0,
+          "description": "Adjusts the formant frequencies. Negative values give the voice a more masculine character by lowering formants, while positive values make it more feminine by raising formants. This parameter alters the vocal timbre independently of pitch.",
+          "main": false
+        },
+        {
+          "label": "Speed",
+          "parameterID": "ElectricSpeed",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "unit": "",
+          "default": 5.0,
+          "description": "Controls the rate at which the pitch changes occur. Higher values mean faster, more frequent pitch steps, creating a more rapidly changing 'mechanical' sound. Lower values result in slower, more gradual pitch steps.",
+          "main": true
+        },
+        {
+          "label": "Stability",
+          "parameterID": "ElectricStability",
+          "type": "float",
+          "range": {
+            "min": -10.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Adjusts the stability of the pitch changes. Larger positive values make the pitch steps more defined and 'stable' in terms of step size consistency and rhythm. Negative values can introduce more randomness or less predictable pitch fluctuations, making the effect sound less rigid.",
+          "main": false
+        },
+        {
+          "label": "Scale",
+          "parameterID": "ElectricScale",
+          "type": "enum",
+          "values": [
+            "Chromatic",
+            "Key"
+          ],
+          "unit": "",
+          "default": "Chromatic",
+          "description": "Determines the scale to which the pitch is adjusted. 'Chromatic' means pitch steps are in semitones across the chromatic scale. 'Key' restricts the pitch steps to notes within the selected musical key.",
+          "main": true
+        },
+        {
+          "label": "Key",
+          "parameterID": "ElectricKey",
+          "type": "enum",
+          "values": [
+            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+          ],
+          "unit": "",
+          "default": "C",
+          "description": "Sets the musical key when 'Scale' is set to 'Key'. Pitch adjustments will be constrained to the notes within this key's scale (major scale assumed).",
+          "main": false,
+          "visibilityDependency": {
+            "parameterID": "ElectricScale",
+            "value": "Key"
+          }
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "ElectricDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Controls the blend between the original (dry) signal and the processed (wet) 'Electric' effect signal. 0.0 is fully dry (no effect), 1.0 is fully wet (only effect).",
           "main": true
         }
       ]

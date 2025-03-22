@@ -1,133 +1,90 @@
-#include <juce_audio_processors/juce_audio_processors.h>
+#pragma once
+
+#include <JuceHeader.h>
+#include "../BaseEffect.h"
 
 namespace VirtualLoopStationEffects
 {
 
 /**
  * @brief Panning Delay Effect.
- * Stereo delay with panning between channels.
+ * Creates a stereo delay effect with panning between left and right channels for each delay tap.
  *
  * @parameters
- * - BaseDelayTime: Base delay time in seconds (0.01s - 1s).
- * - PanAmount: Panning amount (0 - 1, 0 = no pan, 1 = full pan).
- * - Feedback: Delay feedback (0 - 1).
- * - DryWet: Dry/Wet mix (0 - 1).
+ * - Time: Base delay time (1.0ms - 2000.0ms).
+ * - Feedback: Number of delay repeats (1-16).
+ * - DirectLevel: Volume of the original signal (0-100%).
+ * - LowCutFreq: Low cut filter frequency (FLAT, 20Hz-12.5kHz).
+ * - HighCutFreq: High cut filter frequency (FLAT, 20Hz-12.5kHz).
+ * - EffectLevel: Volume of the delayed signal (0-120%).
  *
  * @usage
- * Creates a stereo delay effect with delay repeats panning across the stereo field.
+ * Adds spatial interest and rhythmic movement to sound by panning delay repeats.
  */
-class PanningDelayEffect  : public juce::AudioProcessorValueTreeState::Listener
+class PanningDelayEffect : public BaseEffect
 {
 public:
-    PanningDelayEffect (juce::AudioProcessorValueTreeState& apvts);
+    PanningDelayEffect(juce::AudioProcessorValueTreeState& apvts);
     ~PanningDelayEffect() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels) override;
-    void processBlock (juce::AudioBuffer<float>& buffer) override;
+    void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
+    void processBlock(juce::AudioBuffer<float>& buffer) override;
     void reset() override;
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
 
-    struct ParameterIDs
-    {
-        static juce::String BaseDelayTime;
-        static juce::String PanAmount;
-        static juce::String Feedback;
-        static juce::String DryWet;
-    };
+    void setParameterValue(int paramIndex, float normalizedValue) override;
+    float getParameterValue(int paramIndex) const override;
 
 private:
-    void parameterChanged (const juce::String& parameterID, float newValue) override;
+    void updateLocalValues();
+    void updateFilterCoefficients();
+    
+    // Parameter pointers
+    std::atomic<float>* delayTimeParam = nullptr;
+    std::atomic<float>* feedbackParam = nullptr;
+    std::atomic<float>* directLevelParam = nullptr;
+    std::atomic<float>* lowCutFreqParam = nullptr;
+    std::atomic<float>* highCutFreqParam = nullptr;
+    std::atomic<float>* effectLevelParam = nullptr;
 
-    std::unique_ptr<juce::dsp::DelayLine<float>> leftDelayLine, rightDelayLine;
+    // Delay lines for stereo channels
+    std::unique_ptr<juce::dsp::DelayLine<float>> leftDelay;
+    std::unique_ptr<juce::dsp::DelayLine<float>> rightDelay;
+
+    // Filters for low and high cut
+    juce::dsp::StateVariableTPTFilter<float> lowCutFilterLeft;
+    juce::dsp::StateVariableTPTFilter<float> lowCutFilterRight;
+    juce::dsp::StateVariableTPTFilter<float> highCutFilterLeft;
+    juce::dsp::StateVariableTPTFilter<float> highCutFilterRight;
+
+    // Parameter values
     double sampleRate = 44100.0;
     int numChannels = 2;
-
-    float baseDelayTimeSecValue = 0.1f;
-    float panAmountValue = 0.5f;
-    float feedbackValue = 0.5f;
-    float dryWetMixValue = 0.5f;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAKS (PanningDelayEffect)
-};
-
-//==============================================================================
-// Parameter IDs - Initialize static members
-juce::String PanningDelayEffect::ParameterIDs::BaseDelayTime = "PanningDelayBaseTime";
-juce::String PanningDelayEffect::ParameterIDs::PanAmount     = "PanningDelayPanAmount";
-juce::String PanningDelayEffect::ParameterIDs::Feedback      = "PanningDelayFeedback";
-juce::String PanningDelayEffect::ParameterIDs::DryWet        = "PanningDelayDryWet";
-
-
-//==============================================================================
-PanningDelayEffect::PanningDelayEffect (juce::AudioProcessorValueTreeState& apvts)
-    : leftDelayLine (std::make_unique<juce::dsp::DelayLine<float>>())
-    , rightDelayLine (std::make_unique<juce::dsp::DelayLine<float>>())
-{
-    apvts.addParameterListener (ParameterIDs::BaseDelayTime, this);
-    apvts.addParameterListener (ParameterIDs::PanAmount    , this);
-    apvts.addParameterListener (ParameterIDs::Feedback     , this);
-    apvts.addParameterListener (ParameterIDs::DryWet       , this);
-
-    baseDelayTimeSecValue = *apvts.getRawParameterValue(ParameterIDs::BaseDelayTime);
-    panAmountValue      = *apvts.getRawParameterValue(ParameterIDs::PanAmount);
-    feedbackValue       = *apvts.getRawParameterValue(ParameterIDs::Feedback);
-    dryWetMixValue        = *apvts.getRawParameterValue(ParameterIDs::DryWet);
-}
-
-void PanningDelayEffect::prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels)
-{
-    this->sampleRate = sampleRate;
-    this->numChannels = numChannels;
-    leftDelayLine->setMaximumDelayInSamples (static_cast<int> (1.0 * sampleRate)); // Max 1s delay
-    rightDelayLine->setMaximumDelayInSamples (static_cast<int> (1.0 * sampleRate));
-    leftDelayLine->prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) numChannels });
-    rightDelayLine->prepare ({ sampleRate, (juce::uint32) samplesPerBlock, (juce::uint32) numChannels });
-    reset();
-}
-
-void PanningDelayEffect::processBlock (juce::AudioBuffer<float>& buffer)
-{
-    float delayDifferenceSec = baseDelayTimeSecValue * panAmountValue * 0.5f;
-    float leftDelayTimeSec = juce::jmax(0.01f, baseDelayTimeSecValue - delayDifferenceSec);
-    float rightDelayTimeSec = juce::jmax(0.01f, baseDelayTimeSecValue + delayDifferenceSec);
-
-    leftDelayLine->setDelay (leftDelayTimeSec * sampleRate);
-    rightDelayLine->setDelay (rightDelayTimeSec * sampleRate);
-
-    for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+    
+    float delayTimeMs = 200.0f;
+    int numRepeats = 4;
+    float directLevel = 1.0f;
+    float effectLevel = 1.0f;
+    juce::String lowCutFreqString = "FLAT";
+    juce::String highCutFreqString = "FLAT";
+    
+    // Internal variables
+    int delayTimeSamples = 0;
+    int currentRepeat = 0;
+    int delayBufferLength = 0;
+    
+    enum FilterType
     {
-        float leftInputSample = buffer.getSample(0, sample); // Assuming stereo
-        float rightInputSample = buffer.getSample(1, sample);
+        flat,
+        frequency
+    };
 
-        float leftDelayedSample = leftDelayLine->popSample(0);
-        float rightDelayedSample = rightDelayLine->popSample(1);
+    FilterType lowCutFilterType = flat;
+    FilterType highCutFilterType = flat;
+    
+    float getCutoffFrequencyFromString(const juce::String& frequencyString);
 
-        float leftDelayOutput = leftDelayedSample;
-        float rightDelayOutput = rightDelayedSample;
-
-        leftDelayLine->pushSample (0, leftInputSample + leftDelayedSample * feedbackValue);
-        rightDelayLine->pushSample (1, rightInputSample + rightDelayedSample * feedbackValue);
-
-        buffer.setSample(0, sample, leftInputSample * (1.0f - dryWetMixValue) + leftDelayOutput * dryWetMixValue);
-        buffer.setSample(1, sample, rightInputSample * (1.0f - dryWetMixValue) + rightDelayOutput * dryWetMixValue);
-    }
-}
-
-void PanningDelayEffect::reset()
-{
-    leftDelayLine->reset();
-    rightDelayLine->reset();
-}
-
-void PanningDelayEffect::parameterChanged (const juce::String& parameterID, float newValue)
-{
-    if (parameterID == ParameterIDs::BaseDelayTime)
-        baseDelayTimeSecValue = newValue;
-    else if (parameterID == ParameterIDs::PanAmount)
-        panAmountValue = newValue;
-    else if (parameterID == ParameterIDs::Feedback)
-        feedbackValue = newValue;
-    else if (parameterID == ParameterIDs::DryWet)
-        dryWetMixValue = newValue;
-}
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PanningDelayEffect)
+};
 
 } // namespace VirtualLoopStationEffects
