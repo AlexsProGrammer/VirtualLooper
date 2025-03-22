@@ -26,6 +26,7 @@
 #include "Effects/Input/DistortionEffect.h" // Add this line
 #include "Effects/Input/PitchBendEffect.h"  // Add this line
 #include "Effects/Input/TremoloEffect.h"    // Add this line
+#include "Effects/Input/SlicerEffect.h"     // Add this line
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
 
@@ -68,6 +69,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["Transpose"] = false;
     effectEnabled["PitchBend"] = false;
     effectEnabled["Tremolo"] = false; // Add this line
+    effectEnabled["Slicer"] = false; // Add this line
     effectEnabled["VCoder"] = false;
 
     effectEnabled["BeatRepeat"] = false;
@@ -182,6 +184,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         tremoloEffect = nullptr;
     }
     
+    // Add Slicer effect creation
+    try {
+        slicerEffect = std::make_unique<VirtualLoopStationEffects::SlicerEffect>(apvts);
+        juce::Logger::writeToLog("Slicer effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Slicer effect: " + juce::String(e.what()));
+        slicerEffect = nullptr;
+    }
+    
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
@@ -243,6 +254,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (tremoloEffect != nullptr)
         tremoloEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (slicerEffect != nullptr)
+        slicerEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -320,6 +334,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     else if (effectEnabled["Tremolo"])
         juce::Logger::writeToLog("WARNING: Tremolo effect enabled but pointer is null");
     
+    if (effectEnabled["Slicer"] && slicerEffect != nullptr)
+        slicerEffect->processBlock(buffer);
+    else if (effectEnabled["Slicer"])
+        juce::Logger::writeToLog("WARNING: Slicer effect enabled but pointer is null");
+    
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
     else if (effectEnabled["VCoder"])
@@ -372,6 +391,9 @@ void EffectsProcessor::releaseResources()
         
     if (tremoloEffect != nullptr)
         tremoloEffect->reset();
+        
+    if (slicerEffect != nullptr)
+        slicerEffect->reset();
         
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -486,6 +508,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         tremoloEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Slicer" && slicerEffect != nullptr)
+    {
+        slicerEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -553,6 +579,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Tremolo" && tremoloEffect != nullptr)
     {
         return tremoloEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Slicer" && slicerEffect != nullptr)
+    {
+        return slicerEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {

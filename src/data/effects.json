@@ -1165,160 +1165,248 @@
       ]
     },
     {
-      "name": "Panning Delay",
-      "description": "Stereo delay with panning effect between channels.",
+      "name": "PanningDelay",
+      "description": "Creates a stereo delay effect with panning between left and right channels for each delay tap. This effect rhythmically shifts the delayed signal across the stereo field, adding spatial interest and movement to the sound. Inspired by the RC-505's Panning Delay, it aims for a distinct, rhythmic panning effect.",
       "parameters": [
         {
-          "label": "Base Delay Time",
-          "parameterID": "PanningDelayBaseTime",
+          "label": "Time",
+          "parameterID": "PanningDelayTime",
           "type": "float",
           "range": {
-            "min": 0.01,
-            "max": 1.0,
-            "step": 0.01
+            "min": 1.0,
+            "max": 2000.0,
+            "step": 1.0
           },
-          "unit": "s",
-          "default": 0.1,
-          "description": "Base delay time for both channels.",
+          "unit": "ms",
+          "default": 200.0,
+          "description": "Sets the base delay time in milliseconds. This value determines the duration between delay taps. Can be synced to tempo (using note values like ♩, ♫).",
           "main": false
-        },
-        {
-          "label": "Pan Amount",
-          "parameterID": "PanningDelayPanAmount",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.5,
-          "description": "Amount of panning difference between channels."
         },
         {
           "label": "Feedback",
           "parameterID": "PanningDelayFeedback",
-          "type": "float",
+          "type": "int",
           "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
+            "min": 1,
+            "max": 16,
+            "step": 1
           },
-          "unit": "",
-          "default": 0.2,
-          "description": "Delay feedback amount."
+          "unit": "repeats",
+          "default": 4,
+          "description": "Determines the number of delay repeats. Higher values create longer and more pronounced delay tails.",
+          "main": false
         },
         {
-          "label": "Dry/Wet",
-          "parameterID": "PanningDelayDryWet",
+          "label": "Direct Level",
+          "parameterID": "PanningDelayDirectLevel",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
+            "max": 100.0,
+            "step": 1.0
           },
+          "unit": "%",
+          "default": 100.0,
+          "description": "Controls the volume of the original, unprocessed (dry) signal. At 100%, only the dry signal is fully present in terms of its original level before any potential gain staging within the effect.",
+          "main": false
+        },
+        {
+          "label": "Low Cut",
+          "parameterID": "PanningDelayLowCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20Hz",
+            "40Hz",
+            "80Hz",
+            "160Hz",
+            "320Hz",
+            "640Hz",
+            "1.25kHz",
+            "2.5kHz",
+            "5kHz",
+            "10kHz",
+            "12.5kHz"
+          ],
           "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and panning delay.",
+          "default": "FLAT",
+          "description": "Sets the frequency at which the low cut filter begins to take effect on the delayed signal. 'FLAT' disables the low cut filter, passing all frequencies. Lower frequency values attenuate the low-end frequencies of the delay repeats, useful for cleaning up muddy delays.",
+          "main": false
+        },
+        {
+          "label": "High Cut",
+          "parameterID": "PanningDelayHighCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20Hz",
+            "40Hz",
+            "80Hz",
+            "160Hz",
+            "320Hz",
+            "640Hz",
+            "1.25kHz",
+            "2.5kHz",
+            "5kHz",
+            "10kHz",
+            "12.5kHz"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the frequency at which the high cut filter begins to take effect on the delayed signal. 'FLAT' disables the high cut filter, passing all frequencies. Higher frequency values attenuate the high-end frequencies of the delay repeats, useful for softening harsh delays.",
+          "main": false
+        },
+        {
+          "label": "Effect Level",
+          "parameterID": "PanningDelayEffectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "unit": "%",
+          "default": 100.0,
+          "description": "Controls the volume of the delayed (wet) signal. This allows you to balance the level of the delay effect against the direct signal. Values above 100% can boost the delay level.",
           "main": true
         }
       ]
     },
     {
       "name": "Chorus",
-      "description": "Creates a rich chorus effect by duplicating and modulating the audio.",
+      "description": "Adds a slightly detuned sound to the original signal to create depth and breadth, emulating the classic chorus effect found in the Boss RC-505 Loop Station.",
       "parameters": [
+        {
+          "label": "Rate",
+          "parameterID": "ChorusRate",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "unit": "%",
+          "default": 50.0,
+          "description": "Sets the rate of the chorus modulation. Higher values increase the speed of the detuning effect."
+        },
         {
           "label": "Depth",
           "parameterID": "ChorusDepth",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 1.0,
+            "max": 100.0,
             "step": 0.01
           },
-          "unit": "",
-          "default": 0.5,
-          "description": "Modulation depth.",
-          "main": false
+          "unit": "%",
+          "default": 50.0,
+          "description": "Sets the depth of the chorus effect. Higher values increase the amount of pitch variation and perceived thickness."
         },
         {
-          "label": "Rate",
-          "parameterID": "ChorusRate",
-          "type": "float",
-          "range": {
-            "min": 0.1,
-            "max": 5.0,
-            "step": 0.1
-          },
-          "unit": "Hz",
-          "default": 1.0,
-          "description": "Modulation rate."
-        },
-        {
-          "label": "Delay Time",
-          "parameterID": "ChorusDelayTime",
-          "type": "float",
-          "range": {
-            "min": 5.0,
-            "max": 30.0,
-            "step": 1.0
-          },
-          "unit": "ms",
-          "default": 15.0,
-          "description": "Base delay time for chorus voices."
-        },
-        {
-          "label": "Feedback",
-          "parameterID": "ChorusFeedback",
+          "label": "Direct Level",
+          "parameterID": "ChorusDirectLevel",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 1.0,
+            "max": 100.0,
             "step": 0.01
           },
+          "unit": "%",
+          "default": 100.0,
+          "description": "Controls the volume of the original, unprocessed (dry) sound. At 100%, only the dry signal is heard in terms of direct level (the wet signal level is controlled by E.LEVEL)."
+        },
+        {
+          "label": "Low Cut",
+          "parameterID": "ChorusLowCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20.0 Hz",
+            "25.0 Hz",
+            "31.5 Hz",
+            "40.0 Hz",
+            "50.0 Hz",
+            "63.0 Hz",
+            "80.0 Hz",
+            "100 Hz",
+            "125 Hz",
+            "160 Hz",
+            "200 Hz",
+            "250 Hz",
+            "315 Hz",
+            "400 Hz",
+            "500 Hz",
+            "630 Hz",
+            "800 Hz",
+            "1.0 kHz",
+            "1.25 kHz",
+            "1.6 kHz",
+            "2.0 kHz",
+            "2.5 kHz",
+            "3.15 kHz",
+            "4.0 kHz",
+            "5.0 kHz",
+            "6.3 kHz",
+            "8.0 kHz",
+            "10.0 kHz",
+            "12.5 kHz"
+          ],
           "unit": "",
-          "default": 0.2,
-          "description": "Chorus feedback amount."
+          "default": "FLAT",
+          "description": "Sets the cutoff frequency for a high-pass filter applied to the chorus effect's output. 'FLAT' disables the low cut filter, allowing all frequencies to pass. Lower frequencies are attenuated as the cutoff frequency increases."
         },
         {
-          "label": "Voices",
-          "parameterID": "ChorusVoices",
-          "type": "int",
-          "range": {
-            "min": 1,
-            "max": 4,
-            "step": 1
-          },
-          "unit": "voices",
-          "default": 2,
-          "description": "Number of chorus voices/stages."
+          "label": "High Cut",
+          "parameterID": "ChorusHighCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20.0 Hz",
+            "25.0 Hz",
+            "31.5 Hz",
+            "40.0 Hz",
+            "50.0 Hz",
+            "63.0 Hz",
+            "80.0 Hz",
+            "100 Hz",
+            "125 Hz",
+            "160 Hz",
+            "200 Hz",
+            "250 Hz",
+            "315 Hz",
+            "400 Hz",
+            "500 Hz",
+            "630 Hz",
+            "800 Hz",
+            "1.0 kHz",
+            "1.25 kHz",
+            "1.6 kHz",
+            "2.0 kHz",
+            "2.5 kHz",
+            "3.15 kHz",
+            "4.0 kHz",
+            "5.0 kHz",
+            "6.3 kHz",
+            "8.0 kHz",
+            "10.0 kHz",
+            "12.5 kHz"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the cutoff frequency for a low-pass filter applied to the chorus effect's output. 'FLAT' disables the high cut filter, allowing all frequencies to pass. Higher frequencies are attenuated as the cutoff frequency decreases."
         },
         {
-          "label": "Stereo Spread",
-          "parameterID": "ChorusStereoSpread",
+          "label": "Effect Level",
+          "parameterID": "ChorusEffectLevel",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 1.0,
+            "max": 100.0,
             "step": 0.01
           },
-          "unit": "",
-          "default": 0.7,
-          "description": "Stereo separation between chorus voices."
-        },
-        {
-          "label": "Dry/Wet",
-          "parameterID": "ChorusDryWet",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and chorus signal.",
+          "unit": "%",
+          "default": 50.0,
+          "description": "Controls the volume of the processed chorus effect signal. This parameter, combined with 'Direct Level', allows you to balance the wet/dry mix of the chorus.",
           "main": true
         }
       ]

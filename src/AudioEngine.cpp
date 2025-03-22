@@ -502,6 +502,38 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
         0.5f));
 
+    // Add Slicer Effect parameters
+    juce::StringArray slicerRateValues = {
+        "4 MEAS", "2 MEAS", "1 MEAS", "1/2", "1/4", "1/8", "1/16", "1/32",
+        "1/3", "1/6", "1/12", "1/24", "1/48", "1/96", "0-100 (ms)"
+    };
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "SlicerRate", "Slicer Rate", slicerRateValues, 4)); // Default to 1/4 note
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "SlicerDuty", "Slicer Duty", 1, 99, 50)); // Range: 1-99%, default: 50%
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "SlicerAttack", "Slicer Attack", 0, 100, 35)); // Range: 0-100%, default: 35%
+    
+    juce::StringArray slicerPatternValues;
+    for (int i = 1; i <= 20; i++) {
+        slicerPatternValues.add("P" + juce::String(i).paddedLeft('0', 2));
+    }
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "SlicerPattern", "Slicer Pattern", slicerPatternValues, 0)); // Default to P01
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "SlicerDepth", "Slicer Depth", 0, 100, 0)); // Range: 0-100%, default: 0%
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "SlicerCompThreshold", "Slicer Comp Threshold", -30, 0, -30)); // Range: -30 to 0 dB, default: -30dB
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "SlicerCompGain", "Slicer Comp Gain", 0, 20, 2)); // Range: 0 to 20 dB, default: 2dB
+
     return layout;
 }
 
