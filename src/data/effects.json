@@ -1026,73 +1026,140 @@
     },
     {
       "name": "Delay",
-      "description": "Classic delay effect with feedback and optional filtering.",
+      "description": "Adds a delayed sound to the direct sound, giving the sound greater depth or creating special effects, similar to the RC-505 Delay effect.",
       "parameters": [
         {
-          "label": "Delay Time",
+          "label": "Time",
           "parameterID": "DelayTime",
           "type": "float",
           "range": {
-            "min": 0.01,
-            "max": 2.0,
-            "step": 0.01
+            "min": 1.0,
+            "max": 2000.0,
+            "step": 1.0
           },
-          "unit": "s",
-          "default": 0.2,
-          "description": "Time between delay repeats.",
-          "main": false
+          "unit": "ms",
+          "default": 200.0,
+          "description": "Sets the delay time in milliseconds. Can also be synced to tempo using beat divisions (not explicitly shown but common in loop stations)."
         },
         {
           "label": "Feedback",
           "parameterID": "DelayFeedback",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 16,
+            "step": 1
+          },
+          "unit": "",
+          "default": 8,
+          "description": "Sets the number of delay repeats. Higher values create longer and more intense delay tails."
+        },
+        {
+          "label": "Direct Level (D.LEVEL)",
+          "parameterID": "DelayDirectLevel",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.2,
-          "description": "Amount of delayed signal fed back."
-        },
-        {
-          "label": "Filter Type",
-          "parameterID": "DelayFilterType",
-          "type": "enum",
-          "values": [
-            "None",
-            "Low-pass",
-            "High-pass"
-          ],
-          "unit": "",
-          "default": "None",
-          "description": "Filter applied to the delayed signal."
-        },
-        {
-          "label": "Filter Cutoff",
-          "parameterID": "DelayFilterCutoff",
-          "type": "float",
-          "range": {
-            "min": 20.0,
-            "max": 20000.0,
+            "max": 100.0,
             "step": 1.0
           },
-          "unit": "Hz",
-          "default": 2000.0,
-          "description": "Cutoff frequency for the delay filter."
+          "unit": "%",
+          "default": 100.0,
+          "description": "Sets the volume of the original, undelayed (direct) sound.  This controls the dry signal level in the effect mix."
         },
         {
-          "label": "Dry/Wet",
-          "parameterID": "DelayDryWet",
+          "label": "Low Cut Frequency",
+          "parameterID": "DelayLowCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20.0 Hz",
+            "25.0 Hz",
+            "31.5 Hz",
+            "40.0 Hz",
+            "50.0 Hz",
+            "63.0 Hz",
+            "80.0 Hz",
+            "100 Hz",
+            "125 Hz",
+            "160 Hz",
+            "200 Hz",
+            "250 Hz",
+            "315 Hz",
+            "400 Hz",
+            "500 Hz",
+            "630 Hz",
+            "800 Hz",
+            "1.0 kHz",
+            "1.25 kHz",
+            "1.6 kHz",
+            "2.0 kHz",
+            "2.5 kHz",
+            "3.15 kHz",
+            "4.0 kHz",
+            "5.0 kHz",
+            "6.3 kHz",
+            "8.0 kHz",
+            "10.0 kHz",
+            "12.5 kHz"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the cutoff frequency for a low-cut filter applied to the delayed signal. When 'FLAT' is selected, the low-cut filter is bypassed, allowing all frequencies to pass. This can be used to clean up muddy low frequencies in the delay repeats."
+        },
+        {
+          "label": "High Cut Frequency",
+          "parameterID": "DelayHighCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20.0 Hz",
+            "25.0 Hz",
+            "31.5 Hz",
+            "40.0 Hz",
+            "50.0 Hz",
+            "63.0 Hz",
+            "80.0 Hz",
+            "100 Hz",
+            "125 Hz",
+            "160 Hz",
+            "200 Hz",
+            "250 Hz",
+            "315 Hz",
+            "400 Hz",
+            "500 Hz",
+            "630 Hz",
+            "800 Hz",
+            "1.0 kHz",
+            "1.25 kHz",
+            "1.6 kHz",
+            "2.0 kHz",
+            "2.5 kHz",
+            "3.15 kHz",
+            "4.0 kHz",
+            "5.0 kHz",
+            "6.3 kHz",
+            "8.0 kHz",
+            "10.0 kHz",
+            "12.5 kHz",
+            "FLAT"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the cutoff frequency for a high-cut filter applied to the delayed signal. When 'FLAT' is selected, the high-cut filter is bypassed, allowing all frequencies to pass. This can be used to tame harsh high frequencies in the delay repeats and create a warmer, more vintage delay sound."
+        },
+        {
+          "label": "Effect Level (E.LEVEL)",
+          "parameterID": "DelayEffectLevel",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
+            "max": 120.0,
+            "step": 1.0
           },
-          "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and delayed signal.",
+          "unit": "%",
+          "default": 50.0,
+          "description": "Sets the volume of the delayed sound. This controls the wet signal level in the effect mix. Note: The range extends to 120%, potentially allowing for a slight boost in the delayed signal volume compared to the direct signal.",
           "main": true
         }
       ]

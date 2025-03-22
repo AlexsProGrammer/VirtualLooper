@@ -36,6 +36,7 @@ namespace VirtualLoopStationEffects
     class SlowGearEffect;
     class TransposeEffect;
     class PitchBendEffect;
+    class TremoloEffect; // Add this line
     // class VCoderEffect;
 }
 
@@ -117,6 +118,7 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::SlowGearEffect> slowGearEffect;
     std::unique_ptr<VirtualLoopStationEffects::TransposeEffect> transposeEffect;
     std::unique_ptr<VirtualLoopStationEffects::PitchBendEffect> pitchBendEffect;
+    std::unique_ptr<VirtualLoopStationEffects::TremoloEffect> tremoloEffect; // Add this line
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;

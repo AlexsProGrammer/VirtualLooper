@@ -475,6 +475,33 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), // range
         0.5f));                    // default value
 
+    // Tremolo Effect parameters
+    // Rate parameter needs special handling as it uses string values
+    juce::StringArray tremoloRateValues;
+    tremoloRateValues.add("4MEAS");
+    tremoloRateValues.add("2MEAS");
+    tremoloRateValues.add("1MEAS");
+    tremoloRateValues.add("DOTTED_QUARTER_NOTE");
+    tremoloRateValues.add("0-100");
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "TremoloRate", 
+        "Tremolo Rate", 
+        tremoloRateValues, 
+        0)); // Default to 4MEAS
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "TremoloDepth", 
+        "Tremolo Depth", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "TremoloWaveform", 
+        "Tremolo Waveform", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+
     return layout;
 }
 

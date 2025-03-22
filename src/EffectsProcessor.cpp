@@ -25,6 +25,7 @@
 #include "Effects/Input/VocalDistortionEffect.h"
 #include "Effects/Input/DistortionEffect.h" // Add this line
 #include "Effects/Input/PitchBendEffect.h"  // Add this line
+#include "Effects/Input/TremoloEffect.h"    // Add this line
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
 
@@ -66,6 +67,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["SlowGear"] = false;
     effectEnabled["Transpose"] = false;
     effectEnabled["PitchBend"] = false;
+    effectEnabled["Tremolo"] = false; // Add this line
     effectEnabled["VCoder"] = false;
 
     effectEnabled["BeatRepeat"] = false;
@@ -171,6 +173,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         pitchBendEffect = nullptr;
     }
     
+    // Add Tremolo effect creation
+    try {
+        tremoloEffect = std::make_unique<VirtualLoopStationEffects::TremoloEffect>(apvts);
+        juce::Logger::writeToLog("Tremolo effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Tremolo effect: " + juce::String(e.what()));
+        tremoloEffect = nullptr;
+    }
+    
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
@@ -229,6 +240,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
 
     if (pitchBendEffect != nullptr)
         pitchBendEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (tremoloEffect != nullptr)
+        tremoloEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -301,6 +315,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     else if (effectEnabled["PitchBend"])
         juce::Logger::writeToLog("WARNING: PitchBend effect enabled but pointer is null");
     
+    if (effectEnabled["Tremolo"] && tremoloEffect != nullptr)
+        tremoloEffect->processBlock(buffer);
+    else if (effectEnabled["Tremolo"])
+        juce::Logger::writeToLog("WARNING: Tremolo effect enabled but pointer is null");
+    
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
     else if (effectEnabled["VCoder"])
@@ -350,6 +369,9 @@ void EffectsProcessor::releaseResources()
 
     if (pitchBendEffect != nullptr)
         pitchBendEffect->reset();
+        
+    if (tremoloEffect != nullptr)
+        tremoloEffect->reset();
         
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -460,6 +482,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         pitchBendEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Tremolo" && tremoloEffect != nullptr)
+    {
+        tremoloEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -523,6 +549,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "PitchBend" && pitchBendEffect != nullptr)
     {
         return pitchBendEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Tremolo" && tremoloEffect != nullptr)
+    {
+        return tremoloEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
