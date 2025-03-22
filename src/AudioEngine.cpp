@@ -121,29 +121,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         0.5f)); // Range: 0-1, default: 0.5
 
     // Parameters for LoFiEffect
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
         "LoFiBitDepth", 
         "Bit Depth", 
-        juce::NormalisableRange<float>(1.0f, 16.0f, 1.0f), 
-        8.0f));
+        juce::StringArray{"OFF", "8", "3", "1"}, 
+        0)); // Default to OFF
     
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "LoFiSampleRateReduction", 
-        "Sample Rate Reduction", 
-        juce::NormalisableRange<float>(0.1f, 1.0f, 0.01f), 
-        1.0f));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "LoFiSampleRate", 
+        "Sample Rate", 
+        juce::StringArray{"OFF", "1/2", "1/4", "1/8", "1/16", "1/32"}, 
+        0)); // Default to OFF
     
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "LoFiNoiseLevel", 
-        "Noise Level", 
-        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
-        0.0f));
-    
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "LoFiDryWet", 
-        "Dry/Wet", 
-        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
-        0.0f));
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "LoFiBalance", 
+        "Balance", 
+        0, 100, 
+        50)); // Range: 0-100, default: 50
 
     // Parameters for ReverbEffect
     layout.add(std::make_unique<juce::AudioParameterFloat>(

@@ -54,7 +54,7 @@
       "parameters": [
         {
           "label": "Bit Depth",
-          "parameterID": "BitDepth",
+          "parameterID": "LoFiBitDepth",
           "type": "enum",
           "values": [
             "OFF",
@@ -68,7 +68,7 @@
         },
         {
           "label": "Sample Rate",
-          "parameterID": "SampleRate",
+          "parameterID": "LoFiSampleRate",
           "type": "enum",
           "values": [
             "OFF",
@@ -84,7 +84,7 @@
         },
         {
           "label": "Balance",
-          "parameterID": "Balance",
+          "parameterID": "LoFiBalance",
           "type": "int",
           "range": {
             "min": 0,
