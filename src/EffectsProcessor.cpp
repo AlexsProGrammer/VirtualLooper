@@ -23,6 +23,7 @@
 #include "Effects/Input/DynamicsEffect.h"
 #include "Effects/Input/EQEffect.h"
 #include "Effects/Input/VocalDistortionEffect.h"
+#include "Effects/Input/PitchBendEffect.h"  // Add this line
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
 
@@ -60,8 +61,9 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["EQ"] = false;
     effectEnabled["VocalDist"] = false;
     effectEnabled["G2B"] = false;
-    effectEnabled["SlowGear"] = false; // Add this line
-    effectEnabled["Transpose"] = false; // Add this line
+    effectEnabled["SlowGear"] = false;
+    effectEnabled["Transpose"] = false;
+    effectEnabled["PitchBend"] = false;
     effectEnabled["VCoder"] = false;
 
     effectEnabled["BeatRepeat"] = false;
@@ -148,6 +150,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         juce::Logger::writeToLog("ERROR creating Transpose effect: " + juce::String(e.what()));
         transposeEffect = nullptr;
     }
+
+    // Add PitchBend effect creation
+    try {
+        pitchBendEffect = std::make_unique<VirtualLoopStationEffects::PitchBendEffect>(apvts);
+        juce::Logger::writeToLog("PitchBend effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating PitchBend effect: " + juce::String(e.what()));
+        pitchBendEffect = nullptr;
+    }
     
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
@@ -201,6 +212,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (transposeEffect != nullptr)
         transposeEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+
+    if (pitchBendEffect != nullptr)
+        pitchBendEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -262,6 +276,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
         transposeEffect->processBlock(buffer);
     else if (effectEnabled["Transpose"])
         juce::Logger::writeToLog("WARNING: Transpose effect enabled but pointer is null");
+
+    if (effectEnabled["PitchBend"] && pitchBendEffect != nullptr)
+        pitchBendEffect->processBlock(buffer);
+    else if (effectEnabled["PitchBend"])
+        juce::Logger::writeToLog("WARNING: PitchBend effect enabled but pointer is null");
     
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
@@ -306,6 +325,9 @@ void EffectsProcessor::releaseResources()
         
     if (transposeEffect != nullptr)
         transposeEffect->reset();
+
+    if (pitchBendEffect != nullptr)
+        pitchBendEffect->reset();
         
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -408,6 +430,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         transposeEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "PitchBend" && pitchBendEffect != nullptr)
+    {
+        pitchBendEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -463,6 +489,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Transpose" && transposeEffect != nullptr)
     {
         return transposeEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "PitchBend" && pitchBendEffect != nullptr)
+    {
+        return pitchBendEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {

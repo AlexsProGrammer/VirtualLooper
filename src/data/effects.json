@@ -442,7 +442,7 @@
             "step": 1
           },
           "unit": "",
-          "default": 2,
+          "default": 1,
           "description": "Specifies the operating mode for the transposition effect. Choose between Mode 1 for a classic RC series sound and Mode 2 for a newer algorithm."
         },
         {
@@ -468,7 +468,7 @@
             "step": 0.01
           },
           "unit": "",
-          "default": 0.0,
+          "default": 1.0,
           "description": "Controls the blend between the original (dry) audio signal and the transposed (wet) audio signal. 0.0 outputs only the original signal, 1.0 outputs only the transposed signal, and values in between mix the two."
         }
       ]
@@ -486,7 +486,7 @@
             "max": 4,
             "step": 1
           },
-          "unit": "octaves",
+          "unit": "oct",
           "default": 0,
           "description": "Sets the amount of pitch shift in octave steps. Values range from -3 octaves down to +4 octaves up. 0 is no pitch shift."
         },
@@ -510,7 +510,7 @@
           "type": "int",
           "range": {
             "min": 1,
-            "max": 2,
+            "max": 4,
             "step": 1
           },
           "unit": "",
@@ -518,7 +518,9 @@
           "description": "Specifies the operating mode for the pitch bend effect, influencing the algorithm used for pitch shifting. Mode 1 emulates the algorithm from the previous RC series (RC-505 style). Mode 2 uses a new algorithm (RC-505mk2 style).",
           "options": [
             {"value": 1, "description": "RC-505 Mode: Emulates the pitch shifting algorithm from the original RC-505. May have a more characteristic, potentially less clean, sound."},
-            {"value": 2, "description": "RC-505mk2 Mode: Uses a newer pitch shifting algorithm, aiming for improved sound quality and potentially different sonic characteristics."}
+            {"value": 2, "description": "Rubberband Library"},
+            {"value": 3, "description": "Overlap Add (OLA)"},
+            {"value": 4, "description": "Phase Vcoder"}
           ]
         },
         {
@@ -531,7 +533,7 @@
             "step": 0.01
           },
           "unit": "",
-          "default": 0.0,
+          "default": 1.0,
           "description": "Controls the blend between the original (dry) signal and the pitch-bent (wet) signal. 0% is fully dry (no effect), 100% is fully wet (only pitch-bent signal).",
           "main": false
         }
@@ -601,233 +603,188 @@
       ]
     },
     {
-      "name": "VCoder",
-      "description": "(Placeholder) Vocoder effect using loop track as modulator. Requires a proper vocoder implementation.",
+      "name": "Dynamics",
+      "description": "Makes the volume more consistent and produces a more evenly balanced low-frequency range. Offers various dynamic processing types to shape the sound, inspired by the BOSS RC-505's Dynamics effect.",
       "parameters": [
         {
-          "label": "Loop Track Select",
-          "parameterID": "VCoderLoopTrackSelect",
+          "label": "Type",
+          "parameterID": "DynamicsType",
           "type": "enum",
-          "values": [
-            "Track 1",
-            "Track 2",
-            "Track 3",
-            "Track 4",
-            "Track 5"
+          "options": [
+            "NATURALCOMP",
+            "MIXERCOMP",
+            "LIVECOMP",
+            "NATURAL LIM",
+            "HARD LIM",
+            "JINGL COMP",
+            "HARD COMP",
+            "SOFT COMP",
+            "CLEAN COMP",
+            "DANCE COMP",
+            "ORCH COMP",
+            "VOCAL COMP",
+            "ACOUSTIC",
+            "ROCK",
+            "BAND",
+            "ORCHESTRA",
+            "LOW BOOST",
+            "BRIGHTEN",
+            "DJS VOICE",
+            "PHONE VOX"
           ],
-          "unit": "",
-          "default": "Track 1",
-          "description": "Select loop track as modulator.",
-          "main": false
+          "default": "NATURALCOMP",
+          "description": "Selects the type of dynamics effect. Each type offers a different flavor of compression and dynamic processing suitable for various audio sources and musical styles. Experiment with different types to find the best setting for your audio material.",
+          "main": true
         },
         {
-          "label": "Bands",
-          "parameterID": "VCoderBands",
+          "label": "Dynamics",
+          "parameterID": "DynamicsAmount",
           "type": "int",
           "range": {
-            "min": 8,
-            "max": 32,
+            "min": -20,
+            "max": 20,
             "step": 1
           },
-          "unit": "bands",
-          "default": 16,
-          "description": "Number of frequency bands for vocoder."
-        },
-        {
-          "label": "Smoothing",
-          "parameterID": "VCoderSmoothing",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
           "unit": "",
-          "default": 0.5,
-          "description": "Smoothing for modulator envelope."
-        },
-        {
-          "label": "Carrier Source",
-          "parameterID": "VCoderCarrierSource",
-          "type": "enum",
-          "values": [
-            "Input",
-            "Noise",
-            "Synth"
-          ],
-          "unit": "",
-          "default": "Input",
-          "description": "Source for the carrier signal."
-        },
-        {
-          "label": "Dry/Wet",
-          "parameterID": "VCoderDryWet",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and vocoded signal.",
+          "default": 0,
+          "description": "Adjusts the amount of dynamics processing applied. Positive values generally increase the intensity of the effect, making the dynamics more pronounced or compressed. Negative values may reduce the effect or alter its character depending on the selected Type. Use this knob to fine-tune the overall dynamic response to your liking.",
           "main": true
-        }
-      ]
-    },
-    {
-      "name": "Dynamics",
-      "description": "Compressor/limiter for dynamic control",
-      "parameters": [
-        {
-          "label": "Threshold",
-          "parameterID": "Dyn_Threshold",
-          "type": "float",
-          "range": {
-            "min": -60.0,
-            "max": 0.0,
-            "step": 0.1
-          },
-          "default": -12.0,
-          "unit": "dB",
-          "main": true
-        },
-        {
-          "label": "Ratio",
-          "parameterID": "Dyn_Ratio",
-          "type": "float",
-          "range": {
-            "min": 1.0,
-            "max": 20.0,
-            "step": 0.1
-          },
-          "default": 4.0
-        },
-        {
-          "label": "Attack",
-          "parameterID": "Dyn_Attack",
-          "type": "float",
-          "range": {
-            "min": 0.1,
-            "max": 100.0,
-            "step": 0.1
-          },
-          "default": 10.0,
-          "unit": "ms"
-        },
-        {
-          "label": "Release",
-          "parameterID": "Dyn_Release",
-          "type": "float",
-          "range": {
-            "min": 10.0,
-            "max": 1000.0,
-            "step": 1.0
-          },
-          "default": 100.0,
-          "unit": "ms"
-        },
-        {
-          "label": "Makeup Gain",
-          "parameterID": "Dyn_Gain",
-          "type": "float",
-          "range": {
-            "min": -12.0,
-            "max": 12.0,
-            "step": 0.1
-          },
-          "default": 0.0,
-          "unit": "dB"
         }
       ]
     },
     {
       "name": "EQ",
-      "description": "3-band equalizer with low shelf, mid peak, and high shelf filters",
+      "description": "Adjusts the tone as an equalizer, similar to the RC-505 Loopstation EQ. This effect allows for precise shaping of the audio spectrum across low, low-mid, high-mid, and high frequency bands.",
       "parameters": [
         {
-          "label": "Low Gain",
-          "parameterID": "EQ_LowGain",
+          "label": "LO",
+          "parameterID": "EQ_LO",
           "type": "float",
           "range": {
-            "min": -24.0,
-            "max": 24.0,
+            "min": -20.0,
+            "max": 20.0,
             "step": 0.1
           },
+          "unit": "dB",
           "default": 0.0,
-          "unit": "dB"
+          "description": "Adjusts the gain of the low frequency range. Emphasizes or attenuates bass frequencies.",
+          "main": false
         },
         {
-          "label": "Mid Gain",
-          "parameterID": "EQ_MidGain",
+          "label": "LO-MID",
+          "parameterID": "EQ_LO_MID",
           "type": "float",
           "range": {
-            "min": -24.0,
-            "max": 24.0,
+            "min": -20.0,
+            "max": 20.0,
             "step": 0.1
           },
+          "unit": "dB",
           "default": 0.0,
-          "unit": "dB"
+          "description": "Adjusts the gain of the low-middle frequency range. Affects the body and warmth of the sound.",
+          "main": false
         },
         {
-          "label": "High Gain",
-          "parameterID": "EQ_HighGain",
+          "label": "LO-MID FREQ",
+          "parameterID": "EQ_LO_MID_FREQ",
           "type": "float",
           "range": {
-            "min": -24.0,
-            "max": 24.0,
-            "step": 0.1
-          },
-          "default": 0.0,
-          "unit": "dB"
-        },
-        {
-          "label": "Low Freq",
-          "parameterID": "EQ_LowFreq",
-          "type": "float",
-          "range": {
-            "min": 50.0,
-            "max": 500.0,
-            "step": 1.0
-          },
-          "default": 250.0,
-          "unit": "Hz",
-          "main": true
-        },
-        {
-          "label": "Mid Freq",
-          "parameterID": "EQ_MidFreq",
-          "type": "float",
-          "range": {
-            "min": 200.0,
-            "max": 5000.0,
-            "step": 1.0
-          },
-          "default": 1000.0,
-          "unit": "Hz"
-        },
-        {
-          "label": "High Freq",
-          "parameterID": "EQ_HighFreq",
-          "type": "float",
-          "range": {
-            "min": 2000.0,
+            "min": 20.0,
             "max": 10000.0,
             "step": 1.0
           },
-          "default": 5000.0,
-          "unit": "Hz"
+          "unit": "Hz",
+          "default": 800.0,
+          "description": "Specifies the center frequency of the low-middle band. This frequency is the focus point for the LO-MID gain adjustment.",
+          "main": false
         },
         {
-          "label": "Mid Q",
-          "parameterID": "EQ_MidQ",
+          "label": "LO-MID Q",
+          "parameterID": "EQ_LO_MID_Q",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 5,
+            "step": 1,
+            "options": [0, 1, 2, 3, 4, 5],
+            "optionLabels": ["0.5", "1", "2", "4", "8", "16"]
+          },
+          "unit": "",
+          "default": 1,
+          "description": "Adjusts the Q factor (bandwidth) of the low-middle band. Higher values narrow the affected frequency area around LO-MID FREQ, creating a more focused adjustment.",
+          "main": false
+        },
+        {
+          "label": "HI-MID",
+          "parameterID": "EQ_HI_MID",
           "type": "float",
           "range": {
-            "min": 0.1,
-            "max": 10.0,
+            "min": -20.0,
+            "max": 20.0,
             "step": 0.1
           },
-          "default": 1.0
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Adjusts the gain of the high-middle frequency range. Controls the clarity and presence of the sound.",
+          "main": false
+        },
+        {
+          "label": "HI-MID FREQ",
+          "parameterID": "EQ_HI_MID_FREQ",
+          "type": "float",
+          "range": {
+            "min": 20.0,
+            "max": 10000.0,
+            "step": 1.0
+          },
+          "unit": "Hz",
+          "default": 3150.0,
+          "description": "Specifies the center frequency of the high-middle band. This frequency is the focus point for the HI-MID gain adjustment.",
+          "main": false
+        },
+        {
+          "label": "HI-MID Q",
+          "parameterID": "EQ_HI_MID_Q",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 5,
+            "step": 1,
+            "options": [0, 1, 2, 3, 4, 5],
+            "optionLabels": ["0.5", "1", "2", "4", "8", "16"]
+          },
+          "unit": "",
+          "default": 1,
+          "description": "Adjusts the Q factor (bandwidth) of the high-middle band. Higher values narrow the affected frequency area around HI-MID FREQ, creating a more focused adjustment.",
+          "main": false
+        },
+        {
+          "label": "HIGH",
+          "parameterID": "EQ_HIGH",
+          "type": "float",
+          "range": {
+            "min": -20.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Adjusts the gain of the high frequency range. Controls the brightness and airiness of the sound.",
+          "main": false
+        },
+        {
+          "label": "LEVEL",
+          "parameterID": "EQ_LEVEL",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "unit": "%",
+          "default": 50.0,
+          "description": "Sets the overall output volume level of the equalizer. This acts as a master gain control for the entire EQ effect.",
+          "main": true
         }
       ]
     },
@@ -1210,6 +1167,82 @@
           "unit": "",
           "default": 0.0,
           "description": "Blend between original and chorus signal.",
+          "main": true
+        }
+      ]
+    },
+    
+    {
+      "name": "VCoder",
+      "description": "(Placeholder) Vocoder effect using loop track as modulator. Requires a proper vocoder implementation.",
+      "parameters": [
+        {
+          "label": "Loop Track Select",
+          "parameterID": "VCoderLoopTrackSelect",
+          "type": "enum",
+          "values": [
+            "Track 1",
+            "Track 2",
+            "Track 3",
+            "Track 4",
+            "Track 5"
+          ],
+          "unit": "",
+          "default": "Track 1",
+          "description": "Select loop track as modulator.",
+          "main": false
+        },
+        {
+          "label": "Bands",
+          "parameterID": "VCoderBands",
+          "type": "int",
+          "range": {
+            "min": 8,
+            "max": 32,
+            "step": 1
+          },
+          "unit": "bands",
+          "default": 16,
+          "description": "Number of frequency bands for vocoder."
+        },
+        {
+          "label": "Smoothing",
+          "parameterID": "VCoderSmoothing",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Smoothing for modulator envelope."
+        },
+        {
+          "label": "Carrier Source",
+          "parameterID": "VCoderCarrierSource",
+          "type": "enum",
+          "values": [
+            "Input",
+            "Noise",
+            "Synth"
+          ],
+          "unit": "",
+          "default": "Input",
+          "description": "Source for the carrier signal."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "VCoderDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and vocoded signal.",
           "main": true
         }
       ]

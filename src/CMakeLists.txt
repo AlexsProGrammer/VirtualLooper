@@ -57,6 +57,9 @@ target_sources(JUCELoopStation PRIVATE
     # UI/EffectsPanel.cpp
     UI/SettingsWindow.cpp
     UI/MenuStateManager.cpp
+
+    Effects/Extra/OLAPitchShifter.cpp
+    Effects/Extra/PhaseVocoderPitchShifter.cpp
 )
 
 # Add include directories

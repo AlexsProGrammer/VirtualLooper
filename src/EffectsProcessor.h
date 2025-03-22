@@ -33,7 +33,8 @@ namespace VirtualLoopStationEffects
     class VocalDistortionEffect;
     class G2BEffect;
     class SlowGearEffect;
-    class TransposeEffect; // Add this line
+    class TransposeEffect;
+    class PitchBendEffect;
     // class VCoderEffect;
 }
 
@@ -112,7 +113,8 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::FilterEffect> filterEffect;
     std::unique_ptr<VirtualLoopStationEffects::G2BEffect> g2bEffect;
     std::unique_ptr<VirtualLoopStationEffects::SlowGearEffect> slowGearEffect;
-    std::unique_ptr<VirtualLoopStationEffects::TransposeEffect> transposeEffect; // Add this line
+    std::unique_ptr<VirtualLoopStationEffects::TransposeEffect> transposeEffect;
+    std::unique_ptr<VirtualLoopStationEffects::PitchBendEffect> pitchBendEffect;
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;

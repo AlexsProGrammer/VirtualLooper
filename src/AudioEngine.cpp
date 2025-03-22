@@ -414,6 +414,33 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), // range
         0.0f));                      // default value
 
+    // Parameters for PitchBendEffect
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "PitchBendPitch", 
+        "Pitch", 
+        -3, 
+        4, 
+        0));  // -3 to +4 octaves, default 0
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "PitchBendBend", 
+        "Bend", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f));
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "PitchBendMode", 
+        "Mode", 
+        1, 
+        4, 
+        1));  // 1-4, default 1
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "PitchBendDryWet", 
+        "Dry/Wet", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.0f));
+
     return layout;
 }
 
