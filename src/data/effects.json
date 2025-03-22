@@ -603,6 +603,78 @@
       ]
     },
     {
+      "name": "Distortion",
+      "description": "Simulates various types of distortion effects, ranging from subtle overdrive to heavy metal and fuzz, inspired by effects found in loop stations like the RC-505.",
+      "parameters": [
+        {
+          "label": "Type",
+          "parameterID": "DistortionType",
+          "type": "enum",
+          "values": ["VOCAL", "BOOST", "OD", "DS", "METAL", "FUZZ"],
+          "unit": "",
+          "default": "OD",
+          "description": "Selects the type of distortion algorithm to be used. Each type offers a distinct tonal character and distortion style.",
+          "main": false
+        },
+        {
+          "label": "Tone",
+          "parameterID": "DistortionTone",
+          "type": "int",
+          "range": {
+            "min": -50,
+            "max": 50,
+            "step": 1
+          },
+          "unit": "",
+          "default": 0,
+          "description": "Adjusts the tonal character of the distortion. Negative values may darken or roll off high frequencies, while positive values may brighten or emphasize higher frequencies.  This parameter can be implemented as a filter within the distortion effect.",
+          "main": false
+        },
+        {
+          "label": "Distortion",
+          "parameterID": "DistortionAmount",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Controls the amount or degree of distortion applied to the signal. Higher values result in more intense distortion. This parameter typically adjusts the gain or drive stage within the distortion algorithm.",
+          "main": true
+        },
+        {
+          "label": "Direct Level",
+          "parameterID": "DistortionDirectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Sets the volume level of the unprocessed (dry) signal that is blended with the distorted signal.  This allows for maintaining some clarity from the original sound while adding distortion.",
+          "main": false
+        },
+        {
+          "label": "Effect Level",
+          "parameterID": "DistortionEffectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Sets the volume level of the distorted (wet) signal. This controls the overall output level of the distortion effect and allows for balancing with the direct signal.",
+          "main": false
+        }
+      ]
+    },
+    {
       "name": "Dynamics",
       "description": "Makes the volume more consistent and produces a more evenly balanced low-frequency range. Offers various dynamic processing types to shape the sound, inspired by the BOSS RC-505's Dynamics effect.",
       "parameters": [
@@ -634,7 +706,7 @@
           ],
           "default": "NATURALCOMP",
           "description": "Selects the type of dynamics effect. Each type offers a different flavor of compression and dynamic processing suitable for various audio sources and musical styles. Experiment with different types to find the best setting for your audio material.",
-          "main": true
+          "main": false
         },
         {
           "label": "Dynamics",

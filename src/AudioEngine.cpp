@@ -441,6 +441,38 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
         0.0f));
 
+    // Add parameters for DistortionEffect
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "DistortionType",          // parameter ID
+        "Distortion Type",         // parameter name
+        juce::StringArray{"VOCAL", "BOOST", "OD", "DS", "METAL", "FUZZ"}, // options
+        2));                       // default index (OD)
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "DistortionTone",          // parameter ID
+        "Distortion Tone",         // parameter name
+        -50,                       // minimum value
+        50,                        // maximum value
+        0));                       // default value
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "DistortionAmount",        // parameter ID
+        "Distortion Amount",       // parameter name
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), // range
+        0.5f));                    // default value
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "DistortionDirectLevel",   // parameter ID
+        "Distortion Direct Level", // parameter name
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), // range
+        0.0f));                    // default value
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "DistortionEffectLevel",   // parameter ID
+        "Distortion Effect Level", // parameter name
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), // range
+        0.5f));                    // default value
+
     return layout;
 }
 

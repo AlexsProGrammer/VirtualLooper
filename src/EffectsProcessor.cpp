@@ -23,6 +23,7 @@
 #include "Effects/Input/DynamicsEffect.h"
 #include "Effects/Input/EQEffect.h"
 #include "Effects/Input/VocalDistortionEffect.h"
+#include "Effects/Input/DistortionEffect.h" // Add this line
 #include "Effects/Input/PitchBendEffect.h"  // Add this line
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
@@ -60,6 +61,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["Dynamics"] = false;
     effectEnabled["EQ"] = false;
     effectEnabled["VocalDist"] = false;
+    effectEnabled["Distortion"] = false; // Add this line
     effectEnabled["G2B"] = false;
     effectEnabled["SlowGear"] = false;
     effectEnabled["Transpose"] = false;
@@ -107,6 +109,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     } catch (std::exception& e) {
         juce::Logger::writeToLog("ERROR creating Vocal distortion effect: " + juce::String(e.what()));
         vocalDistortionEffect = nullptr;
+    }
+    
+    // Add Distortion effect creation
+    try {
+        distortionEffect = std::make_unique<VirtualLoopStationEffects::DistortionEffect>(apvts);
+        juce::Logger::writeToLog("Distortion effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Distortion effect: " + juce::String(e.what()));
+        distortionEffect = nullptr;
     }
     
     try {
@@ -198,6 +209,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     if (vocalDistortionEffect != nullptr)
         vocalDistortionEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
+    if (distortionEffect != nullptr) // Add this block
+        distortionEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
     if (reverbEffect != nullptr)
         reverbEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
@@ -251,6 +265,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
         vocalDistortionEffect->processBlock(buffer);
     else if (effectEnabled["VocalDist"])
         juce::Logger::writeToLog("WARNING: Vocal distortion effect enabled but pointer is null");
+    
+    if (effectEnabled["Distortion"] && distortionEffect != nullptr) // Add this block
+        distortionEffect->processBlock(buffer);
+    else if (effectEnabled["Distortion"])
+        juce::Logger::writeToLog("WARNING: Distortion effect enabled but pointer is null");
     
     if (effectEnabled["Reverb"] && reverbEffect != nullptr)
         reverbEffect->processBlock(buffer);
@@ -310,6 +329,9 @@ void EffectsProcessor::releaseResources()
         
     if (vocalDistortionEffect != nullptr)
         vocalDistortionEffect->reset();
+    
+    if (distortionEffect != nullptr) // Add this block
+        distortionEffect->reset();
         
     if (reverbEffect != nullptr)
         reverbEffect->reset();
@@ -410,6 +432,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         vocalDistortionEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Distortion" && distortionEffect != nullptr) // Add this block
+    {
+        distortionEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "Reverb" && reverbEffect != nullptr)
     {
         reverbEffect->setParameterValue(paramIndex, value);
@@ -469,6 +495,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "VocalDist" && vocalDistortionEffect != nullptr)
     {
         return vocalDistortionEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Distortion" && distortionEffect != nullptr) // Add this block
+    {
+        return distortionEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "Reverb" && reverbEffect != nullptr)
     {
