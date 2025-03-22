@@ -682,7 +682,7 @@
           "label": "Type",
           "parameterID": "DynamicsType",
           "type": "enum",
-          "options": [
+          "values": [
             "NATURALCOMP",
             "MIXERCOMP",
             "LIVECOMP",
@@ -862,21 +862,22 @@
     },
     {
       "name": "Tremolo",
-      "description": "Periodic volume modulation effect.",
+      "description": "Creates a cyclic change in volume, adding rhythmic pulsing or chopping effects to the audio signal. Inspired by the Roland RC-505 Tremolo, this effect aims to replicate its distinctive character, particularly the 'abrupt' waveform shaping.",
       "parameters": [
         {
           "label": "Rate",
           "parameterID": "TremoloRate",
-          "type": "float",
-          "range": {
-            "min": 0.1,
-            "max": 20.0,
-            "step": 0.1
-          },
-          "unit": "Hz",
-          "default": 5.0,
-          "description": "Modulation rate/frequency.",
-          "main": false
+          "type": "string",
+          "values": [
+            "4MEAS",
+            "2MEAS",
+            "1MEAS",
+            "DOTTED_QUARTER_NOTE",
+            "0-100"
+          ],
+          "default": "4MEAS",
+          "description": "Sets the frequency (speed) of the tremolo effect. Can be set to musical measures (4MEAS, 2MEAS, 1MEAS), a dotted quarter note rhythm (DOTTED_QUARTER_NOTE), or a percentage value (0-100) for finer rate control. When set to musical measures or dotted quarter note, the rate is synchronized to the host tempo. Percentage values provide a continuous range of rates, independent of tempo.  'DOTTED_QUARTER_NOTE' represents a rhythm where the tremolo pulse occurs at every dotted quarter note interval. '0-100' provides a normalized range, where 0 is the slowest rate and 100 is the fastest. The actual frequency range for 0-100 is implementation-dependent but typically spans from very slow to audio-rate modulations.",
+          "units": ""
         },
         {
           "label": "Depth",
@@ -889,38 +890,12 @@
           },
           "unit": "",
           "default": 0.5,
-          "description": "Modulation depth/intensity."
+          "description": "Sets the depth of the tremolo effect, controlling the amount of volume modulation. A value of 0 means no tremolo effect (volume remains constant), while 1 means full tremolo (volume oscillates between silence and the original level). Values in between create varying degrees of volume pulsing.",
+          "main": true
         },
         {
           "label": "Waveform",
           "parameterID": "TremoloWaveform",
-          "type": "enum",
-          "values": [
-            "Sine",
-            "Square",
-            "Triangle",
-            "Sawtooth"
-          ],
-          "unit": "",
-          "default": "Sine",
-          "description": "Modulation waveform."
-        },
-        {
-          "label": "Stereo Phase",
-          "parameterID": "TremoloStereoPhase",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 180.0,
-            "step": 1.0
-          },
-          "unit": "degrees",
-          "default": 0.0,
-          "description": "Phase difference between left and right channels."
-        },
-        {
-          "label": "Dry/Wet",
-          "parameterID": "TremoloDryWet",
           "type": "float",
           "range": {
             "min": 0.0,
@@ -928,9 +903,9 @@
             "step": 0.01
           },
           "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and tremolo effect.",
-          "main": true
+          "default": 0.5,
+          "description": "Adjusts how the volume level changes over time, influencing the shape of the tremolo wave. Lower values (closer to 0) create a smoother, more gradual volume change, resembling a sine or triangle wave. Higher values (closer to 1) create a more abrupt and sharper volume change, moving towards a square or pulse wave shape. This parameter is crucial for achieving the RC-505's characteristic tremolo sound, allowing for everything from subtle pulsations to hard, choppy gating effects. Experiment with higher values to get a more pronounced and rhythmic 'cut' in the audio signal.",
+          "main": false
         }
       ]
     },

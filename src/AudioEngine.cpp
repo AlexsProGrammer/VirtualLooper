@@ -207,35 +207,25 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         0.0f));
 
     // Parameters for DynamicsEffect
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "Dyn_Threshold", 
-        "Threshold", 
-        juce::NormalisableRange<float>(-60.0f, 0.0f, 0.1f), 
-        -12.0f));
-        
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "Dyn_Ratio", 
-        "Ratio", 
-        juce::NormalisableRange<float>(1.0f, 20.0f, 0.1f), 
-        4.0f));
-        
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "Dyn_Attack", 
-        "Attack", 
-        juce::NormalisableRange<float>(0.1f, 100.0f, 0.1f, 0.5f), 
-        10.0f));
-        
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "Dyn_Release", 
-        "Release", 
-        juce::NormalisableRange<float>(10.0f, 1000.0f, 1.0f, 0.5f), 
-        100.0f));
-        
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        "Dyn_Gain", 
-        "Makeup Gain", 
-        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 
-        0.0f));
+    auto dynamicsTypeStrings = juce::StringArray{
+        "NATURALCOMP", "MIXERCOMP", "LIVECOMP", "NATURAL LIM", "HARD LIM", 
+        "JINGL COMP", "HARD COMP", "SOFT COMP", "CLEAN COMP", "DANCE COMP", 
+        "ORCH COMP", "VOCAL COMP", "ACOUSTIC", "ROCK", "BAND", "ORCHESTRA", 
+        "LOW BOOST", "BRIGHTEN", "DJS VOICE", "PHONE VOX"
+    };
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "DynamicsType", 
+        "Dynamics Type", 
+        dynamicsTypeStrings, 
+        0)); // Default to first type (NATURALCOMP)
+    
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "DynamicsAmount", 
+        "Dynamics Amount", 
+        -20, 
+        20, 
+        0)); // Range: -20 to 20, default: 0
 
     // Add parameters for EQEffect
     layout.add(std::make_unique<juce::AudioParameterFloat>(
