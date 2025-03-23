@@ -1382,7 +1382,7 @@
       ]
     },
     {
-      "name": "ElectricEffect",
+      "name": "Electric",
       "description": "Creates a 'mechanical' voice effect by adjusting the pitch in steps, mimicking the RC-505 Electric effect. This effect introduces stepped pitch changes, formant manipulation for gender-like voice alteration, and adjustable speed and stability for the pitch modulation. It can operate chromatically or within a specified musical key.",
       "parameters": [
         {

@@ -31,6 +31,7 @@
 #include "Effects/Input/PanningDelayEffect.h"
 #include "Effects/Input/ChorusEffect.h"
 #include "Effects/Input/RadioEffect.h"
+#include "Effects/Input/ElectricEffect.h" // Add this line
 
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
@@ -79,6 +80,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["VCoder"] = false;
     effectEnabled["PanningDelay"] = false; // Add this line
     effectEnabled["Chorus"] = false; // Add this line
+    effectEnabled["Electric"] = false; // Add this line
 
     effectEnabled["BeatRepeat"] = false;
     
@@ -237,6 +239,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         radioEffect = nullptr;
     }
     
+    // Add Electric effect creation
+    try {
+        electricEffect = std::make_unique<VirtualLoopStationEffects::ElectricEffect>(apvts);
+        juce::Logger::writeToLog("Electric effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Electric effect: " + juce::String(e.what()));
+        electricEffect = nullptr;
+    }
+    
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
@@ -313,6 +324,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
 
     if (radioEffect != nullptr)
         radioEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (electricEffect != nullptr)
+        electricEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -415,6 +429,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     else if (effectEnabled["Radio"])
         juce::Logger::writeToLog("WARNING: Radio effect enabled but pointer is null");
     
+    if (effectEnabled["Electric"] && electricEffect != nullptr)
+        electricEffect->processBlock(buffer);
+    else if (effectEnabled["Electric"])
+        juce::Logger::writeToLog("WARNING: Electric effect enabled but pointer is null");
+    
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
     else if (effectEnabled["VCoder"])
@@ -482,6 +501,9 @@ void EffectsProcessor::releaseResources()
 
     if (radioEffect != nullptr)
         radioEffect->reset();
+    
+    if (electricEffect != nullptr)
+        electricEffect->reset();
     
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -616,6 +638,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         radioEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Electric" && electricEffect != nullptr)
+    {
+        electricEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -703,6 +729,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Radio" && radioEffect != nullptr)
     {
         return radioEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Electric" && electricEffect != nullptr)
+    {
+        return electricEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {

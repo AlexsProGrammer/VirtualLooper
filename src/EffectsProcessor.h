@@ -31,17 +31,18 @@ namespace VirtualLoopStationEffects
     class DynamicsEffect;
     class EQEffect;
     class VocalDistortionEffect;
-    class DistortionEffect; // Add this line
+    class DistortionEffect; 
     class G2BEffect;
     class SlowGearEffect;
     class TransposeEffect;
     class PitchBendEffect;
-    class TremoloEffect; // Add this line
-    class SlicerEffect; // Add this line
-    class DelayEffect; // Add this line
-    class PanningDelayEffect;  // Add this line
-    class ChorusEffect; // Add this line
-    class RadioEffect; // Add this line for RadioEffect
+    class TremoloEffect; 
+    class SlicerEffect; 
+    class DelayEffect; 
+    class PanningDelayEffect;  
+    class ChorusEffect; 
+    class RadioEffect; 
+    class ElectricEffect; // Add this line
     // class VCoderEffect;
 }
 
@@ -123,12 +124,13 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::SlowGearEffect> slowGearEffect;
     std::unique_ptr<VirtualLoopStationEffects::TransposeEffect> transposeEffect;
     std::unique_ptr<VirtualLoopStationEffects::PitchBendEffect> pitchBendEffect;
-    std::unique_ptr<VirtualLoopStationEffects::SlicerEffect> slicerEffect; // Add this line
-    std::unique_ptr<VirtualLoopStationEffects::TremoloEffect> tremoloEffect; // Add this line
-    std::unique_ptr<VirtualLoopStationEffects::DelayEffect> delayEffect; // Add this line
-    std::unique_ptr<VirtualLoopStationEffects::PanningDelayEffect> panningDelayEffect; // Add this line
-    std::unique_ptr<VirtualLoopStationEffects::ChorusEffect> chorusEffect; // Add this line
-    std::unique_ptr<VirtualLoopStationEffects::RadioEffect> radioEffect; // Add this line for RadioEffect
+    std::unique_ptr<VirtualLoopStationEffects::SlicerEffect> slicerEffect;
+    std::unique_ptr<VirtualLoopStationEffects::TremoloEffect> tremoloEffect;
+    std::unique_ptr<VirtualLoopStationEffects::DelayEffect> delayEffect;
+    std::unique_ptr<VirtualLoopStationEffects::PanningDelayEffect> panningDelayEffect;
+    std::unique_ptr<VirtualLoopStationEffects::ChorusEffect> chorusEffect;
+    std::unique_ptr<VirtualLoopStationEffects::RadioEffect> radioEffect;
+    std::unique_ptr<VirtualLoopStationEffects::ElectricEffect> electricEffect; // Add this line
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;
