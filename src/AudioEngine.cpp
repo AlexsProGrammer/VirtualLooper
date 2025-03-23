@@ -643,6 +643,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 100.0f, 0.01f), 
         50.0f, "%"));
 
+    // Add parameters for RadioEffect
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        "RadioLoFi", 
+        "Radio Lo-Fi", 
+        1, 10, 
+        5)); // Range: 1-10, default: 5
+    
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "RadioLevel", 
+        "Radio Level", 
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 
+        0.5f)); // Range: 0-1, default: 0.5
+
     return layout;
 }
 

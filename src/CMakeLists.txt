@@ -64,6 +64,7 @@ target_sources(JUCELoopStation PRIVATE
     Effects/Input/DelayEffect.cpp
     Effects/Input/PanningDelayEffect.cpp
     Effects/Input/ChorusEffect.cpp
+    Effects/Input/RadioEffect.cpp
 )
 
 # Add include directories

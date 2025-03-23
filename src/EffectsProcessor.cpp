@@ -23,13 +23,15 @@
 #include "Effects/Input/DynamicsEffect.h"
 #include "Effects/Input/EQEffect.h"
 #include "Effects/Input/VocalDistortionEffect.h"
-#include "Effects/Input/DistortionEffect.h" // Add this line
-#include "Effects/Input/PitchBendEffect.h"  // Add this line
-#include "Effects/Input/TremoloEffect.h"    // Add this line
-#include "Effects/Input/SlicerEffect.h"     // Add this line
-#include "Effects/Input/DelayEffect.h"      // Add this line
-#include "Effects/Input/PanningDelayEffect.h" // Add this line
-#include "Effects/Input/ChorusEffect.h" // Add this line
+#include "Effects/Input/DistortionEffect.h"
+#include "Effects/Input/PitchBendEffect.h"
+#include "Effects/Input/TremoloEffect.h"
+#include "Effects/Input/SlicerEffect.h"
+#include "Effects/Input/DelayEffect.h"
+#include "Effects/Input/PanningDelayEffect.h"
+#include "Effects/Input/ChorusEffect.h"
+#include "Effects/Input/RadioEffect.h"
+
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
 
@@ -225,6 +227,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         juce::Logger::writeToLog("ERROR creating Chorus effect: " + juce::String(e.what()));
         chorusEffect = nullptr;
     }
+
+    // Create Radio effect
+    try {
+        radioEffect = std::make_unique<VirtualLoopStationEffects::RadioEffect>(apvts);
+        juce::Logger::writeToLog("Radio effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Radio effect: " + juce::String(e.what()));
+        radioEffect = nullptr;
+    }
     
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
@@ -299,6 +310,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (chorusEffect != nullptr)
         chorusEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+
+    if (radioEffect != nullptr)
+        radioEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -395,6 +409,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
         chorusEffect->processBlock(buffer);
     else if (effectEnabled["Chorus"])
         juce::Logger::writeToLog("WARNING: Chorus effect enabled but pointer is null");
+
+    if (effectEnabled["Radio"] && radioEffect != nullptr)
+        radioEffect->processBlock(buffer);
+    else if (effectEnabled["Radio"])
+        juce::Logger::writeToLog("WARNING: Radio effect enabled but pointer is null");
     
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
@@ -460,6 +479,9 @@ void EffectsProcessor::releaseResources()
         
     if (chorusEffect != nullptr)
         chorusEffect->reset();
+
+    if (radioEffect != nullptr)
+        radioEffect->reset();
     
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -590,6 +612,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         chorusEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Radio" && radioEffect != nullptr)
+    {
+        radioEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -673,6 +699,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Chorus" && chorusEffect != nullptr)
     {
         return chorusEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Radio" && radioEffect != nullptr)
+    {
+        return radioEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
