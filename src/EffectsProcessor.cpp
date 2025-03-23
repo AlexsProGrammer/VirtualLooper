@@ -34,8 +34,9 @@
 #include "Effects/Input/ElectricEffect.h"
 #include "Effects/Input/RobotEffect.h"
 #include "Effects/Input/WarpEffect.h"
+#include "Effects/Input/VoCoderEffect.h"
 
-// #include "Effects/Input/VCoderEffect.h"
+// #include "Effects/Input/vocoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
 
 // Initialize the static member for distortion
@@ -79,7 +80,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["Tremolo"] = false;
     effectEnabled["Slicer"] = false;
     effectEnabled["Delay"] = false;
-    effectEnabled["VCoder"] = false;
+    effectEnabled["VoCoder"] = false;
     effectEnabled["PanningDelay"] = false;
     effectEnabled["Chorus"] = false;
     effectEnabled["Electric"] = false;
@@ -272,7 +273,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
-    vcoderEffect = nullptr;
+    vocoderEffect = nullptr;
     
     trackBeatRepeatEffect = nullptr;
     
@@ -356,8 +357,8 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     if (warpEffect != nullptr)
         warpEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
-    if (vcoderEffect != nullptr)
-        vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    if (vocoderEffect != nullptr)
+        vocoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (trackBeatRepeatEffect != nullptr)
         trackBeatRepeatEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -471,12 +472,30 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
         warpEffect->processBlock(buffer);
     else if (effectEnabled["Warp"])
         juce::Logger::writeToLog("WARNING: Warp effect enabled but pointer is null");
+
+    // Special handling for VoCoder effect - pass track audio
+    if (effectEnabled["VoCoder"] && vocoderEffect != nullptr)
+    {
+        // Check if we have track audio buffers - check at least the first buffer
+        if (trackAudioBuffers.size() > 0 && trackAudioBuffers[0] != nullptr)
+        {
+            // Pass track audio to the vocoder
+            for (int i = 0; i < 5; ++i)
+            {
+                if (trackAudioBuffers[i] != nullptr)
+                {
+                    vocoderEffect->setTrackAudioBuffer(i, *trackAudioBuffers[i]);
+                }
+            }
+        }
+    }
     
-    if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
-        vcoderEffect->processBlock(buffer);
-    else if (effectEnabled["VCoder"])
-        juce::Logger::writeToLog("WARNING: VCoder effect enabled but pointer is null");
-        
+    if (effectEnabled["VoCoder"] && vocoderEffect != nullptr)
+        vocoderEffect->processBlock(buffer);
+    else if (effectEnabled["VoCoder"])
+        juce::Logger::writeToLog("WARNING: VoCoder effect enabled but pointer is null");
+    
+    // Track Effects
     if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr)
         trackBeatRepeatEffect->processBlock(buffer);
     else if (effectEnabled["BeatRepeat"])
@@ -549,8 +568,8 @@ void EffectsProcessor::releaseResources()
     if (warpEffect != nullptr)
         warpEffect->reset();
     
-    if (vcoderEffect != nullptr)
-        vcoderEffect->reset();
+    if (vocoderEffect != nullptr)
+        vocoderEffect->reset();
         
     if (trackBeatRepeatEffect != nullptr)
         trackBeatRepeatEffect->reset();
@@ -694,9 +713,9 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         warpEffect->setParameterValue(paramIndex, value);
     }
-    else if (effectName == "VCoder" && vcoderEffect != nullptr)
+    else if (effectName == "VoCoder" && vocoderEffect != nullptr)
     {
-        vcoderEffect->setParameterValue(paramIndex, value);
+        vocoderEffect->setParameterValue(paramIndex, value);
     }
     else if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr)
     {
@@ -794,9 +813,9 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     {
         return warpEffect->getParameterValue(paramIndex);
     }
-    else if (effectName == "VCoder" && vcoderEffect != nullptr)
+    else if (effectName == "VoCoder" && vocoderEffect != nullptr)
     {
-        return vcoderEffect->getParameterValue(paramIndex);
+        return vocoderEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr)
     {
@@ -903,4 +922,9 @@ void EffectsProcessor::initializeDefaultParameters(MenuStateManager* menuManager
     
     // Log that initialization is complete
     juce::Logger::writeToLog("Default parameters initialized successfully");
+}
+
+void EffectsProcessor::setTrackAudioBuffers(std::array<juce::AudioBuffer<float>*, 5> buffers)
+{
+    trackAudioBuffers = buffers;
 }

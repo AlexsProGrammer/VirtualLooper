@@ -1575,15 +1575,14 @@
           "type": "enum",
           "values": [
             "MIC1",
-            "MIC2",
-            "INST1-L",
-            "INST1-R",
-            "INST2-L",
-            "INST2-R",
-            "TRACK1-5"
+            "TRACK1",
+            "TRACK2",
+            "TRACK3",
+            "TRACK4",
+            "TRACK5"
           ],
           "unit": "",
-          "default": "TRACK1-5",
+          "default": "TRACK1",
           "description": "Specifies the audio source to be used as the carrier signal. If a track is selected and it is empty, no vocoder effect will be heard as there is no carrier to modulate."
         },
         {

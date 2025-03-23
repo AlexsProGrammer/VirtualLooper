@@ -45,7 +45,7 @@ namespace VirtualLoopStationEffects
     class ElectricEffect; 
     class RobotEffect;
     class WarpEffect;
-    // class VCoderEffect;
+    class VoCoderEffect;
 }
 
 namespace VirtualLoopStationTrackEffects
@@ -100,6 +100,9 @@ public:
     // Get a list of available effect names
     juce::StringArray getAvailableEffectNames() const;
 
+    // Method to set track audio buffers
+    void setTrackAudioBuffers(std::array<juce::AudioBuffer<float>*, 5> buffers);
+
 private:
     juce::AudioProcessorValueTreeState& apvts;
     double currentSampleRate;
@@ -135,10 +138,13 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::ElectricEffect> electricEffect; 
     std::unique_ptr<VirtualLoopStationEffects::RobotEffect> robotEffect;
     std::unique_ptr<VirtualLoopStationEffects::WarpEffect> warpEffect;
+    std::unique_ptr<VirtualLoopStationEffects::VoCoderEffect> vocoderEffect;
     
     // Placeholder pointers for effects that aren't fully implemented yet
-    BaseEffect* vcoderEffect;
     BaseEffect* trackBeatRepeatEffect;
+
+    // Track audio buffers for vocoder effect
+    std::array<juce::AudioBuffer<float>*, 5> trackAudioBuffers{nullptr};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsProcessor)
 };

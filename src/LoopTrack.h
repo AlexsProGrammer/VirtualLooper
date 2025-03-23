@@ -133,6 +133,9 @@ public:
     // Get the current audio level (for visualization)
     float getCurrentLevel() const { return currentAudioLevel; }
     
+    // Add to the public section:
+    juce::AudioBuffer<float>* getAudioBuffer() { return &loopBuffer; }
+    
 private:
     void calculateLoopLengthInSamples(int bpm, double sampleRate);
     void resizeLoopBufferIfNeeded(int requiredLength);
