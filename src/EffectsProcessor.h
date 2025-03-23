@@ -44,6 +44,7 @@ namespace VirtualLoopStationEffects
     class RadioEffect; 
     class ElectricEffect; 
     class RobotEffect;
+    class WarpEffect;
     // class VCoderEffect;
 }
 
@@ -133,6 +134,7 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::RadioEffect> radioEffect;
     std::unique_ptr<VirtualLoopStationEffects::ElectricEffect> electricEffect; 
     std::unique_ptr<VirtualLoopStationEffects::RobotEffect> robotEffect;
+    std::unique_ptr<VirtualLoopStationEffects::WarpEffect> warpEffect;
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;

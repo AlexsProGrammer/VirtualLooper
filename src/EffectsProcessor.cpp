@@ -33,6 +33,7 @@
 #include "Effects/Input/RadioEffect.h"
 #include "Effects/Input/ElectricEffect.h"
 #include "Effects/Input/RobotEffect.h"
+#include "Effects/Input/WarpEffect.h"
 
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
@@ -83,6 +84,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["Chorus"] = false;
     effectEnabled["Electric"] = false;
     effectEnabled["Robot"] = false;
+    effectEnabled["Warp"] = false; // Add this line
 
     effectEnabled["BeatRepeat"] = false;
     
@@ -259,6 +261,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         robotEffect = nullptr;
     }
     
+    // Create Warp effect
+    try {
+        warpEffect = std::make_unique<VirtualLoopStationEffects::WarpEffect>(apvts);
+        juce::Logger::writeToLog("Warp effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Warp effect: " + juce::String(e.what()));
+        warpEffect = nullptr;
+    }
+    
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
     vcoderEffect = nullptr;
@@ -341,6 +352,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
 
     if (robotEffect != nullptr)
         robotEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+    
+    if (warpEffect != nullptr)
+        warpEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -453,6 +467,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
     else if (effectEnabled["Robot"])
         juce::Logger::writeToLog("WARNING: Robot effect enabled but pointer is null");
     
+    if (effectEnabled["Warp"] && warpEffect != nullptr)
+        warpEffect->processBlock(buffer);
+    else if (effectEnabled["Warp"])
+        juce::Logger::writeToLog("WARNING: Warp effect enabled but pointer is null");
+    
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
     else if (effectEnabled["VCoder"])
@@ -526,6 +545,9 @@ void EffectsProcessor::releaseResources()
 
     if (robotEffect != nullptr)
         robotEffect->reset();
+    
+    if (warpEffect != nullptr)
+        warpEffect->reset();
     
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -668,6 +690,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         robotEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Warp" && warpEffect != nullptr)
+    {
+        warpEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -763,6 +789,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Robot" && robotEffect != nullptr)
     {
         return robotEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Warp" && warpEffect != nullptr)
+    {
+        return warpEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {

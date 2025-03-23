@@ -726,6 +726,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
         1.0f));                   // default value
 
+    // Add parameters for WarpEffect
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "WarpLevel",
+        "Warp Level",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        0.5f)); // Range: 0-1, default: 0.5
+
     return layout;
 }
 
