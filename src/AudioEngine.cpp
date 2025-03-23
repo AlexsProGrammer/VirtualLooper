@@ -701,6 +701,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
         1.0f));                    // default value
 
+    // Add parameters for RobotEffect
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "RobotNote",              // parameter ID
+        "Robot Note",             // parameter name
+        juce::StringArray({"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}),
+        0));                      // default index (C)
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "RobotFormant",           // parameter ID
+        "Robot Formant",          // parameter name
+        juce::NormalisableRange<float>(-1.0f, 1.0f, 0.01f),
+        0.0f));                   // default value
+
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "RobotMode",              // parameter ID
+        "Robot Mode",             // parameter name
+        juce::StringArray({"Mode 1", "Mode 2"}),
+        0));                      // default index (Mode 1)
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "RobotDryWet",            // parameter ID
+        "Robot Dry/Wet",          // parameter name
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+        1.0f));                   // default value
+
     return layout;
 }
 

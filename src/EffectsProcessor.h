@@ -42,7 +42,8 @@ namespace VirtualLoopStationEffects
     class PanningDelayEffect;  
     class ChorusEffect; 
     class RadioEffect; 
-    class ElectricEffect; // Add this line
+    class ElectricEffect; 
+    class RobotEffect;
     // class VCoderEffect;
 }
 
@@ -130,7 +131,8 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::PanningDelayEffect> panningDelayEffect;
     std::unique_ptr<VirtualLoopStationEffects::ChorusEffect> chorusEffect;
     std::unique_ptr<VirtualLoopStationEffects::RadioEffect> radioEffect;
-    std::unique_ptr<VirtualLoopStationEffects::ElectricEffect> electricEffect; // Add this line
+    std::unique_ptr<VirtualLoopStationEffects::ElectricEffect> electricEffect; 
+    std::unique_ptr<VirtualLoopStationEffects::RobotEffect> robotEffect;
     
     // Placeholder pointers for effects that aren't fully implemented yet
     BaseEffect* vcoderEffect;

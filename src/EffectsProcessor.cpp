@@ -31,7 +31,8 @@
 #include "Effects/Input/PanningDelayEffect.h"
 #include "Effects/Input/ChorusEffect.h"
 #include "Effects/Input/RadioEffect.h"
-#include "Effects/Input/ElectricEffect.h" // Add this line
+#include "Effects/Input/ElectricEffect.h"
+#include "Effects/Input/RobotEffect.h"
 
 // #include "Effects/Input/VCoderEffect.h"
 // #include "Effects/Track/TrackBeatRepeatEffect.h"
@@ -69,18 +70,19 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["Dynamics"] = false;
     effectEnabled["EQ"] = false;
     effectEnabled["VocalDist"] = false;
-    effectEnabled["Distortion"] = false; // Add this line
+    effectEnabled["Distortion"] = false;
     effectEnabled["G2B"] = false;
     effectEnabled["SlowGear"] = false;
     effectEnabled["Transpose"] = false;
     effectEnabled["PitchBend"] = false;
-    effectEnabled["Tremolo"] = false; // Add this line
-    effectEnabled["Slicer"] = false; // Add this line
-    effectEnabled["Delay"] = false; // Add this line
+    effectEnabled["Tremolo"] = false;
+    effectEnabled["Slicer"] = false;
+    effectEnabled["Delay"] = false;
     effectEnabled["VCoder"] = false;
-    effectEnabled["PanningDelay"] = false; // Add this line
-    effectEnabled["Chorus"] = false; // Add this line
-    effectEnabled["Electric"] = false; // Add this line
+    effectEnabled["PanningDelay"] = false;
+    effectEnabled["Chorus"] = false;
+    effectEnabled["Electric"] = false;
+    effectEnabled["Robot"] = false;
 
     effectEnabled["BeatRepeat"] = false;
     
@@ -247,6 +249,15 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         juce::Logger::writeToLog("ERROR creating Electric effect: " + juce::String(e.what()));
         electricEffect = nullptr;
     }
+
+    // Add Robot effect creation
+    try {
+        robotEffect = std::make_unique<VirtualLoopStationEffects::RobotEffect>(apvts);
+        juce::Logger::writeToLog("Robot effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Robot effect: " + juce::String(e.what()));
+        robotEffect = nullptr;
+    }
     
     // Add dummy pointers for effects not yet implemented
     // These will be properly initialized once the effect classes are available
@@ -327,6 +338,9 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (electricEffect != nullptr)
         electricEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+
+    if (robotEffect != nullptr)
+        robotEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
     if (vcoderEffect != nullptr)
         vcoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
@@ -433,6 +447,11 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
         electricEffect->processBlock(buffer);
     else if (effectEnabled["Electric"])
         juce::Logger::writeToLog("WARNING: Electric effect enabled but pointer is null");
+
+    if (effectEnabled["Robot"] && robotEffect != nullptr)
+        robotEffect->processBlock(buffer);
+    else if (effectEnabled["Robot"])
+        juce::Logger::writeToLog("WARNING: Robot effect enabled but pointer is null");
     
     if (effectEnabled["VCoder"] && vcoderEffect != nullptr)
         vcoderEffect->processBlock(buffer);
@@ -504,6 +523,9 @@ void EffectsProcessor::releaseResources()
     
     if (electricEffect != nullptr)
         electricEffect->reset();
+
+    if (robotEffect != nullptr)
+        robotEffect->reset();
     
     if (vcoderEffect != nullptr)
         vcoderEffect->reset();
@@ -642,6 +664,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         electricEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "Robot" && robotEffect != nullptr)
+    {
+        robotEffect->setParameterValue(paramIndex, value);
+    }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
         vcoderEffect->setParameterValue(paramIndex, value);
@@ -733,6 +759,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     else if (effectName == "Electric" && electricEffect != nullptr)
     {
         return electricEffect->getParameterValue(paramIndex);
+    }
+    else if (effectName == "Robot" && robotEffect != nullptr)
+    {
+        return robotEffect->getParameterValue(paramIndex);
     }
     else if (effectName == "VCoder" && vcoderEffect != nullptr)
     {
