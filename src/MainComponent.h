@@ -1,4 +1,5 @@
 #pragma once
+
 #include <JuceHeader.h>
 #include "AudioEngine.h"
 #include "SettingsManager.h"
@@ -45,11 +46,11 @@ private:
 // Forward declaration for the DisplayManager
 class DisplayManager;
 
-class MainComponent : public juce::AudioAppComponent,
-                      public juce::Timer,
-                      public juce::MenuBarModel,
+class MainComponent  : public juce::AudioAppComponent,
                       public juce::Button::Listener,
-                      public juce::Slider::Listener
+                      public juce::Slider::Listener,
+                      public juce::MenuBarModel,  // Add this base class
+                      private juce::Timer
 {
 public:
     //==============================================================================
@@ -57,32 +58,37 @@ public:
     ~MainComponent() override;
 
     //==============================================================================
-    void prepareToPlay(int samplesPerBlockExpected, double sampleRate) override;
-    void getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill) override;
+    void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
+    void getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill) override;
     void releaseResources() override;
 
     //==============================================================================
-    void paint(juce::Graphics& g) override;
+    void paint (juce::Graphics& g) override;
     void resized() override;
-    
-    //==============================================================================
-    // Button::Listener implementation
-    void buttonClicked(juce::Button* button) override;
-    
-    //==============================================================================
-    // Slider::Listener implementation
-    void sliderValueChanged(juce::Slider* slider) override;
-    
-    //==============================================================================
-    // MenuBarModel implementation
-    juce::StringArray getMenuBarNames() override;
-    juce::PopupMenu getMenuForIndex(int menuIndex, const juce::String& menuName) override;
-    void menuItemSelected(int menuItemID, int topLevelMenuIndex) override;
-    
-    //==============================================================================
-    // Timer callback
     void timerCallback() override;
     
+    //==============================================================================
+    // Button and Slider event handlers
+    void buttonClicked (juce::Button* button) override;
+    void sliderValueChanged (juce::Slider* slider) override;
+    
+    //==============================================================================
+    // Mouse handlers
+    void mouseDown (const juce::MouseEvent& event) override;
+
+    //==============================================================================
+    // Public getters/setters
+    float getHoldTime() const;
+    
+    // Public getter for track selection mode state
+    bool isTrackSelectionActive() const;
+
+    //==============================================================================
+    // MenuBarModel implementation - remove override specifier since they're not overrides
+    juce::StringArray getMenuBarNames();
+    juce::PopupMenu getMenuForIndex(int topLevelMenuIndex, const juce::String& menuName);
+    void menuItemSelected(int menuItemID, int topLevelMenuIndex);
+
     // Apply settings after settings window closes
     void applySettings();
 
@@ -100,7 +106,6 @@ public:
     }
 
     // Add mouse event handlers for button hold detection
-    void mouseDown(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
     void mouseExit(const juce::MouseEvent& event) override;
 
@@ -219,13 +224,12 @@ private:
     
     MenuState currentMenuState;
     
-    MenuStateManager menuState; // Directly store MenuStateManager
+    // Selected effect information
+    MenuStateManager menuState;
+    bool statusChanged = false;
 
     // Retrieves the text to display, based on the MenuStateManager
     juce::String getDisplayText();
-
-    // Helper method to get button hold duration from settings
-    float getHoldTime() const; 
 
     // Button hold tracking variables
     juce::int64 inputEditButtonMouseDownTime = 0;
@@ -233,9 +237,16 @@ private:
     juce::int64 trackEditButtonMouseDownTime = 0;
     bool isTrackEditButtonBeingHeld = false;
 
+    // Track effect state flags
+    bool isTrackSelectionModeActive = false;
+
     // Private methods for button holds
     void handleInputEditButtonHold();
     void handleTrackEditButtonHold();
+
+    // Track effects handling methods
+    void updateTrackCompatibilityForCurrentEffect();
+    void valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

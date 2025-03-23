@@ -268,8 +268,10 @@ juce::String MenuStateManager::getCurrentEffectName() const
     else if (currentMode == MenuMode::TrackFxList || currentMode == MenuMode::TrackFxEdit || 
              currentMode == MenuMode::TrackFxParamValue)
     {
-        if (currentEffectIndex >= 0 && currentEffectIndex < trackEffects.size())
-            return trackEffects[currentEffectIndex];
+        // Use combined track effects for track effects menu
+        auto combinedEffects = getCombinedTrackEffects();
+        if (currentEffectIndex >= 0 && currentEffectIndex < combinedEffects.size())
+            return combinedEffects[currentEffectIndex];
     }
     return {};
 }
@@ -280,10 +282,14 @@ MenuStateManager::ParameterInfo MenuStateManager::getCurrentParameterInfo() cons
     if (effectName.isEmpty())
         return {};
         
-    bool isInputEffect = (currentMode == MenuMode::InputFxEdit || 
-                          currentMode == MenuMode::InputFxParamValue);
+    bool isInputEffectB = (currentMode == MenuMode::InputFxEdit || 
+                         currentMode == MenuMode::InputFxParamValue) ||
+                         // Also consider track mode with input effect selected
+                         ((currentMode == MenuMode::TrackFxEdit || 
+                           currentMode == MenuMode::TrackFxParamValue) && 
+                          isInputEffect(effectName));
                           
-    const auto& effectInfos = isInputEffect ? inputEffectInfos : trackEffectInfos;
+    const auto& effectInfos = isInputEffectB ? inputEffectInfos : trackEffectInfos;
     
     if (effectInfos.find(effectName) == effectInfos.end())
         return {};
@@ -303,9 +309,12 @@ void MenuStateManager::scrollEffectList(int direction)
     {
         currentEffectIndex = (currentEffectIndex + direction + inputEffects.size()) % inputEffects.size();
     }
-    else if (currentMode == MM::TrackFxList && !trackEffects.isEmpty())
+    else if (currentMode == MM::TrackFxList)
     {
-        currentEffectIndex = (currentEffectIndex + direction + trackEffects.size()) % trackEffects.size();
+        // Use combined effects list for track effect scrolling
+        auto combinedEffects = getCombinedTrackEffects();
+        if (!combinedEffects.isEmpty())
+            currentEffectIndex = (currentEffectIndex + direction + combinedEffects.size()) % combinedEffects.size();
     }
     
     // Add notification for owner to update UI
@@ -357,8 +366,14 @@ void MenuStateManager::adjustEffectParam(float newNormalizedValue)
     }
     else if (currentMode == MenuMode::TrackFxEdit || currentMode == MenuMode::TrackFxParamValue)
     {
-        auto& p = trackEffectParams[effectName].params;
-        p[currentParamIndex] = newNormalizedValue;
+        // Use the appropriate parameter map based on effect type
+        if (isInputEffect(effectName)) {
+            auto& p = inputEffectParams[effectName].params;
+            p[currentParamIndex] = newNormalizedValue;
+        } else {
+            auto& p = trackEffectParams[effectName].params;
+            p[currentParamIndex] = newNormalizedValue;
+        }
     }
 }
 
@@ -526,7 +541,10 @@ float MenuStateManager::getCurrentParamActualValue() const
 
 bool MenuStateManager::effectHasMainParameter(const juce::String& effectName, bool isInputFx) const
 {
-    const auto& effectInfos = isInputFx ? inputEffectInfos : trackEffectInfos;
+    // If we're forcing input FX mode, or we're in track mode but the effect is an input effect
+    bool useInputEffectInfos = isInputFx || (!isInputFx && isInputEffect(effectName));
+    
+    const auto& effectInfos = useInputEffectInfos ? inputEffectInfos : trackEffectInfos;
     
     if (effectInfos.find(effectName) == effectInfos.end())
         return false;
@@ -544,7 +562,10 @@ bool MenuStateManager::effectHasMainParameter(const juce::String& effectName, bo
 
 int MenuStateManager::getMainParameterIndex(const juce::String& effectName, bool isInputFx) const
 {
-    const auto& effectInfos = isInputFx ? inputEffectInfos : trackEffectInfos;
+    // If we're forcing input FX mode, or we're in track mode but the effect is an input effect
+    bool useInputEffectInfos = isInputFx || (!isInputFx && isInputEffect(effectName));
+    
+    const auto& effectInfos = useInputEffectInfos ? inputEffectInfos : trackEffectInfos;
     
     if (effectInfos.find(effectName) == effectInfos.end())
         return -1;
@@ -565,8 +586,11 @@ float MenuStateManager::getEffectMainParamValue(const juce::String& effectName, 
     int mainIndex = getMainParameterIndex(effectName, isInputFx);
     if (mainIndex < 0)
         return 0.5f;
-        
-    const auto& paramMaps = isInputFx ? inputEffectParams : trackEffectParams;
+    
+    // If we're forcing input FX mode, or we're in track mode but the effect is an input effect
+    bool useInputEffectParams = isInputFx || (!isInputFx && isInputEffect(effectName));
+    
+    const auto& paramMaps = useInputEffectParams ? inputEffectParams : trackEffectParams;
     
     if (paramMaps.find(effectName) == paramMaps.end())
         return 0.5f;
@@ -579,8 +603,11 @@ void MenuStateManager::setEffectMainParamValue(const juce::String& effectName, b
     int mainIndex = getMainParameterIndex(effectName, isInputFx);
     if (mainIndex < 0)
         return;
-        
-    auto& paramMaps = isInputFx ? inputEffectParams : trackEffectParams;
+    
+    // If we're forcing input FX mode, or we're in track mode but the effect is an input effect
+    bool useInputEffectParams = isInputFx || (!isInputFx && isInputEffect(effectName));
+    
+    auto& paramMaps = useInputEffectParams ? inputEffectParams : trackEffectParams;
     
     if (paramMaps.find(effectName) == paramMaps.end())
         return;
@@ -605,4 +632,69 @@ void MenuStateManager::setSelectedTracks(const std::vector<int>& trackIndices)
         logMessage += juce::String(index) + " ";
     }
     juce::Logger::writeToLog(logMessage);
+}
+
+juce::StringArray MenuStateManager::getCombinedTrackEffects() const
+{
+    // Create a combined list of all effects for track use
+    juce::StringArray combined;
+    
+    // First add all native track effects
+    combined.addArray(trackEffects);
+    
+    // Then add all input effects (they can be used on tracks too)
+    combined.addArray(inputEffects);
+    
+    juce::Logger::writeToLog("Combined track effects: " + combined.joinIntoString(", "));
+    return combined;
+}
+
+bool MenuStateManager::isInputEffect(const juce::String& effectName) const
+{
+    return inputEffects.contains(effectName);
+}
+
+bool MenuStateManager::isTrackNativeEffect(const juce::String& effectName) const
+{
+    return trackEffects.contains(effectName);
+}
+
+MenuStateManager::EffectInfo MenuStateManager::getEffectInfo(const juce::String& effectName) const
+{
+    // First check if it's a track effect
+    if (trackEffectInfos.find(effectName) != trackEffectInfos.end())
+        return trackEffectInfos.at(effectName);
+    
+    // If not, check if it's an input effect
+    if (inputEffectInfos.find(effectName) != inputEffectInfos.end())
+        return inputEffectInfos.at(effectName);
+    
+    // Return empty effect info if not found
+    return EffectInfo();
+}
+
+const MenuStateManager::EffectParams& MenuStateManager::getEffectParams(const juce::String& effectName, bool forceInputParams) const
+{
+    static EffectParams emptyParams; // Fallback for invalid effects
+    
+    if (forceInputParams || isInputEffect(effectName)) {
+        if (inputEffectParams.find(effectName) != inputEffectParams.end())
+            return inputEffectParams.at(effectName);
+    } else {
+        if (trackEffectParams.find(effectName) != trackEffectParams.end())
+            return trackEffectParams.at(effectName);
+    }
+    
+    return emptyParams;
+}
+
+MenuStateManager::EffectParams& MenuStateManager::getEffectParamsMutable(const juce::String& effectName, bool forceInputParams)
+{
+    static EffectParams emptyParams; // Fallback for invalid effects
+    
+    if (forceInputParams || isInputEffect(effectName)) {
+        return inputEffectParams[effectName];
+    } else {
+        return trackEffectParams[effectName];
+    }
 }

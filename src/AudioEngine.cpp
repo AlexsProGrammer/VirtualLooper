@@ -1367,6 +1367,16 @@ void AudioEngine::enableTrackEffect(int trackIndex, const juce::String& effectNa
         // Debug log
         juce::Logger::writeToLog("Track " + juce::String(trackIndex) + " effect " + 
                              effectName + (enable ? " enabled" : " disabled"));
+        
+        // Ensure track effect processor is properly setup
+        if (enable && currentSampleRate > 0) {
+            trackEffects[trackIndex]->prepareToPlay(currentBlockSize, currentSampleRate);
+        }
+    }
+    else
+    {
+        juce::Logger::writeToLog("ERROR: Invalid track index or null processor: " + 
+                             juce::String(trackIndex) + ", effect: " + effectName);
     }
 }
 

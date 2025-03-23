@@ -16,7 +16,11 @@
 #include <JuceHeader.h>
 #include "../AudioEngine.h"
 #include "../SettingsManager.h"
-#include "AdvancedAudioVisualizerComponent.h" // Make sure this include is present
+#include "MenuStateManager.h"
+#include "AdvancedAudioVisualizerComponent.h"
+
+// Forward declaration of MainComponent
+class MainComponent;
 
 // Replace EffectsPanel forward declaration with MenuStateManager
 class MenuStateManager;
@@ -29,7 +33,7 @@ class MenuStateManager;
 class LoopTrackComponent  : public juce::Component,
                            public juce::Button::Listener,
                            public juce::Slider::Listener,
-                           public juce::Timer // Add Timer inheritance for auto-check
+                           private juce::Timer // Add Timer inheritance for auto-check
 {
 public:
     //==============================================================================
@@ -37,7 +41,7 @@ public:
     LoopTrackComponent(int trackIndex, AudioEngine& audioEngineToUse);
 
     // Constructor used when we have a SettingsManager available:
-    LoopTrackComponent(int trackIndex, AudioEngine& audioEngineToUse, SettingsManager& settingsManagerToUse);
+    LoopTrackComponent(int trackIndex, AudioEngine& audioEngineToUse, SettingsManager& settingsMgr);
 
     ~LoopTrackComponent() override;
 
@@ -99,6 +103,10 @@ public:
 
     // Method to handle effect activation/deactivation
     void onEffectStateChanged();
+    bool isEffectActiveOnTrack(const juce::String& effectName) const;
+    void toggleEffectOnTrack();
+    void setEffectState(const juce::String& effectName, bool enabled);
+    void updateEffectButtonState();
     
     // Make track index accessible for external components
     int getTrackIndex() const { return trackIndex; }
@@ -120,7 +128,6 @@ private:
     float getHoldTime() const
     {
         juce::String holdTimeString = settingsManager != nullptr ? juce::String(settingsManager->getButtonHoldDuration()) : juce::String(2.0f);
-        DBG("Hold time: " << holdTimeString);
         return (settingsManager != nullptr) ? settingsManager->getButtonHoldDuration() : 2.0f;
     }
     

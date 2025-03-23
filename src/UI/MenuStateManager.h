@@ -17,8 +17,8 @@ public:
         TrackFxList,  // "FX::T" list
         InputFxEdit,  // "FX::I::<EffectName>"
         TrackFxEdit,  // "FX::T::<EffectName>"
-        InputFxParamValue,   // <-- New
-        TrackFxParamValue    // <-- New
+        InputFxParamValue,   // "FX::I::<EffectName>::<ParamName>"
+        TrackFxParamValue    // "FX::T::<EffectName>::<ParamName>"
     };
 
     // Parameter type enum
@@ -148,6 +148,18 @@ public:
 
     // Add a callback function type for notifying when effects are scrolled
     std::function<void()> scrollEffectCallback = nullptr;
+
+    // Combined effect methods
+    juce::StringArray getCombinedTrackEffects() const;
+    bool isInputEffect(const juce::String& effectName) const;
+    bool isTrackNativeEffect(const juce::String& effectName) const;
+    
+    // Get info for effect regardless of category
+    EffectInfo getEffectInfo(const juce::String& effectName) const;
+    
+    // Get parameters for effect regardless of category
+    const EffectParams& getEffectParams(const juce::String& effectName, bool forceInputParams = false) const;
+    EffectParams& getEffectParamsMutable(const juce::String& effectName, bool forceInputParams = false);
 
 private:
     // Helper method to parse parameter info from JSON

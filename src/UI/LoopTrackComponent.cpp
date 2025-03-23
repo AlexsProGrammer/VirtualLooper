@@ -12,6 +12,7 @@
 
 #include "LoopTrackComponent.h"
 #include "MenuStateManager.h"
+#include "../MainComponent.h" // Add this include to fix MainComponent errors
 
 // Initialize the static vector to store all track components
 std::vector<LoopTrackComponent*> LoopTrackComponent::allTracks;
@@ -410,6 +411,18 @@ void LoopTrackComponent::paint(juce::Graphics& g)
 
     // if (isStopButtonBeingHeld)
     //    g.drawFittedText("Holding Stop", stopButton.getBounds(), juce::Justification::centred, 1);
+    
+    // Draw the edit button with a different color based on its current state
+    if (isSelected) {
+        // If track is selected, draw red highlight to show effect is active
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+    } else if (isCompatible) {
+        // If track is compatible with the current effect, draw blue
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::cornflowerblue);
+    } else {
+        // Default state
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+    }
 }
 
 void LoopTrackComponent::drawLoopButton(juce::Graphics& g)
@@ -729,8 +742,37 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
 {
     if (button == &editButton)
     {
-        // Short clicks are now handled in mouseUp for the selection functionality
-        // The settings dialog is only shown on long press
+        // Only handle quick clicks here - long presses are handled in mouseUp
+        
+        // Check if we're in track effect selection mode with a menuManager
+        if (menuManager != nullptr && 
+           (menuManager->currentMode == MenuStateManager::MenuMode::TrackFxList ||
+            menuManager->currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+            menuManager->currentMode == MenuStateManager::MenuMode::TrackFxParamValue) &&
+            isCompatible) // Only respond if this track is compatible
+        {
+            // Get the main component to check if we're in track selection mode
+            Component* parent = getParentComponent();
+            while (parent != nullptr && parent->getName() != "MainComponent") {
+                parent = parent->getParentComponent();
+            }
+            
+            bool isSelectionModeActive = false;
+            if (parent != nullptr)
+            {
+                auto* mainComponent = dynamic_cast<MainComponent*>(parent);
+                if (mainComponent != nullptr) {
+                    isSelectionModeActive = mainComponent->isTrackSelectionActive();
+                }
+            }
+            
+            // Only toggle effect if we're in selection mode
+            if (isSelectionModeActive) {
+                toggleEffectOnTrack();
+                juce::Logger::writeToLog("Track " + juce::String(trackIndex+1) + ": Effect toggled via button click");
+            }
+        }
+        // No need for else here - long press handling is in mouseUp
     }
     else if (button == &undoButton)
     {
@@ -1053,32 +1095,149 @@ void LoopTrackComponent::updateFromAudioEngine()
 // New method to update effects compatibility across all tracks
 void LoopTrackComponent::updateEffectsCompatibility()
 {
-    // First, find all selected tracks
-    std::vector<LoopTrackComponent*> selectedTracks;
-    for (auto* track : allTracks) {
-        if (track->isSelected) {
-            selectedTracks.push_back(track);
-        }
-    }
+    // First check if we're in track effects menu mode
+    bool isTrackEffectMode = (menuManager != nullptr &&
+                            (menuManager->currentMode == MenuStateManager::MenuMode::TrackFxList ||
+                             menuManager->currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+                             menuManager->currentMode == MenuStateManager::MenuMode::TrackFxParamValue));
     
-    // If no tracks are selected, clear compatibility state for all tracks
-    if (selectedTracks.empty()) {
-        for (auto* track : allTracks) {
-            track->setCompatible(false);
-        }
+    if (!isTrackEffectMode) {
+        // If not in track effect mode, reset compatibility and selection
+        setCompatible(false);
+        setSelected(false);
         return;
     }
     
-    // Update compatibility for all non-selected tracks
-    for (auto* track : allTracks) {
-        if (!track->isSelected) {
-            // A track is compatible only if it's compatible with ALL selected tracks
-            bool isCompatible = true;
-            
-            track->setCompatible(isCompatible);
+    // Get the current effect from the menu state manager
+    juce::String currentEffect = menuManager->getCurrentEffectName();
+    if (currentEffect.isEmpty()) {
+        setCompatible(false);
+        setSelected(false);
+        return;
+    }
+    
+    // Get the main component to check if we're in track selection mode
+    Component* parent = getParentComponent();
+    while (parent != nullptr && parent->getName() != "MainComponent") {
+        parent = parent->getParentComponent();
+    }
+    
+    bool isSelectionModeActive = false;
+    if (parent != nullptr)
+    {
+        auto* mainComponent = dynamic_cast<MainComponent*>(parent);
+        if (mainComponent != nullptr) {
+            isSelectionModeActive = mainComponent->isTrackSelectionActive();
         }
     }
+    
+    // Only tracks with content should be compatible
+    bool hasContent = audioEngine.hasContent(trackIndex);
+    
+    // Update compatibility based on selection mode and track content
+    if (isSelectionModeActive && hasContent) {
+        setCompatible(true);
+        
+        // Also update if this track has the effect active
+        bool effectActive = isEffectActiveOnTrack(currentEffect);
+        setSelected(effectActive);
+    } else {
+        // Not in selection mode or no content
+        setCompatible(false);
+        setSelected(false);
+    }
+    
+    repaint();
 }
+
+bool LoopTrackComponent::isEffectActiveOnTrack(const juce::String& effectName) const
+{
+    return audioEngine.isNamedEffectEnabled(effectName, trackIndex);
+}
+
+void LoopTrackComponent::toggleEffectOnTrack()
+{
+    if (menuManager == nullptr) {
+        return;
+    }
+    
+    juce::String currentEffect = menuManager->getCurrentEffectName();
+    if (currentEffect.isEmpty()) {
+        return;
+    }
+    
+    // Toggle the effect state
+    bool currentState = isEffectActiveOnTrack(currentEffect);
+    setEffectState(currentEffect, !currentState);
+    
+    // Update UI
+    updateEffectButtonState();
+}
+
+void LoopTrackComponent::setEffectState(const juce::String& effectName, bool enabled)
+{
+    // Enable or disable the named effect on this track
+    audioEngine.enableTrackEffect(trackIndex, effectName, enabled);
+    
+    // If enabled, also apply the current parameter values from the menu
+    if (enabled && menuManager != nullptr) {
+        auto& effectInfo = menuManager->getEffectInfo(effectName);
+        auto& effectParams = menuManager->getEffectParams(effectName);
+        
+        for (size_t i = 0; i < effectInfo.parameters.size(); ++i) {
+            if (i < 10) { // Max 10 parameters
+                float value = effectParams.params[i];
+                audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, i, value);
+            }
+        }
+    }
+    
+    // Update the track's selected state
+    setSelected(enabled);
+    
+    // Log the change
+    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                           ": Effect '" + effectName + "' " + 
+                           (enabled ? "enabled" : "disabled"));
+}
+
+void LoopTrackComponent::updateEffectButtonState()
+{
+    if (menuManager == nullptr) {
+        return;
+    }
+    
+    juce::String currentEffect = menuManager->getCurrentEffectName();
+    if (currentEffect.isEmpty()) {
+        return;
+    }
+    
+    bool isActive = isEffectActiveOnTrack(currentEffect);
+    setSelected(isActive);
+    repaint();
+}
+
+// void LoopTrackComponent::setSelected(bool selected)
+// {
+//     isSelected = selected;
+//     repaint();
+// }
+
+// void LoopTrackComponent::setCompatible(bool compatible)
+// {
+//     isCompatible = compatible;
+//     repaint();
+// }
+
+// bool LoopTrackComponent::isTrackSelected() const
+// {
+//     return isSelected;
+// }
+
+// void LoopTrackComponent::setMenuStateManager(MenuStateManager* manager)
+// {
+//     menuManager = manager;
+// }
 
 // Static method to refresh compatibility for all tracks
 void LoopTrackComponent::refreshAllTrackCompatiblity()
@@ -1086,42 +1245,24 @@ void LoopTrackComponent::refreshAllTrackCompatiblity()
     // First, find all selected tracks
     std::vector<LoopTrackComponent*> selectedTracks;
     for (auto* track : allTracks) {
-        if (track->isSelected) {
+        if (track->isTrackSelected()) {
             selectedTracks.push_back(track);
         }
     }
-
-    // If no tracks are selected, set everything to incompatible (grey)
-    if (selectedTracks.empty())
-    {
-        for (auto* track : allTracks)
-            track->setCompatible(false); // Force grey if not selected
-
-        return;
-    }
     
-    // // If no tracks are selected, all track edit buttons should be gray (not blue)
-    // if (selectedTracks.empty()) {
-    //     for (auto* track : allTracks) {
-    //         // Only mark tracks with content as compatible when no tracks are selected
-    //         bool hasContent = track->audioEngine.hasContent(track->trackIndex);
-    //         // Set the compatibility flag but don't make buttons blue
-    //         track->isCompatible = hasContent;
-    //         // Always set edit button to gray when nothing is selected
-    //         track->editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
-    //     }
-    //     return;
-    // }
-    
-    // For each track that isn't selected, check content first, then effect compatibility
-    for (auto* track : allTracks)
-    {
-        if (!track->isSelected)
-        {
-            // MODIFIED: Remove content check to allow empty tracks to be selectable
-            // Compare to each selected track's effects
-            bool compatibleWithAllSelected = true;
-            track->setCompatible(compatibleWithAllSelected);
+    // If no tracks are selected, all track edit buttons should be gray (not blue)
+    if (selectedTracks.empty()) {
+        for (auto* track : allTracks) {
+            // Only mark tracks with content as compatible when no tracks are selected
+            bool hasContent = track->audioEngine.hasContent(track->trackIndex);
+            // Set the compatibility flag but don't make buttons blue
+            track->setCompatible(false);
+            track->setSelected(false);
+        }
+    } else {
+        // Some tracks are selected, update compatibility for all
+        for (auto* track : allTracks) {
+            track->updateEffectsCompatibility();
         }
     }
 }
