@@ -14,13 +14,12 @@ endif()
 if(WIN32)
     include_directories("C:/Program Files/JACK2/include")
     include_directories("D:/asiosdk/common")
+elseif(APPLE)
+    include_directories("/usr/local/include")
+    include_directories("/usr/local/include/asiosdk")
 elseif(UNIX)
     include_directories("/usr/include/jack")
     include_directories("/usr/local/include/asiosdk")
-# Add support for macOS
-# elseif(APPLE)
-#     include_directories("/usr/local/include/jack")
-#     include_directories("/usr/local/include/asiosdk")
 endif()
 
 # Enable JUCE. Do not use find_package to prevent mixing up with one globally installed.
