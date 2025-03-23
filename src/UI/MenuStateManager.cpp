@@ -45,8 +45,8 @@ MenuStateManager::MenuStateManager()
     {
         juce::Logger::writeToLog("WARNING: effects.json not found, using fallback effect lists");
         // Fallback to hardcoded lists
-        inputEffects = { "VocalDist", "Delay", "Reverb", "Filter", "PitchShift" };
-        trackEffects = { "GuitarAmp", "Flanger", "GranDelay", "Chorus", "BitCrusher" };
+        inputEffects = { "No Effects" };
+        trackEffects = { "No Effects" };
         
         // Log the fallback effects
         juce::Logger::writeToLog("Using fallback input effects: " + inputEffects.joinIntoString(", "));

@@ -56,17 +56,17 @@ void SettingsManager::createDefaultSettings()
     
     // UI settings
     properties->setValue("darkMode", true);
-    properties->setValue("primaryColour", juce::Colour(0xFF0099FF).toString());
-    properties->setValue("secondaryColour", juce::Colour(0xFFFF5500).toString());
+    properties->setValue("primaryColour", juce::Colour(0x000c1f).toString());
+    properties->setValue("secondaryColour", juce::Colour(0x111111).toString());
     properties->setValue("fontSize", 14);
     
     // Default project settings
     properties->setValue("defaultBPM", 120);
     properties->setValue("defaultLoopLengthInBeats", 16);
-    properties->setValue("defaultMetronomeEnabled", true);
-    properties->setValue("defaultMetronomeVolume", 0.7f);
-    properties->setValue("defaultInputGain", 0.75f);
-    properties->setValue("defaultMainVolume", 0.75f);
+    properties->setValue("defaultMetronomeEnabled", false);
+    properties->setValue("defaultMetronomeVolume", 0.6f);
+    properties->setValue("defaultInputGain", 0.8f);
+    properties->setValue("defaultMainVolume", 0.8f);
     
     // Default track settings
     properties->setValue("defaultTrackLoopLengthInBeats", 16);
@@ -74,7 +74,7 @@ void SettingsManager::createDefaultSettings()
     properties->setValue("defaultTrackVolume", 0.8f);
     properties->setValue("defaultTrackPan", 0.0f);
     
-    properties->setValue("buttonHoldDuration", 2.0f);
+    properties->setValue("buttonHoldDuration", 0.5f);
     
     saveSettings();
 }
