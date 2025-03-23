@@ -11,31 +11,11 @@
 */
 
 #include "LoopTrack.h"
-#include "EffectTypes.h" // Include here as well if using VLEffectType in this .cpp
 
 //==============================================================================
+
 LoopTrack::LoopTrack()
 {
-    // Initialize effect parameters to default values in our compatibility maps
-    effectEnabled[VLEffectType::PitchShift] = false;
-    effectEnabled[VLEffectType::Reverb] = false;
-    effectEnabled[VLEffectType::Delay] = false;
-    effectEnabled[VLEffectType::Filter] = false;
-    effectEnabled[VLEffectType::Distortion] = false;
-    effectEnabled[VLEffectType::Chorus] = false;
-    
-    // Initialize parameter storage vectors for each effect
-    for (auto& effect : effectEnabled) {
-        effectParameters[effect.first] = std::vector<float>(5, 0.5f); // 5 params, default 0.5
-    }
-    
-    // Set specific default values
-    effectParameters[VLEffectType::PitchShift][0] = 0.5f;
-    effectParameters[VLEffectType::Reverb][0] = 0.0f;
-    effectParameters[VLEffectType::Delay][0] = 0.0f;
-    effectParameters[VLEffectType::Filter][0] = 0.5f; // 0.5 maps to ~1000.0Hz
-    effectParameters[VLEffectType::Distortion][0] = 0.0f;
-    effectParameters[VLEffectType::Chorus][0] = 0.0f;
 }
 
 LoopTrack::~LoopTrack()
@@ -44,6 +24,7 @@ LoopTrack::~LoopTrack()
 }
 
 //==============================================================================
+
 void LoopTrack::prepareToPlay(int samplesPerBlockExpected, double rate)
 {
     // CRITICAL FIX: Validate sample rate
@@ -71,6 +52,7 @@ void LoopTrack::releaseResources()
 }
 
 //==============================================================================
+
 bool LoopTrack::startRecording(int bpm, double sampleRate)
 {
     if (recording)
@@ -266,30 +248,10 @@ void LoopTrack::clear()
     if (loopBuffer.getNumSamples() > 0) {
         loopBuffer.clear();
     }
-    
-    // Reset effect parameters to default values
-    effectEnabled[VLEffectType::PitchShift] = false;
-    effectEnabled[VLEffectType::Reverb] = false;
-    effectEnabled[VLEffectType::Delay] = false;
-    effectEnabled[VLEffectType::Filter] = false;
-    effectEnabled[VLEffectType::Distortion] = false;
-    effectEnabled[VLEffectType::Chorus] = false;
-    
-    // Initialize parameter storage vectors for each effect
-    for (auto& effect : effectEnabled) {
-        effectParameters[effect.first] = std::vector<float>(5, 0.5f); // 5 params, default 0.5
-    }
-    
-    // Set specific default values
-    effectParameters[VLEffectType::PitchShift][0] = 0.5f;
-    effectParameters[VLEffectType::Reverb][0] = 0.0f;
-    effectParameters[VLEffectType::Delay][0] = 0.0f;
-    effectParameters[VLEffectType::Filter][0] = 0.5f; // 0.5 maps to ~1000.0Hz
-    effectParameters[VLEffectType::Distortion][0] = 0.0f;
-    effectParameters[VLEffectType::Chorus][0] = 0.0f;
 }
 
 //==============================================================================
+
 void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer, int numSamples)
 {
     const int numInputChannels = inputBuffer.getNumChannels();
@@ -590,6 +552,7 @@ void LoopTrack::mixToBuffer(juce::AudioBuffer<float>& destBuffer, int startSampl
 
 //==============================================================================
 // Track settings methods
+
 void LoopTrack::setVolume(float newVolume)
 {
     volume = juce::jlimit(0.0f, 1.0f, newVolume);
@@ -676,6 +639,7 @@ void LoopTrack::updateBPM(int newBpm, double sampleRate)
 
 //==============================================================================
 // State query methods
+
 bool LoopTrack::isRecording() const
 {
     return recording;
@@ -723,6 +687,7 @@ bool LoopTrack::hasContent() const
 }
 
 //==============================================================================
+
 void LoopTrack::calculateLoopLengthInSamples(int bpm, double sampleRate)
 {
     // Store the current BPM for debugging
@@ -809,44 +774,7 @@ void LoopTrack::applyPanToBuffer(float* leftChannel, float* rightChannel, int nu
 }
 
 //==============================================================================
-// Effect methods - simplified for compatibility
-void LoopTrack::enableEffect(VLEffectType effect, bool enable)
-{
-    effectEnabled[effect] = enable;
-    // The actual enabling happens in AudioEngine
-}
 
-bool LoopTrack::isEffectEnabled(VLEffectType effect) const
-{
-    auto it = effectEnabled.find(effect);
-    if (it != effectEnabled.end())
-        return it->second;
-    return false;
-}
-
-void LoopTrack::setEffectParameter(VLEffectType effect, int paramIndex, float value)
-{
-    if (paramIndex >= 0 && paramIndex < 5) { // Limit to 5 params per effect
-        effectParameters[effect][paramIndex] = value;
-        
-        // Log for debugging parameter changes
-        juce::Logger::writeToLog("LoopTrack: Setting effect parameter - Effect: " + 
-                            juce::String(static_cast<int>(effect)) + 
-                            ", Param: " + juce::String(paramIndex) + 
-                            ", Value: " + juce::String(value));
-    }
-    // The actual parameter setting happens in AudioEngine
-}
-
-float LoopTrack::getEffectParameter(VLEffectType effect, int paramIndex) const
-{
-    auto it = effectParameters.find(effect);
-    if (it != effectParameters.end() && paramIndex >= 0 && paramIndex < static_cast<int>(it->second.size()))
-        return it->second[paramIndex];
-    return 0.0f;
-}
-
-//==============================================================================
 void LoopTrack::saveToXml(juce::XmlElement* xml) const
 {
     if (xml == nullptr)
@@ -857,29 +785,6 @@ void LoopTrack::saveToXml(juce::XmlElement* xml) const
     xml->setAttribute("inputMonitoring", inputMonitoring);
     xml->setAttribute("synchronizedToTempo", synchronizedToTempo);
     xml->setAttribute("loopLengthInBeats", initialLoopLengthInBeats);
-    
-    // Save effects state
-    auto* effectsXml = xml->createNewChildElement("Effects");
-    for (const auto& effect : effectEnabled)
-    {
-        auto* effectXml = effectsXml->createNewChildElement("Effect");
-        effectXml->setAttribute("type", static_cast<int>(effect.first));
-        effectXml->setAttribute("enabled", effect.second);
-        
-        // Make sure the effectParameters map contains this effect before accessing it
-        auto paramIt = effectParameters.find(effect.first);
-        if (paramIt != effectParameters.end()) {
-            for (size_t i = 0; i < paramIt->second.size(); ++i)
-            {
-                effectXml->setAttribute("param" + juce::String(i), paramIt->second[i]);
-            }
-        } else {
-            // If effect doesn't have parameters yet, use default values
-            for (size_t i = 0; i < 5; ++i) {
-                effectXml->setAttribute("param" + juce::String(i), 0.5f);  // Default mid-point value
-            }
-        }
-    }
     
     // Save audio data if we have content
     if (hasRecordedContent)
@@ -915,26 +820,6 @@ void LoopTrack::loadFromXml(const juce::XmlElement* xml)
     synchronizedToTempo = xml->getBoolAttribute("synchronizedToTempo", true);
     initialLoopLengthInBeats = xml->getIntAttribute("loopLengthInBeats", 16);
     
-    // Load effects state
-    if (auto* effectsXml = xml->getChildByName("Effects"))
-    {
-        for (auto* effectXml : effectsXml->getChildIterator())
-        {
-            VLEffectType effect = static_cast<VLEffectType>(effectXml->getIntAttribute("type"));
-            effectEnabled[effect] = effectXml->getBoolAttribute("enabled");
-            
-            // Ensure the effect has a parameter array
-            if (effectParameters.find(effect) == effectParameters.end()) {
-                // effectParameters[effect] = std::array<float, 5>(); // Initialize with default values // TODO: FIX
-            }
-            
-            for (int i = 0; i < 5; ++i)
-            {
-                effectParameters[effect][i] = static_cast<float>(effectXml->getDoubleAttribute("param" + juce::String(i), 0.5));
-            }
-        }
-    }
-    
     // Load audio data if present
     if (auto* audioXml = xml->getChildByName("AudioData"))
     {
@@ -965,6 +850,7 @@ void LoopTrack::loadFromXml(const juce::XmlElement* xml)
 }
 
 // Add undo functionality methods
+
 bool LoopTrack::undoLastOverdub()
 {
     // Check if we have an overdub to undo

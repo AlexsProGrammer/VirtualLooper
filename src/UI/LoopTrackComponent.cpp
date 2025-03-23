@@ -672,8 +672,6 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
                 setSelected(false);
                 // Update multi-selection state for other tracks
                 updateMultiSelection(this, false);
-                // Update menu manager with selected tracks
-                updateSelectionState();
                 // Force immediate compatibility check
                 refreshAllTrackCompatiblity();
             }
@@ -700,8 +698,6 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
                     setSelected(true);
                     // Update multi-selection state for other tracks
                     updateMultiSelection(this, true);
-                    // Update menu manager with selected tracks
-                    updateSelectionState();
                     // Force immediate compatibility check
                     refreshAllTrackCompatiblity();
                 }
@@ -1041,21 +1037,6 @@ void LoopTrackComponent::updateFromAudioEngine()
     if (isManualStateChange) {
         return;
     }
-
-    // Keep track of effect states before update
-    std::vector<bool> oldEnabledStates;
-    std::vector<float> oldParameterValues;
-    
-    // Store effect states for comparison
-    for (int i = 0; i < static_cast<int>(6); ++i)  // Assuming 6 effect types as shown earlier
-    {
-        auto type = static_cast<VLEffectType>(i);
-        oldEnabledStates.push_back(audioEngine.isTrackEffectEnabled(trackIndex, type));
-        
-        for (int p = 0; p < 4; p++) {
-            oldParameterValues.push_back(audioEngine.getTrackEffectParameter(trackIndex, type, p));
-        }
-    }
     
     // Update track state if not in protected period
     if (!isManualStateChange) {
@@ -1067,55 +1048,6 @@ void LoopTrackComponent::updateFromAudioEngine()
     
     // Update undo button enablement based on whether the track can be undone
     undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex));
-    
-    // Check if effect states changed
-    bool effectsChanged = false;
-    
-    for (int i = 0; i < static_cast<int>(6); ++i)  // Assuming 6 effect types as shown earlier
-    {
-        auto type = static_cast<VLEffectType>(i);
-        bool newEnabled = audioEngine.isTrackEffectEnabled(trackIndex, type);
-        
-        if (newEnabled != oldEnabledStates[i]) {
-            effectsChanged = true;
-            break;
-        }
-        
-        if (newEnabled) {
-            int baseIdx = i * 4;
-            
-            float newValue = audioEngine.getTrackEffectParameter(trackIndex, type, 0);
-            if (std::abs(newValue - oldParameterValues[baseIdx]) > 0.001f) {
-                effectsChanged = true;
-                break;
-            }
-            
-            // Check additional parameters for certain effects
-            if (type == static_cast<VLEffectType>(0)) { // Reverb
-                for (int p = 1; p <= 3; p++) {
-                    newValue = audioEngine.getTrackEffectParameter(trackIndex, type, p);
-                    if (std::abs(newValue - oldParameterValues[baseIdx + p]) > 0.001f) {
-                        effectsChanged = true;
-                        break;
-                    }
-                }
-            }
-            else if (type == static_cast<VLEffectType>(1)) { // Delay
-                newValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1); // Feedback
-                if (std::abs(newValue - oldParameterValues[baseIdx + 1]) > 0.001f) {
-                    effectsChanged = true;
-                    break;
-                }
-            }
-        }
-        
-        if (effectsChanged) break;
-    }
-    
-    // If effects changed and this track is selected, update compatibility
-    if (effectsChanged && isSelected) {
-        refreshAllTrackCompatiblity();
-    }
 }
 
 // New method to update effects compatibility across all tracks
@@ -1142,13 +1074,6 @@ void LoopTrackComponent::updateEffectsCompatibility()
         if (!track->isSelected) {
             // A track is compatible only if it's compatible with ALL selected tracks
             bool isCompatible = true;
-            
-            for (auto* selectedTrack : selectedTracks) {
-                if (!track->areEffectsCompatibleWith(selectedTrack)) {
-                    isCompatible = false;
-                    break;
-                }
-            }
             
             track->setCompatible(isCompatible);
         }
@@ -1196,14 +1121,6 @@ void LoopTrackComponent::refreshAllTrackCompatiblity()
             // MODIFIED: Remove content check to allow empty tracks to be selectable
             // Compare to each selected track's effects
             bool compatibleWithAllSelected = true;
-            for (auto* sel : selectedTracks)
-            {
-                if (!track->areEffectsCompatibleWith(sel))
-                {
-                    compatibleWithAllSelected = false;
-                    break;
-                }
-            }
             track->setCompatible(compatibleWithAllSelected);
         }
     }
@@ -1267,13 +1184,6 @@ bool LoopTrackComponent::isTrackSelected() const
 void LoopTrackComponent::setMenuStateManager(MenuStateManager* manager)
 {
     menuManager = manager;
-    
-    // If now connected to menu manager, update states
-    if (menuManager != nullptr)
-    {
-        // Update the state in the menu manager
-        updateSelectionState();
-    }
 }
 
 //==============================================================================
@@ -1317,149 +1227,8 @@ void LoopTrackComponent::updateMultiSelection(LoopTrackComponent* primaryTrack, 
         if (!track->isSelected && track != primaryTrack)
         {
             // Check effects compatibility with newly selected track
-            track->setCompatible(track->areEffectsCompatibleWith(primaryTrack));
+            track->setCompatible(true);
         }
-    }
-}
-
-//==============================================================================
-bool LoopTrackComponent::areEffectsCompatibleWith(const LoopTrackComponent* otherTrack) const
-{
-    if (!otherTrack || otherTrack == this)
-        return true;
-        
-    // Rename the local variable to avoid hiding the class member
-    bool tracksAreCompatible = true;
-    
-    // For all tracks (empty or with content), perform the exact same effect checks
-    // This ensures consistent selection behavior regardless of track content state
-    
-    // Simply compare all effect states and parameters
-    for (int i = 0; i < static_cast<int>(6); ++i)  // Assuming 6 effect types as shown earlier
-    {
-        auto type = static_cast<VLEffectType>(i);
-        
-        bool thisEnabled = audioEngine.isTrackEffectEnabled(trackIndex, type);
-        bool otherEnabled = audioEngine.isTrackEffectEnabled(otherTrack->trackIndex, type);
-        
-        // If enabled states don't match, tracks are incompatible
-        if (thisEnabled != otherEnabled)
-            return false;
-            
-        // If effect is enabled, compare ALL parameters
-        if (thisEnabled)
-        {
-            // Check primary parameter (index 0)
-            float thisValue = audioEngine.getTrackEffectParameter(trackIndex, type, 0);
-            float otherValue = audioEngine.getTrackEffectParameter(otherTrack->trackIndex, type, 0);
-            
-            // Use small epsilon for float comparison
-            if (std::abs(thisValue - otherValue) > 0.001f)
-                return false;
-            
-            // For effects with multiple parameters, check all of them
-            // For Reverb, also check room size, damping, width
-            if (type == static_cast<VLEffectType>(0)) { // Reverb
-                for (int param = 1; param <= 3; param++) {
-                    thisValue = audioEngine.getTrackEffectParameter(trackIndex, type, param);
-                    otherValue = audioEngine.getTrackEffectParameter(otherTrack->trackIndex, type, param);
-                    
-                    if (std::abs(thisValue - otherValue) > 0.001f)
-                        return false;
-                }
-            }
-            // For Delay, also check feedback
-            else if (type == static_cast<VLEffectType>(1)) { // Delay
-                thisValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1); // Feedback
-                otherValue = audioEngine.getTrackEffectParameter(otherTrack->trackIndex, type, 1);
-                
-                if (std::abs(thisValue - otherValue) > 0.001f)
-                    return false;
-            }
-        }
-    }
-    
-    // If we get here, all effect settings match exactly - tracks are compatible
-    return true;
-}
-
-void LoopTrackComponent::toggleSelected()
-{
-    isSelected = !isSelected;
-    
-    // Check effects compatibility with other selected tracks
-    bool trackCompatible = false;  // Use a different variable name to avoid shadowing
-    
-    if (isSelected)
-    {
-        // Find already selected tracks
-        std::vector<LoopTrackComponent*> selectedTracks;
-        for (auto track : allTracks)
-        {
-            if (track != this && track->isSelected)
-                selectedTracks.push_back(track);
-        }
-        
-        // If there are other selected tracks, check compatibility
-        if (!selectedTracks.empty())
-        {
-            trackCompatible = true;
-            for (auto track : selectedTracks)
-            {
-                if (!areEffectsCompatibleWith(track))
-                {
-                    trackCompatible = false;
-                    break;
-                }
-            }
-        }
-        else
-        {
-            // First selected track is always compatible
-            trackCompatible = true;
-        }
-    }
-    
-    // Update compatibility status
-    isCompatible = trackCompatible;
-    
-    // Update menu manager selection
-    if (menuManager != nullptr)
-    {
-        std::vector<int> selectedIndices;
-        for (auto track : allTracks)
-        {
-            if (track->isSelected)
-                selectedIndices.push_back(track->trackIndex);
-        }
-        menuManager->setSelectedTracks(selectedIndices);
-    }
-    
-    repaint();
-}
-
-//==============================================================================
-void LoopTrackComponent::updateSelectionState()
-{
-    // Update menu manager with selection
-    if (menuManager != nullptr)
-    {
-        // Gather all selected track indices
-        std::vector<int> selectedIndices;
-        
-        for (auto track : allTracks)
-        {
-            if (track->isSelected)
-            {
-                selectedIndices.push_back(track->trackIndex);
-            }
-        }
-        
-        // Update the menu manager with selection
-        menuManager->setSelectedTracks(selectedIndices);
-        
-        // Force a refresh of track compatibility after selection changes
-        refreshAllTrackCompatiblity();
     }
 }
 
@@ -1801,48 +1570,6 @@ void LoopTrackComponent::timerCallback()
     undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex));
     
     isProcessingTimer = false;
-}
-
-// New helper method to update only effect states without changing track state
-void LoopTrackComponent::updateEffectsState()
-{
-    // Just check if effect states changed
-    bool effectsChanged = false;
-    
-    for (int i = 0; i < static_cast<int>(6); ++i)  // Assuming 6 effect types as shown earlier
-    {
-        auto type = static_cast<VLEffectType>(i);
-        
-        // Check if effect enabled state changed
-        bool newEnabled = audioEngine.isTrackEffectEnabled(trackIndex, type);
-        
-        // Only continue checking parameters if the effect is enabled
-        if (newEnabled) {
-            // Check main effect parameter
-            float newValue = audioEngine.getTrackEffectParameter(trackIndex, type, 0);
-            // Prevent warning - actually use the newValue variable
-            effectsChanged |= (std::abs(newValue - 0.5f) > 0.001f);
-            
-            // For multiple parameter effects, check other relevant parameters
-            if (type == static_cast<VLEffectType>(0)) { // Reverb
-                for (int p = 1; p <= 3; p++) {
-                    float paramValue = audioEngine.getTrackEffectParameter(trackIndex, type, p);
-                    // Use the parameter value to avoid unused variable warning
-                    effectsChanged |= (std::abs(paramValue - 0.5f) > 0.001f);
-                }
-            }
-            else if (type == static_cast<VLEffectType>(1)) { // Delay
-                float feedbackValue = audioEngine.getTrackEffectParameter(trackIndex, type, 1);
-                // Use the feedback value to avoid unused variable warning
-                effectsChanged |= (std::abs(feedbackValue - 0.5f) > 0.001f);
-            }
-        }
-    }
-    
-    // If effects changed and this track is selected, update compatibility
-    if (effectsChanged && isSelected) {
-        refreshAllTrackCompatiblity();
-    }
 }
 
 bool LoopTrackComponent::anyTracksSelected() const

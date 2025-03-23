@@ -1347,55 +1347,6 @@ float AudioEngine::getInputGain() const
 }
 
 //==============================================================================
-void AudioEngine::enableInputEffect(VLEffectType effect, bool enable)
-{
-    if (inputEffects != nullptr)
-        inputEffects->enableEffect(effect, enable);
-}
-
-bool AudioEngine::isInputEffectEnabled(VLEffectType effect) const
-{
-    if (inputEffects != nullptr)
-        return inputEffects->isEffectEnabled(effect);
-    return false;
-}
-
-
-float AudioEngine::getTrackEffectParameter(int trackIndex, VLEffectType effect, int paramIndex) const
-{
-    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-    {
-        return loopTracks[trackIndex]->getEffectParameter(effect, paramIndex); // Corrected method call
-    }
-    return 0.0f;
-}
-
-// Add these methods to implement per-track effect control
-
-void AudioEngine::enableTrackEffect(int trackIndex, VLEffectType effect, bool enable)
-{
-    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-    {
-        loopTracks[trackIndex]->enableEffect(effect, enable);
-    }
-}
-
-bool AudioEngine::isTrackEffectEnabled(int trackIndex, VLEffectType effect) const
-{
-    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-    {
-        return loopTracks[trackIndex]->isEffectEnabled(effect);
-    }
-    return false;
-}
-
-void AudioEngine::setTrackEffectParameter(int trackIndex, VLEffectType effect, int paramIndex, float value)
-{
-    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
-    {
-        loopTracks[trackIndex]->setEffectParameter(effect, paramIndex, value); // Corrected method call
-    }
-}
 
 // Add methods to enable/disable the specific effects we're focusing on
 void AudioEngine::enableInputEffect(const juce::String& effectName, bool enable)

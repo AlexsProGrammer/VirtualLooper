@@ -61,8 +61,6 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
       currentBlockSize(512),
       numChannels(2)
 {
-    // Initialize legacy effect states
-    effectStates.fill(false);
     
     // Initialize effect enablement map
     effectEnabled["GranDelay"] = false;
@@ -576,25 +574,6 @@ void EffectsProcessor::releaseResources()
 }
 
 //==============================================================================
-void EffectsProcessor::enableEffect(VLEffectType effect, bool enable)
-{
-    auto index = static_cast<size_t>(effect);
-    if (index < effectStates.size())
-    {
-        effectStates[index] = enable;
-    }
-}
-
-bool EffectsProcessor::isEffectEnabled(VLEffectType effect) const
-{
-    auto index = static_cast<size_t>(effect);
-    if (index < effectStates.size())
-    {
-        return effectStates[index];
-    }
-    return false;
-}
-
 void EffectsProcessor::enableNamedEffect(const juce::String& effectName, bool enable)
 {
     if (effectEnabled.find(effectName) != effectEnabled.end())
@@ -831,12 +810,6 @@ void EffectsProcessor::saveToXml(juce::XmlElement* xml) const
 {
     if (xml == nullptr)
         return;
-        
-    // Save legacy effect states
-    for (size_t i = 0; i < effectStates.size(); ++i)
-    {
-        xml->setAttribute("effect" + juce::String(i) + "Enabled", effectStates[i]);
-    }
     
     // Save new effect enablement states
     auto* newEffectsXml = xml->createNewChildElement("NamedEffects");
@@ -850,14 +823,7 @@ void EffectsProcessor::loadFromXml(const juce::XmlElement* xml)
 {
     if (xml == nullptr)
         return;
-        
-    // Load legacy effect states
-    for (size_t i = 0; i < effectStates.size(); ++i)
-    {
-        enableEffect(static_cast<VLEffectType>(i), 
-                    xml->getBoolAttribute("effect" + juce::String(i) + "Enabled", false));
-    }
-    
+            
     // Load new effect states
     if (auto* newEffectsXml = xml->getChildByName("NamedEffects"))
     {

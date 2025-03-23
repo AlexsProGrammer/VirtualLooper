@@ -17,7 +17,6 @@
 #include <map>
 #include <string>
 #include <memory>
-#include "EffectTypes.h" // Include this for VLEffectType definition // TODO: remove legacy effect states
 #include "UI/MenuStateManager.h"
 
 // Forward declare the effect classes
@@ -78,10 +77,7 @@ public:
     void releaseResources();
 
     //==============================================================================
-    // Effect control methods
-    void enableEffect(VLEffectType effect, bool enable);
-    bool isEffectEnabled(VLEffectType effect) const;
-    
+    // Effect control methods    
     void enableNamedEffect(const juce::String& effectName, bool enable);
     bool isNamedEffectEnabled(const juce::String& effectName) const;
     
@@ -112,10 +108,6 @@ private:
     // Map of named effects
     std::map<juce::String, bool> effectEnabled;
     
-    // Legacy effect enablement states (for backward compatibility)
-    // Fix: Use a constant size instead of enum value to avoid compiler errors
-    std::array<bool, 6> effectStates{}; // 6 is the number of VLEffectType values before Count
-
     // Modern effects
     std::unique_ptr<VirtualLoopStationEffects::GranularDelayEffect> granularDelayEffect;
     std::unique_ptr<VirtualLoopStationEffects::LoFiEffect> loFiEffect;

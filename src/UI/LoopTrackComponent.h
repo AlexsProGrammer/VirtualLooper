@@ -81,10 +81,6 @@ public:
     void toggleSelected();
     
     //==============================================================================
-    // Effect state tracking
-    bool areEffectsCompatibleWith(const LoopTrackComponent* otherTrack) const;
-    
-    //==============================================================================
     // Enum for the track state
     enum class TrackState
     {
@@ -118,10 +114,8 @@ private:
     juce::Colour getStateColour() const;
     void handleLoopButtonClick();
     juce::String getTrackLengthText() const;
-    void updateSelectionState();
     void handleEditButtonLongPress(); // New method for long-press
     bool anyTracksSelected() const;  // New helper method
-    void updateEffectsState(); // Added missing method declaration
     
     float getHoldTime() const
     {

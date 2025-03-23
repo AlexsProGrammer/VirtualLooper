@@ -15,8 +15,7 @@
 #include <JuceHeader.h>
 #include <map>           // Needed for std::map
 #include <memory>        // If using std::unique_ptr
-#include "AudioEngine.h" // Include this to get the VLEffectType enum
-#include "EffectTypes.h" // Needed for VLEffectType
+#include "AudioEngine.h" // Include this for AudioEngine types
 
 // Forward declarations
 class EffectsProcessor;
@@ -87,11 +86,6 @@ public:
     bool hasContent() const;
     
     //==============================================================================
-    // Effect methods - simplified for compatibility
-    void enableEffect(VLEffectType effect, bool enable);
-    bool isEffectEnabled(VLEffectType effect) const;
-    void setEffectParameter(VLEffectType effect, int paramIndex, float value);
-    float getEffectParameter(VLEffectType effect, int paramIndex) const;
     
     //==============================================================================
     void saveToXml(juce::XmlElement* xml) const;
@@ -166,10 +160,6 @@ private:
     float pan = 0.0f;
     bool inputMonitoring = false;
     bool synchronizedToTempo = true;
-    
-    // Compatibility with legacy effect system - store effect parameters
-    std::map<VLEffectType, bool> effectEnabled;
-    std::map<VLEffectType, std::vector<float>> effectParameters;
     
     // Audio processing helpers
     float currentPlaybackLevel = 0.0f;
