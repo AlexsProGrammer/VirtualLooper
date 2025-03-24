@@ -434,13 +434,38 @@ void LoopTrackComponent::drawLoopButton(juce::Graphics& g)
     int padding = 8; // Increased from 5 for a thicker ring
     juce::Rectangle<int> ringBounds = buttonBounds.expanded(padding);
     
+    // Calculate angles for the 270-degree arc
+    // Start at 45 degrees left from bottom (225 degrees in standard coordinates)
+    // End at 45 degrees right from bottom (135 degrees in standard coordinates)
+    // Note: JUCE uses radians and 0 = right, going clockwise
+    
+    // Convert to JUCE angle convention (in radians):
+    // - 0 radians is at 3 o'clock
+    // - Positive is clockwise
+    float startAngle = juce::MathConstants<float>::pi * 1.25f;     // 135 degrees (45 deg left from bottom)
+    float totalArcAngle = juce::MathConstants<float>::pi * 1.5f;   // 270 degrees
+    float endAngle = startAngle + (totalArcAngle * currentProgress);
+    float endAngleBg = startAngle + totalArcAngle;
+
+    // Grey arch background
+    g.setColour(juce::Colours::darkgrey.withAlpha(0.5f));
+    
+    juce::Path arcbgPath;
+    arcbgPath.addArc(ringBounds.toFloat().getX(),
+                    ringBounds.toFloat().getY(),
+                    ringBounds.toFloat().getWidth(),
+                    ringBounds.toFloat().getHeight(),
+                    startAngle,
+                    endAngleBg,
+                    true);
+
+    g.strokePath(arcbgPath, juce::PathStrokeType(static_cast<float>(padding)));
+        
     // Draw progress arc
     if (currentState != TrackState::Empty)
     {
+        // Draw the progress arc
         g.setColour(getStateColour().withAlpha(0.5f));
-        
-        float startAngle = -juce::MathConstants<float>::halfPi; // Start from top
-        float endAngle = startAngle + juce::MathConstants<float>::twoPi * currentProgress;
         
         juce::Path arcPath;
         arcPath.addArc(ringBounds.toFloat().getX(),
