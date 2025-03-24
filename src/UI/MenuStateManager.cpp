@@ -52,6 +52,9 @@ MenuStateManager::MenuStateManager()
         juce::Logger::writeToLog("Using fallback input effects: " + inputEffects.joinIntoString(", "));
         juce::Logger::writeToLog("Using fallback track effects: " + trackEffects.joinIntoString(", "));
     }
+    
+    // Initialize track parameter copies for input effects
+    initializeTrackParamsForInputEffects();
 }
 
 bool MenuStateManager::loadEffectsFromJSON(const juce::File& jsonFile)
@@ -257,6 +260,24 @@ MenuStateManager::ParameterInfo MenuStateManager::parseParameterFromJSON(const j
     return info;
 }
 
+void MenuStateManager::initializeTrackParamsForInputEffects()
+{
+    // This function creates copies of input effect parameters for use in track context
+    for (auto& effectName : inputEffects)
+    {
+        // Only add if it doesn't already exist in track effects params
+        if (trackEffectParams.find(effectName) == trackEffectParams.end())
+        {
+            // Copy parameters from input effects
+            if (inputEffectParams.find(effectName) != inputEffectParams.end())
+            {
+                trackEffectParams[effectName] = inputEffectParams[effectName];
+                juce::Logger::writeToLog("Created track parameter copy for input effect: " + effectName);
+            }
+        }
+    }
+}
+
 juce::String MenuStateManager::getCurrentEffectName() const
 {
     if (currentMode == MenuMode::InputFxList || currentMode == MenuMode::InputFxEdit || 
@@ -328,19 +349,26 @@ void MenuStateManager::scrollEffectParams(int direction)
     if (effectName.isEmpty())
         return;
         
-    bool isInputEffect = (currentMode == MenuMode::InputFxEdit || 
-                          currentMode == MenuMode::InputFxParamValue);
-    
-    const auto& effectInfos = isInputEffect ? inputEffectInfos : trackEffectInfos;
-    
+    bool useInputEffectInfos = isInputEffect(effectName) || 
+        (currentMode == MenuMode::InputFxEdit || 
+         currentMode == MenuMode::InputFxParamValue);
+
+    // Use the appropriate effect info map based on whether it's an input effect
+    const auto& effectInfos = useInputEffectInfos ? inputEffectInfos : trackEffectInfos;
+
     if (effectInfos.find(effectName) == effectInfos.end())
-        return;
-    
+    {
+    juce::Logger::writeToLog("Effect not found in effectInfos: " + effectName);
+    return;
+    }
+
     const auto& effect = effectInfos.at(effectName);
     int paramCount = static_cast<int>(effect.parameters.size());
-    
+
     if (paramCount > 0)
-        currentParamIndex = (currentParamIndex + direction + paramCount) % paramCount;
+    {
+    currentParamIndex = (currentParamIndex + direction + paramCount) % paramCount;
+    }
 }
 
 void MenuStateManager::enterEffectEdit()
@@ -379,6 +407,16 @@ void MenuStateManager::adjustEffectParam(float newNormalizedValue)
 
 void MenuStateManager::exitMenu()
 {
+    // Save the current effect index when exiting an effect menu
+    if (currentMode == MenuMode::InputFxList)
+    {
+        lastInputEffectIndex = currentEffectIndex;
+    }
+    else if (currentMode == MenuMode::TrackFxList)
+    {
+        lastTrackEffectIndex = currentEffectIndex;
+    }
+    
     if (currentMode == MenuMode::InputFxEdit || currentMode == MenuMode::TrackFxEdit)
     {
         // Return to effect list view
@@ -645,7 +683,6 @@ juce::StringArray MenuStateManager::getCombinedTrackEffects() const
     // Then add all input effects (they can be used on tracks too)
     combined.addArray(inputEffects);
     
-    juce::Logger::writeToLog("Combined track effects: " + combined.joinIntoString(", "));
     return combined;
 }
 
@@ -688,13 +725,17 @@ const MenuStateManager::EffectParams& MenuStateManager::getEffectParams(const ju
     return emptyParams;
 }
 
+// Update getEffectParamsMutable to use track params for ALL effects in track mode:
 MenuStateManager::EffectParams& MenuStateManager::getEffectParamsMutable(const juce::String& effectName, bool forceInputParams)
 {
     static EffectParams emptyParams; // Fallback for invalid effects
     
-    if (forceInputParams || isInputEffect(effectName)) {
+    if (forceInputParams) { //  || isInputEffect(effectName)) {
+        // When explicitly requested input params, use input effects params
         return inputEffectParams[effectName];
     } else {
+        // Otherwise use track effect params for all effects when in track mode
+        // This ensures we store parameter values for input effects used as track effects
         return trackEffectParams[effectName];
     }
 }

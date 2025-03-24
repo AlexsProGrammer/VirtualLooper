@@ -770,6 +770,21 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
             if (isSelectionModeActive) {
                 toggleEffectOnTrack();
                 juce::Logger::writeToLog("Track " + juce::String(trackIndex+1) + ": Effect toggled via button click");
+
+                // Update the edit button state to reflect the new selection
+                updateEffectsCompatibility();
+                
+                // Also update MainComponent's track edit button to reflect the current state
+                if (parent != nullptr) {
+                    Component::BailOutChecker checker(parent);
+                    auto* mainComponent = dynamic_cast<MainComponent*>(parent);
+                    if (mainComponent != nullptr) {
+                        // Force an update of the main track edit button too
+                        mainComponent->updateTrackCompatibilityForCurrentEffect();
+                    }
+                    if (checker.shouldBailOut())
+                        return;
+                }
             }
         }
         // No need for else here - long press handling is in mouseUp
@@ -1131,11 +1146,15 @@ void LoopTrackComponent::updateEffectsCompatibility()
         }
     }
     
-    // Only tracks with content should be compatible
-    bool hasContent = audioEngine.hasContent(trackIndex);
+    // Update compatibility - we need the following states:
+    // 1. Compatible & Selected: Track has this effect active (RED)
+    // 2. Compatible but not Selected: Track can have this effect but doesn't yet (BLUE)
+    // 3. Not Compatible: Track can't have this effect (GRAY)
+    
+    // bool hasContent = audioEngine.hasContent(trackIndex); // REMOVED: also empty tracks can have effects preselected
     
     // Update compatibility based on selection mode and track content
-    if (isSelectionModeActive && hasContent) {
+    if (isSelectionModeActive) {
         setCompatible(true);
         
         // Also update if this track has the effect active

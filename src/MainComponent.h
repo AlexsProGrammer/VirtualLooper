@@ -111,6 +111,7 @@ public:
 
     // Add the new method declaration
     void updateEffectControls();
+    void updateTrackCompatibilityForCurrentEffect();
 
 private:
     // Method to create the menu bar
@@ -238,14 +239,13 @@ private:
     bool isTrackEditButtonBeingHeld = false;
 
     // Track effect state flags
-    bool isTrackSelectionModeActive = false;
+    std::map<juce::String, bool> trackEffectSelectionActive; // Track selection mode state per effect
 
     // Private methods for button holds
     void handleInputEditButtonHold();
     void handleTrackEditButtonHold();
 
     // Track effects handling methods
-    void updateTrackCompatibilityForCurrentEffect();
     void valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)

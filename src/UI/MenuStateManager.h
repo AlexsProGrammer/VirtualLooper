@@ -79,6 +79,8 @@ public:
     std::map<juce::String, EffectParams> inputEffectParams;
     std::map<juce::String, EffectParams> trackEffectParams;
 
+    void initializeTrackParamsForInputEffects();
+
     // Current menu mode
     MenuMode currentMode = MenuMode::None;
 
@@ -87,6 +89,10 @@ public:
 
     // Which parameter is currently selected while editing
     int currentParamIndex = 0;
+    
+    // Store last selected indices for menus
+    int lastInputEffectIndex = 0;
+    int lastTrackEffectIndex = 0;
 
     // Returns current effect name based on MenuMode
     juce::String getCurrentEffectName() const;
