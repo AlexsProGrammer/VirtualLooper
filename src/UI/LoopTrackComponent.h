@@ -83,6 +83,17 @@ public:
     bool isTrackSelected() const;
     void setMenuStateManager(MenuStateManager* manager);
     void toggleSelected();
+
+    // New methods for blinking edit button
+    void setBlinkingEdit(bool shouldBlink);
+    bool isBlinkingEditActive() const { return isBlinkingEdit; }
+    
+    // New method to indicate custom parameters
+    void setHasCustomParams(bool hasCustom);
+    bool getHasCustomParams() const { return hasCustomParams; }
+    
+    // Method to display a reset flash effect
+    void flashReset();
     
     //==============================================================================
     // Enum for the track state
@@ -113,6 +124,10 @@ public:
 
     // Add method to convert track state to string for logging
     juce::String getStateString(TrackState state) const;
+
+    // For tracking whether the effect is enabled on this track
+    void setEffectActive(bool active);
+    bool isEffectEnabled() const { return isEffectActive; }
 
 private:
     //==============================================================================
@@ -178,6 +193,13 @@ private:
     static std::vector<LoopTrackComponent*> allTracks;
     static void updateMultiSelection(LoopTrackComponent* primaryTrack, bool selected);
     
+    bool isBlinkingEdit = false;
+    bool hasCustomParams = false;
+    int blinkCounter = 0;
+    bool flashResetEffect = false;
+    int flashResetCounter = 0;
+    bool isEffectActive = false;  // Whether the current effect is active on this track
+
     //==============================================================================
     // Button state tracking
     juce::uint32 lastLoopButtonClickTime = 0; // Track button clicks

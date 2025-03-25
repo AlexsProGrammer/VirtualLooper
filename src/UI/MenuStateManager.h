@@ -184,6 +184,13 @@ public:
     void setTrackSpecificParams(int trackIndex, const juce::String& effectName, 
                               int paramIndex, float normalizedValue);
 
+    // Check if track parameters actually differ from master
+    bool paramsActuallyDifferFromMaster(int trackIndex, const juce::String& effectName) const;
+    bool isTrackParamSyncedWithMaster(int trackIndex, const juce::String& effectName, int paramIndex) const;
+
+    // Track-specific parameters - first dimension is track index, second maps effect names to parameters
+    std::vector<std::map<juce::String, EffectParams>> trackSpecificParams;
+
 private:
     // Helper method to parse parameter info from JSON
     ParameterInfo parseParameterFromJSON(const juce::var& paramJson);
@@ -193,9 +200,6 @@ private:
 
     // Also add missing variables to store track selections
     std::vector<int> selectedTrackIndices;
-
-    // Track-specific parameters - first dimension is track index, second maps effect names to parameters
-    std::vector<std::map<juce::String, EffectParams>> trackSpecificParams;
     
     // Track whose parameters we're currently editing (-1 means "master" track parameters)
     int currentEditingTrackIndex = -1;

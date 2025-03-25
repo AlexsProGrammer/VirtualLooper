@@ -83,7 +83,7 @@ public:
     // Public getter for track selection mode state
     bool isTrackSelectionActive() const;
     // Public setter for track selection mode valueknob and params
-    void MainComponent::handleTrackSelection(int trackIndex);
+    void handleTrackSelection(int trackIndex);
 
     //==============================================================================
     // MenuBarModel implementation - remove override specifier since they're not overrides
@@ -114,6 +114,9 @@ public:
     // Add the new method declaration
     void updateEffectControls();
     void updateTrackCompatibilityForCurrentEffect();
+    
+    // Helper to check if we're in edit mode for the current effect
+    bool isCurrentTrackEffectInEditMode() const;
 
 private:
     // Method to create the menu bar
@@ -240,12 +243,26 @@ private:
     juce::int64 trackEditButtonMouseDownTime = 0;
     bool isTrackEditButtonBeingHeld = false;
 
-    // Track effect state flags
-    std::map<juce::String, bool> trackEffectSelectionActive; // Track selection mode state per effect
-
     // Private methods for button holds
     void handleInputEditButtonHold();
     void handleTrackEditButtonHold();
+
+    // Track whether the undo button is being held for resetting params
+    bool isUndoButtonBeingHeld = false;
+    juce::uint32 undoButtonMouseDownTime = 0;
+    
+    // Method to toggle edit mode for track effects
+    void toggleTrackEffectEditMode(const juce::String& effectName);
+    
+    // Method to update the blinking state for track edit buttons
+    void updateTrackEditButtonBlinking(bool enable);
+    
+    // Method to handle the reset parameters to master
+    void resetTrackParamsToMaster(int trackIndex);
+    
+    // Maps to track which effects are in selection mode (dark green) and edit mode (lime green)
+    std::map<juce::String, bool> trackEffectSelectionMode;
+    std::map<juce::String, bool> trackEffectEditMode;
 
     // Track effects handling methods
     void valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property);

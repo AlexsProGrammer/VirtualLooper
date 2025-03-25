@@ -320,7 +320,17 @@ void MenuStateManager::scrollEffectList(int direction)
         // Use combined effects list for track effect scrolling
         auto combinedEffects = getCombinedTrackEffects();
         if (!combinedEffects.isEmpty())
+        {
+            // Store previous effect index and name
+            int prevIndex = currentEffectIndex;
+            juce::String prevEffectName = getCurrentEffectName();
+            
+            // Update to new effect index
             currentEffectIndex = (currentEffectIndex + direction + combinedEffects.size()) % combinedEffects.size();
+            
+            // Get new effect name
+            juce::String newEffectName = getCurrentEffectName();
+        }
     }
     
     // Add notification for owner to update UI
@@ -381,17 +391,38 @@ void MenuStateManager::adjustEffectParam(float newNormalizedValue)
     }
     else if (currentMode == MenuMode::TrackFxEdit || currentMode == MenuMode::TrackFxParamValue)
     {
-        // For track mode, we should use track-specific parameters
-        // If we have a valid track selected, store parameters specific to that track
+        // For track mode, check if we're editing a specific track or the master
         if (currentEditingTrackIndex >= 0 && currentEditingTrackIndex < trackSpecificParams.size()) {
-            // Use setTrackSpecificParams to properly manage track-specific parameters
+            // Track-specific parameter update - no changes needed
             setTrackSpecificParams(currentEditingTrackIndex, effectName, currentParamIndex, newNormalizedValue);
-            juce::Logger::writeToLog("Updated track effect " + effectName + 
+            juce::Logger::writeToLog("Updated track " + juce::String(currentEditingTrackIndex) + " effect " + effectName + 
                 " parameter " + juce::String(currentParamIndex) + " to " + juce::String(newNormalizedValue));
         } else {
-            // Fallback to master track parameters if no specific track is selected
+            // MASTER PARAMETER UPDATE
+                        
+            // IMPORTANT FIX: Only update tracks that don't have ANY custom parameters for this effect
+            for (int i = 0; i < trackSpecificParams.size(); i++) {
+                // Skip tracks with custom parameters for this effect
+                if (paramsActuallyDifferFromMaster(i, effectName)) {
+                    juce::Logger::writeToLog("Skipping track " + juce::String(i) + 
+                        " for parameter update - has custom parameters");
+                    continue;
+                }
+                
+                // If track has effect-specific params but they match master (not truly customized),
+                // update them to keep in sync with master
+                if (hasTrackSpecificParams(i, effectName)) {
+                    trackSpecificParams[i][effectName].params[currentParamIndex] = newNormalizedValue;
+                    juce::Logger::writeToLog("Updated track " + juce::String(i) + 
+                        " synced parameter " + juce::String(currentParamIndex) + " to " + 
+                        juce::String(newNormalizedValue));
+                }
+            }
+            
+            // Update master track parameters
             auto& p = trackEffectParams[effectName].params;
             p[currentParamIndex] = newNormalizedValue;
+            
             juce::Logger::writeToLog("Updated master track effect " + effectName + 
                 " parameter " + juce::String(currentParamIndex) + " to " + juce::String(newNormalizedValue));
         }
@@ -408,6 +439,14 @@ void MenuStateManager::exitMenu()
     else if (currentMode == MenuMode::TrackFxList)
     {
         lastTrackEffectIndex = currentEffectIndex;
+    }
+
+    // IMPORTANT FIX: Always reset track selection when exiting any menu
+    if (currentMode == MenuMode::TrackFxEdit || 
+        currentMode == MenuMode::TrackFxParamValue ||
+        currentMode == MenuMode::TrackFxList)
+    {
+        setCurrentEditingTrack(-1);
     }
     
     if (currentMode == MenuMode::InputFxEdit || currentMode == MenuMode::TrackFxEdit)
@@ -656,16 +695,20 @@ void MenuStateManager::setEffectMainParamValue(const juce::String& effectName, b
         if (paramMaps.find(effectName) == paramMaps.end())
             return;
 
-        paramMaps[effectName].params[mainIndex] = normalizedValue;
-
         // If it's not an input effect, update all specific tracks as well
         if (!isInputFx) 
         {
             for (int i = 0; i < trackSpecificParams.size(); ++i) 
             {
+                // IMPORTANT FIX: Skip tracks that have ANY custom parameters for this effect
+                if (paramsActuallyDifferFromMaster(i, effectName)) {
+                    continue;
+                }
                 setTrackSpecificParams(i, effectName, mainIndex, normalizedValue);
             }
         }
+        
+        paramMaps[effectName].params[mainIndex] = normalizedValue;
     } 
     else 
     {
@@ -894,4 +937,51 @@ void MenuStateManager::setTrackSpecificParams(int trackIndex, const juce::String
                                 effectName + " param " + juce::String(paramIndex) + 
                                 " to " + juce::String(normalizedValue));
     }
+}
+
+bool MenuStateManager::paramsActuallyDifferFromMaster(int trackIndex, const juce::String& effectName) const
+{
+    if (!hasTrackSpecificParams(trackIndex, effectName))
+        return false;
+        
+    // Ensure effect exists in both maps
+    if (trackEffectParams.find(effectName) == trackEffectParams.end())
+        return false;
+        
+    const auto& masterParams = trackEffectParams.at(effectName);
+    const auto& trackParams = trackSpecificParams[trackIndex].at(effectName);
+    const auto& effectInfo = getEffectInfo(effectName);
+    int paramCount = juce::jmin(10, (int)effectInfo.parameters.size());
+    
+    for (int p = 0; p < paramCount; ++p) {
+        if (std::abs(trackParams.params[p] - masterParams.params[p]) > 0.001f)
+            return true;
+    }
+    
+    return false; // Parameters are effectively identical to master
+}
+
+bool MenuStateManager::isTrackParamSyncedWithMaster(int trackIndex, const juce::String& effectName, int paramIndex) const
+{
+    if (trackIndex < 0 || trackIndex >= trackSpecificParams.size())
+        return true; // Default to true if invalid track
+    
+    // If the track doesn't have specific parameters, it's synced by definition
+    if (!hasTrackSpecificParams(trackIndex, effectName))
+        return true;
+    
+    // Ensure both track and master have this effect's parameters
+    if (trackEffectParams.find(effectName) == trackEffectParams.end() ||
+        trackSpecificParams[trackIndex].find(effectName) == trackSpecificParams[trackIndex].end())
+        return true; // Default to true if one doesn't exist
+    
+    const auto& masterParams = trackEffectParams.at(effectName);
+    const auto& trackParams = trackSpecificParams[trackIndex].at(effectName);
+    
+    // Check if the specific parameter matches between track and master
+    if (paramIndex >= 0 && paramIndex < 10) {
+        return std::abs(trackParams.params[paramIndex] - masterParams.params[paramIndex]) < 0.001f;
+    }
+    
+    return true;
 }

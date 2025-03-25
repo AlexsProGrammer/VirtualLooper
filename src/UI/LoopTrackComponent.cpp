@@ -403,25 +403,128 @@ void LoopTrackComponent::paint(juce::Graphics& g)
             repaint();
     }
     
-    // Note: Removed colored border for selected tracks, only edit button color is used now
+    // Get current effect name to check if it's enabled on this track
+    juce::String currentEffect = menuManager != nullptr ? menuManager->getCurrentEffectName() : "";
+    bool effectEnabled = !currentEffect.isEmpty() && audioEngine.isNamedEffectEnabled(currentEffect, trackIndex);
 
-    // Remove the text overlays as they can block the buttons
-    // if (isEditButtonBeingHeld)
-    //    g.drawFittedText("Holding Edit", editButton.getBounds(), juce::Justification::centred, 1);
+    // Get the main component to check if we're in track selection mode
+    Component* parent = getParentComponent();
+    while (parent != nullptr && parent->getName() != "MainComponent")
+        parent = parent->getParentComponent();
+        
+    MainComponent* mainComponent = dynamic_cast<MainComponent*>(parent);
+    bool isSelectionMode = mainComponent && mainComponent->isTrackSelectionActive();
+    bool isEditMode = mainComponent && mainComponent->isCurrentTrackEffectInEditMode();
 
-    // if (isStopButtonBeingHeld)
-    //    g.drawFittedText("Holding Stop", stopButton.getBounds(), juce::Justification::centred, 1);
+    // IMPORTANT NEW CHECK: Verify track params actually differ from master
+    bool trulyHasCustomParams = false;
+    if (hasCustomParams && menuManager != nullptr && !currentEffect.isEmpty()) {
+        trulyHasCustomParams = menuManager->paramsActuallyDifferFromMaster(trackIndex, currentEffect);
+    }
+
+    // Draw the edit button with appropriate colors
+    if (isSelected)
+    {
+        // If track is selected for parameter editing
+        if (trulyHasCustomParams) {
+            // Yellow for selected with custom parameters
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::yellow);
+        } else {
+            // Green for selected with standard parameters
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
+        }
+    }
+    else if (isBlinkingEdit)
+    {
+        // If track is in blinking edit mode, alternate between colors
+        blinkCounter = (blinkCounter + 1) % 20; // Adjust speed
+        bool isLightPhase = (blinkCounter < 10);
+        
+        if (trulyHasCustomParams) {
+            // Yellow blinking for custom parameters
+            juce::Colour blinkColor = isLightPhase ? juce::Colours::yellow : juce::Colours::yellow.darker(0.3f);
+            editButton.setColour(juce::TextButton::buttonColourId, blinkColor);
+        } else {
+            // Green blinking for standard parameters
+            juce::Colour baseColor = isEffectActive ? juce::Colours::lime : juce::Colours::lime.withBrightness(0.6f);
+            juce::Colour blinkColor = isLightPhase ? baseColor : baseColor.darker(0.3f);
+            editButton.setColour(juce::TextButton::buttonColourId, blinkColor);
+        }
+    }
+    else if (isCompatible)
+    {
+        if (isSelectionMode)
+        {
+            // In selection mode:
+            if (effectEnabled) {
+                if (trulyHasCustomParams) {
+                    // Pink for enabled with custom parameters
+                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::pink);
+                } else {
+                    // Blue for enabled with standard parameters
+                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+                }
+            } else {
+                if (trulyHasCustomParams) {
+                    // Light blue for custom parameters but not enabled
+                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightblue);
+                } else {
+                    // Dark blue for standard parameters and not enabled
+                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkblue);
+                }
+            }
+        }
+        else
+        {
+            // Outside selection mode
+            if (trulyHasCustomParams && effectEnabled) {
+                // Pink for tracks with custom parameters and effect enabled
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::pink);
+            } else if (effectEnabled) {
+                // Blue for effect enabled but using standard parameters
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+            } else {
+                // Dark blue for compatible but not enabled
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkblue);
+            }
+        }
+    }
+    else
+    {
+        // Not compatible track (dark grey)
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+    }
+
+    // Add to the paint method, after the button color setting:
+    if (isBlinkingEdit || isSelected) 
+    {
+        // Draw a small indicator to show whether the effect is active
+        float centerX = editButton.getX() + editButton.getWidth() - 8;
+        float centerY = editButton.getY() + 8;
+        float radius = 4.0f;
+        
+        g.setColour(isEffectActive ? juce::Colours::blue : juce::Colours::darkslategrey);
+        g.fillEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2);
+        g.setColour(juce::Colours::white);
+        g.drawEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2, 1.0f);
+    }
     
-    // Draw the edit button with a different color based on its current state
-    if (isSelected) {
-        // If track is selected, draw red highlight to show effect is active
-        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
-    } else if (isCompatible) {
-        // If track is compatible with the current effect, draw blue
-        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::cornflowerblue);
-    } else {
-        // Default state
-        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+    // Flash reset effect
+    if (flashResetEffect)
+    {
+        flashResetCounter = (flashResetCounter + 1) % 30;
+        
+        if (flashResetCounter < 15)
+        {
+            // Draw flash effect
+            g.setColour(juce::Colours::white.withAlpha(0.5f - (flashResetCounter / 30.0f)));
+            g.fillRect(editButton.getBounds().expanded(5));
+        }
+        else if (flashResetCounter == 29)
+        {
+            // End flash effect
+            flashResetEffect = false;
+        }
     }
 }
 
@@ -768,6 +871,16 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
     if (button == &editButton)
     {
         // Only handle quick clicks here - long presses are handled in mouseUp
+
+        
+        // Get main component
+        Component* parent = getParentComponent();
+        while (parent != nullptr && parent->getName() != "MainComponent")
+        {
+            parent = parent->getParentComponent();
+        }
+
+        MainComponent* mainComponent = dynamic_cast<MainComponent*>(parent);
         
         // Check if we're in track effect selection mode with a menuManager
         if (menuManager != nullptr && 
@@ -776,40 +889,48 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
             menuManager->currentMode == MenuStateManager::MenuMode::TrackFxParamValue) &&
             isCompatible) // Only respond if this track is compatible
         {
-            // Get the main component to check if we're in track selection mode
-            Component* parent = getParentComponent();
-            while (parent != nullptr && parent->getName() != "MainComponent") {
-                parent = parent->getParentComponent();
-            }
+            juce::String currentEffect = menuManager->getCurrentEffectName();
+            if (currentEffect.isEmpty())
+                return;
             
-            bool isSelectionModeActive = false;
-            if (parent != nullptr)
+            // Check if we're in edit mode (LIME GREEN state - for parameter editing)
+            if (mainComponent->isCurrentTrackEffectInEditMode())
             {
-                auto* mainComponent = dynamic_cast<MainComponent*>(parent);
-                if (mainComponent != nullptr) {
-                    isSelectionModeActive = mainComponent->isTrackSelectionActive();
+                // EDIT MODE HANDLING
+                if (isBlinkingEdit || isCompatible)
+                {
+                    // In edit mode, ANY click selects the track for parameter editing
+                    // regardless of whether the effect is enabled
+                    mainComponent->handleTrackSelection(trackIndex);
+                }
+                else if (isSelected)
+                {
+                    // If already selected for editing, deselect it
+                    mainComponent->handleTrackSelection(-1);
                 }
             }
-            
-            // Only toggle effect if we're in selection mode
-            if (isSelectionModeActive) {
-                toggleEffectOnTrack();
-                juce::Logger::writeToLog("Track " + juce::String(trackIndex+1) + ": Effect toggled via button click");
-
-                // Update the edit button state to reflect the new selection
-                updateEffectsCompatibility();
+            // Check if we're in selection mode (DARK GREEN state - for effect enabling/disabling)
+            else if (mainComponent->isTrackSelectionActive())
+            {
+                // IMPORTANT FIX: In selection mode, directly toggle the effect
+                bool isEffectCurrentlyActive = audioEngine.isNamedEffectEnabled(currentEffect, trackIndex);
                 
-                // Also update MainComponent's track edit button to reflect the current state
-                if (parent != nullptr) {
-                    Component::BailOutChecker checker(parent);
-                    auto* mainComponent = dynamic_cast<MainComponent*>(parent);
-                    if (mainComponent != nullptr) {
-                        // Force an update of the main track edit button too
-                        mainComponent->updateTrackCompatibilityForCurrentEffect();
-                    }
-                    if (checker.shouldBailOut())
-                        return;
-                }
+                // Log the current state before toggling
+                juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                                      ": Effect '" + currentEffect + "' current state: " + 
+                                      (isEffectCurrentlyActive ? "enabled" : "disabled"));
+                
+                // Toggle the effect state
+                audioEngine.enableTrackEffect(trackIndex, currentEffect, !isEffectCurrentlyActive);
+                
+                // Update selection state to match new effect state
+                setSelected(!isEffectCurrentlyActive);
+                setEffectActive(!isEffectCurrentlyActive);
+                
+                // Log the new state after toggling
+                juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                                      ": Effect '" + currentEffect + "' new state: " + 
+                                      (!isEffectCurrentlyActive ? "enabled" : "disabled"));
             }
         }
         // No need for else here - long press handling is in mouseUp
@@ -1211,11 +1332,21 @@ void LoopTrackComponent::toggleEffectOnTrack()
     }
     
     // Toggle the effect state
-    bool currentState = isEffectActiveOnTrack(currentEffect);
-    setEffectState(currentEffect, !currentState);
+    bool currentState = audioEngine.isNamedEffectEnabled(currentEffect, trackIndex);
+    // Log the current state before toggling
+    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                          ": Effect '" + currentEffect + "' current state: " + 
+                          (currentState ? "enabled" : "disabled"));
+    
+    audioEngine.enableTrackEffect(trackIndex, currentEffect, !currentState);
     
     // Update UI
-    updateEffectButtonState();
+    setSelected(!currentState);
+    
+    // Log the change
+    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                           ": Effect '" + currentEffect + "' " + 
+                           (!currentState ? "enabled" : "disabled"));
 }
 
 void LoopTrackComponent::setEffectState(const juce::String& effectName, bool enabled)
@@ -1753,6 +1884,12 @@ void LoopTrackComponent::timerCallback()
     
     // Update undo button enablement based on whether the track can be undone
     undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex));
+
+    // Force repaint for blinking edit button
+    if (isBlinkingEdit)
+    {
+        repaint();
+    }
     
     isProcessingTimer = false;
 }
@@ -1774,4 +1911,42 @@ void LoopTrackComponent::onEffectStateChanged()
     if (isSelected) {
         refreshAllTrackCompatiblity();
     }
+}
+
+// Blinking edit state
+void LoopTrackComponent::setBlinkingEdit(bool shouldBlink)
+{
+    if (isBlinkingEdit != shouldBlink) {
+        isBlinkingEdit = shouldBlink;
+        
+        // Reset the blink counter when turning blinking on/off
+        if (shouldBlink) {
+            blinkCounter = 0;
+        }
+        
+        // Force immediate repaint to show the state change
+        repaint();
+    }
+}
+
+void LoopTrackComponent::setHasCustomParams(bool hasCustom)
+{
+    // Store the raw flag value from MenuStateManager
+    hasCustomParams = hasCustom;
+    
+    // We'll do the actual comparison in paint() for more flexibility
+    repaint();
+}
+
+void LoopTrackComponent::flashReset()
+{
+    flashResetEffect = true;
+    flashResetCounter = 0;
+    repaint();
+}
+
+void LoopTrackComponent::setEffectActive(bool active)
+{
+    isEffectActive = active;
+    repaint();
 }
