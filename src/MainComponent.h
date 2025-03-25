@@ -82,6 +82,8 @@ public:
     
     // Public getter for track selection mode state
     bool isTrackSelectionActive() const;
+    // Public setter for track selection mode valueknob and params
+    void MainComponent::handleTrackSelection(int trackIndex);
 
     //==============================================================================
     // MenuBarModel implementation - remove override specifier since they're not overrides

@@ -1425,7 +1425,7 @@
           "unit": "",
           "default": 5.0,
           "description": "Controls the rate at which the pitch changes occur. Higher values mean faster, more frequent pitch steps, creating a more rapidly changing 'mechanical' sound. Lower values result in slower, more gradual pitch steps.",
-          "main": true
+          "main": false
         },
         {
           "label": "Stability",
@@ -1482,7 +1482,7 @@
           "unit": "",
           "default": 1.0,
           "description": "Controls the blend between the original (dry) signal and the processed (wet) 'Electric' effect signal. 0.0 is fully dry (no effect), 1.0 is fully wet (only effect).",
-          "main": true
+          "main": false
         }
       ]
     },

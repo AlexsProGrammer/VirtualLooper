@@ -1202,7 +1202,7 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                         if (!effectName.isEmpty())
                         {
                             // auto& params = isInputFx ? menu.inputEffectParams[effectName] : menu.trackEffectParams[effectName];
-                            auto& params = menu.getEffectParamsMutable(effectName, forceInputParams);
+                            auto& params = menu.getEffectParamsMutable(effectName, isInputFx);
                             float currentNormalizedValue = params.params[menu.currentParamIndex];
                             float newNormalizedValue = currentNormalizedValue;
                             
@@ -1296,6 +1296,8 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                         } else {
                             // Apply to all selected tracks
                             for (int trackIndex : menu.getSelectedTrackIndices()) {
+                                // Also make sure to update track-specific parameters in MenuStateManager
+                                menu.setTrackSpecificParams(trackIndex, effectName, menu.currentParamIndex, newNormalizedVal);
                                 audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, menu.currentParamIndex, newNormalizedVal);
                             }
                         }
@@ -1323,6 +1325,13 @@ juce::String MainComponent::getDisplayText()
     auto& menu = menuState;
     auto effectName = menu.getCurrentEffectName();
     
+    // Add indicator for track-specific parameters
+    juce::String customMarker = "";
+    int currentTrack = menu.getCurrentEditingTrack();
+    if (currentTrack >= 0 && menu.hasTrackSpecificParams(currentTrack, effectName)) {
+        customMarker = " [Custom]";
+    }
+
     // Return early if the effect name is empty to avoid crashes
     if (menu.currentMode != MM::None && effectName.isEmpty())
         return "Invalid Effect";
@@ -1339,7 +1348,7 @@ juce::String MainComponent::getDisplayText()
         {
             // Indicate if this is an input effect being used on a track
             bool isInputEffect = menu.isInputEffect(effectName);
-            return juce::String("FX::T") + (isInputEffect ? "(I)" : "") + "\n< " + effectName + " >";
+            return juce::String("FX::T") + (isInputEffect ? "(I)" : "") + "\n< " + effectName + customMarker + " >";
         }
             
         case MM::InputFxEdit:
@@ -1358,13 +1367,9 @@ juce::String MainComponent::getDisplayText()
                         (menu.currentMode == MM::TrackFxEdit ? "FX::T(I)::" : "FX::I::") 
                         : "FX::T::") + effectName + "\nNo parameters";
                 
-            // Get current normalized value based on effect type
-            float normalizedValue;
-            if (isInputFx) {
-                normalizedValue = menu.inputEffectParams[effectName].params[menu.currentParamIndex];
-            } else {
-                normalizedValue = menu.trackEffectParams[effectName].params[menu.currentParamIndex];
-            }
+            // Get the normalized value using the proper parameter source
+            float normalizedValue = menu.getEffectParams(effectName, isInputFx && menu.currentMode == MM::InputFxEdit)
+                                  .params[menu.currentParamIndex];
             
             // Format value with proper units
             juce::String valueStr = menu.getFormattedParamValue(paramInfo, normalizedValue);
@@ -1374,7 +1379,7 @@ juce::String MainComponent::getDisplayText()
             
             return (isInputFx ? 
                     (menu.currentMode == MM::TrackFxEdit ? "FX::T(I)::" : "FX::I::") 
-                    : "FX::T::") + effectName + 
+                    : "FX::T::") + effectName + (menu.currentMode == MM::TrackFxEdit ? customMarker : "") +
                    "\n" + "< " + paramInfo.label + mainMarker + ": " + valueStr + " >";
         }
         
@@ -1394,13 +1399,9 @@ juce::String MainComponent::getDisplayText()
                         (menu.currentMode == MM::TrackFxParamValue ? "FX::T(I)::" : "FX::I::") 
                         : "FX::T::") + effectName + "\nNo parameter selected";
                 
-            // Get current normalized value based on effect type
-            float normalizedValue;
-            if (isInputFx) {
-                normalizedValue = menu.inputEffectParams[effectName].params[menu.currentParamIndex];
-            } else {
-                normalizedValue = menu.trackEffectParams[effectName].params[menu.currentParamIndex];
-            }
+            // Get the normalized value using the proper parameter source
+            float normalizedValue = menu.getEffectParams(effectName, isInputFx && menu.currentMode == MM::InputFxParamValue)
+                                  .params[menu.currentParamIndex];
             
             // Format value with proper units
             juce::String valueStr = menu.getFormattedParamValue(paramInfo, normalizedValue);
@@ -1681,4 +1682,33 @@ bool MainComponent::isTrackSelectionActive() const
         
     auto it = trackEffectSelectionActive.find(currentEffect);
     return (it != trackEffectSelectionActive.end()) ? it->second : false;
+}
+
+// Set value knob to show current track's parameter value when track selected
+void MainComponent::handleTrackSelection(int trackIndex)
+{
+    // Update the MenuStateManager with which track we're editing
+    menuState.setCurrentEditingTrack(trackIndex);
+    
+    // If we're in track effect edit mode, update the UI to show parameters for the selected track
+    if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit || 
+        menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
+        
+        // Update value knob to show current track's parameter value
+        auto effectName = menuState.getCurrentEffectName();
+        if (!effectName.isEmpty()) {
+            auto paramInfo = menuState.getCurrentParameterInfo();
+            if (!paramInfo.label.isEmpty()) {
+                // Get the normalized value for this track's parameter
+                float normalizedValue = menuState.getEffectParams(effectName, false)
+                                                .params[menuState.currentParamIndex];
+                
+                // Update value knob to show the correct parameter value
+                valueKnob.setValue(normalizedValue, juce::dontSendNotification);
+            }
+        }
+    }
+    
+    // Update UI to reflect the change
+    displayBox.setText(getDisplayText());
 }

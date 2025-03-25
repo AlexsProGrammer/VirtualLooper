@@ -167,6 +167,23 @@ public:
     const EffectParams& getEffectParams(const juce::String& effectName, bool forceInputParams = false) const;
     EffectParams& getEffectParamsMutable(const juce::String& effectName, bool forceInputParams = false);
 
+    // Set which track's parameters we're currently editing
+    void setCurrentEditingTrack(int trackIndex);
+    int getCurrentEditingTrack() const;
+    
+    // Check if a track has specific parameters for an effect
+    bool hasTrackSpecificParams(int trackIndex, const juce::String& effectName) const;
+    
+    // Reset a track's effect parameters to the master values
+    void resetTrackToMaster(int trackIndex, const juce::String& effectName);
+    
+    // Copy input effect parameters to track
+    void copyInputEffectParamsToTrack(const juce::String& effectName, int trackIndex = -1);
+    
+    // Set track-specific parameters
+    void setTrackSpecificParams(int trackIndex, const juce::String& effectName, 
+                              int paramIndex, float normalizedValue);
+
 private:
     // Helper method to parse parameter info from JSON
     ParameterInfo parseParameterFromJSON(const juce::var& paramJson);
@@ -176,4 +193,10 @@ private:
 
     // Also add missing variables to store track selections
     std::vector<int> selectedTrackIndices;
+
+    // Track-specific parameters - first dimension is track index, second maps effect names to parameters
+    std::vector<std::map<juce::String, EffectParams>> trackSpecificParams;
+    
+    // Track whose parameters we're currently editing (-1 means "master" track parameters)
+    int currentEditingTrackIndex = -1;
 };
