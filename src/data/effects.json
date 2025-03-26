@@ -454,10 +454,22 @@
           "default": 1,
           "description": "Specifies the operating mode for the pitch bend effect, influencing the algorithm used for pitch shifting. Mode 1 emulates the algorithm from the previous RC series (RC-505 style). Mode 2 uses a new algorithm (RC-505mk2 style).",
           "options": [
-            {"value": 1, "description": "RC-505 Mode: Emulates the pitch shifting algorithm from the original RC-505. May have a more characteristic, potentially less clean, sound."},
-            {"value": 2, "description": "Rubberband Library"},
-            {"value": 3, "description": "Overlap Add (OLA)"},
-            {"value": 4, "description": "Phase Vcoder"}
+            {
+              "value": 1,
+              "description": "RC-505 Mode: Emulates the pitch shifting algorithm from the original RC-505. May have a more characteristic, potentially less clean, sound."
+            },
+            {
+              "value": 2,
+              "description": "Rubberband Library"
+            },
+            {
+              "value": 3,
+              "description": "Overlap Add (OLA)"
+            },
+            {
+              "value": 4,
+              "description": "Phase Vcoder"
+            }
           ]
         },
         {
@@ -547,7 +559,14 @@
           "label": "Type",
           "parameterID": "DistortionType",
           "type": "enum",
-          "values": ["VOCAL", "BOOST", "OD", "DS", "METAL", "FUZZ"],
+          "values": [
+            "VOCAL",
+            "BOOST",
+            "OD",
+            "DS",
+            "METAL",
+            "FUZZ"
+          ],
           "unit": "",
           "default": "OD",
           "description": "Selects the type of distortion algorithm to be used. Each type offers a distinct tonal character and distortion style.",
@@ -715,8 +734,22 @@
             "min": 0,
             "max": 5,
             "step": 1,
-            "options": [0, 1, 2, 3, 4, 5],
-            "optionLabels": ["0.5", "1", "2", "4", "8", "16"]
+            "options": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "optionLabels": [
+              "0.5",
+              "1",
+              "2",
+              "4",
+              "8",
+              "16"
+            ]
           },
           "unit": "",
           "default": 1,
@@ -759,8 +792,22 @@
             "min": 0,
             "max": 5,
             "step": 1,
-            "options": [0, 1, 2, 3, 4, 5],
-            "optionLabels": ["0.5", "1", "2", "4", "8", "16"]
+            "options": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "optionLabels": [
+              "0.5",
+              "1",
+              "2",
+              "4",
+              "8",
+              "16"
+            ]
           },
           "unit": "",
           "default": 1,
@@ -909,8 +956,26 @@
           "parameterID": "SlicerPattern",
           "type": "enum",
           "values": [
-            "P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10",
-            "P11", "P12", "P13", "P14", "P15", "P16", "P17", "P18", "P19", "P20"
+            "P01",
+            "P02",
+            "P03",
+            "P04",
+            "P05",
+            "P06",
+            "P07",
+            "P08",
+            "P09",
+            "P10",
+            "P11",
+            "P12",
+            "P13",
+            "P14",
+            "P15",
+            "P16",
+            "P17",
+            "P18",
+            "P19",
+            "P20"
           ],
           "unit": "",
           "default": "P01",
@@ -1459,7 +1524,18 @@
           "parameterID": "ElectricKey",
           "type": "enum",
           "values": [
-            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+            "C",
+            "C#",
+            "D",
+            "D#",
+            "E",
+            "F",
+            "F#",
+            "G",
+            "G#",
+            "A",
+            "A#",
+            "B"
           ],
           "unit": "",
           "default": "C",
@@ -1495,7 +1571,18 @@
           "parameterID": "RobotNote",
           "type": "enum",
           "values": [
-            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+            "C",
+            "C#",
+            "D",
+            "D#",
+            "E",
+            "F",
+            "F#",
+            "G",
+            "G#",
+            "A",
+            "A#",
+            "B"
           ],
           "unit": "",
           "default": "C",
@@ -1564,7 +1651,6 @@
         }
       ]
     },
-    
     {
       "name": "VoCoder",
       "description": "Vocoder effect that modulates the sound of a specified carrier track with the input audio signal, creating a robotic or synthesized voice-like sound.",
@@ -1669,6 +1755,26 @@
   ],
   "track_effects": [
     {
+      "name": "VinylFlick",
+      "description": "Simulates the sound of manipulating a vinyl record on a turntable by dynamically adjusting the playback speed. This effect creates a scratching, slowing down, and speeding up sensation, reminiscent of manually 'flicking' or touching a vinyl record while it's playing. It adds a unique rhythmic and textural element to loops.",
+      "parameters": [
+        {
+          "label": "Flick",
+          "parameterID": "FlickAmount",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Controls the intensity of the vinyl flick effect. At 0, there is no effect. Increasing the value introduces more pronounced speed variations, simulating more aggressive turntable manipulation. A value of 0.5 (default) provides a moderate flick effect, while 1.0 creates a very dramatic and noticeable effect. This parameter essentially modulates the playback speed around the normal speed, creating the characteristic vinyl flick sound.",
+          "main": true
+        }
+      ]
+    },
+    {
       "name": "BeatRepeat",
       "description": "Creates rhythmic stuttering or glitching effects by repeating short segments of the audio signal in time with the beat. Inspired by the Roland RC-505 Beat Repeat effect, this plugin offers forward, reverse, and mixed repeat modes and adjustable repeat lengths synchronized to musical note values.  This effect is excellent for adding dynamic rhythmic variations, fills, and glitch textures to loops.",
       "parameters": [
@@ -1707,22 +1813,38 @@
       ]
     },
     {
-      "name": "VinylFlick",
-      "description": "Simulates the sound of manipulating a vinyl record on a turntable by dynamically adjusting the playback speed. This effect creates a scratching, slowing down, and speeding up sensation, reminiscent of manually 'flicking' or touching a vinyl record while it's playing. It adds a unique rhythmic and textural element to loops.",
+      "name": "BeatShift",
+      "description": "Shifts the playback of the track forward or backward by a rhythmic division of the beat.",
       "parameters": [
         {
-          "label": "Flick",
-          "parameterID": "FlickAmount",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
+          "label": "Type",
+          "parameterID": "BeatShiftType",
+          "type": "enum",
+          "values": [
+            "Future",
+            "Past"
+          ],
           "unit": "",
-          "default": 0.5,
-          "description": "Controls the intensity of the vinyl flick effect. At 0, there is no effect. Increasing the value introduces more pronounced speed variations, simulating more aggressive turntable manipulation. A value of 0.5 (default) provides a moderate flick effect, while 1.0 creates a very dramatic and noticeable effect. This parameter essentially modulates the playback speed around the normal speed, creating the characteristic vinyl flick sound.",
-          "main": true
+          "default": "Future",
+          "description": "Sets the direction of the shift. 'Future' jumps forward in time, 'Past' jumps backward."
+        },
+        {
+          "label": "Shift",
+          "parameterID": "BeatShiftAmount",
+          "type": "enum",
+          "values": [
+            "Thru",
+            "1/4",
+            "1/8",
+            "1/16",
+            "1/32",
+            "1/8T",
+            "1/16T",
+            "1/32T"
+          ],
+          "unit": "beat divisions",
+          "default": "Thru",
+          "description": "Sets the rhythmic amount by which the playback position is shifted. 'Thru' disables the effect. Other values represent note durations (quarter, eighth, sixteenth, thirty-second notes, and their triplet variations)."
         }
       ]
     }

@@ -346,30 +346,56 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
     
     // DEBUGGING: Log loop length and playback info
     static int debugLogCounter = 0;
-    if (++debugLogCounter % 50 == 0) { // Only log every 50 calls to avoid spam
+    bool debugThisTime = (++debugLogCounter % 100 == 0); // Only log every 100 calls to avoid spam
+    if (debugThisTime) {
         juce::Logger::writeToLog("LoopTrack Playback - loopLengthInSamples: " + juce::String(loopLengthInSamples) + 
                                ", playPosition: " + juce::String(playPosition) + 
                                ", BPM: " + juce::String(currentBpm) + 
                                ", initialBeats: " + juce::String(initialLoopLengthInBeats));
     }
-    
-    // Direct copy method without temp buffer
+
+    // Apply position override if requested by effects
+    if (positionOverride)
+    {
+        playPosition = juce::jlimit(0, loopLengthInSamples - 1, requestedPlayPosition);
+        positionOverride = false;
+    }
+
+    // CRITICAL FIX: Don't modify the original loop buffer for playback
+    // Instead, always create a clean copy for each process call
     for (int channel = 0; channel < juce::jmin(loopBuffer.getNumChannels(), outputBuffer.getNumChannels()); ++channel)
     {
         float* outData = outputBuffer.getWritePointer(channel);
         const float* loopData = loopBuffer.getReadPointer(channel);
         
+        // Handle playback direction
         for (int i = 0; i < numSamples; ++i)
         {
-            int readPos = (playPosition + i) % loopLengthInSamples;
+            int readPos;
+            if (playForward)
+            {
+                readPos = (playPosition + i) % loopLengthInSamples;
+            }
+            else
+            {
+                // Reverse playback
+                readPos = (loopLengthInSamples - 1) - ((playPosition + i) % loopLengthInSamples);
+            }
             
-            // Safety check for buffer access
+            // Safety check
             if (readPos >= 0 && readPos < loopBuffer.getNumSamples())
             {
-                outData[i] = loopData[readPos] * volume; // Apply volume directly
+                outData[i] = loopData[readPos] * volume;
+            }
+            else
+            {
+                outData[i] = 0.0f; // Silence for out-of-bounds reads
             }
         }
     }
+    
+    // Update play position based on direction
+    playPosition = (playPosition + numSamples) % loopLengthInSamples;
     
     // Apply panning if stereo
     if (outputBuffer.getNumChannels() >= 2)
@@ -405,49 +431,40 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
     }
     
     // Debug logging
-    float outputLevel = outputBuffer.getMagnitude(0, 0, numSamples);
-    if (outputLevel > 0.01f && debugLogCounter % 50 == 0)
+    if (debugThisTime)
     {
-        juce::Logger::writeToLog("Track playback level: " + juce::String(outputLevel) + 
-                              ", RMS level: " + juce::String(currentPlaybackLevel));
+        float outputLevel = outputBuffer.getMagnitude(0, 0, numSamples);
+        if (outputLevel > 0.01f)
+        {
+            juce::Logger::writeToLog("Track playback level: " + juce::String(outputLevel) + 
+                                  ", RMS level: " + juce::String(currentPlaybackLevel));
+        }
+    }
+
+    // Calculate and update the current audio level after all processing
+    float sumSquared = 0.0f;
+    
+    // Sum the squares of all samples across all channels
+    for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
+    {
+        const float* channelData = outputBuffer.getReadPointer(channel);
+        
+        for (int sample = 0; sample < numSamples; ++sample)
+        {
+            sumSquared += channelData[sample] * channelData[sample];
+        }
     }
     
-    // Update play position
-    playPosition = (playPosition + numSamples) % loopLengthInSamples;
-
-    // Process playback from the loop buffer to the output buffer
-    if (playing && loopBuffer.getNumSamples() > 0)
+    // Calculate RMS level
+    float rmsLevel = 0.0f;
+    if (numSamples > 0 && outputBuffer.getNumChannels() > 0)
     {
-        // Calculate and update the current audio level after all processing
-        float sumSquared = 0.0f;
-        
-        // Sum the squares of all samples across all channels
-        for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
-        {
-            const float* channelData = outputBuffer.getReadPointer(channel);
-            
-            for (int sample = 0; sample < numSamples; ++sample)
-            {
-                sumSquared += channelData[sample] * channelData[sample];
-            }
-        }
-        
-        // Calculate RMS level
-        float rmsLevel = 0.0f;
-        if (numSamples > 0 && outputBuffer.getNumChannels() > 0)
-        {
-            rmsLevel = std::sqrt(sumSquared / (numSamples * outputBuffer.getNumChannels()));
-        }
-        
-        // Apply smoothing to the level for more natural visualization
-        currentAudioLevel = levelSmoothingFactor * currentAudioLevel + 
-                          (1.0f - levelSmoothingFactor) * rmsLevel;
+        rmsLevel = std::sqrt(sumSquared / (numSamples * outputBuffer.getNumChannels()));
     }
-    else
-    {
-        // If not playing, gradually reduce the audio level toward zero
-        currentAudioLevel *= 0.8f;
-    }
+    
+    // Apply smoothing to the level for more natural visualization
+    currentAudioLevel = levelSmoothingFactor * currentAudioLevel + 
+                      (1.0f - levelSmoothingFactor) * rmsLevel;
 }
 
 void LoopTrack::processBlock(const juce::AudioBuffer<float>& inputBuffer,
@@ -886,4 +903,26 @@ bool LoopTrack::undoLastOverdub()
 bool LoopTrack::canUndo() const
 {
     return hasLastOverdub;
+}
+
+// Playback control
+void LoopTrack::setPlaybackDirection(bool isForward)
+{
+    playForward = isForward;
+}
+
+bool LoopTrack::isPlaybackForward() const
+{
+    return playForward;
+}
+
+void LoopTrack::setPlayPosition(int newPosition)
+{
+    requestedPlayPosition = newPosition;
+    positionOverride = true;
+}
+
+int LoopTrack::getCurrentPlayPosition() const
+{
+    return playPosition;
 }

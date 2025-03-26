@@ -66,6 +66,9 @@ target_sources(JUCELoopStation PRIVATE
     Effects/Input/ChorusEffect.cpp
     Effects/Input/RadioEffect.cpp
     Effects/Input/VoCoderEffect.cpp
+
+    Effects/Track/BeatRepeatEffect.cpp
+    Effects/Track/BeatShiftEffect.cpp
 )
 
 # Add include directories

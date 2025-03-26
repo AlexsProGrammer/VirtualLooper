@@ -1,167 +1,105 @@
-#include <juce_audio_processors/juce_audio_processors.h>
+#pragma once
 
-namespace VirtualLoopStationTrackEffects
-{
+#include <JuceHeader.h>
+#include "BaseEffect.h" // Assuming BaseEffect.h is in the same directory or include path
 
 /**
- * @brief Track Vinyl Flick Effect for Tracks.
- * Simulates a vinyl record scratch effect.
+ * @class VinylFlickEffect
+ * @brief Implements a vinyl flick/scratch effect for a JUCE audio application.
  *
- * @parameters
- * - ScratchSpeed: Scratch playback speed (-2 to +2, negative for reverse).
- * - ScratchDepth: Scratch intensity/depth (0 - 1).
- * - StartTrigger: Trigger button for scratch event (boolean parameter - use a button in UI).
- * - DryWet: Dry/Wet mix (0 - 1).
+ * Simulates the sound of manipulating a vinyl record on a turntable by dynamically
+ * adjusting the playback speed based on the 'FlickAmount' parameter. It creates
+ * a transient slowdown followed by a return to normal speed.
  *
- * @usage
- * Allows for creating vinyl scratch effects on loop tracks. Trigger scratch events using the StartTrigger parameter.
+ * Inherits from BaseEffect to integrate with a potential effects framework.
  */
-class TrackVinylFlickEffect  : public juce::AudioProcessorValueTreeState::Listener
+class VinylFlickEffect : public BaseEffect
 {
 public:
-    TrackVinylFlickEffect (juce::AudioProcessorValueTreeState& apvts);
-    ~TrackVinylFlickEffect() override = default;
+    /**
+     * @brief Constructor.
+     * @param apvts Reference to the application's AudioProcessorValueTreeState for parameter handling.
+     */
+    VinylFlickEffect(juce::AudioProcessorValueTreeState& apvts);
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels) override;
-    void processBlock (juce::AudioBuffer<float>& buffer) override;
+    /**
+     * @brief Destructor. Cleans up resources and listeners.
+     */
+    ~VinylFlickEffect() override;
+
+    //--------------------------------------------------------------------------
+    // BaseEffect overrides
+    //--------------------------------------------------------------------------
+
+    /**
+     * @brief Prepares the effect for playback.
+     * Initializes internal buffers, resampling components, and state variables.
+     * @param sampleRate The current sample rate.
+     * @param samplesPerBlock The maximum number of samples expected per block.
+     * @param numChannels The number of audio channels.
+     */
+    void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
+
+    /**
+     * @brief Processes a block of audio samples.
+     * Applies the vinyl flick effect by dynamically adjusting the resampling ratio.
+     * @param buffer The audio buffer to process in place.
+     */
+    void processBlock(juce::AudioBuffer<float>& buffer) override;
+
+    /**
+     * @brief Resets the internal state of the effect.
+     * Clears buffers and resets the state machine and smoothed rate.
+     */
     void reset() override;
 
-    struct ParameterIDs
-    {
-        static juce::String ScratchSpeed;
-        static juce::String ScratchDepth;
-        static juce::String StartTrigger;
-        static juce::String DryWet;
-    };
+    /**
+     * @brief Callback invoked when a linked parameter changes.
+     * Updates the internal 'flickAmount' when the "FlickAmount" parameter changes.
+     * @param parameterID The ID string of the changed parameter.
+     * @param newValue The new value of the parameter.
+     */
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
 
 private:
-    void parameterChanged (const juce::String& parameterID, float newValue) override;
+    //--------------------------------------------------------------------------
+    // Private Members
+    //--------------------------------------------------------------------------
 
-    double sampleRate = 44100.0;
-    int numChannels = 2;
-    float readPosition = 0.0f;
-    bool isScratching = false;
-    float scratchEnvelopeValue = 0.0f;
+    // Parameter ID
+    const juce::String flickAmountParamID = "FlickAmount";
 
-    float scratchSpeedValue = 0.5f;
-    float scratchDepthValue = 0.7f;
-    bool startTriggerValue = false;
-    float dryWetMixValue = 1.0f;
+    // Parameter Storage (Thread-safe)
+    juce::Atomic<float> flickAmount { 0.0f };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAKS (TrackVinylFlickEffect)
+    // Audio Processing Components
+    std::unique_ptr<juce::MemoryAudioSource> memorySource;
+    std::unique_ptr<juce::ResamplingAudioSource> resampler;
+    juce::AudioBuffer<float> internalBuffer; // Temporary buffer for MemoryAudioSource
+
+    // Playback Rate Smoothing
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedRate;
+    static constexpr float RATE_SMOOTHING_TIME_SECS = 0.02f; // Short smoothing for responsiveness
+
+    // Effect State Machine
+    enum class FlickState
+    {
+        Idle,
+        SlowingDown,
+        Returning
+    };
+    FlickState currentState { FlickState::Idle };
+    int samplesInCurrentState { 0 };
+    int flickHalfDurationSamples { 0 }; // Calculated in prepareToPlay
+
+    // Configuration
+    static constexpr float FLICK_DURATION_MS = 100.0f; // Total duration of the flick effect (50ms down, 50ms up)
+    static constexpr float FLICK_DEPTH_MULTIPLIER = 0.6f; // How much slowdown (0.0 to 1.0). 0.5 = half speed at max flickAmount.
+    static constexpr float MIN_FLICK_AMOUNT_THRESHOLD = 0.01f; // Ignore flick amounts below this
+
+    // Current Audio Format
+    double currentSampleRate { 0.0 };
+    int currentNumChannels { 0 };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VinylFlickEffect)
 };
-
-//==============================================================================
-// Parameter IDs - Initialize static members
-juce::String TrackVinylFlickEffect::ParameterIDs::ScratchSpeed   = "TrackVinylFlickSpeed";
-juce::String TrackVinylFlickEffect::ParameterIDs::ScratchDepth   = "TrackVinylFlickDepth";
-juce::String TrackVinylFlickEffect::ParameterIDs::StartTrigger   = "TrackVinylFlickTrigger";
-juce::String TrackVinylFlickEffect::ParameterIDs::DryWet       = "TrackVinylFlickDryWet";
-
-
-//==============================================================================
-TrackVinylFlickEffect::TrackVinylFlickEffect (juce::AudioProcessorValueTreeState& apvts)
-{
-    apvts.addParameterListener (ParameterIDs::ScratchSpeed   , this);
-    apvts.addParameterListener (ParameterIDs::ScratchDepth   , this);
-    apvts.addParameterListener (ParameterIDs::StartTrigger   , this);
-    apvts.addParameterListener (ParameterIDs::DryWet       , this);
-
-    scratchSpeedValue   = *apvts.getRawParameterValue(ParameterIDs::ScratchSpeed);
-    scratchDepthValue   = *apvts.getRawParameterValue(ParameterIDs::ScratchDepth);
-    startTriggerValue   = *apvts.getRawParameterValue(ParameterIDs::StartTrigger);
-    dryWetMixValue        = *apvts.getRawParameterValue(ParameterIDs::DryWet);
-}
-
-void TrackVinylFlickEffect::prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels)
-{
-    this->sampleRate = sampleRate;
-    this->numChannels = numChannels;
-    reset();
-}
-
-void TrackVinylFlickEffect::processBlock (juce::AudioBuffer<float>& buffer)
-{
-    juce::AudioBuffer<float> scratchedBuffer(buffer.getNumChannels(), buffer.getNumSamples());
-    scratchedBuffer.clear();
-
-    bool currentStartTrigger = *apvts.getRawParameterValue(ParameterIDs::StartTrigger) > 0.5f; // Button parameter is float 0.0 or 1.0
-
-    if (currentStartTrigger && !isScratching)
-    {
-        isScratching = true; // Start scratch on button press
-        scratchEnvelopeValue = 1.0f; // Start envelope
-    }
-    if (!currentStartTrigger)
-        isScratching = false; // Stop if button released
-
-    if (isScratching)
-    {
-        // Scratch Envelope - simple linear fade-out
-        scratchEnvelopeValue -= 0.01f;
-        scratchEnvelopeValue = juce::jmax(0.0f, scratchEnvelopeValue);
-        if (scratchEnvelopeValue == 0.0f) isScratching = false; // Auto-stop when envelope fades out (optional, you might want to control stop with button release only)
-    }
-
-
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        auto* channelData = buffer.getReadPointer (channel);
-        auto* scratchedData = scratchedBuffer.getWritePointer (channel);
-
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-        {
-            float inputSample = channelData[sample];
-            float vinylFlickOutput = 0.0f;
-
-            if (isScratching)
-            {
-                // Speed Modulation
-                float speedMultiplier = 1.0f + scratchSpeedValue * scratchDepthValue * scratchEnvelopeValue;
-                readPosition += speedMultiplier;
-                readPosition = juce::jlimit(0.0f, (float)buffer.getNumSamples() - 1.0f, readPosition);
-
-                int readIndex = static_cast<int>(readPosition);
-                vinylFlickOutput = buffer.getSample(channel, readIndex);
-            }
-            else
-            {
-                vinylFlickOutput = inputSample; // Normal playback when not scratching
-            }
-
-            scratchedData[sample] = vinylFlickOutput;
-        }
-    }
-
-    // Mix original and vinyl flicked signal
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        auto* channelData = buffer.getWritePointer (channel);
-        auto* scratchedData = scratchedBuffer.getReadPointer(channel);
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-        {
-            channelData[sample] = channelData[sample] * (1.0f - dryWetMixValue) + scratchedData[sample] * dryWetMixValue;
-        }
-    }
-}
-
-void TrackVinylFlickEffect::reset()
-{
-    readPosition = 0.0f;
-    isScratching = false;
-    scratchEnvelopeValue = 0.0f;
-}
-
-void TrackVinylFlickEffect::parameterChanged (const juce::String& parameterID, float newValue)
-{
-    if (parameterID == ParameterIDs::ScratchSpeed)
-        scratchSpeedValue = newValue;
-    else if (parameterID == ParameterIDs::ScratchDepth)
-        scratchDepthValue = newValue;
-    else if (parameterID == ParameterIDs::StartTrigger)
-        startTriggerValue = newValue > 0.5f; // Button parameter is float 0.0 or 1.0
-    else if (parameterID == ParameterIDs::DryWet)
-        dryWetMixValue = newValue;
-}
-
-} // namespace VirtualLoopStationTrackEffects

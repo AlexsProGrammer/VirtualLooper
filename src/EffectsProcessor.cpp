@@ -11,7 +11,7 @@
 */
 
 #include "EffectsProcessor.h"
-// Include ALL effect headers here
+// Include effect headers 
 #include "Effects/Input/LoFiEffect.h"
 #include "Effects/Input/GranularDelayEffect.h"
 #include "Effects/Input/ReverbEffect.h"
@@ -36,8 +36,10 @@
 #include "Effects/Input/WarpEffect.h"
 #include "Effects/Input/VoCoderEffect.h"
 
-// #include "Effects/Input/vocoderEffect.h"
-// #include "Effects/Track/TrackBeatRepeatEffect.h"
+// Track Effects headers
+#include "Effects/Track/BeatRepeatEffect.h"
+#include "Effects/Track/BeatShiftEffect.h"
+
 
 // Initialize the static member for distortion
 float EffectsProcessor::currentDriveAmount = 2.0f;
@@ -86,7 +88,8 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     effectEnabled["Warp"] = false; // Add this line
 
     effectEnabled["BeatRepeat"] = false;
-    
+    effectEnabled["BeatShift"] = false;
+
     // Create new effect instances - with additional error checking
     try {
         granularDelayEffect = std::make_unique<VirtualLoopStationEffects::GranularDelayEffect>(apvts);
@@ -269,11 +272,33 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
         warpEffect = nullptr;
     }
     
-    // Add dummy pointers for effects not yet implemented
-    // These will be properly initialized once the effect classes are available
-    vocoderEffect = nullptr;
+    // VoCoder Effect
+    try {
+        vocoderEffect = std::make_unique<VirtualLoopStationEffects::VoCoderEffect>(apvts);
+        juce::Logger::writeToLog("VoCoder effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating VoCoder effect: " + juce::String(e.what()));
+        vocoderEffect = nullptr;
+    }
     
-    trackBeatRepeatEffect = nullptr;
+    // Track effects
+    // BeatRepeat Effect
+    try {
+        trackBeatRepeatEffect = std::make_unique<VirtualLoopStationTrackEffects::BeatRepeatEffect>(apvts);
+        juce::Logger::writeToLog("Beat Repeat effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Beat Repeat effect: " + juce::String(e.what()));
+        trackBeatRepeatEffect = nullptr;
+    }
+    
+    // BeatShift Effect
+    try {
+        beatShiftEffect = std::make_unique<VirtualLoopStationTrackEffects::BeatShiftEffect>(apvts);
+        juce::Logger::writeToLog("Beat Shift effect created");
+    } catch (std::exception& e) {
+        juce::Logger::writeToLog("ERROR creating Beat Shift effect: " + juce::String(e.what()));
+        beatShiftEffect = nullptr;
+    }
     
     // Log successful initialization
     juce::Logger::writeToLog("EffectsProcessor initialized successfully");
@@ -360,144 +385,169 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     
     if (trackBeatRepeatEffect != nullptr)
         trackBeatRepeatEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
+
+    if (beatShiftEffect != nullptr)
+        beatShiftEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
 }
 
 // Fix the process method to handle null effect instances safely
 void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
 {
-    // Apply new effect instances if enabled
-    if (effectEnabled["GranDelay"] && granularDelayEffect != nullptr)
-        granularDelayEffect->processBlock(buffer);
-    else if (effectEnabled["GranDelay"])
-        juce::Logger::writeToLog("WARNING: Granular delay effect enabled but pointer is null");
+    // First ensure track effects are really disabled by default - use a strict check rather than looking at map
+    // Only enable if explicitly activated by user
+    bool anyTrackEffectsActive = false;
     
-    if (effectEnabled["LoFi"] && loFiEffect != nullptr)
-        loFiEffect->processBlock(buffer);
-    else if (effectEnabled["LoFi"])
-        juce::Logger::writeToLog("WARNING: LoFi effect enabled but pointer is null");
+    if (effectEnabled.find("BeatShift") != effectEnabled.end() && effectEnabled.at("BeatShift")) {
+        anyTrackEffectsActive = true;
+    }
+    
+    if (effectEnabled.find("BeatRepeat") != effectEnabled.end() && effectEnabled.at("BeatRepeat")) {
+        anyTrackEffectsActive = true;
+    }
+    
+    // Don't process track effects at all if none are active
+    if (!anyTrackEffectsActive) {
+        // Process normal input effects
+        if (effectEnabled["GranDelay"] && granularDelayEffect != nullptr)
+            granularDelayEffect->processBlock(buffer);
+else if (effectEnabled["GranDelay"])
+            juce::Logger::writeToLog("WARNING: Granular delay effect enabled but pointer is null");
+            
+        if (effectEnabled["LoFi"] && loFiEffect != nullptr)
+            loFiEffect->processBlock(buffer);
+        else if (effectEnabled["LoFi"])
+            juce::Logger::writeToLog("WARNING: LoFi effect enabled but pointer is null");
+            
+        if (effectEnabled["Dynamics"] && dynamicsEffect != nullptr)
+            dynamicsEffect->processBlock(buffer);
+        else if (effectEnabled["Dynamics"])
+            juce::Logger::writeToLog("WARNING: Dynamics effect enabled but pointer is null");
+            
+        if (effectEnabled["EQ"] && eqEffect != nullptr)
+            eqEffect->processBlock(buffer);
+        else if (effectEnabled["EQ"])
+            juce::Logger::writeToLog("WARNING: EQ effect enabled but pointer is null");
+            
+        if (effectEnabled["VocalDist"] && vocalDistortionEffect != nullptr)
+            vocalDistortionEffect->processBlock(buffer);
+        else if (effectEnabled["VocalDist"])
+            juce::Logger::writeToLog("WARNING: Vocal distortion effect enabled but pointer is null");
         
-    if (effectEnabled["Dynamics"] && dynamicsEffect != nullptr)
-        dynamicsEffect->processBlock(buffer);
-    else if (effectEnabled["Dynamics"])
-        juce::Logger::writeToLog("WARNING: Dynamics effect enabled but pointer is null");
+        if (effectEnabled["Distortion"] && distortionEffect != nullptr) // Add this block
+            distortionEffect->processBlock(buffer);
+        else if (effectEnabled["Distortion"])
+            juce::Logger::writeToLog("WARNING: Distortion effect enabled but pointer is null");
         
-    if (effectEnabled["EQ"] && eqEffect != nullptr)
-        eqEffect->processBlock(buffer);
-    else if (effectEnabled["EQ"])
-        juce::Logger::writeToLog("WARNING: EQ effect enabled but pointer is null");
+        if (effectEnabled["Reverb"] && reverbEffect != nullptr)
+            reverbEffect->processBlock(buffer);
+        else if (effectEnabled["Reverb"])
+            juce::Logger::writeToLog("WARNING: Reverb effect enabled but pointer is null");
         
-    if (effectEnabled["VocalDist"] && vocalDistortionEffect != nullptr)
-        vocalDistortionEffect->processBlock(buffer);
-    else if (effectEnabled["VocalDist"])
-        juce::Logger::writeToLog("WARNING: Vocal distortion effect enabled but pointer is null");
-    
-    if (effectEnabled["Distortion"] && distortionEffect != nullptr) // Add this block
-        distortionEffect->processBlock(buffer);
-    else if (effectEnabled["Distortion"])
-        juce::Logger::writeToLog("WARNING: Distortion effect enabled but pointer is null");
-    
-    if (effectEnabled["Reverb"] && reverbEffect != nullptr)
-        reverbEffect->processBlock(buffer);
-    else if (effectEnabled["Reverb"])
-        juce::Logger::writeToLog("WARNING: Reverb effect enabled but pointer is null");
-    
-    if (effectEnabled["Filter"] && filterEffect != nullptr)
-        filterEffect->processBlock(buffer);
-    else if (effectEnabled["Filter"])
-        juce::Logger::writeToLog("WARNING: Filter effect enabled but pointer is null");
+        if (effectEnabled["Filter"] && filterEffect != nullptr)
+            filterEffect->processBlock(buffer);
+        else if (effectEnabled["Filter"])
+            juce::Logger::writeToLog("WARNING: Filter effect enabled but pointer is null");
 
-    if (effectEnabled["G2B"] && g2bEffect != nullptr)
-        g2bEffect->processBlock(buffer);
-    else if (effectEnabled["G2B"])
-        juce::Logger::writeToLog("WARNING: G2B effect enabled but pointer is null");
-    
-    if (effectEnabled["SlowGear"] && slowGearEffect != nullptr)
-        slowGearEffect->processBlock(buffer);
-    else if (effectEnabled["SlowGear"])
-        juce::Logger::writeToLog("WARNING: SlowGear effect enabled but pointer is null");
-    
-    if (effectEnabled["Transpose"] && transposeEffect != nullptr)
-        transposeEffect->processBlock(buffer);
-    else if (effectEnabled["Transpose"])
-        juce::Logger::writeToLog("WARNING: Transpose effect enabled but pointer is null");
+        if (effectEnabled["G2B"] && g2bEffect != nullptr)
+            g2bEffect->processBlock(buffer);
+        else if (effectEnabled["G2B"])
+            juce::Logger::writeToLog("WARNING: G2B effect enabled but pointer is null");
+        
+        if (effectEnabled["SlowGear"] && slowGearEffect != nullptr)
+            slowGearEffect->processBlock(buffer);
+        else if (effectEnabled["SlowGear"])
+            juce::Logger::writeToLog("WARNING: SlowGear effect enabled but pointer is null");
+        
+        if (effectEnabled["Transpose"] && transposeEffect != nullptr)
+            transposeEffect->processBlock(buffer);
+        else if (effectEnabled["Transpose"])
+            juce::Logger::writeToLog("WARNING: Transpose effect enabled but pointer is null");
 
-    if (effectEnabled["PitchBend"] && pitchBendEffect != nullptr)
-        pitchBendEffect->processBlock(buffer);
-    else if (effectEnabled["PitchBend"])
-        juce::Logger::writeToLog("WARNING: PitchBend effect enabled but pointer is null");
-    
-    if (effectEnabled["Tremolo"] && tremoloEffect != nullptr)
-        tremoloEffect->processBlock(buffer);
-    else if (effectEnabled["Tremolo"])
-        juce::Logger::writeToLog("WARNING: Tremolo effect enabled but pointer is null");
-    
-    if (effectEnabled["Slicer"] && slicerEffect != nullptr)
-        slicerEffect->processBlock(buffer);
-    else if (effectEnabled["Slicer"])
-        juce::Logger::writeToLog("WARNING: Slicer effect enabled but pointer is null");
-    
-    if (effectEnabled["Delay"] && delayEffect != nullptr) // Add this block
-        delayEffect->processBlock(buffer);
-    else if (effectEnabled["Delay"])
-        juce::Logger::writeToLog("WARNING: Delay effect enabled but pointer is null");
-    
-    if (effectEnabled["PanningDelay"] && panningDelayEffect != nullptr) // Add this block
-        panningDelayEffect->processBlock(buffer);
-    else if (effectEnabled["PanningDelay"])
-        juce::Logger::writeToLog("WARNING: PanningDelay effect enabled but pointer is null");
-    
-    if (effectEnabled["Chorus"] && chorusEffect != nullptr)
-        chorusEffect->processBlock(buffer);
-    else if (effectEnabled["Chorus"])
-        juce::Logger::writeToLog("WARNING: Chorus effect enabled but pointer is null");
+        if (effectEnabled["PitchBend"] && pitchBendEffect != nullptr)
+            pitchBendEffect->processBlock(buffer);
+        else if (effectEnabled["PitchBend"])
+            juce::Logger::writeToLog("WARNING: PitchBend effect enabled but pointer is null");
+        
+        if (effectEnabled["Tremolo"] && tremoloEffect != nullptr)
+            tremoloEffect->processBlock(buffer);
+        else if (effectEnabled["Tremolo"])
+            juce::Logger::writeToLog("WARNING: Tremolo effect enabled but pointer is null");
+        
+        if (effectEnabled["Slicer"] && slicerEffect != nullptr)
+            slicerEffect->processBlock(buffer);
+        else if (effectEnabled["Slicer"])
+            juce::Logger::writeToLog("WARNING: Slicer effect enabled but pointer is null");
+        
+        if (effectEnabled["Delay"] && delayEffect != nullptr) // Add this block
+            delayEffect->processBlock(buffer);
+        else if (effectEnabled["Delay"])
+            juce::Logger::writeToLog("WARNING: Delay effect enabled but pointer is null");
+        
+        if (effectEnabled["PanningDelay"] && panningDelayEffect != nullptr) // Add this block
+            panningDelayEffect->processBlock(buffer);
+        else if (effectEnabled["PanningDelay"])
+            juce::Logger::writeToLog("WARNING: PanningDelay effect enabled but pointer is null");
+        
+        if (effectEnabled["Chorus"] && chorusEffect != nullptr)
+            chorusEffect->processBlock(buffer);
+        else if (effectEnabled["Chorus"])
+            juce::Logger::writeToLog("WARNING: Chorus effect enabled but pointer is null");
 
-    if (effectEnabled["Radio"] && radioEffect != nullptr)
-        radioEffect->processBlock(buffer);
-    else if (effectEnabled["Radio"])
-        juce::Logger::writeToLog("WARNING: Radio effect enabled but pointer is null");
-    
-    if (effectEnabled["Electric"] && electricEffect != nullptr)
-        electricEffect->processBlock(buffer);
-    else if (effectEnabled["Electric"])
-        juce::Logger::writeToLog("WARNING: Electric effect enabled but pointer is null");
+        if (effectEnabled["Radio"] && radioEffect != nullptr)
+            radioEffect->processBlock(buffer);
+        else if (effectEnabled["Radio"])
+            juce::Logger::writeToLog("WARNING: Radio effect enabled but pointer is null");
+        
+        if (effectEnabled["Electric"] && electricEffect != nullptr)
+            electricEffect->processBlock(buffer);
+        else if (effectEnabled["Electric"])
+            juce::Logger::writeToLog("WARNING: Electric effect enabled but pointer is null");
 
-    if (effectEnabled["Robot"] && robotEffect != nullptr)
-        robotEffect->processBlock(buffer);
-    else if (effectEnabled["Robot"])
-        juce::Logger::writeToLog("WARNING: Robot effect enabled but pointer is null");
-    
-    if (effectEnabled["Warp"] && warpEffect != nullptr)
-        warpEffect->processBlock(buffer);
-    else if (effectEnabled["Warp"])
-        juce::Logger::writeToLog("WARNING: Warp effect enabled but pointer is null");
+        if (effectEnabled["Robot"] && robotEffect != nullptr)
+            robotEffect->processBlock(buffer);
+        else if (effectEnabled["Robot"])
+            juce::Logger::writeToLog("WARNING: Robot effect enabled but pointer is null");
+        
+        if (effectEnabled["Warp"] && warpEffect != nullptr)
+            warpEffect->processBlock(buffer);
+        else if (effectEnabled["Warp"])
+            juce::Logger::writeToLog("WARNING: Warp effect enabled but pointer is null");
 
-    // Special handling for VoCoder effect - pass track audio
-    if (effectEnabled["VoCoder"] && vocoderEffect != nullptr)
-    {
-        // Check if we have track audio buffers - check at least the first buffer
-        if (trackAudioBuffers.size() > 0 && trackAudioBuffers[0] != nullptr)
+        // Special handling for VoCoder effect - pass track audio
+        if (effectEnabled["VoCoder"] && vocoderEffect != nullptr)
         {
-            // Pass track audio to the vocoder
-            for (int i = 0; i < 5; ++i)
+            // Check if we have track audio buffers - check at least the first buffer
+            if (trackAudioBuffers.size() > 0 && trackAudioBuffers[0] != nullptr)
             {
-                if (trackAudioBuffers[i] != nullptr)
+                // Pass track audio to the vocoder
+                for (int i = 0; i < 5; ++i)
                 {
-                    vocoderEffect->setTrackAudioBuffer(i, *trackAudioBuffers[i]);
+                    if (trackAudioBuffers[i] != nullptr)
+                    {
+                        vocoderEffect->setTrackAudioBuffer(i, *trackAudioBuffers[i]);
+                    }
                 }
             }
         }
+        
+        if (effectEnabled["VoCoder"] && vocoderEffect != nullptr)
+            vocoderEffect->processBlock(buffer);
+        else if (effectEnabled["VoCoder"])
+            juce::Logger::writeToLog("WARNING: VoCoder effect enabled but pointer is null");
+
+        return; // Early return - don't even look at track effects
     }
     
-    if (effectEnabled["VoCoder"] && vocoderEffect != nullptr)
-        vocoderEffect->processBlock(buffer);
-    else if (effectEnabled["VoCoder"])
-        juce::Logger::writeToLog("WARNING: VoCoder effect enabled but pointer is null");
-    
-    // Track Effects
+    // Only execute track-specific effects if they're explicitly enabled
     if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr)
         trackBeatRepeatEffect->processBlock(buffer);
-    else if (effectEnabled["BeatRepeat"])
+else if (effectEnabled["BeatRepeat"])
         juce::Logger::writeToLog("WARNING: Beat repeat effect enabled but pointer is null");
+        
+    if (effectEnabled["BeatShift"] && beatShiftEffect != nullptr)
+        beatShiftEffect->processBlock(buffer);
+else if (effectEnabled["BeatShift"])
+        juce::Logger::writeToLog("WARNING: Beat shift effect enabled but pointer is null");
 }
 
 void EffectsProcessor::releaseResources()
@@ -571,6 +621,9 @@ void EffectsProcessor::releaseResources()
         
     if (trackBeatRepeatEffect != nullptr)
         trackBeatRepeatEffect->reset();
+
+    if (beatShiftEffect != nullptr)
+        beatShiftEffect->reset();
 }
 
 //==============================================================================
@@ -700,6 +753,10 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName, i
     {
         trackBeatRepeatEffect->setParameterValue(paramIndex, value);
     }
+    else if (effectName == "BeatShift" && beatShiftEffect != nullptr)
+    {
+        beatShiftEffect->setParameterValue(paramIndex, value);
+    }
     else {
         // If we get here, the effect name doesn't match any known effect
         juce::Logger::writeToLog("WARNING: Unknown effect name or null effect pointer: " + effectName);
@@ -800,6 +857,10 @@ float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName, 
     {
         return trackBeatRepeatEffect->getParameterValue(paramIndex);
     }
+    else if (effectName == "BeatShift" && beatShiftEffect != nullptr)
+    {
+        return beatShiftEffect->getParameterValue(paramIndex);
+    }
 
     // Default return
     return 0.0f;
@@ -893,4 +954,52 @@ void EffectsProcessor::initializeDefaultParameters(MenuStateManager* menuManager
 void EffectsProcessor::setTrackAudioBuffers(std::array<juce::AudioBuffer<float>*, 5> buffers)
 {
     trackAudioBuffers = buffers;
+}
+
+// Associated Track and process Track Effects
+void EffectsProcessor::setAssociatedTrack(LoopTrack* track, int index)
+{
+    associatedTrack = track;
+    trackIndex = index;
+    
+    // Pass to track-specific effects
+    if (trackBeatRepeatEffect != nullptr)
+        trackBeatRepeatEffect->setAssociatedTrack(track, index);
+        
+    // Similar for other track effects
+    if (beatShiftEffect != nullptr)
+        beatShiftEffect->setAssociatedTrack(track, index);
+}
+
+void EffectsProcessor::processTrackEffects()
+{
+    // Only process track effects if there's an associated track
+    if (associatedTrack == nullptr) {
+        return;
+    }
+    
+    // Process track effects that need direct track manipulation
+    // Each effect should only be processed if it's explicitly enabled
+    
+    if (effectEnabled["BeatShift"] && beatShiftEffect != nullptr) {
+        juce::Logger::writeToLog("Processing BeatShift track effect");
+        // Cast to track effect type and call the track-specific process method
+        auto* trackEffect = dynamic_cast<VirtualLoopStationTrackEffects::BeatShiftEffect*>(beatShiftEffect.get());
+        if (trackEffect) {
+            trackEffect->processTrack();
+        } else {
+            juce::Logger::writeToLog("ERROR: BeatShift effect could not be cast to proper type");
+        }
+    }
+    
+    if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr) {
+        juce::Logger::writeToLog("Processing BeatRepeat track effect");
+        // Cast to track effect type and call the track-specific process method
+        auto* trackEffect = dynamic_cast<VirtualLoopStationTrackEffects::BeatRepeatEffect*>(trackBeatRepeatEffect.get());
+        if (trackEffect) {
+            trackEffect->processTrackEffect();
+        } else {
+            juce::Logger::writeToLog("ERROR: BeatRepeat effect could not be cast to proper type");
+        }
+    }
 }

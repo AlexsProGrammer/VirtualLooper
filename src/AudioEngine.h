@@ -16,8 +16,8 @@
 #include <array>
 #include <memory>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "EffectsProcessor.h" // Include EffectsProcessor.h before using it
 #include "UI/MenuStateManager.h"
-#include "EffectsProcessor.h"
 
 // Forward declarations
 class LoopTrack;
@@ -150,6 +150,33 @@ public:
     void setDirectMonitoringEnabled(bool enabled);
     bool isDirectMonitoringEnabled() const;
 
+    //==============================================================================
+    // Track playback direction control
+    void setTrackPlaybackDirection(int trackIndex, bool isForward);
+    bool isTrackPlayingForward(int trackIndex) const;
+    
+    // Position manipulation for track effects
+    void setTrackPlayPosition(int trackIndex, int newPosition);
+    int getTrackPlayPosition(int trackIndex) const;
+    
+    // Access to track buffers for effects that need it
+    void provideTrackBuffersToEffects();
+
+    //==============================================================================
+    // Modify this method to avoid direct access to EffectsProcessor method
+    void setMenuStateManager(MenuStateManager* menuManager)
+    {
+        menuStateManager = menuManager;
+        
+        // Initialize effect parameters from menu state manager
+        if (menuStateManager != nullptr) {
+            initializeEffectParameters();
+        }
+    }
+    
+    // Add a helper method to initialize effect parameters
+    void initializeEffectParameters();
+
 private:
     // Parameter layout for APVTS
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -216,21 +243,6 @@ private:
     {
         return trackIndex >= 0 && trackIndex < NUM_TRACKS;
     }
-
-public:
-    // Modify this method to avoid direct access to EffectsProcessor method
-    void setMenuStateManager(MenuStateManager* menuManager)
-    {
-        menuStateManager = menuManager;
-        
-        // Initialize effect parameters from menu state manager
-        if (menuStateManager != nullptr) {
-            initializeEffectParameters();
-        }
-    }
-    
-    // Add a helper method to initialize effect parameters
-    void initializeEffectParameters();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioEngine)
 };

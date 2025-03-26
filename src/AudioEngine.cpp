@@ -733,6 +733,40 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioEngine::createParameter
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
         0.5f)); // Range: 0-1, default: 0.5
 
+    // Add parameters for BeatRepeatEffect
+    juce::StringArray beatRepeatTypeValues = { "Forward", "Reverse", "Mix", "Saw" };
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "BeatRepeatType", 
+        "Beat Repeat Type", 
+        beatRepeatTypeValues, 
+        0)); // Default to Forward
+
+    juce::StringArray beatRepeatLengthValues = { "Thru", "1/2", "1/4", "1/8", "1/16", "1/32" };
+
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "BeatRepeatLength", 
+        "Beat Repeat Length", 
+        beatRepeatLengthValues, 
+        0)); // Default to Thru
+
+    // Add parameters for BeatShiftEffect
+    juce::StringArray beatShiftTypeValues = { "Future", "Past" };
+    
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "BeatShiftType", 
+        "Beat Shift Type", 
+        beatShiftTypeValues, 
+        0)); // Default to Future
+
+    juce::StringArray beatShiftAmountValues = { "Thru", "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T", "1/32T" };
+
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        "BeatShiftAmount", 
+        "Beat Shift Amount", 
+        beatShiftAmountValues, 
+        0)); // Default to Thru
+
     return layout;
 }
 
@@ -796,6 +830,21 @@ void AudioEngine::prepareToPlay(double sampleRate, int samplesPerBlockExpected)
     
     // Verify effects are properly initialized
     validateTrackEffects();
+
+    // Associate tracks with their effect processors
+    for (int i = 0; i < NUM_TRACKS; ++i)
+    {
+        if (trackEffects[i] != nullptr)
+        {
+            trackEffects[i]->setAssociatedTrack(loopTracks[i].get(), i);
+        }
+        else
+        {
+            juce::Logger::writeToLog("ERROR: Track effect for track " + juce::String(i) + " is null.");
+            trackEffects[i] = std::make_unique<EffectsProcessor>(effectsAPVTS);
+            trackEffects[i]->setAssociatedTrack(loopTracks[i].get(), i);
+        }
+    }
     
     // Reset sample position
     samplePosition = 0;
@@ -844,6 +893,26 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
                              ", SamplesPerBeat=" + juce::String(samplesPerBeat));
     }
     
+    // Provide track buffers to effects that need them
+    provideTrackBuffersToEffects();
+
+    // Before processing audio, only process track effects if they're explicitly enabled
+    for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
+    {
+        // Only process track effects if:
+        // 1. The track effects processor exists
+        // 2. At least one track effect is enabled
+        // 3. The track is playing
+        if (trackEffects[trackIndex] != nullptr && 
+            (trackEffects[trackIndex]->isNamedEffectEnabled("BeatShift") || 
+             trackEffects[trackIndex]->isNamedEffectEnabled("BeatRepeat")) && 
+            loopTracks[trackIndex] != nullptr && 
+            loopTracks[trackIndex]->isPlaying())
+        {
+            trackEffects[trackIndex]->processTrackEffects();
+        }
+    }
+
     // ---------------------------------------------------------------------------------
     // IMPORTANT FIX:
     // Removing or postponing the call to clearActiveBufferRegion() ensures that
@@ -1870,6 +1939,63 @@ void AudioEngine::initializeEffectParameters()
         else
         {
             juce::Logger::writeToLog("ERROR: Track effect processor for track " + juce::String(i) + " is null");
+        }
+    }
+}
+
+// Playback control
+void AudioEngine::setTrackPlaybackDirection(int trackIndex, bool isForward)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        loopTracks[trackIndex]->setPlaybackDirection(isForward);
+        juce::Logger::writeToLog("Track " + juce::String(trackIndex) + " playback direction set to " + 
+                            (isForward ? "forward" : "reverse"));
+    }
+}
+
+bool AudioEngine::isTrackPlayingForward(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->isPlaybackForward();
+    }
+    return true; // Default to forward
+}
+
+void AudioEngine::setTrackPlayPosition(int trackIndex, int newPosition)
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        loopTracks[trackIndex]->setPlayPosition(newPosition);
+    }
+}
+
+int AudioEngine::getTrackPlayPosition(int trackIndex) const
+{
+    if (trackIndex >= 0 && trackIndex < NUM_TRACKS)
+    {
+        return loopTracks[trackIndex]->getCurrentPlayPosition();
+    }
+    return 0;
+}
+
+void AudioEngine::provideTrackBuffersToEffects()
+{
+    // Provide track buffers to effects that need them (like VoCoder, BeatRepeat)
+    std::array<juce::AudioBuffer<float>*, 5> trackBuffers;
+    
+    for (int i = 0; i < NUM_TRACKS; ++i)
+    {
+        trackBuffers[i] = loopTracks[i]->getAudioBufferPtr();
+    }
+    
+    // Set buffers for track effects
+    for (int i = 0; i < NUM_TRACKS; ++i)
+    {
+        if (trackEffects[i] != nullptr)
+        {
+            trackEffects[i]->setTrackAudioBuffers(trackBuffers);
         }
     }
 }

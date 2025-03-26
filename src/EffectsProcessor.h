@@ -19,6 +19,9 @@
 #include <memory>
 #include "UI/MenuStateManager.h"
 
+// Forward declare the LoopTrack class
+class LoopTrack;
+
 // Forward declare the effect classes
 class BaseEffect;
 namespace VirtualLoopStationEffects
@@ -49,7 +52,8 @@ namespace VirtualLoopStationEffects
 
 namespace VirtualLoopStationTrackEffects
 {
-    // class TrackBeatRepeatEffect;
+    class BeatRepeatEffect;
+    class BeatShiftEffect;
 }
 
 /**
@@ -87,6 +91,19 @@ public:
 
     // Initialize parameters from MenuStateManager defaults
     void initializeDefaultParameters(MenuStateManager* menuManager);
+
+    /**
+     * @brief Associate a LoopTrack with this effect processor
+     * @param track Pointer to the associated track
+     * @param trackIndex Index of the track
+     */
+    void setAssociatedTrack(LoopTrack* track, int trackIndex);
+    
+     /**
+      * @brief Process track effects that need direct track manipulation
+      * Called once per block before audio processing
+      */
+    void processTrackEffects();
 
     //==============================================================================
     // XML state saving/loading
@@ -132,11 +149,16 @@ private:
     std::unique_ptr<VirtualLoopStationEffects::WarpEffect> warpEffect;
     std::unique_ptr<VirtualLoopStationEffects::VoCoderEffect> vocoderEffect;
     
-    // Placeholder pointers for effects that aren't fully implemented yet
-    BaseEffect* trackBeatRepeatEffect;
+    // Track-specific effects
+    std::unique_ptr<VirtualLoopStationTrackEffects::BeatRepeatEffect> trackBeatRepeatEffect;
+    std::unique_ptr<VirtualLoopStationTrackEffects::BeatShiftEffect> beatShiftEffect;
 
     // Track audio buffers for vocoder effect
     std::array<juce::AudioBuffer<float>*, 5> trackAudioBuffers{nullptr};
+
+    // Associated track
+    LoopTrack* associatedTrack = nullptr;
+    int trackIndex = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsProcessor)
 };

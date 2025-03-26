@@ -86,7 +86,17 @@ public:
     bool hasContent() const;
     
     //==============================================================================
+    // Playback direction control
+    void setPlaybackDirection(bool isForward);
+    bool isPlaybackForward() const;
     
+    // Position manipulation for effects
+    void setPlayPosition(int newPosition);
+    int getCurrentPlayPosition() const;
+    
+    // Additional access for track effects
+    juce::AudioBuffer<float>* getAudioBufferPtr() { return &loopBuffer; }
+
     //==============================================================================
     void saveToXml(juce::XmlElement* xml) const;
     void loadFromXml(const juce::XmlElement* xml);
@@ -168,6 +178,13 @@ private:
     // Add member variable to track current audio level
     float currentAudioLevel = 0.0f;
     float levelSmoothingFactor = 0.8f; // For smoothing level changes
+
+    // Playback control
+    bool playForward = true;  // Controls playback direction
+    
+    // For effects that manipulate playback
+    bool positionOverride = false;
+    int requestedPlayPosition = 0;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LoopTrack)
 };
