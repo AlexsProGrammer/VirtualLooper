@@ -185,12 +185,13 @@ private:
     // Edit button long-press detection
     juce::int64 editButtonMouseDownTime;
     bool isEditButtonBeingHeld;
+    
     bool isSelected;
     bool isCompatible;
 
     //==============================================================================
     // For undo button hold functionality to reset effect params
-    juce::uint32 undoButtonMouseDownTime = 0;
+    juce::int64 undoButtonMouseDownTime;
     bool isUndoButtonBeingHeld = false;
 
     //==============================================================================

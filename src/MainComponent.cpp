@@ -28,6 +28,7 @@ MainComponent::MainComponent()
     inputFxKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     inputFxKnob.setRange(0.0, 1.0, 0.01);
     inputFxKnob.setValue(0.5);
+    inputFxKnob.setEnabled(false);
     addAndMakeVisible (inputFxKnob);
     inputFxLabel.setText ("INPUT FX", juce::dontSendNotification);
     inputFxLabel.setJustificationType (juce::Justification::centred);
@@ -91,6 +92,7 @@ MainComponent::MainComponent()
     trackFxKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     trackFxKnob.setRange(0.0, 1.0, 0.01);
     trackFxKnob.setValue(0.5);
+    trackFxKnob.setEnabled(false);
     addAndMakeVisible (trackFxKnob);
     trackFxLabel.setText ("TRACK FX", juce::dontSendNotification);
     trackFxLabel.setJustificationType (juce::Justification::centred);
@@ -1039,6 +1041,14 @@ void MainComponent::updateTrackCompatibilityForCurrentEffect()
 
 void MainComponent::handleInputEditButtonHold()
 {
+    // Dont do anthing if already in inputfx menu
+    if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
+        menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+        menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue)
+    {
+        return;
+    }
+
     // Safe the index if you where in trackfx menu to lasttrackmenuindex
     if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
         menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
@@ -1073,6 +1083,14 @@ void MainComponent::handleInputEditButtonHold()
 // Similarly update handleTrackEditButtonHold to match the same pattern (keeping consistent UX)
 void MainComponent::handleTrackEditButtonHold()
 {
+    // Dont do anything if already in trackfx menu
+    if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
+        menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+        menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue)
+    {
+        return;
+    }
+
     // Safe the index if you where in inputfx menu to lastinputmenuindex
     if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
         menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
@@ -1529,15 +1547,27 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
 {
     if (event.eventComponent == &inputEditButton)
     {
-        inputEditButtonMouseDownTime = juce::Time::currentTimeMillis();
-        isInputEditButtonBeingHeld = true;
-        repaint(); // Start the visual feedback
+        // Only Show hold if not in inputfx menu
+        if (menuState.currentMode != MenuStateManager::MenuMode::InputFxList &&
+            menuState.currentMode != MenuStateManager::MenuMode::InputFxEdit &&
+            menuState.currentMode != MenuStateManager::MenuMode::InputFxParamValue)
+        {
+            inputEditButtonMouseDownTime = juce::Time::currentTimeMillis();
+            isInputEditButtonBeingHeld = true;
+            repaint(); // Start the visual feedback
+        }
     }
     else if (event.eventComponent == &trackEditButton)
     {
-        trackEditButtonMouseDownTime = juce::Time::currentTimeMillis();
-        isTrackEditButtonBeingHeld = true;
-        repaint(); // Start the visual feedback
+        // Only Show hold if not in trackfx menu
+        if (menuState.currentMode != MenuStateManager::MenuMode::TrackFxList &&
+            menuState.currentMode != MenuStateManager::MenuMode::TrackFxEdit &&
+            menuState.currentMode != MenuStateManager::MenuMode::TrackFxParamValue)
+        {
+            trackEditButtonMouseDownTime = juce::Time::currentTimeMillis();
+            isTrackEditButtonBeingHeld = true;
+            repaint(); // Start the visual feedback
+        }
     }
     else if (event.eventComponent == &undoRedoButton)
     {

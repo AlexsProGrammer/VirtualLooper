@@ -64,6 +64,8 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
       isStopButtonBeingHeld(false),
       editButtonMouseDownTime(0),
       isEditButtonBeingHeld(false),
+      undoButtonMouseDownTime(0),
+      isUndoButtonBeingHeld(false),
       isSelected(false),
       isCompatible(true),  // Start all tracks as compatible
       menuManager(nullptr),
@@ -84,7 +86,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     // Initialize edit button with mouse listeners for long-press detection
     editButton.setButtonText("Edit");
     editButton.addListener(this);
-    editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+    editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     editButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     editButton.addMouseListener(this, false); // Add this to monitor mouse events
     addAndMakeVisible(editButton);
@@ -183,6 +185,8 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
       isStopButtonBeingHeld(false),
       editButtonMouseDownTime(0),
       isEditButtonBeingHeld(false),
+      undoButtonMouseDownTime(0),
+      isUndoButtonBeingHeld(false),
       isSelected(false),
       isCompatible(true),  // Start all tracks as compatible
       menuManager(nullptr),
@@ -372,34 +376,55 @@ void LoopTrackComponent::paint(juce::Graphics& g)
     {
         auto elapsed = juce::Time::currentTimeMillis() - editButtonMouseDownTime;
         float holdMs = (float)(getHoldTime() * 1000.0f);
-        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs); // 2 seconds
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
         
         auto bounds = editButton.getBounds();
         
         // Change color based on hold progress
         juce::Colour flashColor;
         if (percentComplete >= 1.0f) {
-            // Use orange when fully held (after 2 seconds)
+            // Use orange when fully held
             flashColor = juce::Colours::orange.withAlpha(0.7f);
         } else {
             // Gradually turn orange during hold
             flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
         }
         
-        // Draw highlight effect around the edit button with rounded corners
-        g.setColour(flashColor);
-        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
+        // First draw the background fill that gradually changes opacity
+        juce::Colour fillColor;
+        if (percentComplete >= 1.0f) {
+            // Solid background when fully held
+            fillColor = juce::Colours::orange.darker(0.2f).withAlpha(0.8f);
+        } else {
+            // Background with increasing opacity during hold
+            fillColor = juce::Colours::orange.withAlpha(percentComplete * 0.4f);
+        }
         
-        // Change button color gradually to orange
+        // Fill background with progress color
+        g.setColour(fillColor);
+        g.fillRoundedRectangle(bounds.toFloat(), 6.0f);
+        
+        // Draw highlight border effect around the button with rounded corners
+        g.setColour(flashColor);
+        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 6.0f, 2.0f);
+        
+        // Change button text color for better contrast when background changes
+        editButton.setColour(juce::TextButton::textColourOffId, 
+                        percentComplete > 0.7f ? juce::Colours::white : juce::Colours::white);
+        
+        // Change button color to match the highlight effect
         if (percentComplete < 1.0f) {
+            // Gradually change color from base color to orange darker
+            juce::Colour baseColor = juce::Colour(16, 16, 23); // Match MainComponent's dark color
+            juce::Colour targetColor = juce::Colours::orange.darker(0.2f);
             editButton.setColour(juce::TextButton::buttonColourId, 
-                             juce::Colour(70, 70, 70).interpolatedWith(juce::Colours::orange.darker(), percentComplete));
+                            baseColor.interpolatedWith(targetColor, percentComplete));
         } else {
             // Use orange when fully held
             editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
         }
         
-        // Force repaint to update the highlight effect
+        // Force repaint to update the animation
         if (percentComplete < 1.0f)
             repaint();
     }
@@ -571,22 +596,35 @@ void LoopTrackComponent::paint(juce::Graphics& g)
         g.drawEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2, 1.0f);
     }
     
-    // Flash reset effect
+    // Flash reset effect with rounded corners
     if (flashResetEffect)
     {
         flashResetCounter = (flashResetCounter + 1) % 30;
         
         if (flashResetCounter < 15)
         {
-            // Draw flash effect
-            g.setColour(juce::Colours::white.withAlpha(0.5f - (flashResetCounter / 30.0f)));
-            g.fillRect(editButton.getBounds().expanded(5));
+            // Calculate alpha value that fades out
+            float alpha = 0.6f - (flashResetCounter / 30.0f);
+            
+            // Draw flash effect with rounded corners
+            g.setColour(juce::Colours::white.withAlpha(alpha));
+            
+            // Use the edit button bounds plus some padding
+            auto flashBounds = editButton.getBounds().expanded(3).toFloat();
+            g.fillRoundedRectangle(flashBounds, 10.0f);
+            
+            // Add a border for more emphasis
+            g.setColour(juce::Colours::white.withAlpha(alpha * 0.7f));
+            g.drawRoundedRectangle(flashBounds, 10.0f, 2.0f);
         }
         else if (flashResetCounter == 29)
         {
-            // End flash effect
+            // End of animation
             flashResetEffect = false;
         }
+        
+        // Force repaint to update the animation
+        repaint();
     }
 }
 
@@ -850,12 +888,12 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
         else
         {
             // If held for less than 2 seconds, perform normal stop action
-            if (currentState != TrackState::Empty)
-            {
-                audioEngine.stopPlayback(trackIndex);
-                audioEngine.stopRecording(trackIndex);
-                updateTrackState(); // <--- Added for instant feedback
-            }
+            // if (currentState != TrackState::Empty)
+            // {
+            //     audioEngine.stopPlayback(trackIndex);
+            //     audioEngine.stopRecording(trackIndex);
+            //     updateTrackState(); // <--- Added for instant feedback
+            // }
         }
     }
     else if (event.eventComponent == &editButton)
@@ -948,6 +986,7 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
         
         if (canReset && holdDuration >= holdMs)
         {
+            juce::Logger::writeToLog("undo hold " + juce::String(holdDuration) + "ms");
             try {
                 // Call the reset function to set track params back to master
                 resetCurrentEffectParamsToMaster();
@@ -982,7 +1021,7 @@ void LoopTrackComponent::mouseExit(const juce::MouseEvent& event)
     {
         // Cancel the long-press if mouse leaves the button
         isEditButtonBeingHeld = false;
-        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
         repaint();
     }
     else if (event.eventComponent == &undoButton && isUndoButtonBeingHeld)
@@ -1001,98 +1040,90 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
     {
         // Only handle quick clicks here - long presses are handled in mouseUp
 
-        
-        // Get main component
-        Component* parent = getParentComponent();
-        while (parent != nullptr && parent->getName() != "MainComponent")
+        // Only perform normal edit action if this is a short click (not a long hold)
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        if (!isEditButtonBeingHeld || (juce::Time::currentTimeMillis() - editButtonMouseDownTime < holdMs))
         {
-            parent = parent->getParentComponent();
-        }
-
-        MainComponent* mainComponent = dynamic_cast<MainComponent*>(parent);
-        
-        // Check if we're in track effect selection mode with a menuManager
-        if (menuManager != nullptr && 
-           (menuManager->currentMode == MenuStateManager::MenuMode::TrackFxList ||
-            menuManager->currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
-            menuManager->currentMode == MenuStateManager::MenuMode::TrackFxParamValue) &&
-            isCompatible) // Only respond if this track is compatible
-        {
-            juce::String currentEffect = menuManager->getCurrentEffectName();
-            if (currentEffect.isEmpty())
-                return;
-            
-            // Check if we're in edit mode (LIME GREEN state - for parameter editing)
-            if (mainComponent->isCurrentTrackEffectInEditMode())
+            // Get main component
+            Component* parent = getParentComponent();
+            while (parent != nullptr && parent->getName() != "MainComponent")
             {
-                // EDIT MODE HANDLING
-                if (isBlinkingEdit || isCompatible)
-                {
-                    // In edit mode, ANY click selects the track for parameter editing
-                    // regardless of whether the effect is enabled
-                    mainComponent->handleTrackSelection(trackIndex);
-                }
-                else if (isSelected)
-                {
-                    // If already selected for editing, deselect it
-                    mainComponent->handleTrackSelection(-1);
-                }
+                parent = parent->getParentComponent();
             }
-            // Check if we're in selection mode (DARK GREEN state - for effect enabling/disabling)
-            else if (mainComponent->isTrackSelectionActive())
+
+            MainComponent* mainComponent = dynamic_cast<MainComponent*>(parent);
+            
+            // Check if we're in track effect selection mode with a menuManager
+            if (menuManager != nullptr && 
+            (menuManager->currentMode == MenuStateManager::MenuMode::TrackFxList ||
+                menuManager->currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+                menuManager->currentMode == MenuStateManager::MenuMode::TrackFxParamValue) &&
+                isCompatible) // Only respond if this track is compatible
             {
-                // IMPORTANT FIX: In selection mode, directly toggle the effect
-                bool isEffectCurrentlyActive = audioEngine.isNamedEffectEnabled(currentEffect, trackIndex);
+                juce::String currentEffect = menuManager->getCurrentEffectName();
+                if (currentEffect.isEmpty())
+                    return;
                 
-                // Log the current state before toggling
-                juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
-                                      ": Effect '" + currentEffect + "' current state: " + 
-                                      (isEffectCurrentlyActive ? "enabled" : "disabled"));
-                
-                // Toggle the effect state
-                audioEngine.enableTrackEffect(trackIndex, currentEffect, !isEffectCurrentlyActive);
-                
-                // Update selection state to match new effect state
-                setSelected(!isEffectCurrentlyActive);
-                setEffectActive(!isEffectCurrentlyActive);
-                
-                // Log the new state after toggling
-                juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
-                                      ": Effect '" + currentEffect + "' new state: " + 
-                                      (!isEffectCurrentlyActive ? "enabled" : "disabled"));
+                // Check if we're in edit mode (LIME GREEN state - for parameter editing)
+                if (mainComponent->isCurrentTrackEffectInEditMode())
+                {
+                    // EDIT MODE HANDLING
+                    if (isBlinkingEdit || isCompatible)
+                    {
+                        // In edit mode, ANY click selects the track for parameter editing
+                        // regardless of whether the effect is enabled
+                        mainComponent->handleTrackSelection(trackIndex);
+                    }
+                    else if (isSelected)
+                    {
+                        // If already selected for editing, deselect it
+                        mainComponent->handleTrackSelection(-1);
+                    }
+                }
+                // Check if we're in selection mode (DARK GREEN state - for effect enabling/disabling)
+                else if (mainComponent->isTrackSelectionActive())
+                {
+                    // IMPORTANT FIX: In selection mode, directly toggle the effect
+                    bool isEffectCurrentlyActive = audioEngine.isNamedEffectEnabled(currentEffect, trackIndex);
+                    
+                    // Log the current state before toggling
+                    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                                        ": Effect '" + currentEffect + "' current state: " + 
+                                        (isEffectCurrentlyActive ? "enabled" : "disabled"));
+                    
+                    // Toggle the effect state
+                    audioEngine.enableTrackEffect(trackIndex, currentEffect, !isEffectCurrentlyActive);
+                    
+                    // Update selection state to match new effect state
+                    setSelected(!isEffectCurrentlyActive);
+                    setEffectActive(!isEffectCurrentlyActive);
+                    
+                    // Log the new state after toggling
+                    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                                        ": Effect '" + currentEffect + "' new state: " + 
+                                        (!isEffectCurrentlyActive ? "enabled" : "disabled"));
+                }
             }
         }
         // No need for else here - long press handling is in mouseUp
     }
     else if (button == &undoButton)
     {
-        if (audioEngine.canUndoTrack(trackIndex))
+        // Add the same check for undo button to prevent both hold and click actions
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        if (!isUndoButtonBeingHeld || (juce::Time::currentTimeMillis() - undoButtonMouseDownTime < holdMs))
         {
-            // Call the AudioEngine's undoLastOverdub method
-            bool success = audioEngine.undoLastOverdub(trackIndex);
-            
-            if (success)
+            juce::Logger::writeToLog("undo clickbutton " + juce::String(juce::Time::currentTimeMillis() - undoButtonMouseDownTime));
+            // Only handle undo click if this wasn't a hold action
+            if (audioEngine.canUndoTrack(trackIndex))
             {
-                // Show a brief flash confirmation that overdub was removed
-                undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.brighter(0.3f));
-                
-                // Schedule a reset of the button color after a short delay
-                juce::Timer::callAfterDelay(300, [this]() {
-                    undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
-                    repaint();
-                });
-                
-                // Log success
-                juce::Logger::writeToLog("Undid last overdub on track " + juce::String(trackIndex + 1));
+                audioEngine.undoLastOverdub(trackIndex);
+                juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Undid last overdub");
             }
-            else
-            {
-                // Log failure
-                juce::Logger::writeToLog("Failed to undo overdub on track " + juce::String(trackIndex + 1));
-            }
+
+            // Update the undo button state
+            undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex) || canResetEffectParams());
         }
-        // Update the undo button state
-        undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex) || canResetEffectParams());
     }
     else if (button == &stopButton)
     {
@@ -1104,8 +1135,8 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
             float holdMs = (float)(getHoldTime() * 1000.0f);
             if (!isStopButtonBeingHeld || (juce::Time::currentTimeMillis() - stopButtonMouseDownTime < holdMs))
             {
-                audioEngine.stopPlayback(trackIndex);
                 audioEngine.stopRecording(trackIndex);
+                audioEngine.stopPlayback(trackIndex);
                 updateTrackState();
             }
         }
@@ -2146,11 +2177,12 @@ void LoopTrackComponent::resetCurrentEffectParamsToMaster()
     flashResetEffect = true;
     flashResetCounter = 0;
     
-    // Add a brief flash to the button itself
-    // undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::white);
-    // juce::Timer::callAfterDelay(100, [this]() {
-    //     updateUndoButtonAppearance();
-    // });
+    // Also briefly flash the edit button itself for additional feedback
+    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::white);
+    juce::Timer::callAfterDelay(200, [this]() {
+        updateUndoButtonAppearance();
+        repaint();
+    });
     
     // If this was the track being edited, update the knob value
     Component* parent = getParentComponent();
