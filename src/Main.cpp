@@ -64,9 +64,15 @@ public:
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent(), true);
             
+            // Set the window to be resizable with this method instead
+            setResizable(true, true);  // First param: resizable, Second param: useBottomRightCornerResizer
+    
+            // Set minimum size constraints to prevent UI elements from overlapping
+            setResizeLimits(870, 620, 10000, 10000);  // min width, min height, max width, max height
+    
             // Position and size the window appropriately
             centreWithSize (900, 700);
-            
+
             setVisible (true);
         }
 

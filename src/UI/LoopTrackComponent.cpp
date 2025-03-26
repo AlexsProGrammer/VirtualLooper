@@ -804,7 +804,7 @@ void LoopTrackComponent::resized()
     int trackNumberHeight = 40;
     trackNumberLabel.setBounds(
         bottomSection.getX() + 5,
-        bottomSection.getY() - 15,
+        bottomSection.getY() - 25,
         trackNumberWidth,
         trackNumberHeight
     );
