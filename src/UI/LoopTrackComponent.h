@@ -139,6 +139,10 @@ private:
     juce::String getTrackLengthText() const;
     void handleEditButtonLongPress(); // New method for long-press
     bool anyTracksSelected() const;  // New helper method
+    // Track effects handling methods
+    bool canResetEffectParams() const;
+    void resetCurrentEffectParamsToMaster();
+    void updateUndoButtonAppearance();
     
     float getHoldTime() const
     {
@@ -183,6 +187,11 @@ private:
     bool isEditButtonBeingHeld;
     bool isSelected;
     bool isCompatible;
+
+    //==============================================================================
+    // For undo button hold functionality to reset effect params
+    juce::uint32 undoButtonMouseDownTime = 0;
+    bool isUndoButtonBeingHeld = false;
 
     //==============================================================================
     // Menu state manager reference (weak reference - not owned by this component)

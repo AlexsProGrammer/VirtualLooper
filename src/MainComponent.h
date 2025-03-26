@@ -267,6 +267,7 @@ private:
     // Track effects handling methods
     void valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property);
 
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
 

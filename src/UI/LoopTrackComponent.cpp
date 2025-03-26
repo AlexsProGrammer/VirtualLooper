@@ -30,9 +30,9 @@ public:
         bool isOver = button.isOver();
         bool isDown = button.isDown();
         
-        float brightnessOffset = isDown ? -0.1f : (isOver ? 0.1f : 0.0f);
+        float brightnessOffset = isDown ? 0.1f : (isOver ? 0.1f : 0.0f);
         auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
-        auto buttonColor = backgroundColour.brighter(brightnessOffset);
+        auto buttonColor = isDown ? backgroundColour.darker(brightnessOffset) : backgroundColour.brighter(brightnessOffset);
         
         g.setColour(buttonColor);
         g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
@@ -106,6 +106,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
     undoButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     undoButton.setEnabled(false); // Initially disabled until a track has an overdub to undo
+    undoButton.addMouseListener(this, false); // Add this to monitor mouse events
     addAndMakeVisible(undoButton);
     
     // Initialize stop button with mouse listeners for long-press detection
@@ -399,6 +400,67 @@ void LoopTrackComponent::paint(juce::Graphics& g)
         }
         
         // Force repaint to update the highlight effect
+        if (percentComplete < 1.0f)
+            repaint();
+    }
+
+    // Draw the highlighting effect for undo button when being held
+    if (isUndoButtonBeingHeld)
+    {
+        auto elapsed = juce::Time::currentTimeMillis() - undoButtonMouseDownTime;
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);        
+        auto bounds = undoButton.getBounds();
+        
+        // Use brighter colors for better visibility
+        juce::Colour flashColor;
+        if (percentComplete >= 1.0f) {
+            // Use bright white when fully held for more visibility
+            flashColor = juce::Colours::white;
+            
+            // Also draw text "RESET" when fully held
+            g.setColour(juce::Colours::black);
+            g.setFont(juce::Font(10.0f, juce::Font::bold));
+            g.drawText("RESET", bounds, juce::Justification::centred, true);
+        } else {
+            // Gradually turn brighter during hold - start with yellow for visibility
+            flashColor = juce::Colours::yellow.darker(0.3f).withAlpha(0.3f + percentComplete * 0.7f);
+        }
+        
+        // Draw a more prominent effect
+        g.setColour(flashColor);
+        
+        // Calculate the circle parameters (centered on button with a bit more radius)
+        float centerX = bounds.getCentreX();
+        float centerY = bounds.getCentreY();
+        float radius = bounds.getWidth() * 0.5f + 5.0f;  // Larger radius
+        
+        // Fill with glow for more visibility
+        g.setColour(flashColor.withAlpha(0.3f));
+        g.fillEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2);
+        
+        // Draw the circular highlight with thicker stroke
+        g.setColour(flashColor);
+        g.drawEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2, 3.0f);
+    
+        // Draw a progress arc around the button
+        if (percentComplete < 1.0f) 
+        {
+            g.setColour(juce::Colours::white.withAlpha(0.5f));
+            
+            // Create a path for the arc
+            juce::Path arcPath;
+            float startAngle = -juce::MathConstants<float>::halfPi;  // Start at 12 o'clock
+            float endAngle = startAngle + percentComplete * juce::MathConstants<float>::twoPi;
+            
+            arcPath.addArc(centerX - radius, centerY - radius, 
+                          radius * 2, radius * 2, 
+                          startAngle, endAngle, true);
+            
+            g.strokePath(arcPath, juce::PathStrokeType(2.0f));
+        }
+        
+        // Force repaint to update the hold effect animation
         if (percentComplete < 1.0f)
             repaint();
     }
@@ -736,9 +798,22 @@ void LoopTrackComponent::mouseDown(const juce::MouseEvent& event)
     }
     else if (event.eventComponent == &editButton)
     {
+        juce::Logger::writeToLog("mouseDown editbutton");
+
         editButtonMouseDownTime = juce::Time::currentTimeMillis();
         isEditButtonBeingHeld = true;
         repaint(); // Start the visual feedback
+    }
+    else if (event.eventComponent == &undoButton)
+    {
+        juce::Logger::writeToLog("mouseDown undobutton" + juce::String(canResetEffectParams() ? "True" : "False"));
+        // Only enable hold functionality if we're in TrackFx menu and have custom params
+        if (canResetEffectParams())
+        {
+            undoButtonMouseDownTime = juce::Time::currentTimeMillis();
+            isUndoButtonBeingHeld = true;
+            repaint();
+        }
     }
 }
 
@@ -759,7 +834,7 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
         if (holdDuration >= holdMs && currentState != TrackState::Empty)
         {
             // Show a brief flash confirmation that track was cleared
-            stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.brighter());
+            stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.brighter(0.3f));
             startTimer(20); // Make sure timer is running for visual updates
             
             // Clear the track
@@ -845,6 +920,53 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
             }
         }
     }
+    else if (event.eventComponent == &undoButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - undoButtonMouseDownTime;
+        isUndoButtonBeingHeld = false;
+        
+        // Reset the color if needed - make sure this doesn't crash if appearance update fails
+        try {
+            updateUndoButtonAppearance();
+        }
+        catch (...) {
+            // Fallback to a safe color if appearance update fails
+            undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
+        }
+        
+        repaint();
+
+        // Check if we can reset parameters and if hold duration is long enough
+        // Add extra safety checks
+        bool canReset = false;
+        try {
+            canReset = canResetEffectParams() && menuManager != nullptr;
+        }
+        catch (...) {
+            canReset = false;
+        }
+        
+        if (canReset && holdDuration >= holdMs)
+        {
+            try {
+                // Call the reset function to set track params back to master
+                resetCurrentEffectParamsToMaster();
+                
+                // Log action - use safe string construction
+                juce::String trackStr = juce::String(trackIndex + 1);
+                juce::Logger::writeToLog("Undo button held: Reset track " + trackStr + " effect parameters to master values");
+            }
+            catch (const std::exception& e) {
+                // Log the exception but don't crash
+                juce::Logger::writeToLog("Error in undo button hold handler: " + juce::String(e.what()));
+            }
+            catch (...) {
+                // Catch any other exceptions
+                juce::Logger::writeToLog("Unknown error in undo button hold handler");
+            }
+        }
+        // Short click is already handled by buttonClicked
+    }
 }
 
 void LoopTrackComponent::mouseExit(const juce::MouseEvent& event)
@@ -861,6 +983,13 @@ void LoopTrackComponent::mouseExit(const juce::MouseEvent& event)
         // Cancel the long-press if mouse leaves the button
         isEditButtonBeingHeld = false;
         editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+        repaint();
+    }
+    else if (event.eventComponent == &undoButton && isUndoButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isUndoButtonBeingHeld = false;
+        updateUndoButtonAppearance();
         repaint();
     }
 }
@@ -937,31 +1066,33 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
     }
     else if (button == &undoButton)
     {
-        // Call the AudioEngine's undoLastOverdub method
-        bool success = audioEngine.undoLastOverdub(trackIndex);
-        
-        if (success)
+        if (audioEngine.canUndoTrack(trackIndex))
         {
-            // Show a brief flash confirmation that overdub was removed
-            undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.brighter());
+            // Call the AudioEngine's undoLastOverdub method
+            bool success = audioEngine.undoLastOverdub(trackIndex);
             
-            // Schedule a reset of the button color after a short delay
-            juce::Timer::callAfterDelay(300, [this]() {
-                undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
-                repaint();
-            });
-            
-            // Log success
-            juce::Logger::writeToLog("Undid last overdub on track " + juce::String(trackIndex + 1));
+            if (success)
+            {
+                // Show a brief flash confirmation that overdub was removed
+                undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.brighter(0.3f));
+                
+                // Schedule a reset of the button color after a short delay
+                juce::Timer::callAfterDelay(300, [this]() {
+                    undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
+                    repaint();
+                });
+                
+                // Log success
+                juce::Logger::writeToLog("Undid last overdub on track " + juce::String(trackIndex + 1));
+            }
+            else
+            {
+                // Log failure
+                juce::Logger::writeToLog("Failed to undo overdub on track " + juce::String(trackIndex + 1));
+            }
         }
-        else
-        {
-            // Log failure
-            juce::Logger::writeToLog("Failed to undo overdub on track " + juce::String(trackIndex + 1));
-        }
-        
         // Update the undo button state
-        undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex));
+        undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex) || canResetEffectParams());
     }
     else if (button == &stopButton)
     {
@@ -1250,7 +1381,7 @@ void LoopTrackComponent::updateFromAudioEngine()
     updatePlaybackPosition();
     
     // Update undo button enablement based on whether the track can be undone
-    undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex));
+    undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex) || canResetEffectParams());
 }
 
 // New method to update effects compatibility across all tracks
@@ -1883,7 +2014,17 @@ void LoopTrackComponent::timerCallback()
     }
     
     // Update undo button enablement based on whether the track can be undone
-    undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex));
+    undoButton.setEnabled(audioEngine.canUndoTrack(trackIndex) || canResetEffectParams());
+
+    // Always update undo button appearance based on effect parameters
+    // Call this with every timer tick to ensure it's always up-to-date
+    updateUndoButtonAppearance();
+    
+    // Force repaint if undo button is being held (for animation)
+    if (isUndoButtonBeingHeld)
+    {
+        repaint();
+    }
 
     // Force repaint for blinking edit button
     if (isBlinkingEdit)
@@ -1949,4 +2090,104 @@ void LoopTrackComponent::setEffectActive(bool active)
 {
     isEffectActive = active;
     repaint();
+}
+
+// Add these new methods to LoopTrackComponent
+bool LoopTrackComponent::canResetEffectParams() const
+{
+    // Only allow resetting effect parameters if we're in a TrackFx menu
+    // and this track has custom parameters for the current effect
+    if (menuManager == nullptr)
+        return false;
+        
+    if (menuManager->currentMode != MenuStateManager::MenuMode::TrackFxList &&
+        menuManager->currentMode != MenuStateManager::MenuMode::TrackFxEdit &&
+        menuManager->currentMode != MenuStateManager::MenuMode::TrackFxParamValue)
+        return false;
+        
+    // Get current effect
+    juce::String currentEffect = menuManager->getCurrentEffectName();
+    if (currentEffect.isEmpty())
+        return false;
+        
+    // Check if this track has custom parameters for this effect
+    return menuManager->paramsActuallyDifferFromMaster(trackIndex, currentEffect);
+}
+
+void LoopTrackComponent::resetCurrentEffectParamsToMaster()
+{
+    juce::Logger::writeToLog("Track " + juce::String(trackIndex) + 
+                          ": resetCurrentEffectParamsToMaster called");
+    
+    if (!canResetEffectParams() || menuManager == nullptr)
+        return;
+        
+    juce::String currentEffect = menuManager->getCurrentEffectName();
+    juce::Logger::writeToLog("Track " + juce::String(trackIndex) + 
+                          ": Resetting params for effect: " + currentEffect);
+    
+    // Reset this track's parameters to master
+    menuManager->resetTrackToMaster(trackIndex, currentEffect);
+    
+    // Update the parameters in the audio engine
+    auto& masterParams = menuManager->getEffectParams(currentEffect, false);
+    auto effectInfo = menuManager->getEffectInfo(currentEffect);
+    int paramCount = effectInfo.parameters.size();
+    
+    // Update all parameters in the audio engine to match master
+    for (int i = 0; i < paramCount && i < 10; ++i)
+    {
+        float value = masterParams.params[i];
+        audioEngine.setTrackNamedEffectParameter(trackIndex, currentEffect, i, value);
+        juce::Logger::writeToLog("  - Param " + juce::String(i) + " reset to " + juce::String(value));
+    }
+    
+    // Display a flash effect to confirm the reset
+    flashResetEffect = true;
+    flashResetCounter = 0;
+    
+    // Add a brief flash to the button itself
+    // undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::white);
+    // juce::Timer::callAfterDelay(100, [this]() {
+    //     updateUndoButtonAppearance();
+    // });
+    
+    // If this was the track being edited, update the knob value
+    Component* parent = getParentComponent();
+    while (parent != nullptr && parent->getName() != "MainComponent")
+        parent = parent->getParentComponent();
+        
+    if (MainComponent* mainComponent = dynamic_cast<MainComponent*>(parent))
+    {
+        // Update UI to reflect parameter changes
+        mainComponent->updateEffectControls();
+    }
+    
+    // Log the action
+    juce::Logger::writeToLog("Reset track " + juce::String(trackIndex) + 
+                           " effect " + currentEffect + " parameters to master values");
+    
+    repaint();
+}
+
+void LoopTrackComponent::updateUndoButtonAppearance()
+{
+    bool hasCustomEffectParams = canResetEffectParams();
+
+    if (hasCustomEffectParams)
+    {
+        juce::Colour baseColor = audioEngine.canUndoTrack(trackIndex)
+                                 ? juce::Colours::orange
+                                 : juce::Colours::yellow;
+    
+        undoButton.setColour(juce::TextButton::buttonColourId, baseColor);
+    }
+    else
+    {
+        juce::Colour baseColor = audioEngine.canUndoTrack(trackIndex)
+                                 ? juce::Colours::orangered
+                                 : juce::Colour(16, 16, 23);
+    
+        undoButton.setColour(juce::TextButton::buttonColourId, baseColor);
+    }
 }
