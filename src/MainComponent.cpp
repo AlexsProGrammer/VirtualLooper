@@ -1463,41 +1463,38 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                                                       ", Param: " + juce::String(menu.currentParamIndex) + 
                                                       ", New Index: " + juce::String(currentIndex) + 
                                                       ", Value: " + paramInfo.enumValues[currentIndex]);
+                                    
+                                    // IMPORTANT: Also update the actual effect parameter with DIRECT INDEX
+                                    if (isInputFx) {
+                                        audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newNormalizedValue);
+                                    } else {
+                                        // For track effects, we need to handle two cases
+                                        int currentEditingTrack = menu.getCurrentEditingTrack();
+                                        
+                                        if (currentEditingTrack >= 0) {
+                                            // Case 1: We're editing a specific track
+                                            audioEngine.setTrackNamedEffectParameter(currentEditingTrack, effectName, menu.currentParamIndex, newNormalizedValue);
+                                        } else {
+                                            // Case 2: We're editing master params - update all tracks that match master
+                                                                                        
+                                            // First update all tracks that don't have custom parameters for this effect
+                                            for (int trackIndex = 0; trackIndex < NUM_LOOP_TRACKS; ++trackIndex) {
+                                                // Skip tracks with custom parameters
+                                                if (menu.paramsActuallyDifferFromMaster(trackIndex, effectName)) {
+                                                    juce::Logger::writeToLog("Skipping track " + juce::String(trackIndex) + 
+                                                        " for enum parameter update - has custom parameters");
+                                                    continue;
+                                                }
+                                                
+                                                // Update track effect parameter in the audio engine
+                                                audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, 
+                                                                                    menu.currentParamIndex, newNormalizedValue);
+                                            }
+                                        }
+                                    }
                                                       
                                     // Update parameter value in real-time
                                     menu.adjustEffectParam(newNormalizedValue);
-                                    
-                                    // // Apply the new value
-                                    // params.params[menu.currentParamIndex] = newNormalizedValue;
-                                    
-                                    // // IMPORTANT: Also update the actual effect parameter with DIRECT INDEX
-                                    // if (isInputFx) {
-                                    //     audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newNormalizedValue);
-                                    // } else {
-                                    //     // For track effects, we need to handle two cases
-                                    //     int currentEditingTrack = menu.getCurrentEditingTrack();
-                                        
-                                    //     if (currentEditingTrack >= 0) {
-                                    //         // Case 1: We're editing a specific track
-                                    //         audioEngine.setTrackNamedEffectParameter(currentEditingTrack, effectName, menu.currentParamIndex, newNormalizedValue);
-                                    //     } else {
-                                    //         // Case 2: We're editing master params - update all tracks that match master
-                                                                                        
-                                    //         // First update all tracks that don't have custom parameters for this effect
-                                    //         for (int trackIndex = 0; trackIndex < NUM_LOOP_TRACKS; ++trackIndex) {
-                                    //             // Skip tracks with custom parameters
-                                    //             if (menu.paramsActuallyDifferFromMaster(trackIndex, effectName)) {
-                                    //                 juce::Logger::writeToLog("Skipping track " + juce::String(trackIndex) + 
-                                    //                     " for enum parameter update - has custom parameters");
-                                    //                 continue;
-                                    //             }
-                                                
-                                    //             // Update track effect parameter in the audio engine
-                                    //             audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, 
-                                    //                                                 menu.currentParamIndex, newNormalizedValue);
-                                    //         }
-                                    //     }
-                                    // }
                                 }
                             }
                             // For boolean, just toggle between 0 and 1 direct values
@@ -1506,39 +1503,37 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                                 // Boolean just toggles between 0 and 1 (direct values)
                                 newNormalizedValue = (currentNormalizedValue >= 0.5f) ? 0.0f : 1.0f;
                                 
+                                // IMPORTANT: Also update the actual effect parameter
+                                if (isInputFx) {
+                                    audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newNormalizedValue);
+                                } else {
+                                    // For track effects, handle specific vs. master editing
+                                    int currentEditingTrack = menu.getCurrentEditingTrack();
+                                    
+                                    if (currentEditingTrack >= 0) {
+                                        // Specific track editing
+                                        audioEngine.setTrackNamedEffectParameter(currentEditingTrack, effectName, menu.currentParamIndex, newNormalizedValue);
+                                    } else {
+                                        // Master parameter editing - update all tracks that match master
+                                                                                
+                                        // First update all tracks that don't have custom parameters for this effect
+                                        for (int trackIndex = 0; trackIndex < NUM_LOOP_TRACKS; ++trackIndex) {
+                                            // Skip tracks with custom parameters
+                                            if (menu.paramsActuallyDifferFromMaster(trackIndex, effectName)) {
+                                                juce::Logger::writeToLog("Skipping track " + juce::String(trackIndex) + 
+                                                    " for boolean parameter update - has custom parameters");
+                                                continue;
+                                            }
+                                            
+                                            // Update track effect parameter in the audio engine
+                                            audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, 
+                                                                                menu.currentParamIndex, newNormalizedValue);
+                                        }
+                                    }
+                                }
+                                
                                 // Update parameter value in real-time
                                 menu.adjustEffectParam(newNormalizedValue);
-
-                                // params.params[menu.currentParamIndex] = newNormalizedValue;
-                                
-                                // // IMPORTANT: Also update the actual effect parameter
-                                // if (isInputFx) {
-                                //     audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newNormalizedValue);
-                                // } else {
-                                //     // For track effects, handle specific vs. master editing
-                                //     int currentEditingTrack = menu.getCurrentEditingTrack();
-                                    
-                                //     if (currentEditingTrack >= 0) {
-                                //         // Specific track editing
-                                //         audioEngine.setTrackNamedEffectParameter(currentEditingTrack, effectName, menu.currentParamIndex, newNormalizedValue);
-                                //     } else {
-                                //         // Master parameter editing - update all tracks that match master
-                                                                                
-                                //         // First update all tracks that don't have custom parameters for this effect
-                                //         for (int trackIndex = 0; trackIndex < NUM_LOOP_TRACKS; ++trackIndex) {
-                                //             // Skip tracks with custom parameters
-                                //             if (menu.paramsActuallyDifferFromMaster(trackIndex, effectName)) {
-                                //                 juce::Logger::writeToLog("Skipping track " + juce::String(trackIndex) + 
-                                //                     " for boolean parameter update - has custom parameters");
-                                //                 continue;
-                                //             }
-                                            
-                                //             // Update track effect parameter in the audio engine
-                                //             audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, 
-                                //                                                 menu.currentParamIndex, newNormalizedValue);
-                                //         }
-                                //     }
-                                //}
                             }
                         }
                         
@@ -1557,33 +1552,34 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                     float newNormalizedVal = juce::jlimit<float>(0.0f, 1.0f, currentValue);
                     
                     if (!effectName.isEmpty()) {
-                        // Update parameter value in real-time
-                        menu.adjustEffectParam(newNormalizedVal);
                         
                         // IMPORTANT: Also update the actual effect parameter
-                        // bool isInputFx = (menu.currentMode == MM::InputFxParamValue);
+                        bool isInputFx = (menu.currentMode == MM::InputFxParamValue);
                         
-                        // if (isInputFx) {
-                        //     audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newNormalizedVal);
-                        //     juce::Logger::writeToLog("Updated input effect " + effectName + 
-                        //                       " parameter " + juce::String(menu.currentParamIndex) + 
-                        //                       " to " + juce::String(newNormalizedVal));
-                        // } else {
-                        //     // Apply to tracks WITHOUT custom parameters for this effect
-                        //     for (int trackIndex = 0; trackIndex < NUM_LOOP_TRACKS; ++trackIndex)
-                        //     {
-                        //         // IMPORTANT FIX: Skip tracks that have ANY custom parameters for this effect
-                        //         if (menuState.paramsActuallyDifferFromMaster(trackIndex, effectName)) {
-                        //             juce::Logger::writeToLog("Skipping track valueKnob " + juce::String(trackIndex) + 
-                        //                 " for parameter update - has custom parameters");
-                        //             continue;
-                        //         }
+                        if (isInputFx) {
+                            audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newNormalizedVal);
+                            juce::Logger::writeToLog("Updated input effect " + effectName + 
+                                              " parameter " + juce::String(menu.currentParamIndex) + 
+                                              " to " + juce::String(newNormalizedVal));
+                        } else {
+                            // Apply to tracks WITHOUT custom parameters for this effect
+                            for (int trackIndex = 0; trackIndex < NUM_LOOP_TRACKS; ++trackIndex)
+                            {
+                                // IMPORTANT FIX: Skip tracks that have ANY custom parameters for this effect
+                                if (menuState.paramsActuallyDifferFromMaster(trackIndex, effectName)) {
+                                    juce::Logger::writeToLog("Skipping track valueKnob " + juce::String(trackIndex) + 
+                                        " for parameter update - has custom parameters");
+                                    continue;
+                                }
                                 
-                        //         // MODIFIED: always update the trackeffect params, also when disabled 
-                        //         audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, 
-                        //                                     menu.currentParamIndex, newNormalizedVal);
-                        //     }
-                        // }
+                                // MODIFIED: always update the trackeffect params, also when disabled 
+                                audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, 
+                                                            menu.currentParamIndex, newNormalizedVal);
+                            }
+                        }
+
+                        // Update parameter value in real-time
+                        menu.adjustEffectParam(newNormalizedVal);
                     }
                     
                     prevValueKnob = currentValue;
