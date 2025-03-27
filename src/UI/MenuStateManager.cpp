@@ -404,7 +404,7 @@ void MenuStateManager::adjustEffectParam(float newNormalizedValue)
             for (int i = 0; i < trackSpecificParams.size(); i++) {
                 // Skip tracks with custom parameters for this effect
                 if (paramsActuallyDifferFromMaster(i, effectName)) {
-                    juce::Logger::writeToLog("Skipping track " + juce::String(i) + 
+                    juce::Logger::writeToLog("Skipping track adjusteffectparam" + juce::String(i) + 
                         " for parameter update - has custom parameters");
                     continue;
                 }
@@ -780,7 +780,7 @@ const MenuStateManager::EffectParams& MenuStateManager::getEffectParams(const ju
     
     if (forceInputParams) {
         if (inputEffectParams.find(effectName) != inputEffectParams.end()) {
-            juce::Logger::writeToLog("Using input effect parameters for effect " + effectName);
+            // juce::Logger::writeToLog("Using input effect parameters for effect " + effectName);
             return inputEffectParams.at(effectName);
         }
     } else {
@@ -792,13 +792,13 @@ const MenuStateManager::EffectParams& MenuStateManager::getEffectParams(const ju
             currentEditingTrackIndex < trackSpecificParams.size() &&
             trackSpecificParams[currentEditingTrackIndex].find(effectName) != 
             trackSpecificParams[currentEditingTrackIndex].end()) {
-            juce::Logger::writeToLog("Using track-specific parameters for effect " + effectName);
+            // juce::Logger::writeToLog("Using track-specific parameters for effect " + effectName);
             return trackSpecificParams[currentEditingTrackIndex].at(effectName);
         } 
         else {
             // Otherwise use master track parameters
             if (trackEffectParams.find(effectName) != trackEffectParams.end()) {
-                juce::Logger::writeToLog("Using master track parameters for effect " + effectName);
+                // juce::Logger::writeToLog("Using master track parameters for effect " + effectName);
                 return trackEffectParams.at(effectName);
             }
         }

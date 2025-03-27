@@ -61,7 +61,9 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     : apvts(apvts),
       currentSampleRate(44100.0),
       currentBlockSize(512),
-      numChannels(2)
+      numChannels(2),
+      associatedTrack(nullptr),
+      trackIndex(-1)
 {
     
     // Initialize effect enablement map
@@ -961,11 +963,11 @@ void EffectsProcessor::setAssociatedTrack(LoopTrack* track, int index)
 {
     associatedTrack = track;
     trackIndex = index;
-    
+
     // Pass to track-specific effects
     if (trackBeatRepeatEffect != nullptr)
         trackBeatRepeatEffect->setAssociatedTrack(track, index);
-        
+
     // Similar for other track effects
     if (beatShiftEffect != nullptr)
         beatShiftEffect->setAssociatedTrack(track, index);
@@ -997,7 +999,7 @@ void EffectsProcessor::processTrackEffects()
         // Cast to track effect type and call the track-specific process method
         auto* trackEffect = dynamic_cast<VirtualLoopStationTrackEffects::BeatRepeatEffect*>(trackBeatRepeatEffect.get());
         if (trackEffect) {
-            trackEffect->processTrackEffect();
+            trackEffect->processTrack();
         } else {
             juce::Logger::writeToLog("ERROR: BeatRepeat effect could not be cast to proper type");
         }

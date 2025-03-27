@@ -1,4 +1,5 @@
 #include "BeatRepeatEffect.h"
+#include <cmath>
 
 namespace VirtualLoopStationTrackEffects
 {
@@ -284,15 +285,169 @@ void BeatRepeatEffect::setTempo(double bpm)
 }
 
 //==============================================================================
-void BeatRepeatEffect::processTrackEffect()
+    // This effect operates directly on the track's play position rather than
+    // processing audio buffers. See processTrack() method for the actual effect.
+
+    // However, we still need to process any incoming audio buffer for monitoring
+    // during recording, etc. This is a passthrough as the effect doesn't change
+    // audio data directly.
+
+void BeatRepeatEffect::processTrack()
 {
-    // This can be implemented to directly manipulate track properties
-    // before audio processing if needed in the future
+    // Skip processing if the effect is disabled ("Thru") or no associated track
+    if (lengthValue == 0 || !associatedTrack || !associatedTrack->isPlaying()) {
+        return; // Pass through audio unchanged
+    }
+
+    juce::AudioBuffer<float>* loopBuffer = associatedTrack->getAudioBuffer();
+    if (loopBuffer == nullptr)
+        return;
+
+    const int numSamples = loopBuffer->getNumSamples();
+    const int loopLengthInSamples = associatedTrack->getLengthInSamples();
+
+    // If we don't have a valid loop length, pass through
+    if (loopLengthInSamples <= 0) {
+        return;
+    }
+
+    // Calculate repeat length as a fraction of the total loop length
+    double repeatFraction = 0.0;
+    switch (lengthValue) {
+        case 1: // "1/2" - half note or half the loop
+            repeatFraction = 0.5;
+            break;
+        case 2: // "1/4" - quarter note or quarter of the loop
+            repeatFraction = 0.25;
+            break;
+        case 3: // "1/8" - eighth note or eighth of the loop
+            repeatFraction = 0.125;
+            break;
+        case 4: // "1/16" - sixteenth note or sixteenth of the loop
+            repeatFraction = 0.0625;
+            break;
+        case 5: // "1/32" - thirty-second note or thirty-second of the loop
+            repeatFraction = 0.03125;
+            break;
+        default: // "Thru" or invalid
+            return; // No effect applied
+    }
+
+    // Calculate the repeat length in samples based on the whole loop
+    int repeatSegmentLength = static_cast<int>(loopLengthInSamples * repeatFraction);
+
+    // Get current playback position
+    int currentPosition = associatedTrack->getCurrentPlayPosition();
+
+    // Determine which segment of the loop we're currently in
+    int segmentIndex = currentPosition / repeatSegmentLength;
+    int segmentStartSample = segmentIndex * repeatSegmentLength;
+
+    // Process based on repeat type
+    switch (typeValue) {
+        case 0: // "Forward" - normal playback of the segment
+            for (int channel = 0; channel < loopBuffer->getNumChannels(); ++channel) {
+                float* channelData = loopBuffer->getWritePointer(channel);
+
+                for (int sample = 0; sample < repeatSegmentLength; ++sample) {
+                    // Calculate read position within the segment, looping within segment bounds
+                    int relativePos = (currentPosition + sample - segmentStartSample) % repeatSegmentLength;
+                    int readPos = segmentStartSample + relativePos;
+
+                    // Ensure read position is within loop bounds
+                    readPos = readPos % loopLengthInSamples;
+
+                    channelData[currentPosition + sample] = channelData[readPos];
+                }
+            }
+            break;
+
+        case 1: // "Reverse" - reverse playback of the segment
+            for (int channel = 0; channel < loopBuffer->getNumChannels(); ++channel) {
+                float* channelData = loopBuffer->getWritePointer(channel);
+
+                for (int sample = 0; sample < repeatSegmentLength; ++sample) {
+                    // Calculate read position within the segment, but in reverse
+                    int relativePos = (currentPosition + sample - segmentStartSample) % repeatSegmentLength;
+                    int readPos = segmentStartSample + (repeatSegmentLength - 1 - relativePos);
+
+                    // Ensure read position is within loop bounds
+                    readPos = readPos % loopLengthInSamples;
+
+                    channelData[currentPosition + sample] = channelData[readPos];
+                }
+            }
+            break;
+
+        case 2: { // "Mix" - alternate between forward and reverse each repeat
+            // Toggle forward/reverse for each segment
+            bool forward = (segmentIndex % 2 == 0);
+
+            for (int channel = 0; channel < loopBuffer->getNumChannels(); ++channel) {
+                float* channelData = loopBuffer->getWritePointer(channel);
+
+                for (int sample = 0; sample < repeatSegmentLength; ++sample) {
+                    int relativePos = (currentPosition + sample - segmentStartSample) % repeatSegmentLength;
+                    int readPos;
+
+                    if (forward) {
+                        readPos = segmentStartSample + relativePos;
+                    } else {
+                        readPos = segmentStartSample + (repeatSegmentLength - 1 - relativePos);
+                    }
+
+                    // Ensure read position is within loop bounds
+                    readPos = readPos % loopLengthInSamples;
+
+                    channelData[currentPosition + sample] = channelData[readPos];
+                }
+            }
+            break;
+        }
+        case 3: // "Saw" - first 75% forward, last 25% reverse
+            for (int channel = 0; channel < loopBuffer->getNumChannels(); ++channel) {
+                float* channelData = loopBuffer->getWritePointer(channel);
+
+                for (int sample = 0; sample < repeatSegmentLength; ++sample) {
+                    int relativePos = (currentPosition + sample - segmentStartSample) % repeatSegmentLength;
+                    int readPos;
+
+                    // First 75% of segment plays forward
+                    if (relativePos < (repeatSegmentLength * 0.75)) {
+                        readPos = segmentStartSample + relativePos;
+                    }
+                    // Last 25% plays in reverse
+                    else {
+                        // Map from [75%..100%] to [100%..75%] for reverse section
+                        float reverseProgress = (relativePos - repeatSegmentLength * 0.75f) / (repeatSegmentLength * 0.25f);
+                        int reversePos = static_cast<int>((1.0f - reverseProgress) * repeatSegmentLength * 0.75f);
+                        readPos = segmentStartSample + reversePos;
+                    }
+
+                    // Ensure read position is within loop bounds
+                    readPos = readPos % loopLengthInSamples;
+
+                    channelData[currentPosition + sample] = channelData[readPos];
+                }
+            }
+            break;
+    }
+
+    // Log the beat repeat processing
+    static int logCounter = 0;
+    if (++logCounter % 100 == 0) {
+        juce::Logger::writeToLog("BeatRepeat processing: type=" + typeValueStrings[typeValue] +
+                               ", length=" + lengthValueStrings[lengthValue] +
+                               ", segment=" + juce::String(segmentIndex) +
+                               ", repeatLength=" + juce::String(repeatSegmentLength) +
+                               ", loopLength=" + juce::String(loopLengthInSamples));
+    }
 }
 
 //==============================================================================
 void BeatRepeatEffect::processBlock(juce::AudioBuffer<float>& buffer)
 {
+
     // Skip processing if the effect is disabled ("Thru") or no associated track
     if (lengthValue == 0 || !associatedTrack || !associatedTrack->isPlaying()) {
         return; // Pass through audio unchanged

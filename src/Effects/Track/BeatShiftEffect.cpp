@@ -70,6 +70,85 @@ void BeatShiftEffect::processBlock(juce::AudioBuffer<float>& buffer)
     // audio data directly.
 }
 
+void BeatShiftEffect::processTrack()
+{
+   // If effect is disabled (Thru) or no track is associated, do nothing
+   if (currentDivision == "Thru" || !associatedTrack || !associatedTrack->isPlaying())
+       return;
+
+   // Get track details
+   juce::AudioBuffer<float>* loopBuffer = associatedTrack->getAudioBuffer();
+   int loopLengthInSamples = associatedTrack->getLengthInSamples();
+   if (loopBuffer == nullptr || loopLengthInSamples <= 0)
+       return;
+
+   // Only apply the shift when crossing a beat boundary to prevent continuous shifts
+   // We'll use a fraction of the entire loop length for better synchronization
+   int currentPosition = associatedTrack->getCurrentPlayPosition();
+   double loopProgress = static_cast<double>(currentPosition) / loopLengthInSamples;
+
+   // Convert to a 0-16 range (assuming a typical 4/4 with 4 bars as a reasonable default)
+   double beatValue = loopProgress * 16.0;
+   double currentBeat = std::floor(beatValue);
+
+   // If we're on the same beat as last time, don't reapply
+   if (currentBeat == lastBeatPosition)
+       return;
+
+   // Reset the application flag when we hit a new beat
+   lastBeatPosition = currentBeat;
+
+   // Don't apply multiple times on the same beat
+   if (lastShiftApplied) {
+       lastShiftApplied = false; // Reset for next time
+       return;
+   }
+
+   lastShiftApplied = true;
+
+   // Get the division value as a fraction of the loop (not tempo-dependent)
+   double divisionValue = beatDivisionValues[currentDivision];
+   if (divisionValue <= 0.0)
+       return;
+
+   // Calculate shift amount in samples as a fraction of the TOTAL loop length
+   int shiftInSamples = static_cast<int>(divisionValue * loopLengthInSamples);
+   if (shiftInSamples <= 0)
+       return;
+
+   // Get current playback position from the track
+
+   // Calculate new play position based on direction
+   int newPosition;
+   if (typeValue < 0.5f) // Future (forward)
+   {
+       newPosition = (currentPosition + shiftInSamples) % loopLengthInSamples;
+       juce::Logger::writeToLog("BeatShift FUTURE: Moving position forward by " +
+           juce::String(shiftInSamples) + " samples (" + currentDivision + " of loop)");
+   }
+   else // Past (backward)
+   {
+       newPosition = (currentPosition - shiftInSamples);
+       // Handle wrap-around for negative positions
+       if (newPosition < 0)
+           newPosition += loopLengthInSamples;
+
+       juce::Logger::writeToLog("BeatShift PAST: Moving position backward by " +
+           juce::String(shiftInSamples) + " samples (" + currentDivision + " of loop)");
+   }
+
+   // Set the new position on the track
+   associatedTrack->setPlayPosition(newPosition);
+
+   juce::Logger::writeToLog("BeatShift applied: " +
+                         (typeValue < 0.5f ? juce::String("Future") : juce::String("Past")) +
+                         " by " + currentDivision +
+                         " of loop at beat " + juce::String(currentBeat) +
+                         " - Position: " + juce::String(currentPosition) +
+                         " -> " + juce::String(newPosition) +
+                         " (Loop length: " + juce::String(loopLengthInSamples) + ")");
+}
+
 void BeatShiftEffect::reset()
 {
     lastShiftApplied = false;
@@ -146,84 +225,6 @@ float BeatShiftEffect::getParameterValue(int paramIndex) const
         default:
             return 0.0f;
     }
-}
-
-void BeatShiftEffect::processTrack()
-{
-    // If effect is disabled (Thru) or no track is associated, do nothing
-    if (currentDivision == "Thru" || !associatedTrack || !associatedTrack->isPlaying())
-        return;
-    
-    // Get track details
-    int loopLengthInSamples = associatedTrack->getLengthInSamples();
-    if (loopLengthInSamples <= 0)
-        return;
-    
-    // Only apply the shift when crossing a beat boundary to prevent continuous shifts
-    // We'll use a fraction of the entire loop length for better synchronization
-    int currentPosition = associatedTrack->getCurrentPlayPosition();
-    double loopProgress = static_cast<double>(currentPosition) / loopLengthInSamples;
-    
-    // Convert to a 0-16 range (assuming a typical 4/4 with 4 bars as a reasonable default)
-    double beatValue = loopProgress * 16.0;
-    double currentBeat = std::floor(beatValue);
-    
-    // If we're on the same beat as last time, don't reapply
-    if (currentBeat == lastBeatPosition)
-        return;
-    
-    // Reset the application flag when we hit a new beat
-    lastBeatPosition = currentBeat;
-    
-    // Don't apply multiple times on the same beat
-    if (lastShiftApplied) {
-        lastShiftApplied = false; // Reset for next time
-        return;
-    }
-    
-    lastShiftApplied = true;
-    
-    // Get the division value as a fraction of the loop (not tempo-dependent)
-    double divisionValue = beatDivisionValues[currentDivision];
-    if (divisionValue <= 0.0)
-        return;
-    
-    // Calculate shift amount in samples as a fraction of the TOTAL loop length
-    int shiftInSamples = static_cast<int>(divisionValue * loopLengthInSamples);
-    if (shiftInSamples <= 0)
-        return;
-    
-    // Get current playback position from the track
-    
-    // Calculate new play position based on direction
-    int newPosition;
-    if (typeValue < 0.5f) // Future (forward)
-    {
-        newPosition = (currentPosition + shiftInSamples) % loopLengthInSamples;
-        juce::Logger::writeToLog("BeatShift FUTURE: Moving position forward by " + 
-            juce::String(shiftInSamples) + " samples (" + currentDivision + " of loop)");
-    }
-    else // Past (backward)
-    {
-        newPosition = (currentPosition - shiftInSamples);
-        // Handle wrap-around for negative positions
-        if (newPosition < 0)
-            newPosition += loopLengthInSamples;
-            
-        juce::Logger::writeToLog("BeatShift PAST: Moving position backward by " + 
-            juce::String(shiftInSamples) + " samples (" + currentDivision + " of loop)");
-    }
-    
-    // Set the new position on the track
-    associatedTrack->setPlayPosition(newPosition);
-    
-    juce::Logger::writeToLog("BeatShift applied: " + 
-                          (typeValue < 0.5f ? juce::String("Future") : juce::String("Past")) + 
-                          " by " + currentDivision + 
-                          " of loop at beat " + juce::String(currentBeat) +
-                          " - Position: " + juce::String(currentPosition) +
-                          " -> " + juce::String(newPosition) +
-                          " (Loop length: " + juce::String(loopLengthInSamples) + ")");
 }
 
 void BeatShiftEffect::setTempo(double bpm)

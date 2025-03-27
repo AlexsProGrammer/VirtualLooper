@@ -77,7 +77,7 @@ public:
      * @brief Process track effects directly
      * This method allows direct track manipulation before audio processing
      */
-    void processTrackEffect();
+    void processTrack();
 
 private:
     //==============================================================================

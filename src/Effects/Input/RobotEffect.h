@@ -176,7 +176,7 @@ public:
         try {
             switch (paramIndex) {
                 case 0: // Note parameter
-                    currentNoteIndex = static_cast<int>(normalizedValue * 11.0f + 0.5f); // 0-11 for C-B
+                    currentNoteIndex = static_cast<int>(normalizedValue); // Already in 0-11 for C-B   // old: * 11.0f + 0.5f); // 0-11 for C-B
                     juce::Logger::writeToLog("Note index set to: " + juce::String(currentNoteIndex));
                     updateFilters();
                     break;

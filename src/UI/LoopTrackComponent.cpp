@@ -867,7 +867,6 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
         isStopButtonBeingHeld = false;
         stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
         repaint();
-        DBG("Stop button hold duration: " << holdDuration << "ms  " << getHoldTime() << "ms" << "  " << holdMs);
         
         if (holdDuration >= holdMs && currentState != TrackState::Empty)
         {
@@ -986,14 +985,13 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
         
         if (canReset && holdDuration >= holdMs)
         {
-            juce::Logger::writeToLog("undo hold " + juce::String(holdDuration) + "ms");
             try {
                 // Call the reset function to set track params back to master
                 resetCurrentEffectParamsToMaster();
                 
                 // Log action - use safe string construction
-                juce::String trackStr = juce::String(trackIndex + 1);
-                juce::Logger::writeToLog("Undo button held: Reset track " + trackStr + " effect parameters to master values");
+                // juce::String trackStr = juce::String(trackIndex + 1);
+                // juce::Logger::writeToLog("Undo button held: Reset track " + trackStr + " effect parameters to master values");
             }
             catch (const std::exception& e) {
                 // Log the exception but don't crash
@@ -1087,9 +1085,9 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
                     bool isEffectCurrentlyActive = audioEngine.isNamedEffectEnabled(currentEffect, trackIndex);
                     
                     // Log the current state before toggling
-                    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
-                                        ": Effect '" + currentEffect + "' current state: " + 
-                                        (isEffectCurrentlyActive ? "enabled" : "disabled"));
+                    // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                    //                     ": Effect '" + currentEffect + "' current state: " + 
+                    //                     (isEffectCurrentlyActive ? "enabled" : "disabled"));
                     
                     // Toggle the effect state
                     audioEngine.enableTrackEffect(trackIndex, currentEffect, !isEffectCurrentlyActive);
@@ -1099,9 +1097,9 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
                     setEffectActive(!isEffectCurrentlyActive);
                     
                     // Log the new state after toggling
-                    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
-                                        ": Effect '" + currentEffect + "' new state: " + 
-                                        (!isEffectCurrentlyActive ? "enabled" : "disabled"));
+                    // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+                    //                     ": Effect '" + currentEffect + "' new state: " + 
+                    //                     (!isEffectCurrentlyActive ? "enabled" : "disabled"));
                 }
             }
         }
@@ -1113,12 +1111,12 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
         float holdMs = (float)(getHoldTime() * 1000.0f);
         if (!isUndoButtonBeingHeld || (juce::Time::currentTimeMillis() - undoButtonMouseDownTime < holdMs))
         {
-            juce::Logger::writeToLog("undo clickbutton " + juce::String(juce::Time::currentTimeMillis() - undoButtonMouseDownTime));
+            // juce::Logger::writeToLog("undo clickbutton " + juce::String(juce::Time::currentTimeMillis() - undoButtonMouseDownTime));
             // Only handle undo click if this wasn't a hold action
             if (audioEngine.canUndoTrack(trackIndex))
             {
                 audioEngine.undoLastOverdub(trackIndex);
-                juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Undid last overdub");
+                // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Undid last overdub");
             }
 
             // Update the undo button state
@@ -1143,8 +1141,8 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
     }
     else if (button == &loopButton)
     {
-        juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": loopButton clicked. Current state: " + 
-                                getStateString(currentState));
+        // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": loopButton clicked. Current state: " + 
+        //                         getStateString(currentState));
         handleLoopButtonClick();
     }
 }
@@ -1170,20 +1168,20 @@ void LoopTrackComponent::handleLoopButtonClick()
     isManualStateChange = false; // Changed from true to false to allow immediate update
     
     // Add debug logs to track what's happening
-    juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": handleLoopButtonClick - State before: " + 
-                           getStateString(currentState));
+    // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": handleLoopButtonClick - State before: " + 
+    //                        getStateString(currentState));
 
     switch (currentState)
     {
         case TrackState::Empty:
             // Start recording from empty state
-            juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Attempting to start recording from Empty state");
+            // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Attempting to start recording from Empty state");
             if (audioEngine.startRecording(trackIndex))
             {
                 currentState = TrackState::Recording;
                 loopButton.setButtonText("REC");
                 loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
-                juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Started recording");
+                // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Started recording");
             }
             else
             {
@@ -1197,7 +1195,7 @@ void LoopTrackComponent::handleLoopButtonClick()
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
             loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
-            juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Early stopping recording");
+            // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Early stopping recording");
             break;
             
         case TrackState::Playing:
@@ -1207,7 +1205,7 @@ void LoopTrackComponent::handleLoopButtonClick()
                 currentState = TrackState::Overdubbing;
                 loopButton.setButtonText("DUB");
                 loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::yellow);
-                juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Started overdubbing");
+                // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Started overdubbing");
             }
             break;
             
@@ -1217,7 +1215,7 @@ void LoopTrackComponent::handleLoopButtonClick()
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
             loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
-            juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Stopped overdubbing");
+            // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Stopped overdubbing");
             break;
             
         case TrackState::Stopped:
@@ -1226,12 +1224,12 @@ void LoopTrackComponent::handleLoopButtonClick()
             currentState = TrackState::Playing;
             loopButton.setButtonText("PLAY");
             loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
-            juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Resumed playing from stopped state");
+            // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Resumed playing from stopped state");
             break;
     }
     
-    juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": handleLoopButtonClick - State after: " + 
-                           getStateString(currentState));
+    // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": handleLoopButtonClick - State after: " + 
+    //                        getStateString(currentState));
     
     repaint();
 }
@@ -1327,7 +1325,7 @@ void LoopTrackComponent::updateTrackState()
 {
     // Skip updating if we're in manual state change mode
     if (isManualStateChange) {
-        juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": updateTrackState skipped (manual state change active)");
+        // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": updateTrackState skipped (manual state change active)");
         return;
     }
     
@@ -1496,9 +1494,9 @@ void LoopTrackComponent::toggleEffectOnTrack()
     // Toggle the effect state
     bool currentState = audioEngine.isNamedEffectEnabled(currentEffect, trackIndex);
     // Log the current state before toggling
-    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
-                          ": Effect '" + currentEffect + "' current state: " + 
-                          (currentState ? "enabled" : "disabled"));
+    // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+    //                       ": Effect '" + currentEffect + "' current state: " + 
+    //                       (currentState ? "enabled" : "disabled"));
     
     audioEngine.enableTrackEffect(trackIndex, currentEffect, !currentState);
     
@@ -1506,9 +1504,9 @@ void LoopTrackComponent::toggleEffectOnTrack()
     setSelected(!currentState);
     
     // Log the change
-    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
-                           ": Effect '" + currentEffect + "' " + 
-                           (!currentState ? "enabled" : "disabled"));
+    // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+    //                        ": Effect '" + currentEffect + "' " + 
+    //                        (!currentState ? "enabled" : "disabled"));
 }
 
 void LoopTrackComponent::setEffectState(const juce::String& effectName, bool enabled)
@@ -1533,9 +1531,9 @@ void LoopTrackComponent::setEffectState(const juce::String& effectName, bool ena
     setSelected(enabled);
     
     // Log the change
-    juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
-                           ": Effect '" + effectName + "' " + 
-                           (enabled ? "enabled" : "disabled"));
+    // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+    //                        ": Effect '" + effectName + "' " + 
+    //                        (enabled ? "enabled" : "disabled"));
 }
 
 void LoopTrackComponent::updateEffectButtonState()
@@ -1958,8 +1956,8 @@ void LoopTrackComponent::timerCallback()
         loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::yellow);
         repaint();
         
-        juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
-                             " auto-transitioned to overdub mode");
+        // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + 
+        //                      " auto-transitioned to overdub mode");
     }
     
     // Check for major state inconsistencies only when protection is off
