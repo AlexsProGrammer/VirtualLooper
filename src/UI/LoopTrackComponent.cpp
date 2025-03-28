@@ -41,8 +41,7 @@ public:
         g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, 1.0f);
     }
 };
-// Declare a static instance to be used by all LoopTrackComponents (lifetime managed by JUCE)
-static RoundButtonLookAndFeel roundLookAndFeel; // returns a reference to a static local variable
+
 // This ensures it's only initialized when first needed, after JUCE's Colours are initialized
 juce::LookAndFeel_V4& getRoundLookAndFeel()
 {
