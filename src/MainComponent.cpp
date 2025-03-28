@@ -238,6 +238,8 @@ MainComponent::MainComponent()
     trackEditButton.addListener(this);
     enterButton.addListener(this);
     exitButton.addListener(this);
+    allStartStopButton.addListener(this);
+    updateAllStartStopButtonColor(); // Initialize allstartstop button color
     
     // Add listeners for all knobs - ensure inputFxKnob has a listener
     inputFxKnob.addListener(this);
@@ -616,6 +618,9 @@ void MainComponent::timerCallback()
     // Update loop tracks, handle effect parameters, etc.
     displayBox.setText(getDisplayText());
     
+    // Update the AllStartStop button color based on track states
+    updateAllStartStopButtonColor();
+
     // Check if menu mode has changed
     if (prevMenuMode != menuState.currentMode) {
         // Menu mode changed - update button states
@@ -770,6 +775,11 @@ void MainComponent::buttonClicked(juce::Button* button)
         // Update buttons and display
         updateEffectControls();
         displayBox.setText(getDisplayText());
+    }
+    else if (button == &allStartStopButton)
+    {
+        // Handle all start/stop button
+        handleAllStartStopButton();
     }
 
     // Ensure we update button states after any change
@@ -983,7 +993,7 @@ void MainComponent::updateEffectControls()
             else
             {
                 // No mode active (darkgrey)
-                trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+                trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
                 trackFxKnob.setEnabled(false);
                 
                 // Reset all tracks
@@ -2167,4 +2177,105 @@ void MainComponent::toggleTrackEffectEditMode(const juce::String& effectName)
     
     // Update UI
     updateEffectControls();
+}
+
+void MainComponent::handleAllStartStopButton()
+{
+    // Check if any track is currently playing, recording or overdubbing
+    bool anyTrackActive = false;
+    bool anyTrackHasContent = false;
+    
+    for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+    {
+        if (audioEngine.isTrackPlaying(i) || 
+            audioEngine.isTrackRecording(i) || 
+            audioEngine.isTrackOverdubbing(i))
+        {
+            anyTrackActive = true;
+        }
+        
+        if (audioEngine.hasContent(i))
+        {
+            anyTrackHasContent = true;
+        }
+    }
+    
+    // If any track is active, stop all tracks
+    if (anyTrackActive)
+    {
+        juce::Logger::writeToLog("AllStartStop: Stopping all tracks");
+        for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+        {
+            if (audioEngine.isTrackPlaying(i) || audioEngine.isTrackRecording(i))
+            {
+                audioEngine.stopPlayback(i);
+                audioEngine.stopRecording(i);
+                
+                // Update LoopTrackComponent state
+                if (loopTracks[i] != nullptr)
+                {
+                    loopTracks[i]->updateFromAudioEngine();
+                }
+            }
+        }
+    }
+    // If no track is active but at least one track has content, start all tracks with content
+    else if (anyTrackHasContent)
+    {
+        juce::Logger::writeToLog("AllStartStop: Starting all non-empty tracks");
+        for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+        {
+            if (audioEngine.hasContent(i) && !audioEngine.isTrackPlaying(i))
+            {
+                audioEngine.startPlayback(i);
+                
+                // Update LoopTrackComponent state
+                if (loopTracks[i] != nullptr)
+                {
+                    loopTracks[i]->updateFromAudioEngine();
+                }
+            }
+        }
+    }
+    
+    // Update the button color based on the new state
+    updateAllStartStopButtonColor();
+}
+
+void MainComponent::updateAllStartStopButtonColor()
+{
+    bool anyTrackActive = false;
+    bool anyTrackHasContent = false;
+    
+    for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+    {
+        if (audioEngine.isTrackPlaying(i) || 
+            audioEngine.isTrackRecording(i) || 
+            audioEngine.isTrackOverdubbing(i))
+        {
+            anyTrackActive = true;
+        }
+        
+        if (audioEngine.hasContent(i))
+        {
+            anyTrackHasContent = true;
+        }
+    }
+    
+    // Set the button color based on the current state
+    if (anyTrackActive)
+    {
+        // One or more tracks are playing - use bright green
+        allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
+    }
+    else if (anyTrackHasContent)
+    {
+        // No tracks playing, but at least one has content - use dark green
+        allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgreen);
+    }
+    else
+    {
+        // All tracks are empty - use default color
+        allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+    }
 }

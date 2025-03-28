@@ -132,6 +132,10 @@ private:
     
     // Method to show settings window
     void showSettingsWindow();
+
+    // Method to handle the allstartstop playback on looptracks
+    void handleAllStartStopButton();
+    void updateAllStartStopButtonColor();
     
     // Method to update the display based on the current selection
     void updateDisplay();
