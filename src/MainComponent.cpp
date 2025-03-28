@@ -831,8 +831,8 @@ void MainComponent::updateEffectControls()
             inputEditButton.setColour(juce::TextButton::buttonColourId,
                                     isEnabled ? juce::Colours::green.darker() : juce::Colour(24, 30, 24));
             
-            // Update knob state and value
-            inputFxKnob.setEnabled(isEnabled);
+            // UPDATED: Always enable the knob when in input FX menu, regardless of effect enabled state
+            inputFxKnob.setEnabled(true);
             
             // Set knob to main parameter value if available
             if (menu.effectHasMainParameter(effectName, true)) {
@@ -1282,28 +1282,26 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
         if (!menuState.inputEffects.isEmpty()) {
             auto effectName = menuState.inputEffects[menuState.currentEffectIndex];
             
-            if (audioEngine.isNamedEffectEnabled(effectName)) {
-                // Get the main parameter's info
-                int mainParamIndex = menuState.getMainParameterIndex(effectName, true);
-                if (mainParamIndex >= 0) {
-                    auto mainParamInfo = menuState.getEffectInfo(effectName).parameters[mainParamIndex];
-                    
-                    if (mainParamInfo.type == MenuStateManager::ParamType::Enum) {
-                        handleEnumParameter(slider, true);
-                    }
-                    else if (mainParamInfo.type == MenuStateManager::ParamType::Boolean) {
-                        // Boolean handling (similar to existing code)
-                        float newValue = (slider->getValue() >= 0.5f) ? 1.0f : 0.0f;
-                        menuState.setEffectMainParamValue(effectName, true, newValue);
-                        audioEngine.setNamedEffectParameter(effectName, mainParamIndex, newValue);
-                        slider->setValue(newValue, juce::dontSendNotification);
-                    }
-                    else {
-                        // Numeric parameter - direct mapping
-                        float normalizedValue = static_cast<float>(slider->getValue());
-                        menuState.setEffectMainParamValue(effectName, true, normalizedValue);
-                        audioEngine.setNamedEffectParameter(effectName, mainParamIndex, normalizedValue);
-                    }
+            // Get the main parameter's info
+            int mainParamIndex = menuState.getMainParameterIndex(effectName, true);
+            if (mainParamIndex >= 0) {
+                auto mainParamInfo = menuState.getEffectInfo(effectName).parameters[mainParamIndex];
+                
+                if (mainParamInfo.type == MenuStateManager::ParamType::Enum) {
+                    handleEnumParameter(slider, true);
+                }
+                else if (mainParamInfo.type == MenuStateManager::ParamType::Boolean) {
+                    // Boolean handling (similar to existing code)
+                    float newValue = (slider->getValue() >= 0.5f) ? 1.0f : 0.0f;
+                    menuState.setEffectMainParamValue(effectName, true, newValue);
+                    audioEngine.setNamedEffectParameter(effectName, mainParamIndex, newValue);
+                    slider->setValue(newValue, juce::dontSendNotification);
+                }
+                else {
+                    // Numeric parameter - direct mapping
+                    float normalizedValue = static_cast<float>(slider->getValue());
+                    menuState.setEffectMainParamValue(effectName, true, normalizedValue);
+                    audioEngine.setNamedEffectParameter(effectName, mainParamIndex, normalizedValue);
                 }
             }
         }
@@ -1345,10 +1343,43 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                     slider->setValue(newValue, juce::dontSendNotification);
                 }
                 else {
-                    // Numeric parameter - direct mapping (keep your existing code)
+                    // Numeric parameter - direct mapping
                     float normalizedValue = static_cast<float>(slider->getValue());
                     int currentEditingTrack = menuState.getCurrentEditingTrack();
-                    // Rest of your existing handling for numeric parameters
+                    
+                    // Apply parameter changes based on edit mode and track selection
+                    if (isCurrentTrackEffectInEditMode() && currentEditingTrack >= 0) {
+                        // We're editing a specific track - set parameter only for this track
+                        menuState.setTrackSpecificParams(currentEditingTrack, currentEffect, 
+                                                      mainParamIndex, normalizedValue);
+                        audioEngine.setTrackNamedEffectParameter(currentEditingTrack, currentEffect, 
+                                                              mainParamIndex, normalizedValue);
+                        
+                        juce::Logger::writeToLog("Updated specific track " + juce::String(currentEditingTrack) + 
+                                          " numeric parameter: " + juce::String(mainParamIndex) + 
+                                          " to " + juce::String(normalizedValue));
+                    }
+                    else {
+                        // We're editing master parameters - update all tracks that follow master
+                        for (int trackIndex = 0; trackIndex < NUM_LOOP_TRACKS; ++trackIndex) {
+                            // Skip tracks with custom parameters for this effect
+                            if (menuState.paramsActuallyDifferFromMaster(trackIndex, currentEffect)) {
+                                juce::Logger::writeToLog("Skipping track " + juce::String(trackIndex) + 
+                                    " for numeric parameter update - has custom parameters");
+                                continue;
+                            }
+                            
+                            // Apply to tracks that match master
+                            audioEngine.setTrackNamedEffectParameter(trackIndex, currentEffect, 
+                                                                  mainParamIndex, normalizedValue);
+                        }
+                        
+                        // Update master parameter
+                        menuState.setEffectMainParamValue(currentEffect, false, normalizedValue);
+                        
+                        juce::Logger::writeToLog("Updated master numeric parameter: " + juce::String(mainParamIndex) + 
+                                          " to " + juce::String(normalizedValue));
+                    }
                 }
             }
         }
