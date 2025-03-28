@@ -206,7 +206,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     // Initialize edit button with mouse listeners for long-press detection
     editButton.setButtonText("Edit");
     editButton.addListener(this);
-    editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+    editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     editButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     editButton.addMouseListener(this, false); // Add this to monitor mouse events
     addAndMakeVisible(editButton);
@@ -445,10 +445,10 @@ void LoopTrackComponent::paint(juce::Graphics& g)
             // Also draw text "RESET" when fully held
             g.setColour(juce::Colours::black);
             g.setFont(juce::Font(10.0f, juce::Font::bold));
-            g.drawText("RESET", bounds, juce::Justification::centred, true);
+            g.drawText("R", bounds, juce::Justification::centred, true);
         } else {
             // Gradually turn brighter during hold - start with yellow for visibility
-            flashColor = juce::Colours::yellow.darker(0.3f).withAlpha(0.3f + percentComplete * 0.7f);
+            flashColor = juce::Colours::purple.darker(0.3f).withAlpha(0.3f + percentComplete * 0.7f);
         }
         
         // Draw a more prominent effect
@@ -513,8 +513,8 @@ void LoopTrackComponent::paint(juce::Graphics& g)
     {
         // If track is selected for parameter editing
         if (trulyHasCustomParams) {
-            // Yellow for selected with custom parameters
-            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::yellow);
+            // Red for selected with custom parameters
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
         } else {
             // Green for selected with standard parameters
             editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
@@ -527,8 +527,8 @@ void LoopTrackComponent::paint(juce::Graphics& g)
         bool isLightPhase = (blinkCounter < 10);
         
         if (trulyHasCustomParams) {
-            // Yellow blinking for custom parameters
-            juce::Colour blinkColor = isLightPhase ? juce::Colours::yellow : juce::Colours::yellow.darker(0.3f);
+            // Red blinking for custom parameters
+            juce::Colour blinkColor = isLightPhase ? juce::Colours::red : juce::Colours::red.darker(0.3f);
             editButton.setColour(juce::TextButton::buttonColourId, blinkColor);
         } else {
             // Green blinking for standard parameters
@@ -544,16 +544,16 @@ void LoopTrackComponent::paint(juce::Graphics& g)
             // In selection mode:
             if (effectEnabled) {
                 if (trulyHasCustomParams) {
-                    // Pink for enabled with custom parameters
-                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::pink);
+                    // Red for enabled with custom parameters
+                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
                 } else {
-                    // Blue for enabled with standard parameters
-                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+                    // Green for enabled with standard parameters
+                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
                 }
             } else {
                 if (trulyHasCustomParams) {
-                    // Light blue for custom parameters but not enabled
-                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightblue);
+                    // Purple for custom parameters but not enabled
+                    editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::purple);
                 } else {
                     // Dark blue for standard parameters and not enabled
                     editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkblue);
@@ -565,10 +565,10 @@ void LoopTrackComponent::paint(juce::Graphics& g)
             // Outside selection mode
             if (trulyHasCustomParams && effectEnabled) {
                 // Pink for tracks with custom parameters and effect enabled
-                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::pink);
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
             } else if (effectEnabled) {
-                // Blue for effect enabled but using standard parameters
-                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+                // Green for effect enabled but using standard parameters
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
             } else {
                 // Dark blue for compatible but not enabled
                 editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkblue);
@@ -901,11 +901,11 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
         
         // Reset edit button appearance based on selection state
         if (isSelected)
-            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::purple);
         else if (isCompatible)
-            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkblue);
         else
-            editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
         
         repaint();
         
@@ -1617,15 +1617,15 @@ void LoopTrackComponent::setSelected(bool selected)
     // Update button appearance based on selection state
     if (isSelected)
     {
-        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
     }
     else if (isCompatible)
     {
-        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkblue);
     }
     else
     {
-        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     }
     
     repaint();
@@ -1640,11 +1640,11 @@ void LoopTrackComponent::setCompatible(bool compatible)
     {
         if (isCompatible)
         {
-            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue);
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkblue);
         }
         else
         {
-            editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(70, 70, 70));
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
         }
     }
     
@@ -2207,7 +2207,7 @@ void LoopTrackComponent::updateUndoButtonAppearance()
     {
         juce::Colour baseColor = audioEngine.canUndoTrack(trackIndex)
                                  ? juce::Colours::orange
-                                 : juce::Colours::yellow;
+                                 : juce::Colours::purple;
     
         undoButton.setColour(juce::TextButton::buttonColourId, baseColor);
     }
