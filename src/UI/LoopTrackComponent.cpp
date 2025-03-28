@@ -1516,8 +1516,8 @@ void LoopTrackComponent::setEffectState(const juce::String& effectName, bool ena
     
     // If enabled, also apply the current parameter values from the menu
     if (enabled && menuManager != nullptr) {
-        auto& effectInfo = menuManager->getEffectInfo(effectName);
-        auto& effectParams = menuManager->getEffectParams(effectName);
+        const auto& effectInfo = menuManager->getEffectInfo(effectName);
+        const auto& effectParams = menuManager->getEffectParams(effectName);
         
         for (size_t i = 0; i < effectInfo.parameters.size(); ++i) {
             if (i < 10) { // Max 10 parameters

@@ -195,6 +195,9 @@ private:
     // Helper method to parse parameter info from JSON
     ParameterInfo parseParameterFromJSON(const juce::var& paramJson);
     
+    // Helper init effects.json based on os
+    void initializeEffectsFile();
+
     // Default JSON file path
     juce::File defaultJsonFile;
 

@@ -32,11 +32,12 @@ target_compile_definitions(JUCELoopStation
 
 # Add binary data resources (if needed)
 # Uncomment and customize this if you have assets like images, fonts, etc.
-# juce_add_binary_data(LoopStationBinaryData
-#    SOURCES
-#    ${CMAKE_SOURCE_DIR}/assets/logo.png
+juce_add_binary_data(LoopStationBinaryData
+   SOURCES
+   ${CMAKE_SOURCE_DIR}/assets/logo.png
 #    ${CMAKE_SOURCE_DIR}/assets/fonts/default_font.ttf
-# )
+   ${CMAKE_SOURCE_DIR}/assets/effects.json
+)
 
 # Generate JUCE header
 juce_generate_juce_header(JUCELoopStation)
@@ -81,7 +82,7 @@ target_include_directories(JUCELoopStation
 target_link_libraries(JUCELoopStation
     PRIVATE
         # Add binary data if you enabled it above
-        # LoopStationBinaryData
+        LoopStationBinaryData
         
         # Audio related modules
         juce::juce_audio_basics
@@ -111,7 +112,7 @@ target_link_libraries(JUCELoopStation
 add_custom_command(
     TARGET JUCELoopStation POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy
-        "${CMAKE_SOURCE_DIR}/src/data/effects.json"
+        "${CMAKE_SOURCE_DIR}/assets/effects.json"
         "$<TARGET_FILE_DIR:JUCELoopStation>/effects.json"
     COMMENT "Copying effects.json to build directory"
 )

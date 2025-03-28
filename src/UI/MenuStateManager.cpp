@@ -2,46 +2,26 @@
 
 MenuStateManager::MenuStateManager()
 {
-    // Try multiple approaches to find the effects.json file
-    juce::Logger::writeToLog("MenuStateManager: Initializing and searching for effects.json");
+    bool effectsLoaded = false;
     
-    // 1. First try relative to the executable
-    defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentExecutableFile)
-                      .getParentDirectory()
-                      .getParentDirectory()
-                      .getChildFile("src")
-                      .getChildFile("data")
-                      .getChildFile("effects.json");
+    // Try to initialize and load effects from various sources
+    initializeEffectsFile();
     
-    juce::Logger::writeToLog("Trying path relative to executable: " + defaultJsonFile.getFullPathName());
-
-    // 2. If not found, try relative to current working directory
-    if (!defaultJsonFile.existsAsFile()) {
-        juce::Logger::writeToLog("File not found at executable path, trying working directory...");
-        defaultJsonFile = juce::File::getCurrentWorkingDirectory()
-                          .getChildFile("src")
-                          .getChildFile("data")
-                          .getChildFile("effects.json");
-        
-        juce::Logger::writeToLog("Trying path relative to working directory: " + defaultJsonFile.getFullPathName());
+    // First check if binary data was successfully loaded in initializeEffectsFile
+    if (!inputEffects.isEmpty() && !trackEffects.isEmpty()) {
+        juce::Logger::writeToLog("Effects already loaded from binary data");
+        effectsLoaded = true;
     }
-
-    // 3. Try an absolute path as a fallback for development
-    if (!defaultJsonFile.existsAsFile()) {
-        juce::Logger::writeToLog("File not found in working directory, trying absolute path...");
-        defaultJsonFile = juce::File("f:/Users/Alexs/Documents/scripts/juce/VirtualLooper/src/data/effects.json");
-        
-        juce::Logger::writeToLog("Trying absolute path: " + defaultJsonFile.getFullPathName());
-    }
-    
-    // Load effects if file exists
-    if (defaultJsonFile.existsAsFile())
+    // Then try loading from file if binary data didn't work
+    else if (defaultJsonFile.existsAsFile())
     {
         juce::Logger::writeToLog("Found effects.json at: " + defaultJsonFile.getFullPathName());
-        bool loaded = loadEffectsFromJSON(defaultJsonFile);
-        juce::Logger::writeToLog(loaded ? "Successfully loaded effects from JSON" : "Failed to parse JSON data");
+        effectsLoaded = loadEffectsFromJSON(defaultJsonFile);
+        juce::Logger::writeToLog(effectsLoaded ? "Successfully loaded effects from JSON file" : "Failed to parse JSON data from file");
     }
-    else
+    
+    // Fall back to defaults if both approaches failed
+    if (!effectsLoaded)
     {
         juce::Logger::writeToLog("WARNING: effects.json not found, using fallback effect lists");
         // Fallback to hardcoded lists
@@ -58,6 +38,104 @@ MenuStateManager::MenuStateManager()
 
     // Initialize track parameter copies for input effects
     initializeTrackParamsForInputEffects();
+}
+
+// Improved cross-platform file path management
+void MenuStateManager::initializeEffectsFile()
+{
+    juce::Logger::writeToLog("MenuStateManager: Initializing file paths for platform...");
+    
+    // First try to load from binary resources (most reliable)
+    auto* effectsJsonData = BinaryData::effects_json;
+    int effectsJsonSize = BinaryData::effects_jsonSize;
+    
+    if (effectsJsonData != nullptr && effectsJsonSize > 0)
+    {
+        juce::Logger::writeToLog("Loading effects.json from embedded binary data");
+        
+        // Use UTF-8 explicitly when creating the string from binary data
+        juce::String jsonContent(juce::CharPointer_UTF8(effectsJsonData), juce::CharPointer_UTF8(effectsJsonData + effectsJsonSize));
+        
+        bool loaded = loadEffectsFromJSON(jsonContent);
+        if (loaded) {
+            juce::Logger::writeToLog("Successfully loaded effects from embedded JSON");
+            return; // Skip filesystem search if binary data worked
+        }
+    }
+    
+    // Try file system as fallback...
+
+    // Desktop platforms
+    #if JUCE_LINUX
+    defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+                      .getChildFile("src")
+                      .getChildFile("data")
+                      .getChildFile("effects.json");
+                      
+    if (!defaultJsonFile.existsAsFile())
+        defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+                          .getParentDirectory()
+                          .getChildFile("src")
+                          .getChildFile("data")
+                          .getChildFile("effects.json");
+    #endif
+    
+    #if JUCE_MAC
+    // Try multiple macOS locations
+    defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+                      .getChildFile("src")
+                      .getChildFile("data")
+                      .getChildFile("effects.json");
+                      
+    if (!defaultJsonFile.existsAsFile())
+        defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+                          .getParentDirectory()
+                          .getChildFile("src")
+                          .getChildFile("data")
+                          .getChildFile("effects.json");
+    
+    // For app bundle when packaged
+    if (!defaultJsonFile.existsAsFile())
+        defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentApplicationFile)
+                          .getParentDirectory()
+                          .getParentDirectory()
+                          .getChildFile("Resources")
+                          .getChildFile("effects.json");
+    #endif
+    
+    #if JUCE_WINDOWS
+    defaultJsonFile = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                      .getChildFile("scripts")
+                      .getChildFile("juce")
+                      .getChildFile("VirtualLooper")
+                      .getChildFile("src")
+                      .getChildFile("data")
+                      .getChildFile("effects.json");
+                      
+    if (!defaultJsonFile.existsAsFile())
+        defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+                          .getChildFile("src")
+                          .getChildFile("data")
+                          .getChildFile("effects.json");
+    #endif
+    
+    // Mobile platforms
+    #if JUCE_IOS
+    // iOS app bundle
+    defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentApplicationFile)
+                      .getParentDirectory()
+                      .getChildFile("effects.json");
+    #endif
+    
+    #if JUCE_ANDROID
+    // On Android, resources are in assets folder
+    defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentApplicationFile)
+                      .getParentDirectory()
+                      .getChildFile("assets")
+                      .getChildFile("effects.json");
+    #endif
+
+    juce::Logger::writeToLog("ERROR (should not be called): Looking for effects.json at: " + defaultJsonFile.getFullPathName());
 }
 
 bool MenuStateManager::loadEffectsFromJSON(const juce::File& jsonFile)
