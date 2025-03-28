@@ -251,6 +251,7 @@ MainComponent::MainComponent()
     // Add mouse listeners for buttons
     inputEditButton.addMouseListener(this, false);
     trackEditButton.addMouseListener(this, false);
+    allStartStopButton.addMouseListener(this, false);
 
     // Initialize menu state and log available effects
     juce::Logger::writeToLog("Loaded input effects: " + menuState.inputEffects.joinIntoString(", "));
@@ -375,6 +376,49 @@ void MainComponent::paint (juce::Graphics& g)
         } else {
             // Use orange when fully held
             trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        }
+        
+        // Force repaint for animation if not complete
+        if (percentComplete < 1.0f)
+            repaint();
+    }
+
+    // Draw highlighting effect for allStartStopButton when being held
+    if (isAllStartStopButtonBeingHeld)
+    {
+        auto elapsed = juce::Time::currentTimeMillis() - allStartStopButtonMouseDownTime;
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+        
+        auto bounds = allStartStopButton.getBounds();
+        
+        // Change color based on hold progress
+        juce::Colour flashColor;
+        if (percentComplete >= 1.0f) {
+            // Use orange/red when fully held (clear action)
+            flashColor = juce::Colours::orangered.withAlpha(0.7f);
+        } else {
+            // Gradually turn red during hold
+            flashColor = juce::Colours::red.withAlpha(percentComplete * 0.7f);
+        }
+        
+        // Draw highlight effect around the button with rounded corners
+        g.setColour(flashColor);
+        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
+        
+        // Change button color gradually to indicate danger/warning
+        if (percentComplete < 1.0f) {
+            // Get the current button color based on state
+            juce::Colour baseColor = (audioEngine.isTrackPlaying(0) || 
+                                    audioEngine.isTrackRecording(0)) ? 
+                                    juce::Colours::lime : 
+                                    (audioEngine.hasContent(0) ? juce::Colours::darkgreen : juce::Colour(16, 16, 23));
+                                    
+            allStartStopButton.setColour(juce::TextButton::buttonColourId, 
+                                     baseColor.interpolatedWith(juce::Colours::red.darker(), percentComplete));
+        } else {
+            // Use red when fully held to indicate clear action is ready
+            allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.darker());
         }
         
         // Force repaint for animation if not complete
@@ -1773,6 +1817,12 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
         isUndoButtonBeingHeld = true;
         repaint();
     }
+    else if (event.eventComponent == &allStartStopButton)
+    {
+        allStartStopButtonMouseDownTime = juce::Time::currentTimeMillis();
+        isAllStartStopButtonBeingHeld = true;
+        repaint();
+    }
 }
 
 void MainComponent::mouseUp(const juce::MouseEvent& event)
@@ -1834,6 +1884,22 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
         }
         // Short click is handled by the normal button click handler
     }
+    else if (event.eventComponent == &allStartStopButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - allStartStopButtonMouseDownTime;
+        isAllStartStopButtonBeingHeld = false;
+        
+        // Reset color to appropriate state based on track states
+        updateAllStartStopButtonColor();
+        repaint();
+        
+        if (holdDuration >= holdMs)
+        {
+            // Long press - clear all tracks
+            handleAllStartStopButtonHold();
+        }
+        // Short clicks are already handled in buttonClicked
+    }
 }
 
 void MainComponent::mouseExit(const juce::MouseEvent& event)
@@ -1860,6 +1926,15 @@ void MainComponent::mouseExit(const juce::MouseEvent& event)
     {
         // Cancel the long-press if mouse leaves the button
         isUndoButtonBeingHeld = false;
+        repaint();
+    }
+    else if (event.eventComponent == &allStartStopButton && isAllStartStopButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isAllStartStopButtonBeingHeld = false;
+        
+        // Reset color to appropriate state based on track states
+        updateAllStartStopButtonColor();
         repaint();
     }
 }
@@ -2278,4 +2353,43 @@ void MainComponent::updateAllStartStopButtonColor()
         // All tracks are empty - use default color
         allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     }
+}
+
+void MainComponent::handleAllStartStopButtonHold()
+{
+    // Ask for confirmation before clearing all tracks
+    juce::NativeMessageBox::showOkCancelBox(
+        juce::AlertWindow::WarningIcon,
+        "Clear All Tracks",
+        "Are you sure you want to clear all loop tracks? This action cannot be undone.",
+        nullptr,
+        juce::ModalCallbackFunction::create([this](int result)
+        {
+            if (result == 1) // 'OK' was clicked
+            {
+                // Clear all tracks
+                for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+                {
+                    audioEngine.clearTrack(i);
+                    
+                    // Update LoopTrackComponent to reflect the change
+                    if (loopTracks[i] != nullptr)
+                    {
+                        loopTracks[i]->updateFromAudioEngine();
+                    }
+                }
+                
+                // Show a brief flash confirmation
+                allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.brighter(0.3f));
+                
+                // Schedule a reset of the button color after a short delay
+                juce::Timer::callAfterDelay(300, [this]() {
+                    updateAllStartStopButtonColor();
+                    repaint();
+                });
+                
+                juce::Logger::writeToLog("All tracks cleared via AllStartStop button hold");
+            }
+        })
+    );
 }

@@ -246,10 +246,13 @@ private:
     bool isInputEditButtonBeingHeld = false;
     juce::int64 trackEditButtonMouseDownTime = 0;
     bool isTrackEditButtonBeingHeld = false;
+    bool isAllStartStopButtonBeingHeld = false;
+    juce::int64 allStartStopButtonMouseDownTime = 0;
 
     // Private methods for button holds
     void handleInputEditButtonHold();
     void handleTrackEditButtonHold();
+    void handleAllStartStopButtonHold();
 
     // Track whether the undo button is being held for resetting params
     bool isUndoButtonBeingHeld = false;
