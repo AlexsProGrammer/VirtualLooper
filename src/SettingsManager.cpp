@@ -56,8 +56,8 @@ void SettingsManager::createDefaultSettings()
     
     // UI settings
     properties->setValue("darkMode", true);
-    properties->setValue("primaryColour", juce::Colour(0x000c1f).toString());
-    properties->setValue("secondaryColour", juce::Colour(0x111111).toString());
+    properties->setValue("primaryColour", juce::Colour(0x000c1f).toString()); // 0, 12, 31
+    properties->setValue("secondaryColour", juce::Colour(0x111111).toString()); // 17, 17, 17
     properties->setValue("fontSize", 14);
     
     // Default project settings
