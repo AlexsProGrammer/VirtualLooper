@@ -78,6 +78,7 @@ private:
     std::unique_ptr<juce::TextButton> resetAudioButton;
     std::unique_ptr<juce::TextButton> resetAppearanceButton;
     std::unique_ptr<juce::TextButton> resetDefaultsButton;
+    std::unique_ptr<juce::TextButton> closeButton;
     
     //==============================================================================
     // UI Components

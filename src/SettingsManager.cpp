@@ -171,7 +171,7 @@ void SettingsManager::setDarkModeEnabled(bool enabled)
 
 juce::Colour SettingsManager::getPrimaryColour() const
 {
-    return juce::Colour::fromString(properties->getValue("primaryColour", juce::Colour(0xFF0099FF).toString()));
+    return juce::Colour::fromString(properties->getValue("primaryColour", juce::Colour(0x000c1f).toString()));
 }
 
 void SettingsManager::setPrimaryColour(const juce::Colour& colour)
@@ -181,7 +181,7 @@ void SettingsManager::setPrimaryColour(const juce::Colour& colour)
 
 juce::Colour SettingsManager::getSecondaryColour() const
 {
-    return juce::Colour::fromString(properties->getValue("secondaryColour", juce::Colour(0xFFFF5500).toString()));
+    return juce::Colour::fromString(properties->getValue("secondaryColour", juce::Colour(0x111111).toString()));
 }
 
 void SettingsManager::setSecondaryColour(const juce::Colour& colour)
@@ -214,7 +214,7 @@ void SettingsManager::setDefaultBPM(int bpm)
 
 bool SettingsManager::getDefaultMetronomeEnabled() const
 {
-    return properties->getBoolValue("defaultMetronomeEnabled", true);
+    return properties->getBoolValue("defaultMetronomeEnabled", false);
 }
 
 void SettingsManager::setDefaultMetronomeEnabled(bool enabled)

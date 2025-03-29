@@ -12,6 +12,36 @@
 
 #include "SettingsWindow.h"
 
+// Add the missing CustomAudioSettingsLookAndFeel class
+class CustomAudioSettingsLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    CustomAudioSettingsLookAndFeel()
+    {
+        // Set colors for audio settings dialog
+        setColour(juce::ResizableWindow::backgroundColourId, juce::Colour(40, 40, 40));
+        setColour(juce::ComboBox::backgroundColourId, juce::Colour(60, 60, 60));
+        setColour(juce::ComboBox::textColourId, juce::Colours::white);
+        setColour(juce::ComboBox::arrowColourId, juce::Colours::lightgrey);
+        setColour(juce::PopupMenu::backgroundColourId, juce::Colour(50, 50, 50));
+        setColour(juce::PopupMenu::textColourId, juce::Colours::white);
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colours::darkblue);
+        setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
+        setColour(juce::TextButton::buttonColourId, juce::Colour(60, 60, 70));
+        setColour(juce::TextButton::textColourOnId, juce::Colours::white);
+        setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+        setColour(juce::Label::textColourId, juce::Colours::white);
+    }
+
+    // Override any required LookAndFeel methods for custom styling
+    void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override
+    {
+        g.fillAll(findColour(juce::PopupMenu::backgroundColourId));
+        g.setColour(juce::Colours::black.withAlpha(0.2f));
+        g.drawRect(0, 0, width, height);
+    }
+};
+
 // Define the section header component class outside the method
 class SettingsWindow::SectionHeaderComponent : public juce::Component
 {
@@ -33,6 +63,7 @@ public:
 private:
     juce::String text;
 };
+
 
 //==============================================================================
 SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse)
@@ -66,6 +97,11 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     
     // Update UI with current settings
     updateUIFromSettings();
+
+    // Create the close button
+    closeButton = std::make_unique<juce::TextButton>("Close");
+    closeButton->addListener(this);
+    addAndMakeVisible(closeButton.get());
     
     // Set window size
     setSize(600, 500);
@@ -97,6 +133,15 @@ void SettingsWindow::paint(juce::Graphics& g)
 void SettingsWindow::resized()
 {
     tabs->setBounds(getLocalBounds().reduced(4));
+
+    // Position close button at the bottom right
+    const int buttonWidth = 80;
+    const int buttonHeight = 30;
+    const int margin = 10;
+    
+    closeButton->setBounds(getWidth() - buttonWidth - margin, 
+                          getHeight() - buttonHeight - margin,
+                          buttonWidth, buttonHeight);
 
     if (auto* currentTab = tabs->getTabContentComponent(tabs->getCurrentTabIndex()))
     {
@@ -655,70 +700,144 @@ void SettingsWindow::applySettings()
 //==============================================================================
 void SettingsWindow::buttonClicked(juce::Button* button)
 {
-    if (button == audioSettingsButton.get())
+    if (button == closeButton.get())
+    {
+        // Apply settings before closing
+        applySettings();
+        
+        // Find the DialogWindow that contains this component and close it
+        if (auto* dw = findParentComponentOfClass<juce::DialogWindow>())
+            dw->exitModalState(0);
+    }
+    else if (button == audioSettingsButton.get())
     {
         // Initialize devices
         deviceManager.initialise(2, 2, nullptr, true);
-        {
-            // Create the audio settings component and set its preferred size.
-            auto* audioSelector = new juce::AudioDeviceSelectorComponent(
-                deviceManager, 2, 2, 0, 2, false, false, true, false);
-            audioSelector->setSize(600, 300);
+        
+        // Create the audio settings component
+        auto* audioSelector = new juce::AudioDeviceSelectorComponent(
+            deviceManager, 2, 2, 0, 2, false, false, true, false);
             
-            // Create a custom look and feel for the dialog
-            class CustomAudioSettingsLookAndFeel : public juce::LookAndFeel_V4
-            {
-            public:
-                CustomAudioSettingsLookAndFeel()
-                {
-                    // Make sure JUCE colours are initialized before using them
-                    jassert(juce::Colours::white == juce::Colour(0xffffffff));
-                    setColourScheme(getDarkColourScheme());
-                }
-                
-                void fillResizableWindowBackground(juce::Graphics& g, int w, int h, 
-                                                const juce::BorderSize<int>& border,
-                                                juce::ResizableWindow& window) override
-                {
-                    juce::ColourGradient gradient(juce::Colour(30, 30, 30), 0.0f, 0.0f,
-                                                juce::Colour(50, 50, 60), 0.0f, (float)h,
-                                                false);
-                    g.setGradientFill(gradient);
-                    g.fillAll();
-                }
-                
-                void drawLabel(juce::Graphics& g, juce::Label& label) override
-                {
-                    // Ensure label text is visible against the dark gradient background
-                    label.setColour(juce::Label::textColourId, juce::Colours::lightgrey);
-                    
-                    // Call the parent implementation
-                    juce::LookAndFeel_V4::drawLabel(g, label);
-                }
-            };
+        // Check if we're on a mobile platform
+        bool isMobilePlatform = 
+            juce::SystemStats::getOperatingSystemType() == juce::SystemStats::OperatingSystemType::iOS ||
+            juce::SystemStats::getOperatingSystemType() == juce::SystemStats::OperatingSystemType::Android;
+            
+        if (isMobilePlatform)
+        {
+            // Mobile-specific layout
+            // Use the screen size to determine appropriate dimensions
+            auto screenBounds = juce::Desktop::getInstance().getDisplays().getMainDisplay().userArea;
+            int width = juce::jmin(500, screenBounds.getWidth() - 40);
+            int height = juce::jmin(400, screenBounds.getHeight() - 80);
+            
+            audioSelector->setSize(width, height);
+            
+            // Create a container with a close button for the mobile version
+            auto* container = new juce::Component();
+            container->setSize(width, height + 40); // Extra space for the close button
+            
+            // Add the audio selector to the container
+            container->addAndMakeVisible(audioSelector);
+            audioSelector->setBounds(0, 0, width, height);
+            
+            // Add a close button at the bottom
+            auto* closeAudioSettingsButton = new juce::TextButton("Close");
+            container->addAndMakeVisible(closeAudioSettingsButton);
+            closeAudioSettingsButton->setBounds(width - 80 - 10, height + 5, 80, 30);
             
             // Apply custom look and feel to the dialog window
             juce::DialogWindow::LaunchOptions o;
-            o.content.setOwned(audioSelector);
+            o.content.setOwned(container);
             o.dialogTitle = "Audio Settings";
             o.useNativeTitleBar = true;
-            o.resizable = true;
+            o.resizable = false;
             o.dialogBackgroundColour = juce::Colour(40, 40, 40);
+            o.escapeKeyTriggersCloseButton = true;
+            
+            auto* dialogWindow = o.create();
+            
+            // Set up the close button to close the dialog AND delete the window
+            closeAudioSettingsButton->onClick = [dialogWindow]() {
+                dialogWindow->exitModalState(0);
+                // Ensure the window is properly deleted
+                juce::MessageManager::callAsync([dialogWindow]() {
+                    delete dialogWindow;
+                });
+            };
+            
+            // Apply custom look and feel
+            auto* customLookAndFeel = new CustomAudioSettingsLookAndFeel();
+            dialogWindow->setLookAndFeel(customLookAndFeel);
+            
+            // Use proper callback approach with enterModalState
+            dialogWindow->enterModalState(true, juce::ModalCallbackFunction::create(
+                [dialogWindow, customLookAndFeel](int) {
+                    dialogWindow->setLookAndFeel(nullptr);
+                    delete customLookAndFeel;
+                }
+            ));
+        }
+        else
+        {
+            // Desktop version - updated with close button
+            int width = 600;
+            int height = 300;
+            
+            // Set size for the selector
+            audioSelector->setSize(width, height);
+            
+            // Create a container with a close button for the desktop version
+            auto* container = new juce::Component();
+            container->setSize(width, height + 40); // Extra space for the close button
+            
+            // Add the audio selector to the container
+            container->addAndMakeVisible(audioSelector);
+            audioSelector->setBounds(0, 0, width, height);
+            
+            // Add a close button at the bottom right
+            auto* closeAudioSettingsButton = new juce::TextButton("Close");
+            container->addAndMakeVisible(closeAudioSettingsButton);
+            closeAudioSettingsButton->setBounds(width - 80 - 10, height + 5, 80, 30);
+            
+            // Apply custom look and feel to the dialog window
+            juce::DialogWindow::LaunchOptions o;
+            o.content.setOwned(container);
+            o.dialogTitle = "Audio Settings";
+            o.useNativeTitleBar = true;
+            o.resizable = true;  // Keep desktop window resizable
+            o.dialogBackgroundColour = juce::Colour(40, 40, 40);
+            o.escapeKeyTriggersCloseButton = true;
             
             // Create and show the dialog with custom styling
             juce::DialogWindow* dialogWindow = o.create();
             
-            // Apply custom look and feel to dialog window
+            // Set up the close button to close the dialog AND delete the window
+            closeAudioSettingsButton->onClick = [dialogWindow]() {
+                dialogWindow->exitModalState(0);
+                // Ensure the window is properly deleted
+                juce::MessageManager::callAsync([dialogWindow]() {
+                    delete dialogWindow;
+                });
+            };
+            
+            // Apply custom look and feel
             auto* customLookAndFeel = new CustomAudioSettingsLookAndFeel();
             dialogWindow->setLookAndFeel(customLookAndFeel);
-            dialogWindow->enterModalState();
-            // After the modal state exits, remove the custom look-and-feel and delete it
-            dialogWindow->setLookAndFeel(nullptr);
-            delete customLookAndFeel;
+            
+            // Use proper callback approach with enterModalState
+            dialogWindow->enterModalState(true, juce::ModalCallbackFunction::create(
+                [dialogWindow, customLookAndFeel](int) {
+                    dialogWindow->setLookAndFeel(nullptr);
+                    delete customLookAndFeel;
+                }
+            ));
         }
         
+        // Refresh device list after audio settings dialog closes
         refreshAudioDevices();
         
+        // Update audio device setup in settings manager
         juce::AudioDeviceManager::AudioDeviceSetup setup;
         deviceManager.getAudioDeviceSetup(setup);
         settingsManager.setAudioDeviceSetup(setup);
@@ -743,12 +862,14 @@ void SettingsWindow::buttonClicked(juce::Button* button)
 
 void SettingsWindow::comboBoxChanged(juce::ComboBox* comboBox)
 {
+    juce::ignoreUnused(comboBox);
     // Apply settings when a combo box changes
     applySettings();
 }
 
 void SettingsWindow::sliderValueChanged(juce::Slider* slider)
 {
+    juce::ignoreUnused(slider);
     // Apply settings when a slider changes
     applySettings();
 }
