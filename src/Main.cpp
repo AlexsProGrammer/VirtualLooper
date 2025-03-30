@@ -64,7 +64,7 @@ public:
         {
 
             #if JUCE_IOS
-                setUsingNativeTitleBar(false);
+                setUsingNativeTitleBar(true);
                 // For mobile devices, use full screen in landscape orientation
                 setFullScreen(true);
 
@@ -105,7 +105,7 @@ public:
                 // Remove title bar and borders on mobile for full-screen appearance
                 setTitleBarHeight(0);
                 setResizable(false, false);
-            #elif JUCE_ANDROID
+            #elif JUCE_ANDROID // || JUCE_IOS
                 // Hide native title bar on Android
                 setUsingNativeTitleBar(false);
                 setTitleBarHeight(0);
@@ -186,28 +186,25 @@ public:
         {
             // Handle orientation changes - make sure we fill the screen
             const auto& displays = juce::Desktop::getInstance().getDisplays();
-            const auto& display = displays.getMainDisplay ({}); // Use this instead of getMainDisplay() for ios - maybe for andorid: getDisplayForPoint({})
+            const auto& display = displays.getMainDisplay (); // Use this instead of getMainDisplay() for ios - maybe for andorid: getDisplayForPoint({})
+            
+            // Get the proper screen bounds and ensure landscape orientation
+            auto screenBounds = display.userArea;
+            int screenWidth = screenBounds.getWidth();
+            int screenHeight = screenBounds.getHeight();
 
-            if (display)
-            {
-                // Get the proper screen bounds and ensure landscape orientation
-                auto screenBounds = display->userArea;
-                int screenWidth = screenBounds.getWidth();
-                int screenHeight = screenBounds.getHeight();
+            // Force landscape mode - width should be greater than height
+            if (screenWidth < screenHeight) {
+                std::swap(screenWidth, screenHeight);
+            }
 
-                // Force landscape mode - width should be greater than height
-                if (screenWidth < screenHeight) {
-                    std::swap(screenWidth, screenHeight);
-                }
+            // Update our size to match the screen size in landscape
+            setSize(screenWidth, screenHeight);
 
-                // Update our size to match the screen size in landscape
-                setSize(screenWidth, screenHeight);
-
-                // Ensure content fills our bounds exactly
-                if (auto* content = getContentComponent()) {
-                    content->setBounds(0, 0, getWidth(), getHeight());
-                    content->repaint(); // Force a repaint to update the display
-                }
+            // Ensure content fills our bounds exactly
+            if (auto* content = getContentComponent()) {
+                content->setBounds(0, 0, getWidth(), getHeight());
+                content->repaint(); // Force a repaint to update the display
             }
         }
 
