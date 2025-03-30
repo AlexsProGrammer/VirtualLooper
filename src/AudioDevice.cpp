@@ -185,3 +185,78 @@ bool AudioDeviceHelper::enableInputChannels(juce::AudioDeviceManager& deviceMana
     
     return true;
 }
+
+bool AudioDeviceHelper::tryRecoverFromAudioDeviceError(juce::AudioDeviceManager& deviceManager)
+{
+    juce::Logger::writeToLog("Attempting to recover from audio device error...");
+    
+    // Get current setup
+    juce::AudioDeviceManager::AudioDeviceSetup setup;
+    deviceManager.getAudioDeviceSetup(setup);
+    
+    #if JUCE_ANDROID || JUCE_IOS
+    // For mobile devices, try lower buffer sizes and sample rates
+    
+    // First try with reduced buffer size
+    if (setup.bufferSize > 256) {
+        setup.bufferSize = 256;
+        juce::Logger::writeToLog("Trying smaller buffer size: " + juce::String(setup.bufferSize));
+        
+        juce::String error = deviceManager.setAudioDeviceSetup(setup, true);
+        if (error.isEmpty())
+            return true;
+            
+        juce::Logger::writeToLog("Failed with error: " + error);
+    }
+    
+    // Next try with reduced sample rate
+    const double alternativeSampleRates[] = { 44100.0, 48000.0, 22050.0, 16000.0 };
+    
+    for (auto rate : alternativeSampleRates) {
+        if (std::abs(setup.sampleRate - rate) > 100.0) { // If significantly different
+            setup.sampleRate = rate;
+            juce::Logger::writeToLog("Trying sample rate: " + juce::String(setup.sampleRate));
+            
+            juce::String error = deviceManager.setAudioDeviceSetup(setup, true);
+            if (error.isEmpty())
+                return true;
+                
+            juce::Logger::writeToLog("Failed with error: " + error);
+        }
+    }
+    
+    // As a last resort, try output only (no input)
+    setup.inputChannels.clear();
+    setup.inputDeviceName = {};
+    juce::Logger::writeToLog("Trying output only configuration");
+    
+    juce::String error = deviceManager.setAudioDeviceSetup(setup, true);
+    return error.isEmpty();
+    
+    #else
+    // For desktop platforms, try different devices
+    
+    // Get a list of all audio device types
+    juce::OwnedArray<juce::AudioIODeviceType> deviceTypes;
+    deviceManager.createAudioDeviceTypes(deviceTypes);
+    
+    // Try all available output devices
+    for (auto deviceType : deviceTypes) {
+        deviceType->scanForDevices();
+        
+        auto outputDeviceNames = deviceType->getDeviceNames(false);
+        for (const auto& deviceName : outputDeviceNames) {
+            if (deviceName != setup.outputDeviceName) {
+                setup.outputDeviceName = deviceName;
+                juce::Logger::writeToLog("Trying alternative output device: " + deviceName);
+                
+                juce::String error = deviceManager.setAudioDeviceSetup(setup, true);
+                if (error.isEmpty())
+                    return true;
+            }
+        }
+    }
+    
+    return false;
+    #endif
+}

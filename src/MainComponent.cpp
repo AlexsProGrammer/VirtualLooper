@@ -1,3 +1,4 @@
+#include "AudioSessionManager.h"
 #include "MainComponent.h"
 #include "UI/MenuStateManager.h"
 
@@ -16,13 +17,179 @@ MainComponent::MainComponent()
       metronomeActive(settingsManager.getDefaultMetronomeEnabled()),
       metronomeVolume(settingsManager.getDefaultMetronomeVolume())
 {
-    setSize (1200, 500); // Adjust size as needed
+    setSize (900, 700); // Adjust size as needed
 
     // Log initialization info
     juce::Logger::writeToLog("============================================");
     juce::Logger::writeToLog("MainComponent: Initializing...");
     juce::Logger::writeToLog("Working directory: " + juce::File::getCurrentWorkingDirectory().getFullPathName());
+    juce::Logger::writeToLog("Platform: " + juce::SystemStats::getOperatingSystemName());
+    juce::Logger::writeToLog("Device: " + juce::SystemStats::getDeviceDescription());
 
+    // Set up all UI components first
+    setupUIComponents();
+    
+    // Request audio permissions and initialize audio system
+    AudioSessionManager::requestAudioPermissions([this](bool granted) {
+        if (granted)
+        {
+            juce::Logger::writeToLog("Audio permissions granted. Setting up audio...");
+            
+            // Initialize audio with error handling
+            initializeAudio();
+        }
+        else
+        {
+            // Handle denied permissions
+            juce::Logger::writeToLog("Audio permissions denied. Input recording will not be available.");
+            displayBox.setText("ERROR: Audio recording permission denied.\nSome features will be unavailable.");
+            
+            // Still set up audio output only (no input)
+            setAudioChannels(0, 2);
+        }
+    });
+    
+    // Continue with non-audio initialization
+    createMenuBar();
+    addAndMakeVisible(menuBar);
+
+    // Initialize loop tracks
+    initializeLoopTracks();
+    // Update UI to reflect the initial state
+    resized();
+
+    // Start UI timer
+    startTimer(50);
+
+    // Initialize engine parameters
+    audioEngine.setBPM(currentBPM);
+    audioEngine.setMetronomeActive(metronomeActive);
+
+    
+
+    // Audio device setup (from old MainComponent)
+    // if (juce::RuntimePermissions::isRequired (juce::RuntimePermissions::recordAudio)
+    //     && ! juce::RuntimePermissions::isGranted (juce::RuntimePermissions::recordAudio))
+    // {
+    //     // Handle permission request
+    // }
+    // else
+    // {
+    //     setAudioChannels(2, 2);
+    // }
+
+    // Loop track creation with enhanced error checking
+    // juce::Logger::writeToLog("Creating " + juce::String(NUM_LOOP_TRACKS) + " loop tracks");
+    
+    // for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+    // {
+    //     juce::Logger::writeToLog("Initializing LoopTrackComponent " + juce::String(i));
+        
+    //     // Make sure we create each track only once
+    //     if (loopTracks[i] != nullptr) {
+    //         juce::Logger::writeToLog("WARNING: Overwriting existing track " + juce::String(i));
+    //     }
+        
+    //     loopTracks[i].reset(new LoopTrackComponent(i, audioEngine, settingsManager));
+        
+    //     if (loopTracks[i] == nullptr) {
+    //         juce::Logger::writeToLog("ERROR: Failed to create LoopTrackComponent " + juce::String(i));
+    //         continue;
+    //     }
+        
+    //     addAndMakeVisible(loopTracks[i].get());
+        
+    //     // Verify the track was added to the component hierarchy correctly
+    //     if (!loopTracks[i]->isVisible()) {
+    //         juce::Logger::writeToLog("WARNING: LoopTrackComponent " + juce::String(i) + " is not visible");
+    //     }
+    // }
+
+    // Initialize effect parameter maps with default values (0.5f instead of default 0.0f)
+    for (auto& fx : menuState.inputEffects) {
+        auto& params = menuState.inputEffectParams[fx];
+        for (int i = 0; i < 10; ++i) {  // Initialize all 10 parameters
+            params.params[i] = 0.5f;     // Set default to middle position
+        }
+    }
+    
+    for (auto& fx : menuState.trackEffects) {
+        auto& params = menuState.trackEffectParams[fx];
+        for (int i = 0; i < 10; ++i) {
+            params.params[i] = 0.5f;
+        }
+    }
+
+    // Make sure buttons use buttonClicked(...)
+    inputEditButton.addListener(this);
+    trackEditButton.addListener(this);
+    enterButton.addListener(this);
+    exitButton.addListener(this);
+    allStartStopButton.addListener(this);
+    updateAllStartStopButtonColor(); // Initialize allstartstop button color
+    
+    // Add listeners for all knobs - ensure inputFxKnob has a listener
+    inputFxKnob.addListener(this);
+    trackFxKnob.addListener(this);
+    valueKnob.addListener(this);
+    inputVolumeKnob.addListener(this);
+    outputLevelKnob.addListener(this);
+
+    // Add mouse listeners for buttons
+    inputEditButton.addMouseListener(this, false);
+    trackEditButton.addMouseListener(this, false);
+    allStartStopButton.addMouseListener(this, false);
+
+    // Initialize menu state and log available effects
+    juce::Logger::writeToLog("Loaded input effects: " + menuState.inputEffects.joinIntoString(", "));
+    juce::Logger::writeToLog("Loaded track effects: " + menuState.trackEffects.joinIntoString(", "));
+
+    // Log number of effects
+    juce::Logger::writeToLog("Number of input effects: " + juce::String(menuState.inputEffects.size()));
+    juce::Logger::writeToLog("Number of track effects: " + juce::String(menuState.trackEffects.size()));
+
+    // Verify that effect infos are properly populated
+    for (auto& effectName : menuState.inputEffects)
+    {
+        if (menuState.inputEffectInfos.find(effectName) != menuState.inputEffectInfos.end())
+        {
+            auto& effect = menuState.inputEffectInfos.at(effectName);
+            juce::Logger::writeToLog("Input effect verified: " + effectName + 
+                " with " + juce::String(effect.parameters.size()) + " parameters");
+        }
+        else
+        {
+            juce::Logger::writeToLog("ERROR: Input effect info missing for: " + effectName);
+        }
+    }
+
+    for (auto& effectName : menuState.trackEffects)
+    {
+        if (menuState.trackEffectInfos.find(effectName) != menuState.trackEffectInfos.end())
+        {
+            auto& effect = menuState.trackEffectInfos.at(effectName);
+            juce::Logger::writeToLog("Track effect verified: " + effectName + 
+                " with " + juce::String(effect.parameters.size()) + " parameters");
+        }
+        else
+        {
+            juce::Logger::writeToLog("ERROR: Track effect info missing for: " + effectName);
+        }
+    }
+
+    // Pass the MenuStateManager to AudioEngine
+    audioEngine.setMenuStateManager(&menuState);
+}
+
+MainComponent::~MainComponent()
+{
+    setLookAndFeel(nullptr);
+    shutdownAudio();
+}
+
+// Add these two helper methods to MainComponent.cpp
+void MainComponent::setupUIComponents()
+{
     // --- Top Section ---
     inputFxKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     inputFxKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -158,17 +325,52 @@ MainComponent::MainComponent()
     // Apply the custom look and feel
     setLookAndFeel(&lookAndFeel);
 
-    // Audio device setup (from old MainComponent)
-    if (juce::RuntimePermissions::isRequired (juce::RuntimePermissions::recordAudio)
-        && ! juce::RuntimePermissions::isGranted (juce::RuntimePermissions::recordAudio))
-    {
-        // Handle permission request
-    }
-    else
-    {
-        setAudioChannels(2, 2);
-    }
+    // Create menu bar
+    createMenuBar();
+    addAndMakeVisible(menuBar);
 
+    // Create input/output visualizers
+    inputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
+    inputLevelVisualizer->setNumBars(6);
+    inputLevelVisualizer->setThresholds(0.65f, 0.85f);
+    addAndMakeVisible(*inputLevelVisualizer);
+
+    outputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
+    outputLevelVisualizer->setNumBars(6);
+    outputLevelVisualizer->setThresholds(0.65f, 0.85f);
+    addAndMakeVisible(*outputLevelVisualizer);
+}
+
+void MainComponent::initializeAudio()
+{
+    juce::Logger::writeToLog("Initializing audio system...");
+    
+    try {
+        // First try the full setup with input and output
+        setAudioChannels(2, 2);
+        juce::Logger::writeToLog("Audio system initialized with 2 input, 2 output channels");
+    }
+    catch (const std::exception& e) {
+        juce::Logger::writeToLog("ERROR initializing full audio: " + juce::String(e.what()));
+        
+        try {
+            // Try again with output only
+            juce::Logger::writeToLog("Trying output-only audio...");
+            setAudioChannels(0, 2);
+            juce::Logger::writeToLog("Audio initialized with output only");
+            
+            // Show warning to the user
+            displayBox.setText("WARNING: Input audio unavailable.\nPlayback only mode enabled.");
+        }
+        catch (const std::exception& e2) {
+            juce::Logger::writeToLog("CRITICAL ERROR: Failed to initialize audio: " + juce::String(e2.what()));
+            displayBox.setText("CRITICAL ERROR:\nAudio system failed to initialize.");
+        }
+    }
+}
+
+void MainComponent::initializeLoopTracks()
+{
     // Loop track creation with enhanced error checking
     juce::Logger::writeToLog("Creating " + juce::String(NUM_LOOP_TRACKS) + " loop tracks");
     
@@ -189,115 +391,13 @@ MainComponent::MainComponent()
         }
         
         addAndMakeVisible(loopTracks[i].get());
+        loopTracks[i]->setVisible(true);
         
         // Verify the track was added to the component hierarchy correctly
         if (!loopTracks[i]->isVisible()) {
             juce::Logger::writeToLog("WARNING: LoopTrackComponent " + juce::String(i) + " is not visible");
         }
     }
-
-    // Start UI timer
-    startTimer(50);
-
-    // Initialize engine parameters
-    audioEngine.setBPM(currentBPM);
-    audioEngine.setMetronomeActive(metronomeActive);
-
-    // Create menu bar
-    createMenuBar();
-    addAndMakeVisible(menuBar);
-
-    // Create input/output visualizers
-    inputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
-    inputLevelVisualizer->setNumBars(6);
-    inputLevelVisualizer->setThresholds(0.65f, 0.85f);
-    addAndMakeVisible(*inputLevelVisualizer);
-
-    outputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
-    outputLevelVisualizer->setNumBars(6);
-    outputLevelVisualizer->setThresholds(0.65f, 0.85f);
-    addAndMakeVisible(*outputLevelVisualizer);
-
-    // Initialize effect parameter maps with default values (0.5f instead of default 0.0f)
-    for (auto& fx : menuState.inputEffects) {
-        auto& params = menuState.inputEffectParams[fx];
-        for (int i = 0; i < 10; ++i) {  // Initialize all 10 parameters
-            params.params[i] = 0.5f;     // Set default to middle position
-        }
-    }
-    
-    for (auto& fx : menuState.trackEffects) {
-        auto& params = menuState.trackEffectParams[fx];
-        for (int i = 0; i < 10; ++i) {
-            params.params[i] = 0.5f;
-        }
-    }
-
-    // Make sure buttons use buttonClicked(...)
-    inputEditButton.addListener(this);
-    trackEditButton.addListener(this);
-    enterButton.addListener(this);
-    exitButton.addListener(this);
-    allStartStopButton.addListener(this);
-    updateAllStartStopButtonColor(); // Initialize allstartstop button color
-    
-    // Add listeners for all knobs - ensure inputFxKnob has a listener
-    inputFxKnob.addListener(this);
-    trackFxKnob.addListener(this);
-    valueKnob.addListener(this);
-    inputVolumeKnob.addListener(this);
-    outputLevelKnob.addListener(this);
-
-    // Add mouse listeners for buttons
-    inputEditButton.addMouseListener(this, false);
-    trackEditButton.addMouseListener(this, false);
-    allStartStopButton.addMouseListener(this, false);
-
-    // Initialize menu state and log available effects
-    juce::Logger::writeToLog("Loaded input effects: " + menuState.inputEffects.joinIntoString(", "));
-    juce::Logger::writeToLog("Loaded track effects: " + menuState.trackEffects.joinIntoString(", "));
-
-    // Log number of effects
-    juce::Logger::writeToLog("Number of input effects: " + juce::String(menuState.inputEffects.size()));
-    juce::Logger::writeToLog("Number of track effects: " + juce::String(menuState.trackEffects.size()));
-
-    // Verify that effect infos are properly populated
-    for (auto& effectName : menuState.inputEffects)
-    {
-        if (menuState.inputEffectInfos.find(effectName) != menuState.inputEffectInfos.end())
-        {
-            auto& effect = menuState.inputEffectInfos.at(effectName);
-            juce::Logger::writeToLog("Input effect verified: " + effectName + 
-                " with " + juce::String(effect.parameters.size()) + " parameters");
-        }
-        else
-        {
-            juce::Logger::writeToLog("ERROR: Input effect info missing for: " + effectName);
-        }
-    }
-
-    for (auto& effectName : menuState.trackEffects)
-    {
-        if (menuState.trackEffectInfos.find(effectName) != menuState.trackEffectInfos.end())
-        {
-            auto& effect = menuState.trackEffectInfos.at(effectName);
-            juce::Logger::writeToLog("Track effect verified: " + effectName + 
-                " with " + juce::String(effect.parameters.size()) + " parameters");
-        }
-        else
-        {
-            juce::Logger::writeToLog("ERROR: Track effect info missing for: " + effectName);
-        }
-    }
-
-    // Pass the MenuStateManager to AudioEngine
-    audioEngine.setMenuStateManager(&menuState);
-}
-
-MainComponent::~MainComponent()
-{
-    setLookAndFeel(nullptr);
-    shutdownAudio();
 }
 
 void MainComponent::paint (juce::Graphics& g)
@@ -564,21 +664,33 @@ void MainComponent::resized()
     // Add loop tracks in a bottom section with enhanced error checking
     auto loopTrackArea = totalArea.reduced(10);
     int loopTrackWidth = loopTrackArea.getWidth() / NUM_LOOP_TRACKS;
+    int loopTrackHeight = jmax(150, loopTrackArea.getHeight()); // Ensure minimum height
 
-    juce::Logger::writeToLog("Resizing " + juce::String(NUM_LOOP_TRACKS) + " loop tracks. Width per track: " + juce::String(loopTrackWidth));
+    juce::Logger::writeToLog("Resizing " + juce::String(NUM_LOOP_TRACKS) + 
+                           " loop tracks. Area dimensions: " + 
+                           juce::String(loopTrackArea.getWidth()) + "x" + 
+                           juce::String(loopTrackArea.getHeight()));
 
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
     {
         if (loopTracks[i] != nullptr) {
             auto trackBounds = loopTrackArea.removeFromLeft(loopTrackWidth).reduced(5);
+            
+            // CRITICAL FIX: Log bounds being set
+            juce::Logger::writeToLog("Setting track " + juce::String(i) + 
+                                   " bounds to " + trackBounds.toString());
+            
             loopTracks[i]->setBounds(trackBounds);
+            loopTracks[i]->setVisible(true); // Ensure visibility
             
             // Verify bounds were set correctly
             if (loopTracks[i]->getBounds().isEmpty()) {
-                juce::Logger::writeToLog("WARNING: LoopTrackComponent " + juce::String(i) + " has empty bounds");
+                juce::Logger::writeToLog("WARNING: LoopTrackComponent " + juce::String(i) + 
+                                      " has empty bounds");
             }
         } else {
-            juce::Logger::writeToLog("ERROR: Cannot resize null LoopTrackComponent " + juce::String(i));
+            juce::Logger::writeToLog("ERROR: Cannot resize null LoopTrackComponent " + 
+                                   juce::String(i));
         }
     }
 }

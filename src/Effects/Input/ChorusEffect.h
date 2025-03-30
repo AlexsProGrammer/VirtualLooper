@@ -43,6 +43,7 @@ private:
     float getFrequencyFromString(const juce::String& freqString) const;
     void updateFilters();
     void updateLFOFrequency();
+    bool areFiltersInitialized() const;
 
     // Parameter pointers
     std::atomic<float>* rateParam = nullptr;
@@ -70,6 +71,7 @@ private:
     std::vector<float> lfoPhaseOffset;
     float maxDelayInSeconds = 0.05f; // 50ms max delay
     juce::dsp::ProcessSpec processSpec;
+    bool filtersReady = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChorusEffect)
 };

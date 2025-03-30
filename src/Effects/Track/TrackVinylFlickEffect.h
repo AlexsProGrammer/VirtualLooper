@@ -1,7 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "BaseEffect.h" // Assuming BaseEffect.h is in the same directory or include path
+#include "../BaseEffect.h" // Assuming BaseEffect.h is in the same directory or include path
 
 /**
  * @class VinylFlickEffect

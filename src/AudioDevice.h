@@ -28,6 +28,9 @@ public:
     
     // Ensure input channels are enabled
     static bool enableInputChannels(juce::AudioDeviceManager& deviceManager);
+
+    // Try to recover from audio device errors by adjusting settings
+    static bool tryRecoverFromAudioDeviceError(juce::AudioDeviceManager& deviceManager);
     
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioDeviceHelper)

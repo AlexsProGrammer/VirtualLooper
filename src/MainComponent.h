@@ -124,6 +124,13 @@ private:
     
     // Method to handle menu actions
     void handleMenuAction(int menuItemID);
+
+    // Init
+    void setupUIComponents();
+    void initializeAudio();
+    void initializeLoopTracks();
+
+
     
     // Methods for file operations
     void saveProject();

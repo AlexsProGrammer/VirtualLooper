@@ -1,4 +1,4 @@
-#include "VinylFlickEffect.h"
+#include "TrackVinylFlickEffect.h"
 
 VinylFlickEffect::VinylFlickEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts) // Call base class constructor
