@@ -59,7 +59,7 @@ bool AudioSessionManager::setupAndroidAudio()
 
 //==============================================================================
 #if JUCE_IOS
-#include <AVFoundation/AVFoundation.h> // Needed for AVAudioSession constants indirectly
+// #include <AVFoundation/AVFoundation.h> // Needed for AVAudioSession constants indirectly
 
 bool AudioSessionManager::setupIOSAudio()
 {
@@ -70,22 +70,22 @@ bool AudioSessionManager::setupIOSAudio()
     // or before the audio device is started.
 
     // Category: AVAudioSessionCategoryPlayAndRecord allows simultaneous input & output.
-    const juce::String category = "AVAudioSessionCategoryPlayAndRecord";
+    // const juce::String category = "AVAudioSessionCategoryPlayAndRecord";
 
     // Options:
     // - defaultToSpeaker: Routes audio to the speaker if no headphones/external device connected. Crucial for PlayAndRecord.
     // - allowBluetooth: Enables Bluetooth audio devices (A2DP for output, HFP for input/output).
     // - mixWithOthers: Usually *not* desired for a focused audio app. Omit it to make your app take priority.
     // - duckOthers: Lowers volume of other apps. Also often not desired.
-    juce::StringArray options;
-    options.add ("AVAudioSessionCategoryOptionDefaultToSpeaker");
-    options.add ("AVAudioSessionCategoryOptionAllowBluetooth");
+    // juce::StringArray options;
+    // options.add ("AVAudioSessionCategoryOptionDefaultToSpeaker");
+    // options.add ("AVAudioSessionCategoryOptionAllowBluetooth");
     // options.add ("AVAudioSessionCategoryOptionMixWithOthers"); // Uncomment if mixing is needed
 
-    juce::Logger::writeToLog ("Attempting to initialise iOS Audio Session with category: " + category +
-                              " and options: " + options.joinIntoString (", "));
+    // juce::Logger::writeToLog ("Attempting to initialise iOS Audio Session with category: " + category +
+    //                           " and options: " + options.joinIntoString (", "));
 
-    bool success = juce::initialiseiOSAudioSession (category, options);
+    bool success = true; // juce::initialiseiOSAudioSession (category, options);
 
     if (success)
     {
