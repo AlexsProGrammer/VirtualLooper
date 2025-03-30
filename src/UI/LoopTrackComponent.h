@@ -14,6 +14,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "../KeybindingManager.h"
+#include "../utils/ShortHoldKeyDetector.h"
 #include "../AudioEngine.h"
 #include "../SettingsManager.h"
 #include "MenuStateManager.h"
@@ -33,7 +35,7 @@ class MenuStateManager;
 class LoopTrackComponent  : public juce::Component,
                            public juce::Button::Listener,
                            public juce::Slider::Listener,
-                           private juce::Timer // Add Timer inheritance for auto-check
+                           private juce::Timer
 {
 public:
     //==============================================================================
@@ -129,6 +131,30 @@ public:
     void setEffectActive(bool active);
     bool isEffectEnabled() const { return isEffectActive; }
 
+    //==============================================================================
+    bool isEditButtonBeingHeld = false;
+    bool isLoopButtonBeingHeld = false;
+
+    // Add methods to handle key commands
+    void handleEditAction(bool isKeyDown);
+    void handlePlayAction(bool isKeyDown);
+
+    void showVisualFeedbackForButton(juce::Button* button, bool pressed);
+
+    // Method to update key activity status
+    void updateKeyActivity(bool isKeyDown)
+    {
+        if (isKeyDown)
+        {
+            // Check if our specific keys are down and update their activity
+            if (juce::KeyPress::isKeyCurrentlyDown('q' + trackIndex))
+                shortHoldDetector.updateKeyActivity(juce::KeyPress('q' + trackIndex));
+                
+            if (juce::KeyPress::isKeyCurrentlyDown('y' + trackIndex))
+                shortHoldDetector.updateKeyActivity(juce::KeyPress('y' + trackIndex));
+        }
+    }
+
 private:
     //==============================================================================
     // Helper methods
@@ -146,7 +172,6 @@ private:
     
     float getHoldTime() const
     {
-        juce::String holdTimeString = settingsManager != nullptr ? juce::String(settingsManager->getButtonHoldDuration()) : juce::String(2.0f);
         return (settingsManager != nullptr) ? settingsManager->getButtonHoldDuration() : 2.0f;
     }
     
@@ -184,10 +209,11 @@ private:
     //==============================================================================
     // Edit button long-press detection
     juce::int64 editButtonMouseDownTime;
-    bool isEditButtonBeingHeld;
     
     bool isSelected;
     bool isCompatible;
+
+    juce::int64 loopButtonMouseDownTime = 0;
 
     //==============================================================================
     // For undo button hold functionality to reset effect params
@@ -215,6 +241,10 @@ private:
     juce::uint32 lastLoopButtonClickTime = 0; // Track button clicks
     bool isManualStateChange = false; // Protect manual state changes
     int stateChangeProtectionCount = 0; // Counter to gradually remove protection
+
+    //==============================================================================
+    // Keybinding
+    ShortHoldKeyDetector shortHoldDetector;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LoopTrackComponent)
 };

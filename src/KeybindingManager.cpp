@@ -1,0 +1,272 @@
+#include "KeybindingManager.h"
+#include "MainComponent.h"
+#include "UI/LoopTrackComponent.h"
+
+KeybindingManager::KeybindingManager(MainComponent& mainComp)
+    : mainComponent(mainComp)
+{
+    // Register this as the first command target
+    commandManager.registerAllCommandsForTarget(this);
+    
+    // Load previously saved key mappings if available
+    loadKeyMappings();
+}
+
+KeybindingManager::~KeybindingManager()
+{
+    // Save key mappings when destroyed
+    saveKeyMappings();
+}
+
+juce::ApplicationCommandTarget* KeybindingManager::getNextCommandTarget()
+{
+    // Return main component as the next command target
+    return &mainComponent;
+}
+
+void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands)
+{
+    // Add global commands
+    commands.add(inputEdit);
+    commands.add(trackEdit);
+    commands.add(menuButton);
+    
+    // Add track-specific commands
+    commands.add(track1Edit);
+    commands.add(track1Play);
+    commands.add(track2Edit);
+    commands.add(track2Play);
+    commands.add(track3Edit);
+    commands.add(track3Play);
+    commands.add(track4Edit);
+    commands.add(track4Play);
+    commands.add(track5Edit);
+    commands.add(track5Play);
+}
+
+juce::String KeybindingManager::getCommandName(CommandIDs commandID)
+{
+    switch (commandID)
+    {
+        case inputEdit:     return "Input Edit";
+        case trackEdit:     return "Track Edit";
+        case menuButton:    return "Menu Button";
+        case track1Edit:    return "Track 1 Edit";
+        case track1Play:    return "Track 1 Play";
+        case track2Edit:    return "Track 2 Edit";
+        case track2Play:    return "Track 2 Play";
+        case track3Edit:    return "Track 3 Edit";
+        case track3Play:    return "Track 3 Play";
+        case track4Edit:    return "Track 4 Edit";
+        case track4Play:    return "Track 4 Play";
+        case track5Edit:    return "Track 5 Edit";
+        case track5Play:    return "Track 5 Play";
+        default:            return "Unknown Command";
+    }
+}
+
+juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
+{
+    switch (commandID)
+    {
+        // Global defaults
+        case inputEdit:     return juce::KeyPress('1');
+        case trackEdit:     return juce::KeyPress('ß');
+        case menuButton:    return juce::KeyPress('ü');
+        
+        // Track edit defaults (q, e, t, u, o)
+        case track1Edit:    return juce::KeyPress('q');
+        case track2Edit:    return juce::KeyPress('e');
+        case track3Edit:    return juce::KeyPress('t');
+        case track4Edit:    return juce::KeyPress('u');
+        case track5Edit:    return juce::KeyPress('o');
+        
+        // Track play defaults (y, c, b, m, .)
+        case track1Play:    return juce::KeyPress('y');
+        case track2Play:    return juce::KeyPress('c');
+        case track3Play:    return juce::KeyPress('b');
+        case track4Play:    return juce::KeyPress('m');
+        case track5Play:    return juce::KeyPress('.');
+        
+        default:            return juce::KeyPress();
+    }
+}
+
+void KeybindingManager::getCommandInfo(juce::CommandID commandID, juce::ApplicationCommandInfo& result)
+{
+    // Set up info for each command
+    switch (commandID)
+    {
+        case inputEdit:
+        result.setInfo(getCommandName((CommandIDs)commandID), "Toggle input edit mode", "Global", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                     getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case trackEdit:
+        result.setInfo(getCommandName((CommandIDs)commandID), "Toggle track edit mode", "Global", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                     getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case menuButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Open main menu", "Global", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                     getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        // Track commands
+        case track1Edit:
+        case track2Edit:
+        case track3Edit:
+        case track4Edit:
+        case track5Edit:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Toggle edit mode for this track", "Track", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                     getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case track1Play:
+        case track2Play:
+        case track3Play:
+        case track4Play:
+        case track5Play:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Play/Record this track", "Track", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                     getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        default:
+            break;
+    }
+}
+
+bool KeybindingManager::perform(const juce::ApplicationCommandTarget::InvocationInfo& info)
+{
+    // Get track index based on command ID (if applicable)
+    int trackIndex = -1;
+    
+    if (info.commandID >= track1Edit && info.commandID <= track5Play)
+    {
+        trackIndex = (info.commandID - track1Edit) / 16;  // Use math to determine track index (0-4)
+    }
+    
+    // Handle commands
+    switch (info.commandID)
+    {
+        case inputEdit:
+            // Handle input edit button press
+            mainComponent.handleInputEditAction(info.isKeyDown);
+            return true;
+            
+        case trackEdit:
+            // Handle track edit button press
+            mainComponent.handleTrackEditAction(info.isKeyDown);
+            return true;
+            
+        case menuButton:
+            // Handle menu button press
+            mainComponent.handleMenuAction(info.isKeyDown);
+            return true;
+            
+        case track1Edit:
+        case track2Edit:
+        case track3Edit:
+        case track4Edit:
+        case track5Edit:
+            // Find appropriate track and trigger edit action
+            if (trackComponents.count(trackIndex) > 0 && trackComponents[trackIndex] != nullptr)
+                trackComponents[trackIndex]->handleEditAction(info.isKeyDown);
+            return true;
+            
+        case track1Play:
+        case track2Play:
+        case track3Play:
+        case track4Play:
+        case track5Play:
+            // Find appropriate track and trigger play action
+            if (trackComponents.count(trackIndex) > 0 && trackComponents[trackIndex] != nullptr)
+                trackComponents[trackIndex]->handlePlayAction(info.isKeyDown);
+            return true;
+    }
+    
+    return false;
+}
+
+juce::CommandID KeybindingManager::getCommandForKeyPress(const juce::KeyPress& key) const
+{
+    // Check if this key press is mapped to any of our commands
+    return commandManager.getKeyMappings()->findCommandForKeyPress(key);
+}
+
+void KeybindingManager::registerLoopTrack(int trackIndex, LoopTrackComponent* component)
+{
+    if (trackIndex >= 0 && trackIndex < 5)
+    {
+        trackComponents[trackIndex] = component;
+    }
+}
+
+void KeybindingManager::saveKeyMappings()
+{
+    // Create settings directory if it doesn't exist
+    juce::File settingsDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                            .getChildFile("VirtualLooper");
+    
+    if (!settingsDir.exists())
+        settingsDir.createDirectory();
+        
+    // Save the key mappings to a file
+    juce::File keyMappingsFile = settingsDir.getChildFile("KeyMappings.xml");
+    
+    std::unique_ptr<juce::XmlElement> xml(commandManager.getKeyMappings()->createXml(true));
+    if (xml != nullptr)
+        xml->writeTo(keyMappingsFile);
+}
+
+void KeybindingManager::loadKeyMappings()
+{
+    // Try to load key mappings from file
+    juce::File keyMappingsFile = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                .getChildFile("VirtualLooper")
+                                .getChildFile("KeyMappings.xml");
+                                
+    if (keyMappingsFile.exists())
+    {
+        std::unique_ptr<juce::XmlElement> xml(juce::XmlDocument::parse(keyMappingsFile));
+        if (xml != nullptr)
+            commandManager.getKeyMappings()->restoreFromXml(*xml);
+    }
+}
+
+void KeybindingManager::resetToDefaults()
+{
+    // Clear existing key mappings
+    commandManager.getKeyMappings()->resetToDefaultMappings();
+    
+    // Add our custom default mappings
+    commandManager.getKeyMappings()->clearAllKeyPresses();
+    
+    // Set up default key mappings for global commands
+    commandManager.getKeyMappings()->addKeyPress(inputEdit, getDefaultKeyPress(inputEdit));
+    commandManager.getKeyMappings()->addKeyPress(trackEdit, getDefaultKeyPress(trackEdit));
+    commandManager.getKeyMappings()->addKeyPress(menuButton, getDefaultKeyPress(menuButton));
+    
+    // Set up default key mappings for track commands
+    commandManager.getKeyMappings()->addKeyPress(track1Edit, getDefaultKeyPress(track1Edit));
+    commandManager.getKeyMappings()->addKeyPress(track1Play, getDefaultKeyPress(track1Play));
+    commandManager.getKeyMappings()->addKeyPress(track2Edit, getDefaultKeyPress(track2Edit));
+    commandManager.getKeyMappings()->addKeyPress(track2Play, getDefaultKeyPress(track2Play));
+    commandManager.getKeyMappings()->addKeyPress(track3Edit, getDefaultKeyPress(track3Edit));
+    commandManager.getKeyMappings()->addKeyPress(track3Play, getDefaultKeyPress(track3Play));
+    commandManager.getKeyMappings()->addKeyPress(track4Edit, getDefaultKeyPress(track4Edit));
+    commandManager.getKeyMappings()->addKeyPress(track4Play, getDefaultKeyPress(track4Play));
+    commandManager.getKeyMappings()->addKeyPress(track5Edit, getDefaultKeyPress(track5Edit));
+    commandManager.getKeyMappings()->addKeyPress(track5Play, getDefaultKeyPress(track5Play));
+    
+    // Reset hold time
+    holdTimeSeconds = 1.0;
+    
+    // Save changes
+    saveKeyMappings();
+}

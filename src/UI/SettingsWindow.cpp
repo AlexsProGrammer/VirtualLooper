@@ -66,7 +66,7 @@ private:
 
 
 //==============================================================================
-SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse)
+SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse, KeybindingManager& keyManager)
     : settingsManager(settingsManagerToUse),
       audioEngine(audioEngineToUse)
 {
@@ -82,6 +82,10 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     tabs->addTab("Audio", juce::Colours::darkgrey, audioTab, true);
     tabs->addTab("Appearance", juce::Colours::darkgrey, appearanceTab, true);
     tabs->addTab("Defaults", juce::Colours::darkgrey, defaultsTab, true);
+    
+    // Create and add the keybindings tab
+    keybindingsTab = std::make_unique<KeybindingsTab>(keyManager);
+    tabs->addTab("Keybindings", juce::Colours::darkgrey, keybindingsTab.get(), true);
     
     // Initialize the device manager
     deviceManager.initialiseWithDefaultDevices(2, 2);
@@ -135,13 +139,14 @@ void SettingsWindow::resized()
     tabs->setBounds(getLocalBounds().reduced(4));
 
     // Position close button at the bottom right
-    const int buttonWidth = 80;
-    const int buttonHeight = 30;
-    const int margin = 10;
-    
-    closeButton->setBounds(getWidth() - buttonWidth - margin, 
-                          getHeight() - buttonHeight - margin,
-                          buttonWidth, buttonHeight);
+    const int closeButtonWidth = 80;
+    const int closeButtonHeight = 30;
+    const int closeButtonMargin = 10;
+
+    // Then update the line:
+    closeButton->setBounds(getWidth() - closeButtonWidth - closeButtonMargin, 
+                        getHeight() - closeButtonHeight - closeButtonMargin,
+                        closeButtonWidth, closeButtonHeight);
 
     if (auto* currentTab = tabs->getTabContentComponent(tabs->getCurrentTabIndex()))
     {
@@ -940,21 +945,39 @@ void SettingsWindow::resetDefaultSettings()
 }
 
 //==============================================================================
-void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine)
-{ 
-    // Create settings window
-    auto settingsWindow = new SettingsWindow(settingsManager, audioEngine);
+void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine, KeybindingManager& keyManager)
+{
+    class SettingsDialogWindow : public juce::DialogWindow
+    {
+    public:
+        SettingsDialogWindow(const juce::String& title, juce::Component* content)
+            : juce::DialogWindow(title, juce::Colours::darkgrey, true, true)
+        {
+            setContentOwned(content, true);
+            setResizable(true, false);
+            centreWithSize(getWidth(), getHeight());
+            setVisible(true);
+        }
+        
+        void closeButtonPressed() override
+        {
+            setVisible(false);
+            exitModalState(0);
+            delete this;
+        }
+    };
     
-    // Create dialog window
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned(settingsWindow);
-    options.dialogTitle = "Settings";
-    options.componentToCentreAround = nullptr;
-    options.dialogBackgroundColour = juce::Colour(40, 40, 40);
-    options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
-    options.resizable = false;
-    options.launchAsync();
+    auto* settingsWindow = new SettingsWindow(settingsManager, audioEngine, keyManager);
+    
+    auto* dialogWindow = new SettingsDialogWindow("Settings", settingsWindow);
+    dialogWindow->setUsingNativeTitleBar(true);
+    
+    // Calculate dialog size (80% of screen or fixed size, whichever is smaller)
+    auto screenArea = juce::Desktop::getInstance().getDisplays().getMainDisplay().userArea;
+    int width = juce::jmin(screenArea.getWidth() * 0.8, 600.0);
+    int height = juce::jmin(screenArea.getHeight() * 0.8, 500.0);
+    
+    dialogWindow->centreWithSize(width, height);
 }
     
 void SettingsWindow::timerCallback()
@@ -971,5 +994,16 @@ void SettingsWindow::timerCallback()
             
         if (trackHeaderComponent != nullptr)
             trackHeaderComponent->repaint();
+    }
+}
+
+// Add a method to reset keybindings settings
+void SettingsWindow::resetKeybindingsSettings()
+{
+    if (keybindingsTab != nullptr)
+    {
+        // Instead of directly calling resetToDefaults, trigger the reset button
+        // which will properly handle the reset through its click handler
+        keybindingsTab->triggerResetButtonClick();
     }
 }

@@ -7,6 +7,8 @@
 #include "UI/AdvancedAudioVisualizerComponent.h"
 #include "UI/MenuStateManager.h"
 #include "UI/SettingsWindow.h"
+#include "KeybindingManager.h"
+#include "utils/ShortHoldKeyDetector.h"
 
 // Custom LookAndFeel class to support theme changes
 class LoopStationLookAndFeel : public juce::LookAndFeel_V4
@@ -49,7 +51,8 @@ class DisplayManager;
 class MainComponent  : public juce::AudioAppComponent,
                       public juce::Button::Listener,
                       public juce::Slider::Listener,
-                      public juce::MenuBarModel,  // Add this base class
+                      public juce::MenuBarModel,
+                      public juce::ApplicationCommandTarget,
                       private juce::Timer
 {
 public:
@@ -118,6 +121,25 @@ public:
     // Helper to check if we're in edit mode for the current effect
     bool isCurrentTrackEffectInEditMode() const;
 
+    // ===================================================================
+    // ApplicationCommandTarget implementation
+    juce::ApplicationCommandTarget* getNextCommandTarget() override;
+    void getAllCommands(juce::Array<juce::CommandID>& commands) override;
+    void getCommandInfo(juce::CommandID commandID, juce::ApplicationCommandInfo& result) override;
+    bool perform(const juce::ApplicationCommandTarget::InvocationInfo& info) override;
+
+    // Add methods to handle key commands with short/hold detection
+    void handleInputEditAction(bool isKeyDown);
+    void handleTrackEditAction(bool isKeyDown);
+    void handleMenuAction(bool isKeyDown);
+    bool keyPressed(const juce::KeyPress& key) override;
+    bool keyReleased(const juce::KeyPress& key);
+    bool keyStateChanged(bool isKeyDown);
+    void focusLost(FocusChangeType cause) override;
+
+    // Accessor for the keybinding manager
+    KeybindingManager* getKeybindingManager() { return keybindingManager.get(); }
+
 private:
     // Method to create the menu bar
     void createMenuBar();
@@ -129,8 +151,6 @@ private:
     void setupUIComponents();
     void initializeAudio();
     void initializeLoopTracks();
-
-
     
     // Methods for file operations
     void saveProject();
@@ -202,6 +222,16 @@ private:
     juce::TextButton trackFxButtonB;
     juce::TextButton trackFxButtonC;
     juce::TextButton trackFxButtonD;
+
+    //==============================================================================
+    // Add KeybindingManager instance
+    std::unique_ptr<KeybindingManager> keybindingManager;
+    ShortHoldKeyDetector shortHoldDetector;
+    
+    // Add key detectors for hold/short detection 
+    // ShortHoldKeyDetector inputEditKeyDetector;
+    // ShortHoldKeyDetector trackEditKeyDetector;
+    // ShortHoldKeyDetector menuKeyDetector;
 
     //==============================================================================
     // --- Bottom Section - Loop Tracks ---

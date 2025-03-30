@@ -15,6 +15,7 @@
 
 #include <JuceHeader.h>
 #include "../SettingsManager.h"
+#include "KeybindingsTab.h"
 #include "../AudioEngine.h"
 
 //==============================================================================
@@ -31,7 +32,7 @@ class SettingsWindow  : public juce::Component,
 {
 public:
     //==============================================================================
-    SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse);
+    SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse, KeybindingManager& keyManager);
     ~SettingsWindow() override;
 
     //==============================================================================
@@ -46,10 +47,13 @@ public:
     
     //==============================================================================
     // Show the settings window as a dialog
-    static void showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine);
+    static void showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine, KeybindingManager& keyManager);
     
     // Add timer callback
     void timerCallback() override;
+
+    // reset keybindings
+    void resetKeybindingsSettings();
     
 private:
     //==============================================================================
@@ -113,6 +117,9 @@ private:
     std::unique_ptr<juce::Slider> trackVolumeSlider;
     std::unique_ptr<juce::Slider> trackPanSlider;
     std::unique_ptr<juce::ToggleButton> trackSyncToggle;
+
+    // Keybindings tab
+    std::unique_ptr<KeybindingsTab> keybindingsTab;
     
     //==============================================================================
     // Audio device manager

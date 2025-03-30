@@ -53,12 +53,14 @@ target_sources(JUCELoopStation PRIVATE
     EffectsProcessor.cpp
     LoopTrack.cpp
     SettingsManager.cpp
+    KeybindingManager.cpp
     
     # UI Components
     UI/LoopTrackComponent.cpp
     # UI/EffectsPanel.cpp
     UI/SettingsWindow.cpp
     UI/MenuStateManager.cpp
+    UI/KeybindingsTab.cpp
 
     Effects/Extra/OLAPitchShifter.cpp
     Effects/Extra/PhaseVocoderPitchShifter.cpp

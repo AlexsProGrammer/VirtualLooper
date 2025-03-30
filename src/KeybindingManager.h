@@ -1,0 +1,96 @@
+#pragma once
+
+#include <JuceHeader.h>
+
+// Forward declarations
+class MainComponent;
+class LoopTrackComponent;
+
+/**
+ * Manages keyboard shortcuts and commands for the VirtualLooper application
+ */
+class KeybindingManager : public juce::ApplicationCommandTarget
+{
+public:
+    KeybindingManager(MainComponent& mainComp);
+    ~KeybindingManager() override;
+
+    // Command categories
+    enum CommandCategory
+    {
+        GlobalCategory = 0,
+        InputCategory,
+        TrackCategory
+    };
+
+    // Command IDs
+    enum CommandIDs
+    {
+        // Global commands
+        inputEdit = 0x1000,
+        trackEdit = 0x1001,
+        menuButton = 0x1002,
+
+        // Track-specific commands (for 5 tracks)
+        // Track 1
+        track1Edit = 0x2000,
+        track1Play = 0x2001,
+        // Track 2
+        track2Edit = 0x2010,
+        track2Play = 0x2011,
+        // Track 3
+        track3Edit = 0x2020,
+        track3Play = 0x2021,
+        // Track 4
+        track4Edit = 0x2030,
+        track4Play = 0x2031,
+        // Track 5
+        track5Edit = 0x2040,
+        track5Play = 0x2041,
+
+        // For more commands, add them here...
+    };
+
+    // Get string description of command
+    static juce::String getCommandName(CommandIDs commandID);
+    
+    // Get default KeyPress for a command
+    static juce::KeyPress getDefaultKeyPress(CommandIDs commandID);
+
+    // ApplicationCommandTarget implementation
+    juce::ApplicationCommandTarget* getNextCommandTarget() override;
+    void getAllCommands(juce::Array<juce::CommandID>& commands) override;
+    void getCommandInfo(juce::CommandID commandID, juce::ApplicationCommandInfo& result) override;
+    bool perform(const juce::ApplicationCommandTarget::InvocationInfo& info) override;
+
+    // Get the command manager
+    juce::ApplicationCommandManager& getCommandManager() { return commandManager; }
+        
+    // Find command ID for a key press
+    juce::CommandID getCommandForKeyPress(const juce::KeyPress& key) const;
+
+    // Hold time settings
+    double getHoldTimeSeconds() const { return holdTimeSeconds; }
+    void setHoldTimeSeconds(double newTime) { holdTimeSeconds = juce::jlimit(0.1, 5.0, newTime); }
+
+    // Save and load key mappings
+    void saveKeyMappings();
+    void loadKeyMappings();
+
+    // Reset key mappings to default
+    void resetToDefaults();
+
+    // Register a LoopTrackComponent to handle track-specific commands
+    void registerLoopTrack(int trackIndex, LoopTrackComponent* component);
+
+private:
+    juce::ApplicationCommandManager commandManager;
+    MainComponent& mainComponent;
+    
+    double holdTimeSeconds = 1.0; // Default hold threshold
+    
+    // Store references to track components
+    std::map<int, LoopTrackComponent*> trackComponents;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeybindingManager)
+};

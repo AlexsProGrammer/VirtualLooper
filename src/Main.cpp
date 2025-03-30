@@ -21,8 +21,8 @@ public:
     //==============================================================================
     JUCELoopStationApplication() {}
 
-    const juce::String getApplicationName() override       { return "JUCE_LoopStation"; }
-    const juce::String getApplicationVersion() override    { return "0.0.1"; }
+    const juce::String getApplicationName() override       { return "VirtualLooper"; }
+    const juce::String getApplicationVersion() override    { return "0.3.0"; }
     bool moreThanOneInstanceAllowed() override             { return false; }
 
     //==============================================================================

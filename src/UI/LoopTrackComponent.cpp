@@ -169,127 +169,169 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     audioVisualizer->setShowDbLabel(true); // Show dB label for track visualizers
     audioVisualizer->setThresholds(0.65f, 0.85f); // Blue up to 65%, yellow to 85%, then red
     addAndMakeVisible(*audioVisualizer);
+
+    // Set up proper handlers for ShortHoldKeyDetector
+    shortHoldDetector.setHoldTimeSeconds(settingsManager->getButtonHoldDuration());
+
+    shortHoldDetector.onShortPress = [this](const juce::KeyPress& key, double duration) {
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Short press on " + 
+            key.getTextDescription() + " (" + juce::String(duration, 2) + "s)");
+            
+        // Handle short press actions by calling the appropriate button handlers
+        if (key.getTextCharacter() == 'q' + trackIndex) { // Edit key for this track
+            DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Triggering edit button click");
+            // Show visual feedback and trigger the regular click handler
+            showVisualFeedbackForButton(&editButton, true);
+            buttonClicked(&editButton);
+            showVisualFeedbackForButton(&editButton, false);
+        }
+        else if (key.getTextCharacter() == 'y' + trackIndex) { // Play key for this track
+            DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Triggering loop button click");
+            // Show visual feedback and trigger the regular click handler
+            showVisualFeedbackForButton(&loopButton, true);
+            buttonClicked(&loopButton);
+            showVisualFeedbackForButton(&loopButton, false);
+        }
+    };
+    
+    shortHoldDetector.onHoldPress = [this](const juce::KeyPress& key, double duration) {
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Hold press on " + 
+            key.getTextDescription() + " (" + juce::String(duration, 2) + "s)");
+            
+        // Handle hold press actions by calling the appropriate long-press handlers
+        if (key.getTextCharacter() == 'q' + trackIndex) { // Edit key for this track
+            DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Executing edit long-press action");
+            // Call the existing long-press handler directly
+            handleEditButtonLongPress();
+        }
+        else if (key.getTextCharacter() == 'y' + trackIndex) { // Play key for this track
+            DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Play key HELD");
+            // Add special behavior for loop button long press if needed
+            // For now, let's implement a same function on long-press of play key
+            buttonClicked(&loopButton);
+        }
+    };
 }
 
-LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToUse)
-    : trackIndex(trackIdx),
-      audioEngine(audioEngineToUse),
-      settingsManager(nullptr),
-      currentState(TrackState::Empty),
-      currentProgress(0.0f),
-      loopLengthInBeats(audioEngine.getTrackLoopLength(trackIdx)),  // Get value from AudioEngine
-      syncToMasterTempo(audioEngine.getTrackSyncToTempo(trackIdx)), // Get sync value from AudioEngine
-      lastUpdateTime(juce::Time::currentTimeMillis()),
-      stopButtonMouseDownTime(0),
-      isStopButtonBeingHeld(false),
-      editButtonMouseDownTime(0),
-      isEditButtonBeingHeld(false),
-      undoButtonMouseDownTime(0),
-      isUndoButtonBeingHeld(false),
-      isSelected(false),
-      isCompatible(true),  // Start all tracks as compatible
-      menuManager(nullptr),
-      lastLoopButtonClickTime(0),
-      isManualStateChange(false),
-      stateChangeProtectionCount(0)
-{
-    // Register this track in the static list for multi-selection management
-    allTracks.push_back(this);
+// LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToUse)
+//     : trackIndex(trackIdx),
+//       audioEngine(audioEngineToUse),
+//       settingsManager(nullptr),
+//       currentState(TrackState::Empty),
+//       currentProgress(0.0f),
+//       loopLengthInBeats(audioEngine.getTrackLoopLength(trackIdx)),  // Get value from AudioEngine
+//       syncToMasterTempo(audioEngine.getTrackSyncToTempo(trackIdx)), // Get sync value from AudioEngine
+//       lastUpdateTime(juce::Time::currentTimeMillis()),
+//       stopButtonMouseDownTime(0),
+//       isStopButtonBeingHeld(false),
+//       editButtonMouseDownTime(0),
+//       isEditButtonBeingHeld(false),
+//       undoButtonMouseDownTime(0),
+//       isUndoButtonBeingHeld(false),
+//       isSelected(false),
+//       isCompatible(true),  // Start all tracks as compatible
+//       menuManager(nullptr),
+//       lastLoopButtonClickTime(0),
+//       isManualStateChange(false),
+//       stateChangeProtectionCount(0)
+// {
+//     // Register this track in the static list for multi-selection management
+//     allTracks.push_back(this);
 
-    // Initialize track label
-    trackLabel.setText("Track " + juce::String(trackIndex + 1), juce::dontSendNotification);
-    trackLabel.setFont(juce::Font({}, 16.0f, juce::Font::bold));
-    trackLabel.setJustificationType(juce::Justification::centredLeft);
-    trackLabel.setColour(juce::Label::textColourId, juce::Colours::white);
-    addAndMakeVisible(trackLabel);
+//     // Initialize track label
+//     trackLabel.setText("Track " + juce::String(trackIndex + 1), juce::dontSendNotification);
+//     trackLabel.setFont(juce::Font({}, 16.0f, juce::Font::bold));
+//     trackLabel.setJustificationType(juce::Justification::centredLeft);
+//     trackLabel.setColour(juce::Label::textColourId, juce::Colours::white);
+//     addAndMakeVisible(trackLabel);
     
-    // Initialize edit button with mouse listeners for long-press detection
-    editButton.setButtonText("Edit");
-    editButton.addListener(this);
-    editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
-    editButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    editButton.addMouseListener(this, false); // Add this to monitor mouse events
-    addAndMakeVisible(editButton);
+//     // Initialize edit button with mouse listeners for long-press detection
+//     editButton.setButtonText("Edit");
+//     editButton.addListener(this);
+//     editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+//     editButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+//     editButton.addMouseListener(this, false); // Add this to monitor mouse events
+//     addAndMakeVisible(editButton);
     
-    // Initialize volume slider
-    volumeSlider.setSliderStyle(juce::Slider::LinearHorizontal);
-    volumeSlider.setRange(0.0, 1.0, 0.01);
-    volumeSlider.setValue(audioEngine.getTrackLengthInSamples(trackIndex) > 0 ? 
-                          0.8 : audioEngine.getTrackVolume(trackIndex));
-    volumeSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    volumeSlider.setColour(juce::Slider::trackColourId, juce::Colour(100, 100, 100));
-    volumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::white);
-    volumeSlider.addListener(this);
-    addAndMakeVisible(volumeSlider);
+//     // Initialize volume slider
+//     volumeSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+//     volumeSlider.setRange(0.0, 1.0, 0.01);
+//     volumeSlider.setValue(audioEngine.getTrackLengthInSamples(trackIndex) > 0 ? 
+//                           0.8 : audioEngine.getTrackVolume(trackIndex));
+//     volumeSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+//     volumeSlider.setColour(juce::Slider::trackColourId, juce::Colour(100, 100, 100));
+//     volumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::white);
+//     volumeSlider.addListener(this);
+//     addAndMakeVisible(volumeSlider);
     
-    // Initialize undo button
-    undoButton.setButtonText("U"); // Undo
-    undoButton.addListener(this);
-    undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
-    undoButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    undoButton.setEnabled(false); // Initially disabled until a track has an overdub to undo
-    addAndMakeVisible(undoButton);
+//     // Initialize undo button
+//     undoButton.setButtonText("U"); // Undo
+//     undoButton.addListener(this);
+//     undoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
+//     undoButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+//     undoButton.setEnabled(false); // Initially disabled until a track has an overdub to undo
+//     addAndMakeVisible(undoButton);
     
-    // Initialize stop button with mouse listeners for long-press detection
-    stopButton.setButtonText("Stop");
-    stopButton.addListener(this);
-    stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
-    stopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    stopButton.addMouseListener(this, false); // Add this to monitor mouse events
-    addAndMakeVisible(stopButton);
+//     // Initialize stop button with mouse listeners for long-press detection
+//     stopButton.setButtonText("Stop");
+//     stopButton.addListener(this);
+//     stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+//     stopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+//     stopButton.addMouseListener(this, false); // Add this to monitor mouse events
+//     addAndMakeVisible(stopButton);
     
-    // Initialize loop button
-    loopButton.setButtonText("REC");
-    loopButton.addListener(this);
-    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey); // Start with grey color
-    loopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    addAndMakeVisible(loopButton);
+//     // Initialize loop button
+//     loopButton.setButtonText("REC");
+//     loopButton.addListener(this);
+//     loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey); // Start with grey color
+//     loopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+//     addAndMakeVisible(loopButton);
     
-    // Initialize length label
-    lengthLabel.setText("", juce::dontSendNotification);
-    lengthLabel.setFont(juce::Font(12.0f));
-    lengthLabel.setJustificationType(juce::Justification::centredRight);
-    lengthLabel.setColour(juce::Label::textColourId, juce::Colours::white);
-    addAndMakeVisible(lengthLabel);
+//     // Initialize length label
+//     lengthLabel.setText("", juce::dontSendNotification);
+//     lengthLabel.setFont(juce::Font(12.0f));
+//     lengthLabel.setJustificationType(juce::Justification::centredRight);
+//     lengthLabel.setColour(juce::Label::textColourId, juce::Colours::white);
+//     addAndMakeVisible(lengthLabel);
     
-    // Initialize track number label (new large number label)
-    trackNumberLabel.setText(juce::String(trackIndex + 1), juce::dontSendNotification);
-    trackNumberLabel.setFont(juce::Font({}, 36.0f)); //, juce::Font::bold));
-    trackNumberLabel.setJustificationType(juce::Justification::centredLeft);
-    trackNumberLabel.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(0.6f));
-    addAndMakeVisible(trackNumberLabel);
+//     // Initialize track number label (new large number label)
+//     trackNumberLabel.setText(juce::String(trackIndex + 1), juce::dontSendNotification);
+//     trackNumberLabel.setFont(juce::Font({}, 36.0f)); //, juce::Font::bold));
+//     trackNumberLabel.setJustificationType(juce::Justification::centredLeft);
+//     trackNumberLabel.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(0.6f));
+//     addAndMakeVisible(trackNumberLabel);
     
-    // Force clear track on startup to ensure proper initial state
-    audioEngine.clearTrack(trackIndex);
+//     // Force clear track on startup to ensure proper initial state
+//     audioEngine.clearTrack(trackIndex);
     
-    // Apply round button look and feel
-    loopButton.setLookAndFeel(&getRoundLookAndFeel());
-    stopButton.setLookAndFeel(&getRoundLookAndFeel());
-    undoButton.setLookAndFeel(&getRoundLookAndFeel());
+//     // Apply round button look and feel
+//     loopButton.setLookAndFeel(&getRoundLookAndFeel());
+//     stopButton.setLookAndFeel(&getRoundLookAndFeel());
+//     undoButton.setLookAndFeel(&getRoundLookAndFeel());
     
-    // Set the correct initial state
-    currentState = TrackState::Empty;
-    loopButton.setButtonText("REC");
-    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+//     // Set the correct initial state
+//     currentState = TrackState::Empty;
+//     loopButton.setButtonText("REC");
+//     loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
     
-    // Update UI based on current state
-    updateTrackState();
-    updatePlaybackPosition();
+//     // Update UI based on current state
+//     updateTrackState();
+//     updatePlaybackPosition();
 
-    // Start a timer to check for loop completion for auto-transition
-    startTimer(20); // Check every 20ms for smooth transitions
+//     // Start a timer to check for loop completion for auto-transition
+//     startTimer(20); // Check every 20ms for smooth transitions
 
-    // After clearing track, force empty tracks to not be compatible
-    if (!audioEngine.hasContent(trackIndex))
-        setCompatible(false);
+//     // After clearing track, force empty tracks to not be compatible
+//     if (!audioEngine.hasContent(trackIndex))
+//         setCompatible(false);
     
-    // Initialize audio visualizer
-    audioVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
-    audioVisualizer->setNumBars(4); // Smaller bars for compact display
-    audioVisualizer->setShowDbLabel(true); // Show dB label for track visualizers
-    audioVisualizer->setThresholds(0.65f, 0.85f); // Blue up to 65%, yellow to 85%, then red
-    addAndMakeVisible(*audioVisualizer);
-}
+//     // Initialize audio visualizer
+//     audioVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
+//     audioVisualizer->setNumBars(4); // Smaller bars for compact display
+//     audioVisualizer->setShowDbLabel(true); // Show dB label for track visualizers
+//     audioVisualizer->setThresholds(0.65f, 0.85f); // Blue up to 65%, yellow to 85%, then red
+//     addAndMakeVisible(*audioVisualizer);
+// }
 
 LoopTrackComponent::~LoopTrackComponent()
 {
@@ -2220,3 +2262,71 @@ void LoopTrackComponent::updateUndoButtonAppearance()
         undoButton.setColour(juce::TextButton::buttonColourId, baseColor);
     }
 }
+
+//==============================================================================
+void LoopTrackComponent::handleEditAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        // Key is being pressed down
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Edit key pressed");
+        shortHoldDetector.handleKeyDown(juce::KeyPress('q' + trackIndex));
+    }
+    else
+    {
+        // Key is being released
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Edit key released");
+        shortHoldDetector.handleKeyUp(juce::KeyPress('q' + trackIndex));
+    }
+}
+
+void LoopTrackComponent::handlePlayAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        // Key is being pressed down
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Play key pressed");
+        shortHoldDetector.handleKeyDown(juce::KeyPress('y' + trackIndex));
+    }
+    else
+    {
+        // Key is being released
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Play key released");
+        shortHoldDetector.handleKeyUp(juce::KeyPress('y' + trackIndex));
+    }
+}
+
+// Update the showVisualFeedbackForButton to be more sophisticated
+void LoopTrackComponent::showVisualFeedbackForButton(juce::Button* button, bool pressed)
+{
+    if (button == &editButton) {
+        if (pressed) {
+            button->setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        } else {
+            button->setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        }
+    }
+    else if (button == &loopButton) {
+        if (pressed) {
+            button->setColour(juce::TextButton::buttonColourId, getStateColour().darker());
+        } else {
+            button->setColour(juce::TextButton::buttonColourId, getStateColour());
+        }
+    }
+    else if (button == &stopButton) {
+        if (pressed) {
+            button->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred.darker());
+        } else {
+            button->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+        }
+    }
+    else if (button == &undoButton) {
+        if (pressed) {
+            button->setColour(juce::TextButton::buttonColourId, juce::Colours::orangered.darker());
+        } else {
+            button->setColour(juce::TextButton::buttonColourId, juce::Colours::orangered);
+        }
+    }
+    repaint();
+}
+
