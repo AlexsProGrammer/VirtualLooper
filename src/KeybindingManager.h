@@ -30,6 +30,9 @@ public:
         inputEdit = 0x1000,
         trackEdit = 0x1001,
         menuButton = 0x1002,
+        loopMenuButton = 0x1003,
+        enterMenuButton = 0x1004,
+        exitMenuButton = 0x1005,
 
         // Track-specific commands (for 5 tracks)
         // Track 1

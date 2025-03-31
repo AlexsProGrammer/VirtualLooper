@@ -132,6 +132,10 @@ public:
     void handleInputEditAction(bool isKeyDown);
     void handleTrackEditAction(bool isKeyDown);
     void handleMenuAction(bool isKeyDown);
+    void handleLoopMenuAction(bool isKeyDown);
+    void handleEnterAction(bool isKeyDown);
+    void handleExitAction(bool isKeyDown);
+
     bool keyPressed(const juce::KeyPress& key) override;
     // bool keyReleased(const juce::KeyPress& key);
     bool keyStateChanged(bool isKeyDown);

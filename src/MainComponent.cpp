@@ -222,6 +222,21 @@ MainComponent::MainComponent()
                 DBG("Triggering MENU short press action");
                 buttonClicked(&menuButtonLeft1);
                 break;
+
+            case KeybindingManager::loopMenuButton:
+                DBG("Triggering LOOP MENU short press action");
+                buttonClicked(&menuButtonLeft2);
+                break;
+
+            case KeybindingManager::enterMenuButton:
+                DBG("Triggering ENTER short press action");
+                buttonClicked(&enterButton);
+                break;
+            
+            case KeybindingManager::exitMenuButton:
+                DBG("Triggering EXIT short press action");
+                buttonClicked(&exitButton);
+                break;
         }
     };
 
@@ -255,6 +270,21 @@ MainComponent::MainComponent()
                 buttonClicked(&menuButtonLeft1);
                 // Add long-press functionality for menu button if needed
                 // For example: showSettingsWindow();
+                break;
+            
+            case KeybindingManager::loopMenuButton:
+                DBG("Triggering LOOP MENU long press action");
+                buttonClicked(&menuButtonLeft2);
+                break;
+
+            case KeybindingManager::enterMenuButton:
+                DBG("Triggering ENTER long press action");
+                buttonClicked(&enterButton);
+                break;
+            
+            case KeybindingManager::exitMenuButton:
+                DBG("Triggering EXIT long press action");
+                buttonClicked(&exitButton);
                 break;
         }
     };
@@ -2632,17 +2662,20 @@ void MainComponent::getCommandInfo(juce::CommandID commandID, juce::ApplicationC
     {
         case KeybindingManager::inputEdit:
             result.setInfo("Input Edit", "Toggle input edit mode", "Global", 0);
-            result.addDefaultKeypress('t', juce::ModifierKeys::noModifiers);
+            // result.addDefaultKeypress(KeybindingManager::inputEdit, juce::ModifierKeys::noModifiers);
+            result.addDefaultKeypress('1', juce::ModifierKeys::noModifiers);
             break;
             
         case KeybindingManager::trackEdit:
             result.setInfo("Track Edit", "Toggle track edit mode", "Global", 0);
-            result.addDefaultKeypress('+', juce::ModifierKeys::noModifiers);
+            result.addDefaultKeypress(KeybindingManager::trackEdit, juce::ModifierKeys::noModifiers);
+            result.addDefaultKeypress('ß', juce::ModifierKeys::noModifiers);
             break;
             
         case KeybindingManager::menuButton:
             result.setInfo("Menu", "Open menu", "Global", 0);
-            result.addDefaultKeypress('m', juce::ModifierKeys::noModifiers);
+            result.addDefaultKeypress(KeybindingManager::menuButton, juce::ModifierKeys::noModifiers);
+            result.addDefaultKeypress('p', juce::ModifierKeys::noModifiers);
             break;
             
         default:
@@ -2664,7 +2697,19 @@ bool MainComponent::perform(const juce::ApplicationCommandTarget::InvocationInfo
             return true;
             
         case KeybindingManager::menuButton:
-            handleMenuAction(info.isKeyDown); // This is the line with the warning
+            handleMenuAction(info.isKeyDown);
+            return true;
+            
+        case KeybindingManager::loopMenuButton:
+            handleLoopMenuAction(info.isKeyDown);
+            return true;
+            
+        case KeybindingManager::enterMenuButton:
+            handleEnterAction(info.isKeyDown);
+            return true;
+            
+        case KeybindingManager::exitMenuButton:
+            handleExitAction(info.isKeyDown);
             return true;
             
         default:
@@ -2716,20 +2761,43 @@ void MainComponent::handleTrackEditAction(bool isKeyDown)
     }
 }
 
+void MainComponent::handleLoopMenuAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        DBG("MainComponent: Loop menu button pressed");
+        // This is a short press action - simulate a click on menuButtonLeft2
+        buttonClicked(&menuButtonLeft2);
+    }
+}
+
+void MainComponent::handleEnterAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        DBG("MainComponent: Enter button pressed");
+        // This is a short press action - simulate a click on enterButton
+        buttonClicked(&enterButton);
+    }
+}
+
+void MainComponent::handleExitAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        DBG("MainComponent: Exit button pressed");
+        // This is a short press action - simulate a click on exitButton
+        buttonClicked(&exitButton);
+    }
+}
+
 void MainComponent::handleMenuAction(bool isKeyDown)
 {
     if (isKeyDown)
     {
-        // Replace keyPressed with handleKeyDown
-        // shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::menuButton));
-        repaint();
-    }
-    else
-    {
+        DBG("MainComponent: Menu button pressed");
+        // This is a short press action - simulate a click on menuButtonLeft1
         buttonClicked(&menuButtonLeft1);
-        // Replace keyReleased with handleKeyUp
-        shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::menuButton));
-        repaint();
     }
 }
 
@@ -2751,7 +2819,10 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
         // For main component keys also handle with shortHoldDetector
         if (cmdID == KeybindingManager::inputEdit ||
             cmdID == KeybindingManager::trackEdit ||
-            cmdID == KeybindingManager::menuButton)
+            cmdID == KeybindingManager::menuButton ||
+            cmdID == KeybindingManager::loopMenuButton ||
+            cmdID == KeybindingManager::enterMenuButton ||
+            cmdID == KeybindingManager::exitMenuButton)
         {
             shortHoldDetector.handleKeyDown(key);
         }

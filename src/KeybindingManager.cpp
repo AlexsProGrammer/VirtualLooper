@@ -5,11 +5,28 @@
 KeybindingManager::KeybindingManager(MainComponent& mainComp)
     : mainComponent(mainComp)
 {
-    // Register this as the first command target
-    commandManager.registerAllCommandsForTarget(this);
-    
-    // Load previously saved key mappings if available
-    loadKeyMappings();
+    // Try-catch to handle any exceptions during command registration
+    try {
+        // Register this as the first command target
+        commandManager.registerAllCommandsForTarget(this);
+        
+        // Load previously saved key mappings if available
+        loadKeyMappings();
+    }
+    catch (const std::exception& e) {
+        // Log the exception for debugging
+        DBG("Exception during KeybindingManager initialization: " + juce::String(e.what()));
+        
+        // Fall back to safer initialization
+        juce::Array<juce::CommandID> commands;
+        getAllCommands(commands);
+        for (auto cmd : commands) {
+            // Manually register each command with minimal info
+            juce::ApplicationCommandInfo info(cmd);
+            info.setInfo(getCommandName((CommandIDs)cmd), "", "", 0);
+            commandManager.registerCommand(info);
+        }
+    }
 }
 
 KeybindingManager::~KeybindingManager()
@@ -30,6 +47,9 @@ void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands)
     commands.add(inputEdit);
     commands.add(trackEdit);
     commands.add(menuButton);
+    commands.add(loopMenuButton);
+    commands.add(enterMenuButton);
+    commands.add(exitMenuButton);
     
     // Add track-specific commands
     commands.add(track1Edit);
@@ -51,6 +71,10 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID)
         case inputEdit:     return "Input Edit";
         case trackEdit:     return "Track Edit";
         case menuButton:    return "Menu Button";
+        case loopMenuButton: return "Loop Menu";
+        case enterMenuButton: return "Enter";
+        case exitMenuButton: return "Exit";
+
         case track1Edit:    return "Track 1 Edit";
         case track1Loop:    return "Track 1 Play";
         case track2Edit:    return "Track 2 Edit";
@@ -67,12 +91,32 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID)
 
 juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
 {
+    // First, add safety check to catch any invalid or unhandled command IDs
+    if (commandID < inputEdit || commandID > track5Loop)
+    {
+        // If the commandID is out of the expected range, log and return empty KeyPress
+        DBG("Warning: Attempt to get default key press for unknown command ID: " + juce::String(commandID));
+        return juce::KeyPress();
+    }
+
     switch (commandID)
     {
         // Global defaults
         case inputEdit:     return juce::KeyPress('1');
+        // case inputFXIncButton: return juce::KeyPress(juce::KeyPress::F1Key);
+        // case inputFXDecButton: return juce::KeyPress(juce::KeyPress::F2Key);
+
         case trackEdit:     return juce::KeyPress('ß');
+        // case trackFXIncButton: return juce::KeyPress(juce::KeyPress::F10Key);
+        // case trackFXDecButton: return juce::KeyPress(juce::KeyPress::F11Key);
+
         case menuButton:    return juce::KeyPress('ü');
+        case loopMenuButton: return juce::KeyPress('ä');
+        // case loopMenuButton: return juce::KeyPress('p'); // ASCII/Unicode value for 'ä'
+        case enterMenuButton: return juce::KeyPress(juce::KeyPress::returnKey);
+        case exitMenuButton: return juce::KeyPress(juce::KeyPress::backspaceKey);
+        // case menuValueIncButton: return juce::KeyPress('+');
+        // case menuValueDecButton: return juce::KeyPress('#');
         
         // Track edit defaults (q, e, t, u, o)
         case track1Edit:    return juce::KeyPress('q');
@@ -88,7 +132,10 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
         case track4Loop:    return juce::KeyPress('m');
         case track5Loop:    return juce::KeyPress('.');
         
-        default:            return juce::KeyPress();
+        default:            
+            // Fall through protection - should never happen due to range check above
+            DBG("Warning: Command ID " + juce::String(commandID) + " not handled in switch");
+            return juce::KeyPress();
     }
 }
 
@@ -115,6 +162,24 @@ void KeybindingManager::getCommandInfo(juce::CommandID commandID, juce::Applicat
                                      getDefaultKeyPress((CommandIDs)commandID).getModifiers());
             break;
             
+        case loopMenuButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Open loop menu", "Global", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case enterMenuButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Confirm selection", "Global", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case exitMenuButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Exit current menu", "Global", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+
         // Track commands
         case track1Edit:
         case track2Edit:
@@ -169,6 +234,21 @@ bool KeybindingManager::perform(const juce::ApplicationCommandTarget::Invocation
         case menuButton:
             // Handle menu button press
             mainComponent.handleMenuAction(info.isKeyDown);
+            return true;
+            
+        case loopMenuButton:
+            // Handle loop menu button press
+            mainComponent.handleLoopMenuAction(info.isKeyDown);
+            return true;
+            
+        case enterMenuButton:
+            // Handle enter button press
+            mainComponent.handleEnterAction(info.isKeyDown);
+            return true;
+            
+        case exitMenuButton:
+            // Handle exit button press
+            mainComponent.handleExitAction(info.isKeyDown);
             return true;
             
         case track1Edit:
@@ -277,6 +357,10 @@ void KeybindingManager::resetToDefaults()
     commandManager.getKeyMappings()->addKeyPress(inputEdit, getDefaultKeyPress(inputEdit));
     commandManager.getKeyMappings()->addKeyPress(trackEdit, getDefaultKeyPress(trackEdit));
     commandManager.getKeyMappings()->addKeyPress(menuButton, getDefaultKeyPress(menuButton));
+    commandManager.getKeyMappings()->addKeyPress(loopMenuButton, getDefaultKeyPress(loopMenuButton));
+    commandManager.getKeyMappings()->addKeyPress(enterMenuButton, getDefaultKeyPress(enterMenuButton));
+    commandManager.getKeyMappings()->addKeyPress(exitMenuButton, getDefaultKeyPress(exitMenuButton));
+    
     
     // Set up default key mappings for track commands
     commandManager.getKeyMappings()->addKeyPress(track1Edit, getDefaultKeyPress(track1Edit));
