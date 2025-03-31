@@ -35,6 +35,8 @@ class MenuStateManager;
 class LoopTrackComponent  : public juce::Component,
                            public juce::Button::Listener,
                            public juce::Slider::Listener,
+                        //    public juce::ApplicationCommandTarget,
+                        //    public juce::KeyListener, 
                            private juce::Timer
 {
 public:
@@ -132,28 +134,30 @@ public:
     bool isEffectEnabled() const { return isEffectActive; }
 
     //==============================================================================
-    bool isEditButtonBeingHeld = false;
-    bool isLoopButtonBeingHeld = false;
-
     // Add methods to handle key commands
     void handleEditAction(bool isKeyDown);
-    void handlePlayAction(bool isKeyDown);
+    void handleLoopAction(bool isKeyDown);
 
     void showVisualFeedbackForButton(juce::Button* button, bool pressed);
 
+    // Add overrides for key handling
+    bool keyPressed(const juce::KeyPress& key) override;
+    // bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;    // <-- changed code
+    // bool keyReleased(const juce::KeyPress& key, juce::Component* originatingComponent) override;   // <-- changed code
+    
     // Method to update key activity status
-    void updateKeyActivity(bool isKeyDown)
-    {
-        if (isKeyDown)
-        {
-            // Check if our specific keys are down and update their activity
-            if (juce::KeyPress::isKeyCurrentlyDown('q' + trackIndex))
-                shortHoldDetector.updateKeyActivity(juce::KeyPress('q' + trackIndex));
+    // void updateKeyActivity(bool isKeyDown)
+    // {
+    //     if (isKeyDown)
+    //     {
+    //         // Check if our specific keys are down and update their activity
+    //         if (juce::KeyPress::isKeyCurrentlyDown('q' + trackIndex))
+    //             shortHoldDetector.updateKeyActivity(juce::KeyPress('q' + trackIndex));
                 
-            if (juce::KeyPress::isKeyCurrentlyDown('y' + trackIndex))
-                shortHoldDetector.updateKeyActivity(juce::KeyPress('y' + trackIndex));
-        }
-    }
+    //         if (juce::KeyPress::isKeyCurrentlyDown('y' + trackIndex))
+    //             shortHoldDetector.updateKeyActivity(juce::KeyPress('y' + trackIndex));
+    //     }
+    // }
 
 private:
     //==============================================================================
@@ -209,11 +213,13 @@ private:
     //==============================================================================
     // Edit button long-press detection
     juce::int64 editButtonMouseDownTime;
+    bool isEditButtonBeingHeld = false;
     
     bool isSelected;
     bool isCompatible;
 
     juce::int64 loopButtonMouseDownTime = 0;
+    bool isLoopButtonBeingHeld = false;
 
     //==============================================================================
     // For undo button hold functionality to reset effect params
@@ -245,6 +251,8 @@ private:
     //==============================================================================
     // Keybinding
     ShortHoldKeyDetector shortHoldDetector;
+
+    //==============================================================================
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LoopTrackComponent)
 };

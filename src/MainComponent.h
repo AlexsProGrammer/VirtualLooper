@@ -133,7 +133,7 @@ public:
     void handleTrackEditAction(bool isKeyDown);
     void handleMenuAction(bool isKeyDown);
     bool keyPressed(const juce::KeyPress& key) override;
-    bool keyReleased(const juce::KeyPress& key);
+    // bool keyReleased(const juce::KeyPress& key);
     bool keyStateChanged(bool isKeyDown);
     void focusLost(FocusChangeType cause) override;
 

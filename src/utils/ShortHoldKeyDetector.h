@@ -51,10 +51,11 @@ public:
         newState.lastUpdateTime = currentTime; // Track last update time for timeout
         newState.holdEventFired = false;
         activeKeys.set(keyCode, newState);
-        
+        //Debug print activekeys
+        DBG("ShortHoldKeyDetector: Active keys: " + juce::String(activeKeys.size()));
         // Start the hold timer if it's not already running
         if (!holdTimer.isTimerRunning())
-            holdTimer.startTimer(20); // Check every 20ms
+            holdTimer.startTimer(50); // Check every 50ms
     }
 
     // Method called when key is released
@@ -72,14 +73,30 @@ public:
             DBG("ShortHoldKeyDetector: Key released: " + key.getTextDescription() + 
                 ", duration: " + juce::String(pressDuration) + "s");
             
-            // If hold event hasn't fired yet and this was a short press
-            if (!state.holdEventFired && pressDuration < holdTimeSeconds)
+            // Determine if it was a short or hold press
+            if (pressDuration >= holdTimeSeconds)
+            {
+                // It was a hold press
+                DBG("ShortHoldKeyDetector: Detected HOLD press");
+                if (onHoldPress)
+                    onHoldPress(key, pressDuration);
+            }
+            else
             {
                 // It was a short press
                 DBG("ShortHoldKeyDetector: Detected SHORT press");
                 if (onShortPress)
                     onShortPress(key, pressDuration);
             }
+
+            // // If hold event hasn't fired yet and this was a short press
+            // if (!state.holdEventFired && pressDuration < holdTimeSeconds)
+            // {
+            //     // It was a short press
+            //     DBG("ShortHoldKeyDetector: Detected SHORT press");
+            //     if (onShortPress)
+            //         onShortPress(key, pressDuration);
+            // }
             
             // Remove from active keys
             activeKeys.remove(keyCode);
@@ -89,6 +106,10 @@ public:
             {
                 holdTimer.stopTimer();
             }
+        
+            // Add logging to verify key removal
+            DBG("ShortHoldKeyDetector: Removed key " + key.getTextDescription() + 
+                ". Active keys remaining: " + juce::String(activeKeys.size()));
         }
     }
 
@@ -113,45 +134,79 @@ public:
             const int keyCode = i.getKey();
             KeyState& state = i.getValue();
             
-            // Check if this key has timed out (no updates for a period)
-            if (currentTime - state.lastUpdateTime > keyTimeoutSeconds)
+            if (!state.holdEventFired)
             {
-                DBG("ShortHoldKeyDetector: Key timed out: " + state.keyPress.getTextDescription());
+                auto pressDuration = (currentTime - state.pressStartTime);
                 
-                // If it was a short press and hold not yet fired, trigger short press
-                if (!state.holdEventFired && (currentTime - state.pressStartTime) < holdTimeSeconds)
+                // If we've reached the hold time threshold
+                if (pressDuration >= holdTimeSeconds)
                 {
-                    if (onShortPress)
-                        onShortPress(state.keyPress, currentTime - state.pressStartTime);
+                    DBG("ShortHoldKeyDetector: Hold threshold reached while key still down");
+                    
+                    // Mark the hold event as fired
+                    state.holdEventFired = true;
+                    
+                    // Call the hold callback
+                    // if (onHoldPress)
+                    //     onHoldPress(state.keyPress, pressDuration);
                 }
-                
-                // Mark for removal
-                keysToRemove.add(keyCode);
-                continue;
             }
-
-            // Update the key's status if not timed out
-            if (!state.holdEventFired && (currentTime - state.pressStartTime) >= holdTimeSeconds)
-            {
-                DBG("ShortHoldKeyDetector: Hold threshold reached for key: " + 
-                    state.keyPress.getTextDescription() +
-                    " (" + juce::String(currentTime - state.pressStartTime) + "s)");
-                state.holdEventFired = true;
-                if (onHoldPress)
-                    onHoldPress(state.keyPress, currentTime - state.pressStartTime);
-            }
-            
-            anyKeysActive = true;
         }
-        
-        // Remove any timed-out keys
-        for (int keyCode : keysToRemove)
-            activeKeys.remove(keyCode);
-        
-        // If there are no more active keys or all keys were removed, stop the timer
-        if (!anyKeysActive || activeKeys.size() == 0)
-            holdTimer.stopTimer();
     }
+
+    // Method called by the timer to check if hold threshold has been reached
+    // void checkHoldStatus()
+    // {
+    //     const double currentTime = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    //     bool anyKeysActive = false;
+        
+    //     // Keep a list of keys to remove after iteration
+    //     juce::Array<int> keysToRemove;
+
+    //     for (auto i = activeKeys.begin(); i != activeKeys.end(); ++i)
+    //     {
+    //         const int keyCode = i.getKey();
+    //         KeyState& state = i.getValue();
+            
+    //         // Check if this key has timed out (no updates for a period)
+    //         if (currentTime - state.lastUpdateTime > keyTimeoutSeconds)
+    //         {
+    //             DBG("ShortHoldKeyDetector: Key timed out: " + state.keyPress.getTextDescription());
+                
+    //             // If it was a short press and hold not yet fired, trigger short press
+    //             if (!state.holdEventFired && (currentTime - state.pressStartTime) < holdTimeSeconds)
+    //             {
+    //                 if (onShortPress)
+    //                     onShortPress(state.keyPress, currentTime - state.pressStartTime);
+    //             }
+                
+    //             // Mark for removal
+    //             keysToRemove.add(keyCode);
+    //             continue;
+    //         }
+
+    //         // Update the key's status if not timed out
+    //         if (!state.holdEventFired && (currentTime - state.pressStartTime) >= holdTimeSeconds)
+    //         {
+    //             DBG("ShortHoldKeyDetector: Hold threshold reached for key: " + 
+    //                 state.keyPress.getTextDescription() +
+    //                 " (" + juce::String(currentTime - state.pressStartTime) + "s)");
+    //             state.holdEventFired = true;
+    //             if (onHoldPress)
+    //                 onHoldPress(state.keyPress, currentTime - state.pressStartTime);
+    //         }
+            
+    //         anyKeysActive = true;
+    //     }
+        
+    //     // Remove any timed-out keys
+    //     for (int keyCode : keysToRemove)
+    //         activeKeys.remove(keyCode);
+        
+    //     // If there are no more active keys or all keys were removed, stop the timer
+    //     if (!anyKeysActive || activeKeys.size() == 0)
+    //         holdTimer.stopTimer();
+    // }
     
     // Function to call on short press
     std::function<void(const juce::KeyPress&, double)> onShortPress;
@@ -160,15 +215,15 @@ public:
     std::function<void(const juce::KeyPress&, double)> onHoldPress;
     
     // Update a key's last activity time - call this from keyStateChanged
-    void updateKeyActivity(const juce::KeyPress& key)
-    {
-        const int keyCode = key.getKeyCode();
-        if (activeKeys.contains(keyCode))
-        {
-            KeyState& state = activeKeys.getReference(keyCode);
-            state.lastUpdateTime = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-        }
-    }
+    // void updateKeyActivity(const juce::KeyPress& key)
+    // {
+    //     const int keyCode = key.getKeyCode();
+    //     if (activeKeys.contains(keyCode))
+    //     {
+    //         KeyState& state = activeKeys.getReference(keyCode);
+    //         state.lastUpdateTime = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    //     }
+    // }
     
 private:
     // Structure to track key state

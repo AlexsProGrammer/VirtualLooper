@@ -53,6 +53,17 @@ MainComponent::MainComponent()
     createMenuBar();
     addAndMakeVisible(menuBar);
 
+    // Initialize keybinding manager FIRST before creating tracks
+    juce::Logger::writeToLog("Initializing KeybindingManager");
+    keybindingManager = std::make_unique<KeybindingManager>(*this);
+    addKeyListener(keybindingManager->getCommandManager().getKeyMappings());
+    
+    setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(false);
+
+    // let KeybindingManager be the only target
+    keybindingManager->getCommandManager().setFirstCommandTarget(keybindingManager.get());
+
     // Initialize loop tracks
     initializeLoopTracks();
     // Update UI to reflect the initial state
@@ -180,29 +191,22 @@ MainComponent::MainComponent()
     // Pass the MenuStateManager to AudioEngine
     audioEngine.setMenuStateManager(&menuState);
 
-    // Initialize keybinding manager
-    keybindingManager = std::make_unique<KeybindingManager>(*this);
-    addKeyListener(keybindingManager->getCommandManager().getKeyMappings());
-    
-    setWantsKeyboardFocus(true);
-    setMouseClickGrabsKeyboardFocus(false);
-
-    // let KeybindingManager be the only target
-    keybindingManager->getCommandManager().setFirstCommandTarget(keybindingManager.get());
-
     // Set up short-hold detector for keyboard controls
     shortHoldDetector.setHoldTimeSeconds(settingsManager.getButtonHoldDuration());
 
     // Configure short press handlers
     shortHoldDetector.onShortPress = [this](const juce::KeyPress& key, double duration)
     {
-        DBG("Short press detected on key: " + key.getTextDescription() + " (" + juce::String(duration, 2) + "s)");
+        DBG("MainComponent: Short press detected on key: " + key.getTextDescription() + " (" + juce::String(duration, 2) + "s)");
         
         // Convert from key press to command ID
-        auto cmdID = keybindingManager->getCommandForKeyPress(key);
-        
+        // auto cmdID = keybindingManager->getCommandForKeyPress(key);
+
+        // Determine which key was pressed by checking its key code
+        int keyCode = key.getKeyCode();
+        DBG("MainComponent short: " + juce::String(keyCode));
         // Trigger appropriate action based on command
-        switch (cmdID)
+        switch (keyCode)
         {
             case KeybindingManager::inputEdit:
                 DBG("Triggering INPUT EDIT short press action");
@@ -224,13 +228,17 @@ MainComponent::MainComponent()
     // Configure hold press handlers
     shortHoldDetector.onHoldPress = [this](const juce::KeyPress& key, double duration)
     {
-        DBG("Hold press detected on key: " + key.getTextDescription() + " (" + juce::String(duration, 2) + "s)");
+        DBG("MainComponent: Hold press detected on key: " + key.getTextDescription() + " (" + juce::String(duration, 2) + "s)");
         
         // Convert from key press to command ID
-        auto cmdID = keybindingManager->getCommandForKeyPress(key);
+        // auto cmdID = keybindingManager->getCommandForKeyPress(key);
+
+        // Determine which key was pressed
+        int keyCode = key.getKeyCode();
+        DBG("MainComponent hold: " + juce::String(keyCode));
         
         // Trigger appropriate hold action based on command
-        switch (cmdID)
+        switch (keyCode)
         {
             case KeybindingManager::inputEdit:
                 DBG("Triggering INPUT EDIT long press action");
@@ -244,6 +252,7 @@ MainComponent::MainComponent()
                 
             case KeybindingManager::menuButton:
                 DBG("Triggering MENU long press action");
+                buttonClicked(&menuButtonLeft1);
                 // Add long-press functionality for menu button if needed
                 // For example: showSettingsWindow();
                 break;
@@ -461,6 +470,7 @@ void MainComponent::initializeLoopTracks()
             juce::Logger::writeToLog("WARNING: Overwriting existing track " + juce::String(i));
         }
         
+        // Create track
         loopTracks[i].reset(new LoopTrackComponent(i, audioEngine, settingsManager));
         
         if (loopTracks[i] == nullptr) {
@@ -468,12 +478,28 @@ void MainComponent::initializeLoopTracks()
             continue;
         }
         
+        // Add to component hierarchy
         addAndMakeVisible(loopTracks[i].get());
-        loopTracks[i]->setVisible(true);
         
         // Verify the track was added to the component hierarchy correctly
         if (!loopTracks[i]->isVisible()) {
             juce::Logger::writeToLog("WARNING: LoopTrackComponent " + juce::String(i) + " is not visible");
+        }
+    }
+    
+    // Move the keybinding registration to AFTER all tracks are fully created and added
+    juce::Logger::writeToLog("Registering tracks with KeybindingManager");
+    
+    // Ensure keybindingManager is created before registering tracks
+    if (keybindingManager == nullptr) {
+        juce::Logger::writeToLog("ERROR: keybindingManager is null when registering tracks");
+        return;
+    }
+    
+    // Register each track
+    for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+        if (loopTracks[i] != nullptr) {
+            keybindingManager->registerLoopTrack(i, loopTracks[i].get());
         }
     }
 }
@@ -2626,6 +2652,7 @@ void MainComponent::getCommandInfo(juce::CommandID commandID, juce::ApplicationC
 
 bool MainComponent::perform(const juce::ApplicationCommandTarget::InvocationInfo& info)
 {
+    DBG("Perform MainComponent");
     switch (info.commandID)
     {
         case KeybindingManager::inputEdit:
@@ -2648,15 +2675,23 @@ bool MainComponent::perform(const juce::ApplicationCommandTarget::InvocationInfo
 // Methods to handle key actions
 void MainComponent::handleInputEditAction(bool isKeyDown)
 {
+    DBG("InputEdit MainComponent");
     if (isKeyDown)
     {
+        // Start hold detection
+        isInputEditButtonBeingHeld = true;
+        inputEditButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
+        
         // Replace keyPressed with handleKeyDown
         shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::inputEdit));
+        repaint();
     }
     else
     {
         // Replace keyReleased with handleKeyUp
         shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::inputEdit));
+        isInputEditButtonBeingHeld = false;
+        repaint();
     }
 }
 
@@ -2664,13 +2699,20 @@ void MainComponent::handleTrackEditAction(bool isKeyDown)
 {
     if (isKeyDown)
     {
+        // Start hold detection
+        isTrackEditButtonBeingHeld = true;
+        trackEditButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
+        
         // Replace keyPressed with handleKeyDown
         shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::trackEdit));
+        repaint();
     }
     else
     {
         // Replace keyReleased with handleKeyUp
         shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::trackEdit));
+        isTrackEditButtonBeingHeld = false;
+        repaint();
     }
 }
 
@@ -2679,12 +2721,15 @@ void MainComponent::handleMenuAction(bool isKeyDown)
     if (isKeyDown)
     {
         // Replace keyPressed with handleKeyDown
-        shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::menuButton));
+        // shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::menuButton));
+        repaint();
     }
     else
     {
+        buttonClicked(&menuButtonLeft1);
         // Replace keyReleased with handleKeyUp
         shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::menuButton));
+        repaint();
     }
 }
 
@@ -2696,58 +2741,104 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
     auto cmdID = keybindingManager->getCommandForKeyPress(key);
     if (cmdID != 0)
     {
-        // Replace keyPressed with handleKeyDown
-        shortHoldDetector.handleKeyDown(key);
+        // We'll use our own logic to determine if this is a keyDown event
+        juce::ApplicationCommandTarget::InvocationInfo info(cmdID);
+        info.isKeyDown = true;
+
+        // Let the command manager handle it 
+        keybindingManager->perform(info);
         
-        // Let the command manager handle it
-        keybindingManager->getCommandManager().invokeDirectly(cmdID, true);
+        // For main component keys also handle with shortHoldDetector
+        if (cmdID == KeybindingManager::inputEdit ||
+            cmdID == KeybindingManager::trackEdit ||
+            cmdID == KeybindingManager::menuButton)
+        {
+            shortHoldDetector.handleKeyDown(key);
+        }
+        
         return true;
+        
+        // Directly perform the command on our target
+        // return keybindingManager->perform(info);
+
+        // // Replace keyPressed with handleKeyDown
+        // shortHoldDetector.handleKeyDown(key);
+        
+        // // Let the command manager handle it
+        // keybindingManager->getCommandManager().invokeDirectly(cmdID, true);
+        // return true;
     }
     
     // Otherwise, let other components handle the key
     return false;
 }
 
-// Around line 2651
-bool MainComponent::keyReleased(const juce::KeyPress& key)
-{
-    DBG("MainComponent: keyReleased: " + key.getTextDescription());
+// bool MainComponent::keyReleased(const juce::KeyPress& key)
+// {
+//     DBG("MainComponent: keyReleased: " + key.getTextDescription());
     
-    // If it's a known command, pass it to shortHoldDetector
-    auto cmdID = keybindingManager->getCommandForKeyPress(key);
-    if (cmdID != 0)
-    {
-        // Replace keyReleased with handleKeyUp
-        shortHoldDetector.handleKeyUp(key);
-        return true;
-    }
+//     // If it's a known command, pass it to command system
+//     auto cmdID = keybindingManager->getCommandForKeyPress(key);
+//     if (cmdID != 0)
+//     {
+//         // For global commands, handle directly in MainComponent
+//         if (cmdID == KeybindingManager::inputEdit ||
+//             cmdID == KeybindingManager::trackEdit ||
+//             cmdID == KeybindingManager::menuButton)
+//         {
+//             shortHoldDetector.handleKeyUp(key);
+//         }
+//         else
+//         {
+//             // For track-specific commands, invoke the command with isKeyDown=false
+//             keybindingManager->getCommandManager().invoke(cmdID, false);
+//         }
+//         return true;
+//     }
     
-    return false;
-}
+//     return false;
+// }
 
 bool MainComponent::keyStateChanged(bool isKeyDown)
 {
-    // If a key state changes, update all active keys
-    juce::ModifierKeys mods = juce::ModifierKeys::getCurrentModifiersRealtime();
-    
-    // Check for keys that we care about and update their activity
-    for (const auto& key : keybindingManager->getCommandManager().getKeyMappings()->getKeyPressesAssignedToCommand(KeybindingManager::inputEdit))
-        if (juce::KeyPress::isKeyCurrentlyDown(key.getKeyCode()))
-            shortHoldDetector.updateKeyActivity(key);
-            
-    for (const auto& key : keybindingManager->getCommandManager().getKeyMappings()->getKeyPressesAssignedToCommand(KeybindingManager::trackEdit))
-        if (juce::KeyPress::isKeyCurrentlyDown(key.getKeyCode()))
-            shortHoldDetector.updateKeyActivity(key);
-            
-    for (const auto& key : keybindingManager->getCommandManager().getKeyMappings()->getKeyPressesAssignedToCommand(KeybindingManager::menuButton))
-        if (juce::KeyPress::isKeyCurrentlyDown(key.getKeyCode()))
-            shortHoldDetector.updateKeyActivity(key);
-            
-    // Also check track-specific keys
-    for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+    // When keys are released, check if they were any of our tracked keys
+    if (!isKeyDown)
     {
-        if (loopTracks[i] != nullptr)
-            loopTracks[i]->updateKeyActivity(isKeyDown);
+        // Check for main component keys
+        auto checkKeyUp = [this](int keyCode, const juce::String& name) {
+            if (!juce::KeyPress::isKeyCurrentlyDown(keyCode))
+            {
+                juce::KeyPress key(keyCode);
+                shortHoldDetector.handleKeyUp(key);
+                
+                // Also trigger command release
+                auto cmdID = keybindingManager->getCommandForKeyPress(key);
+                if (cmdID != 0)
+                {
+                    juce::ApplicationCommandTarget::InvocationInfo info(cmdID);
+                    info.isKeyDown = false;
+                    keybindingManager->perform(info);
+                }
+            }
+        };
+        
+        // Check the global keys
+        checkKeyUp(KeybindingManager::getDefaultKeyPress(KeybindingManager::inputEdit).getKeyCode(), "Input Edit");
+        checkKeyUp(KeybindingManager::getDefaultKeyPress(KeybindingManager::trackEdit).getKeyCode(), "Track Edit");
+        checkKeyUp(KeybindingManager::getDefaultKeyPress(KeybindingManager::menuButton).getKeyCode(), "Menu");
+        
+        // Check each track's keys
+        for (int i = 0; i < NUM_LOOP_TRACKS; i++)
+        {
+            int editKey = KeybindingManager::getDefaultKeyPress(
+                (KeybindingManager::CommandIDs)(KeybindingManager::track1Edit + (i * 16))).getKeyCode();
+                
+            int loopKey = KeybindingManager::getDefaultKeyPress(
+                (KeybindingManager::CommandIDs)(KeybindingManager::track1Loop + (i * 16))).getKeyCode();
+                
+            checkKeyUp(editKey, "Track " + juce::String(i+1) + " Edit");
+            checkKeyUp(loopKey, "Track " + juce::String(i+1) + " Loop");
+        }
     }
     
     return false;

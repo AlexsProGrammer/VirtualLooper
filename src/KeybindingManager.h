@@ -34,19 +34,19 @@ public:
         // Track-specific commands (for 5 tracks)
         // Track 1
         track1Edit = 0x2000,
-        track1Play = 0x2001,
+        track1Loop = 0x2001,
         // Track 2
         track2Edit = 0x2010,
-        track2Play = 0x2011,
+        track2Loop = 0x2011,
         // Track 3
         track3Edit = 0x2020,
-        track3Play = 0x2021,
+        track3Loop = 0x2021,
         // Track 4
         track4Edit = 0x2030,
-        track4Play = 0x2031,
+        track4Loop = 0x2031,
         // Track 5
         track5Edit = 0x2040,
-        track5Play = 0x2041,
+        track5Loop = 0x2041,
 
         // For more commands, add them here...
     };
