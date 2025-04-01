@@ -76,45 +76,6 @@ MainComponent::MainComponent()
     audioEngine.setBPM(currentBPM);
     audioEngine.setMetronomeActive(metronomeActive);
 
-    
-
-    // Audio device setup (from old MainComponent)
-    // if (juce::RuntimePermissions::isRequired (juce::RuntimePermissions::recordAudio)
-    //     && ! juce::RuntimePermissions::isGranted (juce::RuntimePermissions::recordAudio))
-    // {
-    //     // Handle permission request
-    // }
-    // else
-    // {
-    //     setAudioChannels(2, 2);
-    // }
-
-    // Loop track creation with enhanced error checking
-    // juce::Logger::writeToLog("Creating " + juce::String(NUM_LOOP_TRACKS) + " loop tracks");
-    
-    // for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
-    // {
-    //     juce::Logger::writeToLog("Initializing LoopTrackComponent " + juce::String(i));
-        
-    //     // Make sure we create each track only once
-    //     if (loopTracks[i] != nullptr) {
-    //         juce::Logger::writeToLog("WARNING: Overwriting existing track " + juce::String(i));
-    //     }
-        
-    //     loopTracks[i].reset(new LoopTrackComponent(i, audioEngine, settingsManager));
-        
-    //     if (loopTracks[i] == nullptr) {
-    //         juce::Logger::writeToLog("ERROR: Failed to create LoopTrackComponent " + juce::String(i));
-    //         continue;
-    //     }
-        
-    //     addAndMakeVisible(loopTracks[i].get());
-        
-    //     // Verify the track was added to the component hierarchy correctly
-    //     if (!loopTracks[i]->isVisible()) {
-    //         juce::Logger::writeToLog("WARNING: LoopTrackComponent " + juce::String(i) + " is not visible");
-    //     }
-    // }
 
     // Initialize effect parameter maps with default values (0.5f instead of default 0.0f)
     for (auto& fx : menuState.inputEffects) {
@@ -151,13 +112,13 @@ MainComponent::MainComponent()
     trackEditButton.addMouseListener(this, false);
     allStartStopButton.addMouseListener(this, false);
 
-    // Initialize menu state and log available effects
-    juce::Logger::writeToLog("Loaded input effects: " + menuState.inputEffects.joinIntoString(", "));
-    juce::Logger::writeToLog("Loaded track effects: " + menuState.trackEffects.joinIntoString(", "));
+    // // Initialize menu state and log available effects
+    // juce::Logger::writeToLog("Loaded input effects: " + menuState.inputEffects.joinIntoString(", "));
+    // juce::Logger::writeToLog("Loaded track effects: " + menuState.trackEffects.joinIntoString(", "));
 
-    // Log number of effects
-    juce::Logger::writeToLog("Number of input effects: " + juce::String(menuState.inputEffects.size()));
-    juce::Logger::writeToLog("Number of track effects: " + juce::String(menuState.trackEffects.size()));
+    // // Log number of effects
+    // juce::Logger::writeToLog("Number of input effects: " + juce::String(menuState.inputEffects.size()));
+    // juce::Logger::writeToLog("Number of track effects: " + juce::String(menuState.trackEffects.size()));
 
     // Verify that effect infos are properly populated
     for (auto& effectName : menuState.inputEffects)
@@ -165,8 +126,6 @@ MainComponent::MainComponent()
         if (menuState.inputEffectInfos.find(effectName) != menuState.inputEffectInfos.end())
         {
             auto& effect = menuState.inputEffectInfos.at(effectName);
-            juce::Logger::writeToLog("Input effect verified: " + effectName + 
-                " with " + juce::String(effect.parameters.size()) + " parameters");
         }
         else
         {
@@ -179,8 +138,6 @@ MainComponent::MainComponent()
         if (menuState.trackEffectInfos.find(effectName) != menuState.trackEffectInfos.end())
         {
             auto& effect = menuState.trackEffectInfos.at(effectName);
-            juce::Logger::writeToLog("Track effect verified: " + effectName + 
-                " with " + juce::String(effect.parameters.size()) + " parameters");
         }
         else
         {
@@ -800,20 +757,12 @@ void MainComponent::resized()
     int loopTrackWidth = loopTrackArea.getWidth() / NUM_LOOP_TRACKS;
     int loopTrackHeight = jmax(150, loopTrackArea.getHeight()); // Ensure minimum height
 
-    juce::Logger::writeToLog("Resizing " + juce::String(NUM_LOOP_TRACKS) + 
-                           " loop tracks. Area dimensions: " + 
-                           juce::String(loopTrackArea.getWidth()) + "x" + 
-                           juce::String(loopTrackArea.getHeight()));
 
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
     {
         if (loopTracks[i] != nullptr) {
             auto trackBounds = loopTrackArea.removeFromLeft(loopTrackWidth).reduced(5);
-            
-            // CRITICAL FIX: Log bounds being set
-            juce::Logger::writeToLog("Setting track " + juce::String(i) + 
-                                   " bounds to " + trackBounds.toString());
-            
+                        
             loopTracks[i]->setBounds(trackBounds);
             loopTracks[i]->setVisible(true); // Ensure visibility
             
@@ -979,9 +928,6 @@ void MainComponent::buttonClicked(juce::Button* button)
                     // Deactivating - turn light grey since we're still in menu
                     inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey.darker());
                 }
-                
-                juce::Logger::writeToLog("Input effect " + effectName + 
-                                    (!isCurrentlyEnabled ? " enabled" : " disabled"));
             }
         }
         // No else case needed - button clicks outside of menu states are ignored
@@ -1106,15 +1052,28 @@ void MainComponent::resetTrackParamsToMaster(int trackIndex)
         
         // Update UI
         displayBox.setText(getDisplayText());
-        
-        juce::Logger::writeToLog("Reset track " + juce::String(trackIndex) + 
-                               " effect " + currentEffect + " parameters to master values");
     }
 }
 
 // Add a new method to update the edit button and knob state for the current effect
 void MainComponent::updateEffectControls()
 {
+    auto resetTrackFXDisplay = [this]()
+    {
+        // No mode active (darkgrey)
+        trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        trackFxKnob.setEnabled(false);
+        
+        // Reset all tracks
+        for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+            if (loopTracks[i] != nullptr) {
+                loopTracks[i]->setCompatible(false);
+                loopTracks[i]->setSelected(false);
+                loopTracks[i]->setBlinkingEdit(false);
+            }
+        }
+    };
+
     auto& menu = menuState;
     bool isInInputFxMenu = (menu.currentMode == MenuStateManager::MenuMode::InputFxList ||
                            menu.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
@@ -1178,6 +1137,10 @@ void MainComponent::updateEffectControls()
         juce::String currentEffect = menu.getCurrentEffectName();
         if (!currentEffect.isEmpty())
         {
+            // Static variables to track last updated state
+            static int lastUpdatedTrackIndex = -2; // -2 is an invalid value to force first update
+            static juce::String lastUpdatedEffect;
+
             // Update visual state based on which mode we're in
             if (trackEffectEditMode[currentEffect])
             {
@@ -1196,10 +1159,25 @@ void MainComponent::updateEffectControls()
                     auto mainParamInfo = menu.getEffectInfo(currentEffect).parameters[mainParamIndex];
                     
                     // Handle all parameter types consistently (matching inputFxKnob behavior)
-                    if (mainParamInfo.type == MenuStateManager::ParamType::Enum)
+                    if (mainParamInfo.type == MenuStateManager::ParamType::Enum && !mainParamInfo.enumValues.isEmpty())
                     {
-                        // For enums, don't update knob position directly
-                        // This prevents snapping when navigating between enum values
+                        // Only update if track selection changed or effect changed
+                        if (lastUpdatedTrackIndex != menuState.getCurrentEditingTrack() || 
+                            lastUpdatedEffect != currentEffect)
+                        {
+                            // For enums, properly normalize the index to 0-1 range
+                            int enumSize = mainParamInfo.enumValues.size();
+                            int enumIndex = static_cast<int>(mainParamVal); // Convert to actual index
+                            float normalizedPosition = enumSize > 1 ? 
+                                                    static_cast<float>(enumIndex) / static_cast<float>(enumSize - 1) : 
+                                                    0.0f;
+                            
+                            trackFxKnob.setValue(normalizedPosition, juce::dontSendNotification);
+                            
+                            // Update the tracking variables
+                            lastUpdatedTrackIndex = menuState.getCurrentEditingTrack();
+                            lastUpdatedEffect = currentEffect;
+                        }
                     }
                     else if (mainParamInfo.type == MenuStateManager::ParamType::Boolean)
                     {
@@ -1247,11 +1225,25 @@ void MainComponent::updateEffectControls()
                     auto mainParamInfo = menu.getEffectInfo(currentEffect).parameters[mainParamIndex];
                     
                     // Handle all parameter types consistently
-                    if (mainParamInfo.type == MenuStateManager::ParamType::Enum)
+                    if (mainParamInfo.type == MenuStateManager::ParamType::Enum && !mainParamInfo.enumValues.isEmpty())
                     {
-                        // For enums, don't update knob position directly
-                        // This prevents snapping when navigating between enum values
-                        // Remove the code that was causing snapping
+                        // Only update if we switched back to master mode or changed effect
+                        if (lastUpdatedTrackIndex != menuState.getCurrentEditingTrack() || 
+                            lastUpdatedEffect != currentEffect)
+                        {
+                            // For enums, properly normalize the index to 0-1 range
+                            int enumSize = mainParamInfo.enumValues.size();
+                            int enumIndex = static_cast<int>(mainParamVal); // Convert to actual index
+                            float normalizedPosition = enumSize > 1 ? 
+                                                    static_cast<float>(enumIndex) / static_cast<float>(enumSize - 1) : 
+                                                    0.0f;
+                            
+                            trackFxKnob.setValue(normalizedPosition, juce::dontSendNotification);
+                            
+                            // Update the tracking variables
+                            lastUpdatedTrackIndex = menuState.getCurrentEditingTrack();
+                            lastUpdatedEffect = currentEffect;
+                        }
                     }
                     else if (mainParamInfo.type == MenuStateManager::ParamType::Boolean)
                     {
@@ -1282,49 +1274,20 @@ void MainComponent::updateEffectControls()
             }
             else
             {
-                // No mode active (darkgrey)
-                trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
-                trackFxKnob.setEnabled(false);
-                
-                // Reset all tracks
-                for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
-                    if (loopTracks[i] != nullptr) {
-                        loopTracks[i]->setCompatible(false);
-                        loopTracks[i]->setSelected(false);
-                        loopTracks[i]->setBlinkingEdit(false);
-                    }
-                }
+                // No effect selected - reset everything
+                resetTrackFXDisplay();
             }
         }
         else
         {
             // No effect selected - reset everything
-            trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
-            trackFxKnob.setEnabled(false);
-            
-            for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
-                if (loopTracks[i] != nullptr) {
-                    loopTracks[i]->setCompatible(false);
-                    loopTracks[i]->setSelected(false);
-                    loopTracks[i]->setBlinkingEdit(false);
-                }
-            }
+            resetTrackFXDisplay();
         }
     }
     else
     {
-        // Not in track FX menu
-        trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
-        trackFxKnob.setEnabled(false);
-        
-        // Reset all loop track components compatibility
-        for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
-            if (loopTracks[i] != nullptr) {
-                loopTracks[i]->setCompatible(false);
-                loopTracks[i]->setSelected(false);
-                loopTracks[i]->setBlinkingEdit(false);
-            }
-        }
+        // No effect selected - reset everything
+        resetTrackFXDisplay();
     }
 }
 
@@ -1519,11 +1482,28 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
         int numEnumValues = mainParamInfo.enumValues.size();
         if (numEnumValues <= 1)
             return;
-        
-        // Calculate which enum index we're closest to based on knob position
+
+        // // Get current value and index
+        // float currentValue = menuState.getEffectMainParamValue(effectName, isInputFx);
+        // int currentIndex = static_cast<int>(currentValue);
+
+        // // Get normalized delta from slider movement
+        // float normalizedValue = static_cast<float>(slider->getValue());
+        // float normalizedDelta = normalizedValue - (float)currentIndex / (numEnumValues - 1);
+
+        // // Determine direction based on delta threshold (0.02f is approximately one mousewheel tick)
+        // int newIndex = currentIndex;
+        // if (std::abs(normalizedDelta) > 0.02f && std::abs(normalizedDelta) < 0.05f) {
+        //     if (normalizedDelta > 0) {
+        //         newIndex = (currentIndex + 1) % numEnumValues;  // Increment with wraparound
+        //     } else {
+        //         newIndex = (currentIndex - 1 + numEnumValues) % numEnumValues;  // Decrement with wraparound
+        //     }
+        // }
+        //     // Calculate which enum index we're closest to based on knob position
         float normalizedValue = static_cast<float>(slider->getValue());
         int newIndex = juce::jlimit(0, numEnumValues - 1, 
-                      juce::roundToInt(normalizedValue * (numEnumValues - 1)));
+                        juce::roundToInt(normalizedValue * (numEnumValues - 1)));
         
         // Get current value to check if changed
         float currentValue = menuState.getEffectMainParamValue(effectName, isInputFx);
@@ -1568,11 +1548,6 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
             // Set knob position to match the selected enum value for visual feedback
             float visualPosition = static_cast<float>(newIndex) / (numEnumValues - 1);
             slider->setValue(visualPosition, juce::dontSendNotification);
-            
-            // Log the change
-            juce::Logger::writeToLog((isInputFx ? "InputFxKnob" : "TrackFxKnob") + 
-                juce::String(" - Changed enum to index ") + juce::String(newIndex) + 
-                " (" + mainParamInfo.enumValues[newIndex] + ")");
         }
     };
     
@@ -2478,7 +2453,6 @@ void MainComponent::toggleTrackEffectEditMode(const juce::String& effectName)
     if (wasInEditMode) {
         // We're switching from edit mode to selection mode - reset track selection
         menuState.setCurrentEditingTrack(-1);
-        juce::Logger::writeToLog("Exiting edit mode: Resetting to master track parameters");
     }
     
     // Make sure we update UI for all tracks
@@ -2524,7 +2498,6 @@ void MainComponent::handleAllStartStopButton()
     // If any track is active, stop all tracks
     if (anyTrackActive)
     {
-        juce::Logger::writeToLog("AllStartStop: Stopping all tracks");
         for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
         {
             if (audioEngine.isTrackPlaying(i) || audioEngine.isTrackRecording(i))
@@ -2543,7 +2516,6 @@ void MainComponent::handleAllStartStopButton()
     // If no track is active but at least one track has content, start all tracks with content
     else if (anyTrackHasContent)
     {
-        juce::Logger::writeToLog("AllStartStop: Starting all non-empty tracks");
         for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
         {
             if (audioEngine.hasContent(i) && !audioEngine.isTrackPlaying(i))
@@ -2633,8 +2605,6 @@ void MainComponent::handleAllStartStopButtonHold()
                     updateAllStartStopButtonColor();
                     repaint();
                 });
-                
-                juce::Logger::writeToLog("All tracks cleared via AllStartStop button hold");
             }
         })
     );
