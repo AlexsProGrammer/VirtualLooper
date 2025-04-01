@@ -142,6 +142,11 @@ public:
     void handleTrackFXDecAction(bool isKeyDown);
     // Helper method to adjust parameter value based on current effect and parameter
     void adjustEffectParameterValue(bool isInputFX, bool increment);
+    
+    void handleValueIncAction(bool isKeyDown);
+    void handleValueDecAction(bool isKeyDown);
+    // Helper method to adjust menu effect parameter values (used by + and # keys)
+    void adjustMenuEffectParameterValue(bool isInputFX, bool increment);
 
     bool keyPressed(const juce::KeyPress& key) override;
     // bool keyReleased(const juce::KeyPress& key);

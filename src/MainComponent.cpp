@@ -3120,3 +3120,213 @@ void MainComponent::adjustEffectParameterValue(bool isInputFX, bool increment)
     // Update the display text
     displayBox.setText(getDisplayText());
 }
+// Handler for menu value increment button
+void MainComponent::handleValueIncAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        using MM = MenuStateManager::MenuMode;
+        auto& menu = menuState;
+        
+        // Only trigger when in a menu mode where parameter value adjustment makes sense
+        bool validMode = (menu.currentMode == MM::InputFxList || 
+                          menu.currentMode == MM::InputFxEdit ||
+                          menu.currentMode == MM::InputFxParamValue ||
+                          menu.currentMode == MM::TrackFxList || 
+                          menu.currentMode == MM::TrackFxEdit ||
+                          menu.currentMode == MM::TrackFxParamValue);
+                          
+        if (validMode) {
+            // Determine whether we're in input FX or track FX menu
+            bool isInputFX = (menu.currentMode == MM::InputFxList || 
+                             menu.currentMode == MM::InputFxEdit ||
+                             menu.currentMode == MM::InputFxParamValue);
+                             
+            adjustMenuEffectParameterValue(isInputFX, true); // true = increment
+        }
+    }
+}
+
+// Handler for menu value decrement button
+void MainComponent::handleValueDecAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        using MM = MenuStateManager::MenuMode;
+        auto& menu = menuState;
+        
+        // Only trigger when in a menu mode where parameter value adjustment makes sense
+        bool validMode = (menu.currentMode == MM::InputFxList || 
+                          menu.currentMode == MM::InputFxEdit ||
+                          menu.currentMode == MM::InputFxParamValue ||
+                          menu.currentMode == MM::TrackFxList || 
+                          menu.currentMode == MM::TrackFxEdit ||
+                          menu.currentMode == MM::TrackFxParamValue);
+                          
+        if (validMode) {
+            // Determine whether we're in input FX or track FX menu
+            bool isInputFX = (menu.currentMode == MM::InputFxList || 
+                             menu.currentMode == MM::InputFxEdit ||
+                             menu.currentMode == MM::InputFxParamValue);
+                             
+            adjustMenuEffectParameterValue(isInputFX, false); // false = decrement
+        }
+    }
+}
+
+// Helper method to adjust menu effect parameter values for keyboard control
+void MainComponent::adjustMenuEffectParameterValue(bool isInputFX, bool increment)
+{
+    auto& menu = menuState;
+    using MM = MenuStateManager::MenuMode;
+    
+    switch (menu.currentMode)
+    {
+        // Menu navigation modes - direct increment/decrement for keyboard
+        case MM::InputFxList:
+        case MM::TrackFxList:
+        case MM::InputFxEdit:
+        case MM::TrackFxEdit:
+        {
+            // For keyboard input, we directly apply the direction without needing delta thresholds
+            int direction = increment ? +1 : -1;
+            
+            if (menu.currentMode == MM::InputFxList || menu.currentMode == MM::TrackFxList)
+            {
+                // Navigate through the effect list
+                menu.scrollEffectList(direction);
+                
+                // Update the FX knob to match the main parameter value of the selected effect
+                auto effectName = menu.getCurrentEffectName();
+                bool isCurrentInputFx = (menu.currentMode == MM::InputFxList);
+                
+                if (!effectName.isEmpty() && menu.effectHasMainParameter(effectName, isCurrentInputFx)) {
+                    float mainValue = menu.getEffectMainParamValue(effectName, isCurrentInputFx);
+                    if (isCurrentInputFx)
+                        inputFxKnob.setValue(mainValue, juce::dontSendNotification);
+                    else
+                        trackFxKnob.setValue(mainValue, juce::dontSendNotification);
+                }
+            }
+            else // MM::InputFxEdit or MM::TrackFxEdit
+            {
+                // Navigate through the parameter list
+                int oldParamIndex = menu.currentParamIndex;
+                menu.scrollEffectParams(direction);
+                
+                // Optional: If the parameter changed, we might want to update some UI
+                if (oldParamIndex != menu.currentParamIndex) {
+                    // Update parameter UI here if needed
+                }
+            }
+            break;
+        }
+
+        // Direct parameter value editing modes
+        case MM::InputFxParamValue:
+        case MM::TrackFxParamValue:
+        {
+            // Get the current parameter info to check its type
+            auto paramInfo = menu.getCurrentParameterInfo();
+            auto effectName = menu.getCurrentEffectName();
+            
+            if (effectName.isEmpty())
+                return;
+                
+            // Determine if we're in input fx mode
+            bool isCurrentInputFx = (menu.currentMode == MM::InputFxParamValue);
+            
+            // Get current parameter value
+            // auto& params = isCurrentInputFx ? menu.inputEffectParams[effectName] : menu.trackEffectParams[effectName];
+            auto& params = menu.getEffectParamsMutable(effectName, isCurrentInputFx);
+            float currentValue = params.params[menu.currentParamIndex];
+            float newValue = currentValue;
+            
+            // Special handling for Enum and Boolean type parameters
+            if (paramInfo.type == MenuStateManager::ParamType::Enum)
+            {
+                // For enum parameters
+                int numEnumValues = paramInfo.enumValues.size();
+                if (numEnumValues <= 0)
+                    return;
+                
+                // Convert current value to index
+                int currentIndex = static_cast<int>(currentValue);
+                if (currentIndex >= numEnumValues) 
+                    currentIndex = numEnumValues - 1;
+                
+                // Calculate new index with wraparound
+                int direction = increment ? +1 : -1;
+                int newIndex = (currentIndex + direction + numEnumValues) % numEnumValues;
+                
+                // Set new value directly as index for enum parameters
+                newValue = static_cast<float>(newIndex);
+                
+                juce::Logger::writeToLog("Keyboard: Enum parameter - Effect: " + effectName + 
+                                  ", Param: " + juce::String(menu.currentParamIndex) + 
+                                  ", New Index: " + juce::String(newIndex) + 
+                                  ", Value: " + paramInfo.enumValues[newIndex]);
+            }
+            else if (paramInfo.type == MenuStateManager::ParamType::Boolean)
+            {
+                // For boolean parameters, just toggle regardless of increment/decrement
+                newValue = (currentValue >= 0.5f) ? 0.0f : 1.0f;
+                
+                juce::Logger::writeToLog("Keyboard: Boolean parameter toggled: " + effectName + 
+                                  ", Param: " + juce::String(menu.currentParamIndex) + 
+                                  ", New Value: " + juce::String(newValue));
+            }
+            else
+            {
+                // For numeric parameters (Float, Int), increment/decrement by fixed step (0.05)
+                float step = 0.05f;
+                float delta = increment ? step : -step;
+                newValue = juce::jlimit(0.0f, 1.0f, currentValue + delta);
+                
+                juce::Logger::writeToLog("Keyboard: Numeric parameter adjusted: " + effectName + 
+                                  ", Param: " + juce::String(menu.currentParamIndex) + 
+                                  ", New Value: " + juce::String(newValue));
+            }
+            
+            // Update the parameter value in AudioEngine
+            if (isCurrentInputFx) {
+                audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex, newValue);
+            } else {
+                // For track effects, handle specific track vs. master editing
+                int currentEditingTrack = menu.getCurrentEditingTrack();
+                
+                if (currentEditingTrack >= 0) {
+                    // We're editing a specific track
+                    audioEngine.setTrackNamedEffectParameter(currentEditingTrack, effectName, 
+                                                        menu.currentParamIndex, newValue);
+                } else {
+                    // We're editing master parameters - apply to all tracks that use master settings
+                    for (int trackIndex = 0; trackIndex < NUM_LOOP_TRACKS; ++trackIndex) {
+                        // Skip tracks with custom parameters for this effect
+                        if (menu.paramsActuallyDifferFromMaster(trackIndex, effectName)) {
+                            juce::Logger::writeToLog("Keyboard: Skipping track " + juce::String(trackIndex) + 
+                                " for parameter update - has custom parameters");
+                            continue;
+                        }
+                        
+                        // Update track effect parameter in the audio engine
+                        audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, 
+                                                            menu.currentParamIndex, newValue);
+                    }
+                }
+            }
+            
+            // Update parameter value in MenuStateManager
+            menu.adjustEffectParam(newValue);
+            
+            // Also update the value knob to reflect the new parameter value
+            valueKnob.setValue(newValue, juce::dontSendNotification);
+            break;
+        }
+        
+        default:
+            // No action for other menu modes
+            break;
+    }
+    
+    // Always update the display after any changes
+    displayBox.setText(getDisplayText());
+}

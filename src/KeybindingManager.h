@@ -39,6 +39,8 @@ public:
         inputFXDecButton = 0x1011,
         trackFXIncButton = 0x1012,
         trackFXDecButton = 0x1013,
+        menuValueIncButton = 0x1014,
+        menuValueDecButton = 0x1015,
 
         // Track-specific commands (for 5 tracks)
         // Track 1

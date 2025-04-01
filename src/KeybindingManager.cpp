@@ -56,6 +56,8 @@ void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands)
     commands.add(inputFXDecButton);
     commands.add(trackFXIncButton);
     commands.add(trackFXDecButton);
+    commands.add(menuValueIncButton);
+    commands.add(menuValueDecButton);
 
     // Add track-specific commands
     commands.add(track1Edit);
@@ -86,6 +88,8 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID)
         case inputFXDecButton: return "Decrease Input FX Parameter";
         case trackFXIncButton: return "Increase Track FX Parameter";
         case trackFXDecButton: return "Decrease Track FX Parameter";
+        case menuValueIncButton: return "Increase Menu Value";
+        case menuValueDecButton: return "Decrease Menu Value";
 
         case track1Edit:    return "Track 1 Edit";
         case track1Loop:    return "Track 1 Play";
@@ -127,8 +131,8 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
         // case loopMenuButton: return juce::KeyPress('p'); // ASCII/Unicode value for 'ä'
         case enterMenuButton: return juce::KeyPress(juce::KeyPress::returnKey);
         case exitMenuButton: return juce::KeyPress(juce::KeyPress::backspaceKey);
-        // case menuValueIncButton: return juce::KeyPress('+');
-        // case menuValueDecButton: return juce::KeyPress('#');
+        case menuValueIncButton: return juce::KeyPress('+');
+        case menuValueDecButton: return juce::KeyPress('#');
         
         // Track edit defaults (q, e, t, u, o)
         case track1Edit:    return juce::KeyPress('q');
@@ -217,6 +221,18 @@ void KeybindingManager::getCommandInfo(juce::CommandID commandID, juce::Applicat
                                     getDefaultKeyPress((CommandIDs)commandID).getModifiers());
             break;
 
+        // Add info for menu value adjustment commands
+        case menuValueIncButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Increase current menu parameter value", "FX Control", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case menuValueDecButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Decrease current menu parameter value", "FX Control", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
 
         // Track commands
         case track1Edit:
@@ -308,6 +324,17 @@ bool KeybindingManager::perform(const juce::ApplicationCommandTarget::Invocation
         case trackFXDecButton:
             // Handle track FX parameter decrement
             mainComponent.handleTrackFXDecAction(info.isKeyDown);
+            return true;
+
+        // Add handling for menu value adjustment commands
+        case menuValueIncButton:
+            // Handle menu value increment
+            mainComponent.handleValueIncAction(info.isKeyDown);
+            return true;
+            
+        case menuValueDecButton:
+            // Handle menu value decrement
+            mainComponent.handleValueDecAction(info.isKeyDown);
             return true;
 
         case track1Edit:
@@ -425,6 +452,8 @@ void KeybindingManager::resetToDefaults()
     commandManager.getKeyMappings()->addKeyPress(inputFXDecButton, getDefaultKeyPress(inputFXDecButton));
     commandManager.getKeyMappings()->addKeyPress(trackFXIncButton, getDefaultKeyPress(trackFXIncButton));
     commandManager.getKeyMappings()->addKeyPress(trackFXDecButton, getDefaultKeyPress(trackFXDecButton));
+    commandManager.getKeyMappings()->addKeyPress(menuValueIncButton, getDefaultKeyPress(menuValueIncButton));
+    commandManager.getKeyMappings()->addKeyPress(menuValueDecButton, getDefaultKeyPress(menuValueDecButton));
     
     
     // Set up default key mappings for track commands
