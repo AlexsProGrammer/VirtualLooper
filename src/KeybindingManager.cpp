@@ -62,14 +62,29 @@ void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands)
     // Add track-specific commands
     commands.add(track1Edit);
     commands.add(track1Loop);
+    commands.add(track1Stop);
+    commands.add(track1Undo);
+
     commands.add(track2Edit);
     commands.add(track2Loop);
+    commands.add(track2Stop);
+    commands.add(track2Undo);
+
     commands.add(track3Edit);
     commands.add(track3Loop);
+    commands.add(track3Stop);
+    commands.add(track3Undo);
+
     commands.add(track4Edit);
     commands.add(track4Loop);
+    commands.add(track4Stop);
+    commands.add(track4Undo);
+
     commands.add(track5Edit);
     commands.add(track5Loop);
+    commands.add(track5Stop);
+    commands.add(track5Undo);
+
 }
 
 juce::String KeybindingManager::getCommandName(CommandIDs commandID)
@@ -93,14 +108,28 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID)
 
         case track1Edit:    return "Track 1 Edit";
         case track1Loop:    return "Track 1 Play";
+        case track1Stop:    return "Track 1 Stop";
+        case track1Undo:    return "Track 1 Undo"; 
+
         case track2Edit:    return "Track 2 Edit";
         case track2Loop:    return "Track 2 Play";
+        case track2Stop:    return "Track 2 Stop";
+        case track2Undo:    return "Track 2 Undo";
+
         case track3Edit:    return "Track 3 Edit";
         case track3Loop:    return "Track 3 Play";
+        case track3Stop:    return "Track 3 Stop";
+        case track3Undo:    return "Track 3 Undo";
+        
         case track4Edit:    return "Track 4 Edit";
         case track4Loop:    return "Track 4 Play";
+        case track4Stop:    return "Track 4 Stop";
+        case track4Undo:    return "Track 4 Undo";
+
         case track5Edit:    return "Track 5 Edit";
         case track5Loop:    return "Track 5 Play";
+        case track5Stop:    return "Track 5 Stop";
+        case track5Undo:    return "Track 5 Undo";
         default:            return "Unknown Command";
     }
 }
@@ -122,12 +151,12 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
         case inputFXIncButton: return juce::KeyPress(juce::KeyPress::F2Key);
         case inputFXDecButton: return juce::KeyPress(juce::KeyPress::F1Key);
 
-        case trackEdit:     return juce::KeyPress('ß');
+        case trackEdit:     return juce::KeyPress(223); // ß = #df
         case trackFXIncButton: return juce::KeyPress(juce::KeyPress::F11Key);
         case trackFXDecButton: return juce::KeyPress(juce::KeyPress::F10Key);
 
-        case menuButton:    return juce::KeyPress('ü');
-        case loopMenuButton: return juce::KeyPress('ä');
+        case menuButton:    return juce::KeyPress(252); // ü = #fc
+        case loopMenuButton: return juce::KeyPress(238); // ä = #e4
         // case loopMenuButton: return juce::KeyPress('p'); // ASCII/Unicode value for 'ä'
         case enterMenuButton: return juce::KeyPress(juce::KeyPress::returnKey);
         case exitMenuButton: return juce::KeyPress(juce::KeyPress::backspaceKey);
@@ -141,12 +170,26 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
         case track4Edit:    return juce::KeyPress('u');
         case track5Edit:    return juce::KeyPress('o');
         
-        // Track play defaults (y, c, b, m, .)
+        // Track loop defaults (y, c, b, m, .)
         case track1Loop:    return juce::KeyPress('y');
         case track2Loop:    return juce::KeyPress('c');
         case track3Loop:    return juce::KeyPress('b');
         case track4Loop:    return juce::KeyPress('m');
         case track5Loop:    return juce::KeyPress('.');
+        
+        // Track stop defaults (s, f, h, k, ö)
+        case track1Stop:    return juce::KeyPress('s');
+        case track2Stop:    return juce::KeyPress('f');
+        case track3Stop:    return juce::KeyPress('h');
+        case track4Stop:    return juce::KeyPress('k');
+        case track5Stop:    return juce::KeyPress(246); // ö = #f6
+        
+        // Track undo defaults (a, d, g, j, L)
+        case track1Undo:    return juce::KeyPress('a');
+        case track2Undo:    return juce::KeyPress('d');
+        case track3Undo:    return juce::KeyPress('g');
+        case track4Undo:    return juce::KeyPress('j');
+        case track5Undo:    return juce::KeyPress('l');
         
         default:            
             // Fall through protection - should never happen due to range check above
@@ -255,6 +298,28 @@ void KeybindingManager::getCommandInfo(juce::CommandID commandID, juce::Applicat
                                      getDefaultKeyPress((CommandIDs)commandID).getModifiers());
             break;
             
+        // Track stop commands (new)
+        case track1Stop:
+        case track2Stop:
+        case track3Stop:
+        case track4Stop:
+        case track5Stop:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Stop this track (hold to clear)", "Track", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                     getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        // Track undo commands (new)
+        case track1Undo:
+        case track2Undo:
+        case track3Undo:
+        case track4Undo:
+        case track5Undo:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Undo last overdub (hold to reset params)", "Track", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                     getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
         default:
             break;
     }
@@ -265,7 +330,7 @@ bool KeybindingManager::perform(const juce::ApplicationCommandTarget::Invocation
     // Get track index based on command ID (if applicable)
     int trackIndex = -1;
     
-    if (info.commandID >= track1Edit && info.commandID <= track5Loop)
+    if (info.commandID >= track1Edit && info.commandID <= track5Undo)
     {
         trackIndex = (info.commandID - track1Edit) / 16;  // Use math to determine track index (0-4)
     }
@@ -337,24 +402,44 @@ bool KeybindingManager::perform(const juce::ApplicationCommandTarget::Invocation
             mainComponent.handleValueDecAction(info.isKeyDown);
             return true;
 
+        // Track edit commands
         case track1Edit:
         case track2Edit:
         case track3Edit:
         case track4Edit:
         case track5Edit:
-            // Find appropriate track and trigger edit action
-            if (trackComponents.count(trackIndex) >= 0 && trackComponents[trackIndex] != nullptr)
+            if (trackComponents.count(trackIndex) > 0 && trackComponents[trackIndex] != nullptr)
                 trackComponents[trackIndex]->handleEditAction(info.isKeyDown);
             return true;
             
+        // Track loop commands
         case track1Loop:
         case track2Loop:
         case track3Loop:
         case track4Loop:
         case track5Loop:
-            // Find appropriate track and trigger play action
-            if (trackComponents.count(trackIndex) >= 0 && trackComponents[trackIndex] != nullptr)
+            if (trackComponents.count(trackIndex) > 0 && trackComponents[trackIndex] != nullptr)
                 trackComponents[trackIndex]->handleLoopAction(info.isKeyDown);
+            return true;
+            
+        // Track stop commands (new)
+        case track1Stop:
+        case track2Stop:
+        case track3Stop:
+        case track4Stop:
+        case track5Stop:
+            if (trackComponents.count(trackIndex) > 0 && trackComponents[trackIndex] != nullptr)
+                trackComponents[trackIndex]->handleStopAction(info.isKeyDown);
+            return true;
+            
+        // Track undo commands (new)
+        case track1Undo:
+        case track2Undo:
+        case track3Undo:
+        case track4Undo:
+        case track5Undo:
+            if (trackComponents.count(trackIndex) > 0 && trackComponents[trackIndex] != nullptr)
+                trackComponents[trackIndex]->handleUndoAction(info.isKeyDown);
             return true;
     }
     
@@ -457,16 +542,34 @@ void KeybindingManager::resetToDefaults()
     
     
     // Set up default key mappings for track commands
+    // Track Edit commands
     commandManager.getKeyMappings()->addKeyPress(track1Edit, getDefaultKeyPress(track1Edit));
-    commandManager.getKeyMappings()->addKeyPress(track1Loop, getDefaultKeyPress(track1Loop));
     commandManager.getKeyMappings()->addKeyPress(track2Edit, getDefaultKeyPress(track2Edit));
-    commandManager.getKeyMappings()->addKeyPress(track2Loop, getDefaultKeyPress(track2Loop));
     commandManager.getKeyMappings()->addKeyPress(track3Edit, getDefaultKeyPress(track3Edit));
-    commandManager.getKeyMappings()->addKeyPress(track3Loop, getDefaultKeyPress(track3Loop));
     commandManager.getKeyMappings()->addKeyPress(track4Edit, getDefaultKeyPress(track4Edit));
-    commandManager.getKeyMappings()->addKeyPress(track4Loop, getDefaultKeyPress(track4Loop));
     commandManager.getKeyMappings()->addKeyPress(track5Edit, getDefaultKeyPress(track5Edit));
+    
+    // Track Loop commands
+    commandManager.getKeyMappings()->addKeyPress(track1Loop, getDefaultKeyPress(track1Loop));
+    commandManager.getKeyMappings()->addKeyPress(track2Loop, getDefaultKeyPress(track2Loop));
+    commandManager.getKeyMappings()->addKeyPress(track3Loop, getDefaultKeyPress(track3Loop));
+    commandManager.getKeyMappings()->addKeyPress(track4Loop, getDefaultKeyPress(track4Loop));
     commandManager.getKeyMappings()->addKeyPress(track5Loop, getDefaultKeyPress(track5Loop));
+    
+    // Track Stop commands (new)
+    commandManager.getKeyMappings()->addKeyPress(track1Stop, getDefaultKeyPress(track1Stop));
+    commandManager.getKeyMappings()->addKeyPress(track2Stop, getDefaultKeyPress(track2Stop));
+    commandManager.getKeyMappings()->addKeyPress(track3Stop, getDefaultKeyPress(track3Stop));
+    commandManager.getKeyMappings()->addKeyPress(track4Stop, getDefaultKeyPress(track4Stop));
+    commandManager.getKeyMappings()->addKeyPress(track5Stop, getDefaultKeyPress(track5Stop));
+    
+    // Track Undo commands (new)
+    commandManager.getKeyMappings()->addKeyPress(track1Undo, getDefaultKeyPress(track1Undo));
+    commandManager.getKeyMappings()->addKeyPress(track2Undo, getDefaultKeyPress(track2Undo));
+    commandManager.getKeyMappings()->addKeyPress(track3Undo, getDefaultKeyPress(track3Undo));
+    commandManager.getKeyMappings()->addKeyPress(track4Undo, getDefaultKeyPress(track4Undo));
+    commandManager.getKeyMappings()->addKeyPress(track5Undo, getDefaultKeyPress(track5Undo));
+    
     
     // Reset hold time
     holdTimeSeconds = 1.0;

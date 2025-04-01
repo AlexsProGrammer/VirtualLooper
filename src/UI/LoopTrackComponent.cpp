@@ -197,14 +197,16 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
         // Trigger appropriate action based on command
         int track1EditCode = KeybindingManager::track1Edit + 16 * trackIndex;
         int track1LoopCode = KeybindingManager::track1Loop + 16 * trackIndex;
+        int track1StopCode = KeybindingManager::track1Stop + 16 * trackIndex;
+        int track1UndoCode = KeybindingManager::track1Undo + 16 * trackIndex;
 
         if (keyCode == track1EditCode)
         {
             DBG("Triggering TRACK EDIT short press action");
             // Show visual feedback and trigger the regular click handler
-            // showVisualFeedbackForButton(&editButton, true);
+            showVisualFeedbackForButton(&editButton, true);
             buttonClicked(&editButton);
-            // showVisualFeedbackForButton(&editButton, false);
+            showVisualFeedbackForButton(&editButton, false);
         }
         else if (keyCode == track1LoopCode)
         {
@@ -213,6 +215,22 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
             // showVisualFeedbackForButton(&loopButton, true);
             buttonClicked(&loopButton);
             // showVisualFeedbackForButton(&loopButton, false);
+        }
+        else if (keyCode == track1StopCode)
+        {
+            DBG("Triggering TRACK STOP short press action");
+            // Show visual feedback and trigger the regular click handler
+            showVisualFeedbackForButton(&stopButton, true);
+            buttonClicked(&stopButton);
+            showVisualFeedbackForButton(&stopButton, false);
+        }
+        else if (keyCode == track1UndoCode)
+        {
+            DBG("Triggering TRACK UNDO short press action");
+            // Show visual feedback and trigger the regular click handler
+            showVisualFeedbackForButton(&undoButton, true);
+            buttonClicked(&undoButton);
+            showVisualFeedbackForButton(&undoButton, false);
         }
     };
     
@@ -227,16 +245,47 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
         // Trigger appropriate action based on command
         int track1EditCode = KeybindingManager::track1Edit + 16 * trackIndex;
         int track1LoopCode = KeybindingManager::track1Loop + 16 * trackIndex;
+        int track1StopCode = KeybindingManager::track1Stop + 16 * trackIndex;
+        int track1UndoCode = KeybindingManager::track1Undo + 16 * trackIndex;
         
         if (keyCode == track1EditCode)
         {
             DBG("Triggering TRAACK EDIT long press action");
             handleEditButtonLongPress();
+            showVisualFeedbackForButton(&editButton, false);
         } 
         else if (keyCode == track1LoopCode)
         {
             DBG("Triggering TRACK LOOP long press action");
             buttonClicked(&loopButton);
+        }
+        else if (keyCode == track1StopCode)
+        {
+            DBG("Long press on Stop button for track " + juce::String(trackIndex));
+            // Clear track behavior for long press
+            if (currentState != TrackState::Empty)
+            {
+                // User confirmed, clear the track
+                audioEngine.clearTrack(trackIndex);
+                currentState = TrackState::Empty;
+                loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgrey);
+                loopButton.setButtonText("REC");
+                repaint();
+                
+                // Update compatibility now that track is empty
+                setCompatible(false);
+                updateEffectsCompatibility();
+            }
+            showVisualFeedbackForButton(&stopButton, false);
+        }
+        else if (keyCode == track1UndoCode)
+        {
+            DBG("Long press on Undo button for track " + juce::String(trackIndex));
+            // Long press - reset effect parameters to master if possible
+            if (canResetEffectParams())
+            {
+                resetCurrentEffectParamsToMaster();
+            }
         }
     };
 }
@@ -2315,6 +2364,60 @@ void LoopTrackComponent::handleEditAction(bool isKeyDown)
         // Key is being released
         DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Edit key released");
         isEditButtonBeingHeld = false;
+        shortHoldDetector.handleKeyUp(key);
+        repaint();
+    }
+}
+
+void LoopTrackComponent::handleStopAction(bool isKeyDown)
+{
+    // Create a KeyPress for the appropriate stop key for this track
+    juce::KeyPress key(KeybindingManager::track1Stop + 16 * trackIndex);
+
+    if (isKeyDown)
+    {
+        // Start hold detection
+        isStopButtonBeingHeld = true;
+        stopButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
+
+        // Key is being pressed down
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Stop key pressed");
+        // Handle key down in the detector
+        shortHoldDetector.handleKeyDown(key);
+        repaint();
+    }
+    else
+    {
+        // Key is being released
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Stop key released");
+        isStopButtonBeingHeld = false;
+        shortHoldDetector.handleKeyUp(key);
+        repaint();
+    }
+}
+
+void LoopTrackComponent::handleUndoAction(bool isKeyDown)
+{
+    // Create a KeyPress for the appropriate undo key for this track
+    juce::KeyPress key(KeybindingManager::track1Undo + 16 * trackIndex);
+
+    if (isKeyDown)
+    {
+        // Start hold detection
+        isUndoButtonBeingHeld = true;
+        undoButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
+
+        // Key is being pressed down
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Undo key pressed");
+        // Handle key down in the detector
+        shortHoldDetector.handleKeyDown(key);
+        repaint();
+    }
+    else
+    {
+        // Key is being released
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Undo key released");
+        isUndoButtonBeingHeld = false;
         shortHoldDetector.handleKeyUp(key);
         repaint();
     }

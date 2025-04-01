@@ -2803,9 +2803,17 @@ bool MainComponent::keyStateChanged(bool isKeyDown)
                 
             int loopKey = KeybindingManager::getDefaultKeyPress(
                 (KeybindingManager::CommandIDs)(KeybindingManager::track1Loop + (i * 16))).getKeyCode();
-                
+
+            int stopKey = KeybindingManager::getDefaultKeyPress(
+                (KeybindingManager::CommandIDs)(KeybindingManager::track1Stop + (i * 16))).getKeyCode();
+            
+            int undoKey = KeybindingManager::getDefaultKeyPress(
+                (KeybindingManager::CommandIDs)(KeybindingManager::track1Undo + (i * 16))).getKeyCode();
+            
             checkKeyUp(editKey, "Track " + juce::String(i+1) + " Edit");
             checkKeyUp(loopKey, "Track " + juce::String(i+1) + " Loop");
+            checkKeyUp(stopKey, "Track " + juce::String(i+1) + " Stop");
+            checkKeyUp(undoKey, "Track " + juce::String(i+1) + " Undo");
         }
     }
     

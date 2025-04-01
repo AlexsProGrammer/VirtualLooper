@@ -137,6 +137,8 @@ public:
     // Add methods to handle key commands
     void handleEditAction(bool isKeyDown);
     void handleLoopAction(bool isKeyDown);
+    void handleStopAction(bool isKeyDown);
+    void handleUndoAction(bool isKeyDown); 
 
     void showVisualFeedbackForButton(juce::Button* button, bool pressed);
 
