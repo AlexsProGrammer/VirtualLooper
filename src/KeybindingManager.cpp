@@ -137,7 +137,7 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID)
 juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
 {
     // First, add safety check to catch any invalid or unhandled command IDs
-    if (commandID < inputEdit || commandID > track5Loop)
+    if (commandID < inputEdit || commandID > track5Undo)
     {
         // If the commandID is out of the expected range, log and return empty KeyPress
         DBG("Warning: Attempt to get default key press for unknown command ID: " + juce::String(commandID));
