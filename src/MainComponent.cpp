@@ -2717,90 +2717,8 @@ bool MainComponent::perform(const juce::ApplicationCommandTarget::InvocationInfo
     }
 }
 
-// Methods to handle key actions
-void MainComponent::handleInputEditAction(bool isKeyDown)
-{
-    DBG("InputEdit MainComponent");
-    if (isKeyDown)
-    {
-        // Start hold detection
-        isInputEditButtonBeingHeld = true;
-        inputEditButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
-        
-        // Replace keyPressed with handleKeyDown
-        shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::inputEdit));
-        repaint();
-    }
-    else
-    {
-        // Replace keyReleased with handleKeyUp
-        shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::inputEdit));
-        isInputEditButtonBeingHeld = false;
-        repaint();
-    }
-}
 
-void MainComponent::handleTrackEditAction(bool isKeyDown)
-{
-    if (isKeyDown)
-    {
-        // Start hold detection
-        isTrackEditButtonBeingHeld = true;
-        trackEditButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
-        
-        // Replace keyPressed with handleKeyDown
-        shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::trackEdit));
-        repaint();
-    }
-    else
-    {
-        // Replace keyReleased with handleKeyUp
-        shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::trackEdit));
-        isTrackEditButtonBeingHeld = false;
-        repaint();
-    }
-}
-
-void MainComponent::handleLoopMenuAction(bool isKeyDown)
-{
-    if (isKeyDown)
-    {
-        DBG("MainComponent: Loop menu button pressed");
-        // This is a short press action - simulate a click on menuButtonLeft2
-        buttonClicked(&menuButtonLeft2);
-    }
-}
-
-void MainComponent::handleEnterAction(bool isKeyDown)
-{
-    if (isKeyDown)
-    {
-        DBG("MainComponent: Enter button pressed");
-        // This is a short press action - simulate a click on enterButton
-        buttonClicked(&enterButton);
-    }
-}
-
-void MainComponent::handleExitAction(bool isKeyDown)
-{
-    if (isKeyDown)
-    {
-        DBG("MainComponent: Exit button pressed");
-        // This is a short press action - simulate a click on exitButton
-        buttonClicked(&exitButton);
-    }
-}
-
-void MainComponent::handleMenuAction(bool isKeyDown)
-{
-    if (isKeyDown)
-    {
-        DBG("MainComponent: Menu button pressed");
-        // This is a short press action - simulate a click on menuButtonLeft1
-        buttonClicked(&menuButtonLeft1);
-    }
-}
-
+// KeyPressed overrite
 bool MainComponent::keyPressed(const juce::KeyPress& key)
 {
     DBG("MainComponent: keyPressed: " + key.getTextDescription());
@@ -2919,4 +2837,316 @@ void MainComponent::focusLost(FocusChangeType cause)
 {
     // Clear any active keys when window loses focus
     shortHoldDetector.clearActiveKeys();
+}
+
+
+// Methods to handle key actions
+void MainComponent::handleInputEditAction(bool isKeyDown)
+{
+    DBG("InputEdit MainComponent");
+    if (isKeyDown)
+    {
+        // Start hold detection
+        isInputEditButtonBeingHeld = true;
+        inputEditButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
+        
+        // Replace keyPressed with handleKeyDown
+        shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::inputEdit));
+        repaint();
+    }
+    else
+    {
+        // Replace keyReleased with handleKeyUp
+        shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::inputEdit));
+        isInputEditButtonBeingHeld = false;
+        repaint();
+    }
+}
+
+void MainComponent::handleTrackEditAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        // Start hold detection
+        isTrackEditButtonBeingHeld = true;
+        trackEditButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
+        
+        // Replace keyPressed with handleKeyDown
+        shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::trackEdit));
+        repaint();
+    }
+    else
+    {
+        // Replace keyReleased with handleKeyUp
+        shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::trackEdit));
+        isTrackEditButtonBeingHeld = false;
+        repaint();
+    }
+}
+
+void MainComponent::handleLoopMenuAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        DBG("MainComponent: Loop menu button pressed");
+        // This is a short press action - simulate a click on menuButtonLeft2
+        buttonClicked(&menuButtonLeft2);
+    }
+}
+
+void MainComponent::handleEnterAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        DBG("MainComponent: Enter button pressed");
+        // This is a short press action - simulate a click on enterButton
+        buttonClicked(&enterButton);
+    }
+}
+
+void MainComponent::handleExitAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        DBG("MainComponent: Exit button pressed");
+        // This is a short press action - simulate a click on exitButton
+        buttonClicked(&exitButton);
+    }
+}
+
+void MainComponent::handleMenuAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        DBG("MainComponent: Menu button pressed");
+        // This is a short press action - simulate a click on menuButtonLeft1
+        buttonClicked(&menuButtonLeft1);
+    }
+}
+
+// Add these new handlers for FX parameter control
+void MainComponent::handleInputFXIncAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        using MM = MenuStateManager::MenuMode;
+        auto& menu = menuState;
+        
+        // Only allow input FX control when in appropriate menu modes
+        bool validMode = (menu.currentMode == MM::InputFxList || 
+                          menu.currentMode == MM::InputFxEdit ||
+                          menu.currentMode == MM::InputFxParamValue);
+                          
+        if (validMode) {
+            adjustEffectParameterValue(true, true); // Input FX, increment
+        }
+    }
+}
+
+void MainComponent::handleInputFXDecAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        using MM = MenuStateManager::MenuMode;
+        auto& menu = menuState;
+        
+        // Only allow input FX control when in appropriate menu modes
+        bool validMode = (menu.currentMode == MM::InputFxList || 
+                          menu.currentMode == MM::InputFxEdit ||
+                          menu.currentMode == MM::InputFxParamValue);
+                          
+        if (validMode) {
+            adjustEffectParameterValue(true, false); // Input FX, decrement
+        }
+    }
+}
+
+void MainComponent::handleTrackFXIncAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        using MM = MenuStateManager::MenuMode;
+        auto& menu = menuState;
+        
+        // Allow track FX control when in appropriate menu modes - now includes TrackFxList
+        bool validMode = (menu.currentMode == MM::TrackFxList || 
+                          menu.currentMode == MM::TrackFxEdit ||
+                          menu.currentMode == MM::TrackFxParamValue);
+                          
+        if (validMode) {
+            adjustEffectParameterValue(false, true); // Track FX, increment
+        }
+    }
+}
+
+void MainComponent::handleTrackFXDecAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        using MM = MenuStateManager::MenuMode;
+        auto& menu = menuState;
+        
+        // Allow track FX control when in appropriate menu modes - now includes TrackFxList
+        bool validMode = (menu.currentMode == MM::TrackFxList || 
+                          menu.currentMode == MM::TrackFxEdit ||
+                          menu.currentMode == MM::TrackFxParamValue);
+                          
+        if (validMode) {
+            adjustEffectParameterValue(false, false); // Track FX, decrement
+        }
+    }
+}
+
+
+// Helper method to adjust parameter value based on current effect and parameter
+void MainComponent::adjustEffectParameterValue(bool isInputFX, bool increment)
+{
+    auto& menu = menuState;
+    juce::String effectName;
+    
+    // Get the current effect name based on whether we're adjusting input or track FX
+    if (isInputFX) {
+        // For input effects, get from the current input effect index
+        if (menu.inputEffects.isEmpty() || menu.currentEffectIndex >= menu.inputEffects.size())
+            return;
+            
+        effectName = menu.inputEffects[menu.currentEffectIndex];
+    } else {
+        // For track effects, get the current effect name from the menu state
+        effectName = menu.getCurrentEffectName();
+        if (effectName.isEmpty())
+            return;
+    }
+    
+    // Find the main parameter index for the effect
+    int mainParamIndex = menu.getMainParameterIndex(effectName, isInputFX);
+    if (mainParamIndex < 0)
+        return; // No main parameter found
+    
+    // Get the main parameter info
+    auto paramInfo = menu.getEffectInfo(effectName).parameters[mainParamIndex];
+    
+    // Get current parameter value
+    float currentValue;
+    
+    if (isInputFX) {
+        // For input effects, get the current value from input effect params
+        currentValue = menu.getEffectParams(effectName, true).params[mainParamIndex];
+    } else {
+        // For track effects, get value from track-specific or master params based on context
+        int currentEditingTrack = menu.getCurrentEditingTrack();
+        if (currentEditingTrack >= 0) {
+            // Using track-specific parameters
+            currentValue = menu.getEffectParams(effectName, false).params[mainParamIndex];
+        } else {
+            // Using master track parameters
+            currentValue = menu.getEffectParams(effectName, false).params[mainParamIndex];
+        }
+    }
+    
+    // Calculate new value based on parameter type
+    float newValue = currentValue;
+    
+    if (paramInfo.type == MenuStateManager::ParamType::Enum) {
+        // Special handling for enum parameters
+        int numOptions = paramInfo.enumValues.size();
+        if (numOptions <= 0) return; // Safety check
+        
+        // For enum parameters, don't try to calculate index from normalized value
+        // Instead, read the raw parameter value directly, which should be the index
+        float rawValue = currentValue;
+        
+        // Calculate actual index - we need to be careful with rounding here
+        // For precise control with enums, use exact conversion
+        int currentEnumIndex;
+        
+        // Get index directly from the AudioEngine for accurate current state
+        if (isInputFX) {
+            // Use getNamedEffectParameter instead of getInputEffectParameter
+            currentEnumIndex = static_cast<int>(audioEngine.getNamedEffectParameter(effectName, mainParamIndex) * (numOptions - 1) + 0.5f);
+        } else {
+            int trackIndex = menu.getCurrentEditingTrack();
+            if (trackIndex >= 0) {
+                // Use getTrackNamedEffectParameter instead of getTrackEffectParameter
+                currentEnumIndex = static_cast<int>(audioEngine.getTrackNamedEffectParameter(trackIndex, effectName, mainParamIndex) * (numOptions - 1) + 0.5f);
+            } else {
+                // Master parameters - assume they match UI state
+                // currentEnumIndex = static_cast<int>(rawValue * (numOptions - 1) + 0.5f);
+                
+                // Get current value to check if changed
+                float currentValue = menuState.getEffectMainParamValue(effectName, isInputFX);
+                currentEnumIndex = static_cast<int>(currentValue);
+            }
+        }        
+        // Ensure index is within valid range
+        currentEnumIndex = juce::jlimit(0, numOptions - 1, currentEnumIndex);
+        
+        DBG("Enum parameter: current normalized value = " + juce::String(rawValue));
+        DBG("Enum parameter: current index = " + juce::String(currentEnumIndex) + 
+            " out of " + juce::String(numOptions) + " options");
+        
+        // Increment or decrement with proper bounds checking
+        int newEnumIndex;
+        if (increment) {
+            newEnumIndex = (currentEnumIndex + 1) % numOptions;
+        } else {
+            // Ensure we wrap around properly when decrementing
+            newEnumIndex = (currentEnumIndex > 0) ? currentEnumIndex - 1 : numOptions - 1;
+        }
+        
+        DBG("Enum parameter: new index = " + juce::String(newEnumIndex));
+        
+        // Convert to normalized value - handle special case for single enum value
+        if (numOptions > 1) {
+            newValue = static_cast<float>(newEnumIndex) / static_cast<float>(numOptions - 1);
+        } else {
+            newValue = 0.0f;
+        }
+    } 
+    else if (paramInfo.type == MenuStateManager::ParamType::Boolean) {
+        // For boolean parameters, toggle between 0 and 1
+        newValue = (currentValue >= 0.5f) ? 0.0f : 1.0f;
+    }
+    else {
+        // For numeric parameters, increment/decrement with limits
+        float step = 0.05f; // Step size
+        newValue = juce::jlimit(0.0f, 1.0f, currentValue + (increment ? step : -step));
+    }
+    
+    // Update the UI control and continue with the rest of the function as before
+    if (isInputFX) {
+        inputFxKnob.setValue(newValue, juce::sendNotificationAsync);
+        
+        // Update MenuStateManager
+        menu.setEffectMainParamValue(effectName, true, newValue);
+        
+        // Update AudioEngine
+        audioEngine.setNamedEffectParameter(effectName, mainParamIndex, newValue);
+    } 
+    else {
+        trackFxKnob.setValue(newValue, juce::sendNotificationAsync);
+        
+        int currentEditingTrack = menu.getCurrentEditingTrack();
+        
+        // Apply parameter changes based on edit mode and track selection
+        if (isCurrentTrackEffectInEditMode() && currentEditingTrack >= 0) {
+            // We're editing a specific track - set parameter only for this track
+            menu.setTrackSpecificParams(currentEditingTrack, effectName, mainParamIndex, newValue);
+            audioEngine.setTrackNamedEffectParameter(currentEditingTrack, effectName, mainParamIndex, newValue);
+        }
+        else {
+            // We're editing master parameters - update all tracks that follow master
+            for (int trackIndex = 0; trackIndex < NUM_LOOP_TRACKS; ++trackIndex) {
+                // Skip tracks with custom parameters for this effect
+                if (menu.paramsActuallyDifferFromMaster(trackIndex, effectName)) {
+                    continue;
+                }
+                
+                // Apply to tracks that match master
+                audioEngine.setTrackNamedEffectParameter(trackIndex, effectName, mainParamIndex, newValue);
+            }
+            
+            // Update master parameter
+            menu.setEffectMainParamValue(effectName, false, newValue);
+        }
+    }
+    
+    // Update the display text
+    displayBox.setText(getDisplayText());
 }

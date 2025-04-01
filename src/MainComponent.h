@@ -135,6 +135,13 @@ public:
     void handleLoopMenuAction(bool isKeyDown);
     void handleEnterAction(bool isKeyDown);
     void handleExitAction(bool isKeyDown);
+    // Add new methods to handle FX parameter adjustments with keyboard
+    void handleInputFXIncAction(bool isKeyDown);
+    void handleInputFXDecAction(bool isKeyDown);
+    void handleTrackFXIncAction(bool isKeyDown);
+    void handleTrackFXDecAction(bool isKeyDown);
+    // Helper method to adjust parameter value based on current effect and parameter
+    void adjustEffectParameterValue(bool isInputFX, bool increment);
 
     bool keyPressed(const juce::KeyPress& key) override;
     // bool keyReleased(const juce::KeyPress& key);

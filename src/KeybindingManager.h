@@ -34,6 +34,12 @@ public:
         enterMenuButton = 0x1004,
         exitMenuButton = 0x1005,
 
+        // FX Control commands
+        inputFXIncButton = 0x1010,
+        inputFXDecButton = 0x1011,
+        trackFXIncButton = 0x1012,
+        trackFXDecButton = 0x1013,
+
         // Track-specific commands (for 5 tracks)
         // Track 1
         track1Edit = 0x2000,
