@@ -142,7 +142,7 @@ public:
     void handleTrackFXDecAction(bool isKeyDown);
     // Helper method to adjust parameter value based on current effect and parameter
     void adjustEffectParameterValue(bool isInputFX, bool increment);
-    
+
     void handleValueIncAction(bool isKeyDown);
     void handleValueDecAction(bool isKeyDown);
     // Helper method to adjust menu effect parameter values (used by + and # keys)
@@ -319,6 +319,9 @@ private:
     
     // Method to handle the reset parameters to master
     void resetTrackParamsToMaster(int trackIndex);
+
+    // Helper method to update knob position when a main parameter changes
+    void updateMainParameterKnob(const juce::String& effectName, bool isInputFX, float normalizedValue);
     
     // Maps to track which effects are in selection mode (dark green) and edit mode (lime green)
     std::map<juce::String, bool> trackEffectSelectionMode;

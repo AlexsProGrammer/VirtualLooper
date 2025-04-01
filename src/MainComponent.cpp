@@ -1841,6 +1841,11 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                                 // Update parameter value in real-time
                                 menu.adjustEffectParam(newNormalizedValue);
                             }
+
+                            // After applying changes to the effect param through the AudioEngine and MenuStateManager
+                            // Check if we need to update the corresponding FX knob (if this is a main parameter)
+                            bool isInputFx = (menu.currentMode == MM::InputFxParamValue);
+                            updateMainParameterKnob(effectName, isInputFx, newNormalizedValue);
                         }
                         
                         // Reset the tracking value after a step to avoid multiple steps
@@ -1887,6 +1892,10 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                         // Update parameter value in real-time
                         menu.adjustEffectParam(newNormalizedVal);
                     }
+                    
+                    // After applying the parameter change
+                    bool isInputFx = (menu.currentMode == MM::InputFxParamValue);
+                    updateMainParameterKnob(effectName, isInputFx, newNormalizedVal);
                     
                     prevValueKnob = currentValue;
                 }
@@ -3200,10 +3209,9 @@ void MainComponent::adjustMenuEffectParameterValue(bool isInputFX, bool incremen
                 
                 if (!effectName.isEmpty() && menu.effectHasMainParameter(effectName, isCurrentInputFx)) {
                     float mainValue = menu.getEffectMainParamValue(effectName, isCurrentInputFx);
-                    if (isCurrentInputFx)
-                        inputFxKnob.setValue(mainValue, juce::dontSendNotification);
-                    else
-                        trackFxKnob.setValue(mainValue, juce::dontSendNotification);
+                    
+                    // Update knob position for the main parameter
+                    updateMainParameterKnob(effectName, isCurrentInputFx, mainValue);
                 }
             }
             else // MM::InputFxEdit or MM::TrackFxEdit
@@ -3214,7 +3222,20 @@ void MainComponent::adjustMenuEffectParameterValue(bool isInputFX, bool incremen
                 
                 // Optional: If the parameter changed, we might want to update some UI
                 if (oldParamIndex != menu.currentParamIndex) {
-                    // Update parameter UI here if needed
+                    // Parameter changed - update value knob to show current value
+                    auto effectName = menu.getCurrentEffectName();
+                    bool isCurrentInputFx = (menu.currentMode == MM::InputFxEdit);
+                    
+                    if (!effectName.isEmpty()) {
+                        float currentValue = menu.getEffectParams(effectName, isCurrentInputFx)
+                                            .params[menu.currentParamIndex];
+                        
+                        // Update value knob to show current parameter value
+                        valueKnob.setValue(currentValue, juce::dontSendNotification);
+                        
+                        // Check if this is a main parameter and update the appropriate FX knob
+                        updateMainParameterKnob(effectName, isCurrentInputFx, currentValue);
+                    }
                 }
             }
             break;
@@ -3235,7 +3256,6 @@ void MainComponent::adjustMenuEffectParameterValue(bool isInputFX, bool incremen
             bool isCurrentInputFx = (menu.currentMode == MM::InputFxParamValue);
             
             // Get current parameter value
-            // auto& params = isCurrentInputFx ? menu.inputEffectParams[effectName] : menu.trackEffectParams[effectName];
             auto& params = menu.getEffectParamsMutable(effectName, isCurrentInputFx);
             float currentValue = params.params[menu.currentParamIndex];
             float newValue = currentValue;
@@ -3267,12 +3287,12 @@ void MainComponent::adjustMenuEffectParameterValue(bool isInputFX, bool incremen
             }
             else if (paramInfo.type == MenuStateManager::ParamType::Boolean)
             {
-                // For boolean parameters, just toggle regardless of increment/decrement
+                // For boolean, just toggle between 0 and 1
                 newValue = (currentValue >= 0.5f) ? 0.0f : 1.0f;
                 
                 juce::Logger::writeToLog("Keyboard: Boolean parameter toggled: " + effectName + 
-                                  ", Param: " + juce::String(menu.currentParamIndex) + 
-                                  ", New Value: " + juce::String(newValue));
+                                  ", Parameter: " + juce::String(menu.currentParamIndex) + 
+                                  ", New value: " + juce::String(newValue));
             }
             else
             {
@@ -3319,6 +3339,10 @@ void MainComponent::adjustMenuEffectParameterValue(bool isInputFX, bool incremen
             
             // Also update the value knob to reflect the new parameter value
             valueKnob.setValue(newValue, juce::dontSendNotification);
+            
+            // Update the corresponding FX knob if this is a main parameter
+            updateMainParameterKnob(effectName, isCurrentInputFx, newValue);
+            
             break;
         }
         
@@ -3329,4 +3353,71 @@ void MainComponent::adjustMenuEffectParameterValue(bool isInputFX, bool incremen
     
     // Always update the display after any changes
     displayBox.setText(getDisplayText());
+}
+
+
+// Helper method to update knob position when a main parameter changes
+void MainComponent::updateMainParameterKnob(const juce::String& effectName, bool isInputFX, float normalizedValue)
+{
+    // Check if the parameter we're adjusting is the main parameter for this effect
+    auto& menu = menuState;
+    int mainParamIndex = menu.getMainParameterIndex(effectName, isInputFX);
+    int currentParamIndex = -1;
+    
+    // If we're in parameter value edit mode, get the current param index
+    if (menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue || 
+        menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
+        currentParamIndex = menu.currentParamIndex;
+    } else if (menu.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+               menu.currentMode == MenuStateManager::MenuMode::TrackFxEdit) {
+        currentParamIndex = menu.currentParamIndex;
+    }
+    
+    // If we're adjusting the main parameter, update the appropriate FX knob
+    if (mainParamIndex >= 0 && (mainParamIndex == currentParamIndex || 
+        menu.currentMode == MenuStateManager::MenuMode::InputFxList || 
+        menu.currentMode == MenuStateManager::MenuMode::TrackFxList)) {
+        
+        // Get parameter info for proper handling of enums
+        auto effectInfo = menu.getEffectInfo(effectName);
+        if (mainParamIndex < effectInfo.parameters.size()) {
+            auto paramInfo = effectInfo.parameters[mainParamIndex];
+            
+            // Choose the correct knob based on which effect type we're editing
+            juce::Slider& knobToUpdate = isInputFX ? inputFxKnob : trackFxKnob;
+            
+            // For enum parameters, we need to convert between index and normalized value
+            if (paramInfo.type == MenuStateManager::ParamType::Enum) {
+                int numOptions = paramInfo.enumValues.size();
+                if (numOptions > 1) {
+                    // For enums with multiple values, we need to scale the index to 0-1 range
+                    // The normalized value for enums is actually the direct index
+                    int enumIndex = static_cast<int>(normalizedValue);
+                    // Make sure index is valid
+                    enumIndex = juce::jlimit(0, numOptions - 1, enumIndex);
+                    // Scale to 0-1 range for the knob
+                    float scaledValue = static_cast<float>(enumIndex) / (numOptions - 1);
+                    
+                    juce::Logger::writeToLog(juce::String("Updating ") + (isInputFX ? "input" : "track") + 
+                        juce::String(" FX knob for enum parameter: index=") + juce::String(enumIndex) + 
+                        juce::String(" scaledValue=") + juce::String(scaledValue));
+                    
+                    knobToUpdate.setValue(scaledValue, juce::dontSendNotification);
+                } else {
+                    // For enums with single value, just use 0
+                    knobToUpdate.setValue(0.0f, juce::dontSendNotification);
+                }
+            }
+            // For boolean parameters, simply use 0 or 1
+            else if (paramInfo.type == MenuStateManager::ParamType::Boolean) {
+                // Boolean values are stored as 0.0 or 1.0
+                knobToUpdate.setValue(normalizedValue >= 0.5f ? 1.0f : 0.0f, juce::dontSendNotification);
+            }
+            // For numeric parameters (Float, Int), use value directly
+            else {
+                // Direct mapping for float/int parameters
+                knobToUpdate.setValue(normalizedValue, juce::dontSendNotification);
+            }
+        }
+    }
 }
