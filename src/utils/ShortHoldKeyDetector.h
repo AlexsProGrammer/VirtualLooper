@@ -124,7 +124,7 @@ public:
     void checkHoldStatus()
     {
         const double currentTime = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-        bool anyKeysActive = false;
+        // bool anyKeysActive = false;
         
         // Keep a list of keys to remove after iteration
         juce::Array<int> keysToRemove;
@@ -132,8 +132,8 @@ public:
         for (auto i = activeKeys.begin(); i != activeKeys.end(); ++i)
         {
             const int keyCode = i.getKey();
-            KeyState& state = i.getValue();
-            
+            KeyState& state = activeKeys.getReference(keyCode);
+        
             if (!state.holdEventFired)
             {
                 auto pressDuration = (currentTime - state.pressStartTime);
