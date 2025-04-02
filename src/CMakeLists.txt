@@ -3,15 +3,15 @@
 
 # Add GUI application (instead of plugin)
 juce_add_gui_app(JUCELoopStation
-    PRODUCT_NAME "JUCE Loop Station"
-    COMPANY_NAME "Your Company Name"
-    COMPANY_COPYRIGHT "Copyright © 2025 Your Company Name"
-    COMPANY_WEBSITE "https://yourwebsite.com"
-    COMPANY_EMAIL "info@yourwebsite.com"
-    VERSION "1.0.0"
+    PRODUCT_NAME "VirtualLooper"
+    COMPANY_NAME "Pro-Grammer"
+    COMPANY_COPYRIGHT "Copyright © 2025 Pro-Grammer"
+    COMPANY_WEBSITE "https://pro-grammer.de"
+    COMPANY_EMAIL "info@pro-grammer.de"
+    VERSION "0.5.0"
     ICON_BIG "${CMAKE_SOURCE_DIR}/assets/logo.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "JUCE Loop Station requires microphone access for audio recording."
+    MICROPHONE_PERMISSION_TEXT "VirtualLooper requires microphone access for audio recording."
 )
 
 # Set C++ standard
