@@ -5,6 +5,7 @@ LANGUAGES C CXX
 VERSION 1.0.0
 )
 
+### Start RELEASE
 # Set Release as default build type if not specified
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -22,6 +23,7 @@ if(MSVC)
     # Use static runtime libraries for Release builds
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
+### End RELEASE
 
 # for clang-tidy(this enables finding system header files)
 if(CMAKE_EXPORT_COMPILE_COMMANDS)

@@ -59,6 +59,14 @@ void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands)
     commands.add(menuValueIncButton);
     commands.add(menuValueDecButton);
 
+    // Add Volume control commands
+    commands.add(inputVolumeIncButton);
+    commands.add(inputVolumeDecButton);
+    commands.add(routeVolumeIncButton);
+    commands.add(routeVolumeDecButton);
+    commands.add(outputVolumeIncButton);
+    commands.add(outputVolumeDecButton);
+
     // Add track-specific commands
     commands.add(track1Edit);
     commands.add(track1Loop);
@@ -105,6 +113,14 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID)
         case trackFXDecButton: return "Decrease Track FX Parameter";
         case menuValueIncButton: return "Increase Menu Value";
         case menuValueDecButton: return "Decrease Menu Value";
+
+        // Add Volume control command names
+        case inputVolumeIncButton: return "Increase Input Volume";
+        case inputVolumeDecButton: return "Decrease Input Volume";
+        case routeVolumeIncButton: return "Increase Input Route Volume";
+        case routeVolumeDecButton: return "Decrease Input Route Volume";
+        case outputVolumeIncButton: return "Increase Output Volume";
+        case outputVolumeDecButton: return "Decrease Output Volume";
 
         case track1Edit:    return "Track 1 Edit";
         case track1Loop:    return "Track 1 Play";
@@ -162,12 +178,12 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
         case menuValueIncButton: return juce::KeyPress('+');
         case menuValueDecButton: return juce::KeyPress('#');
 
-        // case inputVolumeIncButton: return juce::KeyPress(juce::KeyPress::F5Key, ModifierKeys::shiftModifier, 0);
-        // case inputVolumeDecButton: return juce::KeyPress(juce::KeyPress::F4Key, ModifierKeys::shiftModifier, 0);
-        // case routeVolumeIncButton: return juce::KeyPress(juce::KeyPress::F5Key);
-        // case routeVolumeDecButton: return juce::KeyPress(juce::KeyPress::F4Key);
-        // case outputVolumeIncButton: return juce::KeyPress(juce::KeyPress::F8Key);
-        // case outputVolumeDecButton: return juce::KeyPress(juce::KeyPress::F7Key);
+        case inputVolumeIncButton: return juce::KeyPress(juce::KeyPress::F5Key, ModifierKeys::shiftModifier, 0);
+        case inputVolumeDecButton: return juce::KeyPress(juce::KeyPress::F4Key, ModifierKeys::shiftModifier, 0);
+        case routeVolumeIncButton: return juce::KeyPress(juce::KeyPress::F5Key);
+        case routeVolumeDecButton: return juce::KeyPress(juce::KeyPress::F4Key);
+        case outputVolumeIncButton: return juce::KeyPress(juce::KeyPress::F8Key);
+        case outputVolumeDecButton: return juce::KeyPress(juce::KeyPress::F7Key);
 
         
         // Track edit defaults (q, e, t, u, o)
@@ -284,6 +300,43 @@ void KeybindingManager::getCommandInfo(juce::CommandID commandID, juce::Applicat
                                     getDefaultKeyPress((CommandIDs)commandID).getModifiers());
             break;
 
+        // Volume Control commands
+        case inputVolumeIncButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Increase input volume", "Volume Control", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case inputVolumeDecButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Decrease input volume", "Volume Control", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case routeVolumeIncButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Increase input route volume", "Volume Control", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case routeVolumeDecButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Decrease input route volume", "Volume Control", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case outputVolumeIncButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Increase output volume", "Volume Control", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+            
+        case outputVolumeDecButton:
+            result.setInfo(getCommandName((CommandIDs)commandID), "Decrease output volume", "Volume Control", 0);
+            result.addDefaultKeypress(getDefaultKeyPress((CommandIDs)commandID).getKeyCode(), 
+                                    getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+            break;
+        
         // Track commands
         case track1Edit:
         case track2Edit:
@@ -407,6 +460,37 @@ bool KeybindingManager::perform(const juce::ApplicationCommandTarget::Invocation
         case menuValueDecButton:
             // Handle menu value decrement
             mainComponent.handleValueDecAction(info.isKeyDown);
+            return true;
+
+        // Volume control commands
+        case inputVolumeIncButton:
+            // Handle input volume increment
+            mainComponent.handleInputVolumeIncAction(info.isKeyDown);
+            return true;
+            
+        case inputVolumeDecButton:
+            // Handle input volume decrement
+            mainComponent.handleInputVolumeDecAction(info.isKeyDown);
+            return true;
+            
+        case routeVolumeIncButton:
+            // Handle input route volume increment
+            mainComponent.handleRouteVolumeIncAction(info.isKeyDown);
+            return true;
+            
+        case routeVolumeDecButton:
+            // Handle input route volume decrement
+            mainComponent.handleRouteVolumeDecAction(info.isKeyDown);
+            return true;
+            
+        case outputVolumeIncButton:
+            // Handle output volume increment
+            mainComponent.handleOutputVolumeIncAction(info.isKeyDown);
+            return true;
+            
+        case outputVolumeDecButton:
+            // Handle output volume decrement
+            mainComponent.handleOutputVolumeDecAction(info.isKeyDown);
             return true;
 
         // Track edit commands
@@ -546,6 +630,14 @@ void KeybindingManager::resetToDefaults()
     commandManager.getKeyMappings()->addKeyPress(trackFXDecButton, getDefaultKeyPress(trackFXDecButton));
     commandManager.getKeyMappings()->addKeyPress(menuValueIncButton, getDefaultKeyPress(menuValueIncButton));
     commandManager.getKeyMappings()->addKeyPress(menuValueDecButton, getDefaultKeyPress(menuValueDecButton));
+    
+    // Set up default key mappings for Volume control commands
+    commandManager.getKeyMappings()->addKeyPress(inputVolumeIncButton, getDefaultKeyPress(inputVolumeIncButton));
+    commandManager.getKeyMappings()->addKeyPress(inputVolumeDecButton, getDefaultKeyPress(inputVolumeDecButton));
+    commandManager.getKeyMappings()->addKeyPress(routeVolumeIncButton, getDefaultKeyPress(routeVolumeIncButton));
+    commandManager.getKeyMappings()->addKeyPress(routeVolumeDecButton, getDefaultKeyPress(routeVolumeDecButton));
+    commandManager.getKeyMappings()->addKeyPress(outputVolumeIncButton, getDefaultKeyPress(outputVolumeIncButton));
+    commandManager.getKeyMappings()->addKeyPress(outputVolumeDecButton, getDefaultKeyPress(outputVolumeDecButton));
     
     
     // Set up default key mappings for track commands

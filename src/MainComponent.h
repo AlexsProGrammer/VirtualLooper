@@ -142,6 +142,14 @@ public:
     void handleTrackFXDecAction(bool isKeyDown);
     // Helper method to adjust parameter value based on current effect and parameter
     void adjustEffectParameterValue(bool isInputFX, bool increment);
+    
+    // Add methods to handle volume adjustments with keyboard
+    void handleInputVolumeIncAction(bool isKeyDown);
+    void handleInputVolumeDecAction(bool isKeyDown);
+    void handleRouteVolumeIncAction(bool isKeyDown);
+    void handleRouteVolumeDecAction(bool isKeyDown);
+    void handleOutputVolumeIncAction(bool isKeyDown);
+    void handleOutputVolumeDecAction(bool isKeyDown);
 
     void handleValueIncAction(bool isKeyDown);
     void handleValueDecAction(bool isKeyDown);

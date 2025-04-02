@@ -29,6 +29,7 @@ target_compile_definitions(JUCELoopStation
     JUCE_WASAPI=1
     JUCE_ASIO=1
 
+    ### RELEASE
     # Add release-specific definitions
     $<$<CONFIG:Release>:NDEBUG=1>
     $<$<CONFIG:Release>:JUCE_CHECK_MEMORY_LEAKS=0>
@@ -130,6 +131,7 @@ target_sources(JUCELoopStation PRIVATE ${CMAKE_SOURCE_DIR}/assets/effects.json)
 # Set output directory
 set_target_properties(JUCELoopStation PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    ### RELEASE
     # Enable release optimizations
     $<$<CONFIG:Release>:INTERPROCEDURAL_OPTIMIZATION ON>
     $<$<CONFIG:Release>:POSITION_INDEPENDENT_CODE ON>

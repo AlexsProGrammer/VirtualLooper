@@ -41,6 +41,14 @@ public:
         trackFXDecButton = 0x1013,
         menuValueIncButton = 0x1014,
         menuValueDecButton = 0x1015,
+        
+        // Volume Control commands
+        inputVolumeIncButton = 0x1020,
+        inputVolumeDecButton = 0x1021,
+        routeVolumeIncButton = 0x1022,
+        routeVolumeDecButton = 0x1023,
+        outputVolumeIncButton = 0x1024,
+        outputVolumeDecButton = 0x1025,
 
         // Track-specific commands (for 5 tracks)
         // Track 1

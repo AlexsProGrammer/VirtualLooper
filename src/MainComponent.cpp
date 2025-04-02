@@ -3456,3 +3456,106 @@ void MainComponent::updateMainParameterKnob(const juce::String& effectName, bool
         }
     }
 }
+
+// Add these handler implementations for volume controls
+void MainComponent::handleInputVolumeIncAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        // Get current value
+        float currentValue = static_cast<float>(inputVolumeKnob.getValue());
+        
+        // Calculate new value with increment of 0.05 (5%)
+        float newValue = juce::jlimit(0.0f, 1.0f, currentValue + 0.05f);
+        
+        // Update knob
+        inputVolumeKnob.setValue(newValue, juce::sendNotificationAsync);
+        
+        // This will trigger sliderValueChanged which will update audioEngine
+        DBG("Input volume increased to: " + juce::String(newValue));
+    }
+}
+
+void MainComponent::handleInputVolumeDecAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        // Get current value
+        float currentValue = static_cast<float>(inputVolumeKnob.getValue());
+        
+        // Calculate new value with decrement of 0.05 (5%)
+        float newValue = juce::jlimit(0.0f, 1.0f, currentValue - 0.05f);
+        
+        // Update knob
+        inputVolumeKnob.setValue(newValue, juce::sendNotificationAsync);
+        
+        // This will trigger sliderValueChanged which will update audioEngine
+        DBG("Input volume decreased to: " + juce::String(newValue));
+    }
+}
+
+void MainComponent::handleRouteVolumeIncAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        // Get current value
+        float currentValue = static_cast<float>(inputRouteKnob.getValue());
+        
+        // Calculate new value with increment of 0.05 (5%)
+        float newValue = juce::jlimit(0.0f, 1.0f, currentValue + 0.05f);
+        
+        // Update knob
+        inputRouteKnob.setValue(newValue, juce::sendNotificationAsync);
+        
+        // This will trigger sliderValueChanged which will update audioEngine
+        DBG("Input route volume increased to: " + juce::String(newValue));
+    }
+}
+
+void MainComponent::handleRouteVolumeDecAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        // Get current value
+        float currentValue = static_cast<float>(inputRouteKnob.getValue());
+        
+        // Calculate new value with decrement of 0.05 (5%)
+        float newValue = juce::jlimit(0.0f, 1.0f, currentValue - 0.05f);
+        
+        // Update knob
+        inputRouteKnob.setValue(newValue, juce::sendNotificationAsync);
+        
+        // This will trigger sliderValueChanged which will update audioEngine
+        DBG("Input route volume decreased to: " + juce::String(newValue));
+    }
+}
+
+void MainComponent::handleOutputVolumeIncAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        // Get current value
+        float currentValue = static_cast<float>(outputLevelKnob.getValue());
+        
+        // Calculate new value with increment of 0.05 (5%)
+        float newValue = juce::jlimit(0.0f, 1.0f, currentValue + 0.05f);
+        
+        // Update knob
+        outputLevelKnob.setValue(newValue, juce::sendNotificationAsync);
+        
+        // This will trigger sliderValueChanged which will update audioEngine
+        DBG("Output volume increased to: " + juce::String(newValue));
+    }
+}
+
+void MainComponent::handleOutputVolumeDecAction(bool isKeyDown)
+{
+    if (isKeyDown) {
+        // Get current value
+        float currentValue = static_cast<float>(outputLevelKnob.getValue());
+        
+        // Calculate new value with decrement of 0.05 (5%)
+        float newValue = juce::jlimit(0.0f, 1.0f, currentValue - 0.05f);
+        
+        // Update knob
+        outputLevelKnob.setValue(newValue, juce::sendNotificationAsync);
+        
+        // This will trigger sliderValueChanged which will update audioEngine
+        DBG("Output volume decreased to: " + juce::String(newValue));
+    }
+}
