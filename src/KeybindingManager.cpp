@@ -157,11 +157,18 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
 
         case menuButton:    return juce::KeyPress(252); // ü = #fc
         case loopMenuButton: return juce::KeyPress(238); // ä = #e4
-        // case loopMenuButton: return juce::KeyPress('p'); // ASCII/Unicode value for 'ä'
         case enterMenuButton: return juce::KeyPress(juce::KeyPress::returnKey);
         case exitMenuButton: return juce::KeyPress(juce::KeyPress::backspaceKey);
         case menuValueIncButton: return juce::KeyPress('+');
         case menuValueDecButton: return juce::KeyPress('#');
+
+        // case inputVolumeIncButton: return juce::KeyPress(juce::KeyPress::F5Key, ModifierKeys::shiftModifier, 0);
+        // case inputVolumeDecButton: return juce::KeyPress(juce::KeyPress::F4Key, ModifierKeys::shiftModifier, 0);
+        // case routeVolumeIncButton: return juce::KeyPress(juce::KeyPress::F5Key);
+        // case routeVolumeDecButton: return juce::KeyPress(juce::KeyPress::F4Key);
+        // case outputVolumeIncButton: return juce::KeyPress(juce::KeyPress::F8Key);
+        // case outputVolumeDecButton: return juce::KeyPress(juce::KeyPress::F7Key);
+
         
         // Track edit defaults (q, e, t, u, o)
         case track1Edit:    return juce::KeyPress('q');
