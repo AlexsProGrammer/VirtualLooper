@@ -301,10 +301,26 @@ void MainComponent::setupUIComponents()
     displayBox.setJustification (juce::Justification::centred);
     addAndMakeVisible (displayBox);
 
+    // New input route knob setup
+    inputRouteKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
+    inputRouteKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    inputRouteKnob.setRange(0.0, 1.0, 0.01);
+    inputRouteKnob.setValue(0.75f); // Default value matching AudioEngine initialization
+    // Initialize the input route volume knob with the current value from AudioEngine
+    inputRouteKnob.setValue(audioEngine.getInputRouteVolume(), juce::dontSendNotification);
+    inputRouteKnob.addListener(this);  // Make sure this line is included
+    addAndMakeVisible(inputRouteKnob);
+    
+    inputRouteLabel.setText("INPUT\nROUTE", juce::dontSendNotification);
+    inputRouteLabel.setJustificationType(juce::Justification::centred);
+    inputRouteLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
+    addAndMakeVisible(inputRouteLabel);
+
     menuButtonLeft1.setButtonText ("MENU");
     addAndMakeVisible (menuButtonLeft1);
     menuButtonLeft2.setButtonText ("LOOP");
     addAndMakeVisible (menuButtonLeft2);
+    
 
     enterButton.setButtonText ("ENTER");
     addAndMakeVisible (enterButton);
@@ -677,6 +693,15 @@ void MainComponent::resized()
                              displayBox.getY() + button_spacing + 4, buttonSizeSmall, buttonSizeSmall / 2);
     menuButtonLeft2.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
                              menuButtonLeft1.getBottom() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
+
+    // Position input route knob to the left of the menu buttons
+    inputRouteKnob.setBounds(menuButtonLeft1.getX() - knobSizeSmall - margin + 5, 
+                        displayBox.getY() + button_spacing - 10, knobSizeSmall, displayHeight);
+    
+    // Position the label beneath the knob
+    inputRouteLabel.setBounds(inputRouteKnob.getX(), 
+                         inputRouteKnob.getBottom() - 10, 
+                         inputRouteKnob.getWidth(), 20);
 
     enterButton.setBounds(displayBox.getRight() + margin, 
                          displayBox.getY() + button_spacing + 4, buttonSizeSmall, buttonSizeSmall / 2);
@@ -1457,6 +1482,8 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
     // Input/output volume handling
     if (slider == &inputVolumeKnob) { audioEngine.setInputGain((float)slider->getValue()); }
     if (slider == &outputLevelKnob) { audioEngine.setMainVolume((float)slider->getValue()); }
+    // Input route volume handling
+    if (slider == &inputRouteKnob) { audioEngine.setInputRouteVolume((float)slider->getValue()); }
     
     // Common enum handling function for both knobs
     auto handleEnumParameter = [this](juce::Slider* slider, bool isInputFx) {

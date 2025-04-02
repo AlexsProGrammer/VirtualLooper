@@ -202,6 +202,8 @@ private:
     juce::TextEditor displayBox;
     juce::TextButton menuButtonLeft1;
     juce::TextButton menuButtonLeft2;
+    juce::Slider inputRouteKnob;
+    juce::Label inputRouteLabel;
     juce::TextButton enterButton;
     juce::TextButton exitButton;
     juce::Slider valueKnob;

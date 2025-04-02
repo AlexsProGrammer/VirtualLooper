@@ -113,6 +113,10 @@ public:
     void setInputGain(float gain);
     float getInputGain() const;
     
+    // Direct input routing control
+    void setInputRouteVolume(float volume);
+    float getInputRouteVolume() const;
+    
     //==============================================================================
     
     // New methods for named effect control
@@ -215,6 +219,9 @@ private:
     // Output state
     float currentOutputLevel;
     float outputLevelSmoothing;
+    
+    // Input direct routing volume
+    float inputRouteVolume;
     
     // APVTS for effects parameters
     juce::AudioProcessorValueTreeState effectsAPVTS;

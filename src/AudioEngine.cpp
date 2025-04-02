@@ -32,6 +32,7 @@ AudioEngine::AudioEngine()
       currentOutputLevel(0.0f),
       outputLevelSmoothing(0.0f),
       directMonitoringEnabled(true), // Initialize direct monitoring flag
+      inputRouteVolume(0.75f), // Initialize input route volume
       // Create an APVTS undo manager if needed, otherwise just pass nullptr
       effectsAPVTS(*this, nullptr, "EffectsParameters", createParameterLayout())
 {
@@ -997,8 +998,8 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
             directInputBuffer.copyFrom(ch, 0, inputBuffer, ch, 0, inputBuffer.getNumSamples());
         }
         
-        // Apply the main volume to the direct monitoring signal
-        directInputBuffer.applyGain(mainVolume);
+        // Apply the input route volume and then the main volume to the direct monitoring signal
+        directInputBuffer.applyGain(inputRouteVolume * mainVolume);
         
         // Add this to our output buffer
         for (int ch = 0; ch < juce::jmin(outputBuffer.getNumChannels(), directInputBuffer.getNumChannels()); ++ch)
@@ -1007,7 +1008,8 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
         }
         
         if (enableDebugLogging && shouldLogDebug)
-            juce::Logger::writeToLog("Direct monitoring active - input level: " + juce::String(postEffectLevel));
+            juce::Logger::writeToLog("Direct monitoring active - input level: " + juce::String(postEffectLevel) + 
+                                 ", route volume: " + juce::String(inputRouteVolume));
     }
     
     // IMPORTANT: Process each track exactly ONCE per audio callback
@@ -1998,4 +2000,17 @@ void AudioEngine::provideTrackBuffersToEffects()
             trackEffects[i]->setTrackAudioBuffers(trackBuffers);
         }
     }
+}
+
+
+// Add setter/getter implementations for the input route volume
+void AudioEngine::setInputRouteVolume(float volume)
+{
+    // Constrain the volume value between 0.0 and 1.0
+    inputRouteVolume = juce::jlimit(0.0f, 1.0f, volume);
+}
+
+float AudioEngine::getInputRouteVolume() const
+{
+    return inputRouteVolume;
 }
