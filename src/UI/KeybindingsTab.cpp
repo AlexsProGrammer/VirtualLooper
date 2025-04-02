@@ -1,7 +1,7 @@
 #include "KeybindingsTab.h"
 
-KeybindingsTab::KeybindingsTab(KeybindingManager& manager)
-    : keybindingManager(manager)
+KeybindingsTab::KeybindingsTab(KeybindingManager& manager, SettingsManager& settings)
+    : keybindingManager(manager), settingsManager(settings)
 {
     // Use the correct KeyMappingEditorComponent constructor for JUCE 8.0
     // It now takes a KeyPressMappingSet pointer (not reference) and a boolean
@@ -14,15 +14,23 @@ KeybindingsTab::KeybindingsTab(KeybindingManager& manager)
     juce::Font font;
     holdTimeLabel.setFont(font.withHeight(16.0f));
     holdTimeLabel.setText("Hold Time (seconds):", juce::dontSendNotification);
-    addAndMakeVisible(holdTimeLabel);
+    // addAndMakeVisible(holdTimeLabel); // TODO: reactivate need fix
     
-    holdTimeSlider.setRange(0.1, 2.0, 0.1);
-    holdTimeSlider.setValue(keybindingManager.getHoldTimeSeconds());
+    // Updated range from 0.5 to 3.0 seconds as requested
+    holdTimeSlider.setRange(0.5, 3.0, 0.1);
+    
+    // Use the value from SettingsManager
+    float holdTime = settingsManager.getButtonHoldDuration();
+    
+    // Ensure KeybindingManager is synced with SettingsManager
+    keybindingManager.setHoldTimeSeconds(holdTime);
+    
+    holdTimeSlider.setValue(holdTime, juce::dontSendNotification);
     holdTimeSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 20);
-    holdTimeSlider.onValueChange = [this] {
-        keybindingManager.setHoldTimeSeconds(holdTimeSlider.getValue());
-    };
-    addAndMakeVisible(holdTimeSlider);
+    
+    // Use Slider::Listener instead of lambda for more reliable value change detection
+    holdTimeSlider.addListener(this);
+    // addAndMakeVisible(holdTimeSlider); // TODO: reactivate need fix - proper set settingsmanger holdbuttontime properly, currently wont set
 
     // Add reset button
     resetButton.setButtonText("Reset to Default");
@@ -36,6 +44,8 @@ KeybindingsTab::KeybindingsTab(KeybindingManager& manager)
 
 KeybindingsTab::~KeybindingsTab()
 {
+    // Make sure to remove the listener when destroyed
+    holdTimeSlider.removeListener(this);
 }
 
 void KeybindingsTab::paint(juce::Graphics& g)
@@ -84,4 +94,24 @@ void KeybindingsTab::showResetConfirmation()
             }
         })
     );
+}
+
+// Implement the slider value changed callback
+void KeybindingsTab::sliderValueChanged(juce::Slider* slider)
+{
+    if (slider == &holdTimeSlider)
+    {
+        float newHoldTime = static_cast<float>(holdTimeSlider.getValue());
+        
+        // Update both managers when value changes
+        // settingsManager.setButtonHoldDuration(newHoldTime);
+        settingsManager.setButtonHoldDuration((float)holdTimeSlider.getValue());
+        keybindingManager.setHoldTimeSeconds(newHoldTime);
+        
+        // Explicitly save settings to ensure changes persist
+        settingsManager.saveSettings();
+        
+        // Debug output can be helpful to verify the change
+        DBG("KeybindingsTab: Hold time changed to " + juce::String(newHoldTime) + " seconds");
+    }
 }

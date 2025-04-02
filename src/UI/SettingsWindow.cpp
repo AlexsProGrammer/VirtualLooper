@@ -84,7 +84,7 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     tabs->addTab("Defaults", juce::Colours::darkgrey, defaultsTab, true);
     
     // Create and add the keybindings tab
-    keybindingsTab = std::make_unique<KeybindingsTab>(keyManager);
+    keybindingsTab = std::make_unique<KeybindingsTab>(keyManager, settingsManager);
     tabs->addTab("Keybindings", juce::Colours::darkgrey, keybindingsTab.get(), true);
     
     // Initialize the device manager

@@ -92,7 +92,7 @@ public:
 
     // Hold time settings
     double getHoldTimeSeconds() const { return holdTimeSeconds; }
-    void setHoldTimeSeconds(double newTime) { holdTimeSeconds = juce::jlimit(0.1, 5.0, newTime); }
+    void setHoldTimeSeconds(double newTime) { holdTimeSeconds = juce::jlimit(0.5, 3.0, newTime); }
 
     // Save and load key mappings
     void saveKeyMappings();
