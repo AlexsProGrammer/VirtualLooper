@@ -17,7 +17,7 @@ MainComponent::MainComponent()
       metronomeActive(settingsManager.getDefaultMetronomeEnabled()),
       metronomeVolume(settingsManager.getDefaultMetronomeVolume())
 {
-    setSize (900, 700); // Adjust size as needed
+    setSize (1000, 700); // Adjust size as needed
 
     // Log initialization info
     juce::Logger::writeToLog("============================================");
@@ -105,6 +105,7 @@ MainComponent::MainComponent()
     trackFxKnob.addListener(this);
     valueKnob.addListener(this);
     inputVolumeKnob.addListener(this);
+    inputRouteKnob.addListener(this);
     outputLevelKnob.addListener(this);
 
     // Add mouse listeners for buttons
@@ -285,7 +286,8 @@ void MainComponent::setupUIComponents()
     inputVolumeKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     inputVolumeKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     inputVolumeKnob.setRange(0.0, 1.0, 0.01);
-    inputVolumeKnob.setValue(0.8f);
+    inputVolumeKnob.setValue(settingsManager.getDefaultInputGain(), juce::dontSendNotification);
+    audioEngine.setInputGain(settingsManager.getDefaultInputGain());
     addAndMakeVisible (inputVolumeKnob);
     inputVolumeLabel.setText (" INPUT\nVOLUME", juce::dontSendNotification);
     inputVolumeLabel.setJustificationType (juce::Justification::centred);
@@ -305,10 +307,9 @@ void MainComponent::setupUIComponents()
     inputRouteKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
     inputRouteKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     inputRouteKnob.setRange(0.0, 1.0, 0.01);
-    inputRouteKnob.setValue(0.75f); // Default value matching AudioEngine initialization
-    // Initialize the input route volume knob with the current value from AudioEngine
-    inputRouteKnob.setValue(audioEngine.getInputRouteVolume(), juce::dontSendNotification);
-    inputRouteKnob.addListener(this);  // Make sure this line is included
+    DBG("TTest: MC Setting input route volume: " + juce::String(settingsManager.getDefaultInputRouteVolume()));
+    inputRouteKnob.setValue(settingsManager.getDefaultInputRouteVolume(), juce::dontSendNotification);
+    audioEngine.setInputRouteVolume(settingsManager.getDefaultInputRouteVolume());
     addAndMakeVisible(inputRouteKnob);
     
     inputRouteLabel.setText("INPUT\nROUTE", juce::dontSendNotification);
@@ -338,7 +339,8 @@ void MainComponent::setupUIComponents()
     outputLevelKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     outputLevelKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     outputLevelKnob.setRange(0.0, 1.0, 0.01);
-    outputLevelKnob.setValue(0.8f);
+    outputLevelKnob.setValue(settingsManager.getDefaultMainVolume(), juce::dontSendNotification);
+    audioEngine.setMainVolume(settingsManager.getDefaultMainVolume());
     addAndMakeVisible (outputLevelKnob);
     outputLevelLabel.setText (" OUTPUT\nVOLUME", juce::dontSendNotification);
     outputLevelLabel.setJustificationType (juce::Justification::centred);
@@ -2326,28 +2328,50 @@ void MainComponent::exportAudio(bool isMP3)
 
 void MainComponent::showSettingsWindow()
 {
-    // Open the SettingsWindow as a modal dialog
+    // Store current values for comparison
+    float prevInputGain = settingsManager.getDefaultInputGain();
+    float prevInputRouteVolume = settingsManager.getDefaultInputRouteVolume();
+    float prevMainVolume = settingsManager.getDefaultMainVolume();
+    
+    // Show the settings window
     SettingsWindow::showSettingsDialog(settingsManager, audioEngine, *keybindingManager);
     
-    // Register a callback to apply settings when the dialog closes
-    juce::Timer::callAfterDelay(100, [this]() {
-        // Only apply non-metronome settings to avoid toggling metronome state
-        // when closing the settings window
-        lookAndFeel.updateTheme();
-        
-        // Apply BPM from settings if it changed
-        if (currentBPM != settingsManager.getDefaultBPM()) {
-            currentBPM = settingsManager.getDefaultBPM();
-            // bpmSlider.setValue(static_cast<float>(currentBPM), juce::dontSendNotification); // Corrected type conversion // TODO: impl
-            audioEngine.setBPM(currentBPM);
+    // Create a timer that checks for window closure and then applies settings
+    class SettingsClosureTimer : public juce::Timer
+    {
+    public:
+        SettingsClosureTimer(MainComponent* owner) : mainComponent(owner) { startTimer(100); }
+        void timerCallback() override
+        {
+            // Check if the dialog is still active
+            bool stillExists = false;
+            
+            for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
+            {
+                auto* comp = juce::Desktop::getInstance().getComponent(i);
+                if (comp != nullptr && comp->getName() == "Settings")
+                {
+                    stillExists = true;
+                    break;
+                }
+            }
+            
+            if (!stillExists)
+            {
+                // Dialog closed, apply settings
+                mainComponent->applySettings();
+                DBG("MainComponent: Settings window closed, applying settings");
+                stopTimer();
+                delete this;
+            }
         }
         
-        // Update font size
-        // bpmLabel.setFont(juce::Font({}, static_cast<float>(settingsManager.getFontSize()), juce::Font::plain)); // Corrected constructor usage
-        
-        // Repaint to apply visual changes
-        repaint();
-    });
+    private:
+        MainComponent* mainComponent;
+    };
+    
+    // Create the timer - it will delete itself
+    new SettingsClosureTimer(this);
 }
 
 void MainComponent::applySettings()
@@ -2367,8 +2391,25 @@ void MainComponent::applySettings()
     metronomeButton.setToggleState(metronomeActive, juce::dontSendNotification);
     audioEngine.setMetronomeActive(metronomeActive);
     
+    // Update knobs with values from settings
+    inputVolumeKnob.setValue(settingsManager.getDefaultInputGain(), juce::dontSendNotification);
+    inputRouteKnob.setValue(settingsManager.getDefaultInputRouteVolume(), juce::dontSendNotification);
+    outputLevelKnob.setValue(settingsManager.getDefaultMainVolume(), juce::dontSendNotification);
+    
+    // Also update the actual audio engine values
+    audioEngine.setInputGain(settingsManager.getDefaultInputGain());
+    audioEngine.setInputRouteVolume(settingsManager.getDefaultInputRouteVolume());
+    audioEngine.setMainVolume(settingsManager.getDefaultMainVolume());
+    
+    // Log for debugging
+    DBG("TTest: MainComponent::applySettings - Updated knob values from settings");
+    DBG("  Input Volume: " + juce::String(settingsManager.getDefaultInputGain()));
+    DBG("  Input Route: " + juce::String(settingsManager.getDefaultInputRouteVolume()));
+    DBG("  Output Level: " + juce::String(settingsManager.getDefaultMainVolume()));
+    
     // Update font size
     // bpmLabel.setFont(juce::Font({}, static_cast<float>(settingsManager.getFontSize()), juce::Font::plain)); // Corrected constructor usage
+    // TODO: add track updates for settings and maybe fishual reload of comps, outsource all stuff in init to funcs
     
     // Repaint to apply visual changes
     repaint();
@@ -3505,7 +3546,7 @@ void MainComponent::handleRouteVolumeIncAction(bool isKeyDown)
         inputRouteKnob.setValue(newValue, juce::sendNotificationAsync);
         
         // This will trigger sliderValueChanged which will update audioEngine
-        DBG("Input route volume increased to: " + juce::String(newValue));
+        DBG("TTEST: wrong, Input route volume increased to: " + juce::String(newValue));
     }
 }
 
@@ -3522,7 +3563,7 @@ void MainComponent::handleRouteVolumeDecAction(bool isKeyDown)
         inputRouteKnob.setValue(newValue, juce::sendNotificationAsync);
         
         // This will trigger sliderValueChanged which will update audioEngine
-        DBG("Input route volume decreased to: " + juce::String(newValue));
+        DBG("TTEST: wrong, Input route volume decreased to: " + juce::String(newValue));
     }
 }
 

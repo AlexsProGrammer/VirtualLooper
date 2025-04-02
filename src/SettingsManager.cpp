@@ -67,6 +67,7 @@ void SettingsManager::createDefaultSettings()
     properties->setValue("defaultMetronomeVolume", 0.6f);
     properties->setValue("defaultInputGain", 0.8f);
     properties->setValue("defaultMainVolume", 0.8f);
+    properties->setValue("defaultInputRouteVolume", 0.8f);
     
     // Default track settings
     properties->setValue("defaultTrackLoopLengthInBeats", 16);
@@ -250,6 +251,19 @@ float SettingsManager::getDefaultMainVolume() const
 void SettingsManager::setDefaultMainVolume(float volume)
 {
     properties->setValue("defaultMainVolume", volume);
+}
+
+// Add these implementations after the getDefaultInputGain/setDefaultInputGain methods:
+float SettingsManager::getDefaultInputRouteVolume() const
+{
+    DBG("TTest: SM Default Input Route Volume: " + juce::String(properties->getDoubleValue("defaultInputRouteVolume", 0.75)));
+    return (float)properties->getDoubleValue("defaultInputRouteVolume", 0.75);
+}
+
+void SettingsManager::setDefaultInputRouteVolume(float volume)
+{
+    properties->setValue("defaultInputRouteVolume", volume);
+    DBG("TTest: SM Set Default Input Route Volume: " + juce::String(volume));
 }
 
 //==============================================================================

@@ -78,6 +78,9 @@ public:
     
     float getDefaultMainVolume() const;
     void setDefaultMainVolume(float volume);
+
+    float getDefaultInputRouteVolume() const;
+    void setDefaultInputRouteVolume(float volume);
     
     //==============================================================================
     // Track default settings

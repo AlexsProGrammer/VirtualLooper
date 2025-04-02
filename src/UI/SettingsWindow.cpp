@@ -108,7 +108,7 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     addAndMakeVisible(closeButton.get());
     
     // Set window size
-    setSize(600, 500);
+    setSize(1000, 700);
 
     // Instead, use a timer to check for tab changes
     startTimer(50); // Check every 50ms
@@ -143,10 +143,24 @@ void SettingsWindow::resized()
     const int closeButtonHeight = 30;
     const int closeButtonMargin = 10;
 
-    // Then update the line:
-    closeButton->setBounds(getWidth() - closeButtonWidth - closeButtonMargin, 
-                        getHeight() - closeButtonHeight - closeButtonMargin,
-                        closeButtonWidth, closeButtonHeight);
+    #if JUCE_IOS || JUCE_ANDROID
+        // On mobile, make close button larger and more centered
+        const int mobileCloseButtonWidth = 120;
+        const int mobileCloseButtonHeight = 40;
+        
+        closeButton->setBounds(
+            (getWidth() - mobileCloseButtonWidth) / 2, 
+            getHeight() - mobileCloseButtonHeight - closeButtonMargin * 2,
+            mobileCloseButtonWidth, 
+            mobileCloseButtonHeight);
+    #else
+        // On desktop, position at bottom right
+        closeButton->setBounds(
+            getWidth() - closeButtonWidth - closeButtonMargin, 
+            getHeight() - closeButtonHeight - closeButtonMargin,
+            closeButtonWidth, 
+            closeButtonHeight);
+    #endif
 
     if (auto* currentTab = tabs->getTabContentComponent(tabs->getCurrentTabIndex()))
     {
@@ -159,23 +173,31 @@ void SettingsWindow::resized()
         {
             const int labelWidth    = 150;
             const int controlHeight = 24;
+            const int trackSectionStartY = 250;
 
             // Position the custom header components
             generalHeaderComponent->setBounds(20, 10,
                                               currentTab->getWidth() - 40, 30);
-            trackHeaderComponent->setBounds(20, 140,
-                                            currentTab->getWidth() - 40, 30);
+            trackHeaderComponent->setBounds(20, trackSectionStartY, currentTab->getWidth() - 40, 30);
+
 
             // General defaults
             defaultBPMSlider->setBounds(labelWidth, 50, 200, controlHeight);
-            defaultMetronomeToggle->setBounds(labelWidth, 90, 24, controlHeight);
+
+            // Position the volume sliders between BPM and metronome settings in general
+            const int volumeStartY = 90;
+            inputVolumeSlider->setBounds(labelWidth, volumeStartY, 200, controlHeight);
+            inputRouteVolumeSlider->setBounds(labelWidth, volumeStartY + 40, 200, controlHeight);
+            outputVolumeSlider->setBounds(labelWidth, volumeStartY + 80, 200, controlHeight);
+
+            defaultMetronomeToggle->setBounds(labelWidth, volumeStartY + 120, 24, controlHeight);
 
             // Track defaults
-            trackLoopLengthSlider->setBounds(labelWidth, 180, 200, controlHeight);
-            trackVolumeSlider->setBounds(labelWidth, 220, 200, controlHeight);
-            trackPanSlider->setBounds(labelWidth, 260, 200, controlHeight);
-            trackSyncToggle->setBounds(labelWidth, 300, 24, controlHeight);
-            buttonHoldDurationSlider->setBounds(labelWidth, 340, 200, controlHeight);
+            trackLoopLengthSlider->setBounds(labelWidth, trackSectionStartY + 40, 200, controlHeight);
+            trackVolumeSlider->setBounds(labelWidth, trackSectionStartY + 80, 200, controlHeight);
+            trackPanSlider->setBounds(labelWidth, trackSectionStartY + 120, 200, controlHeight);
+            trackSyncToggle->setBounds(labelWidth, trackSectionStartY + 160, 24, controlHeight);
+            buttonHoldDurationSlider->setBounds(labelWidth, trackSectionStartY + 200, 200, controlHeight);
 
             // Position reset button
             if (resetDefaultsButton)
@@ -421,6 +443,35 @@ void SettingsWindow::setupDefaultsTab()
     defaultMetronomeLabel->attachToComponent(defaultMetronomeToggle.get(), true);
     defaultMetronomeLabel->setColour(juce::Label::textColourId, juce::Colours::white);
     
+    // Create volume sliders
+    inputVolumeSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+    inputVolumeSlider->setRange(0.0, 1.0, 0.01);
+    inputVolumeSlider->setTextValueSuffix("");
+    inputVolumeSlider->addListener(this);
+
+    inputRouteVolumeSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+    inputRouteVolumeSlider->setRange(0.0, 1.0, 0.01);
+    inputRouteVolumeSlider->setTextValueSuffix("");
+    inputRouteVolumeSlider->addListener(this);
+
+    outputVolumeSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+    outputVolumeSlider->setRange(0.0, 1.0, 0.01);
+    outputVolumeSlider->setTextValueSuffix("");
+    outputVolumeSlider->addListener(this);
+
+    // Create labels for volume sliders
+    auto* inputVolumeLabel = new juce::Label("", "Default Input Volume:");
+    inputVolumeLabel->attachToComponent(inputVolumeSlider.get(), true);
+    inputVolumeLabel->setColour(juce::Label::textColourId, juce::Colours::white);
+
+    auto* inputRouteVolumeLabel = new juce::Label("", "Default Input Route Volume:");
+    inputRouteVolumeLabel->attachToComponent(inputRouteVolumeSlider.get(), true);
+    inputRouteVolumeLabel->setColour(juce::Label::textColourId, juce::Colours::white);
+
+    auto* outputVolumeLabel = new juce::Label("", "Default Output Volume:");
+    outputVolumeLabel->attachToComponent(outputVolumeSlider.get(), true);
+    outputVolumeLabel->setColour(juce::Label::textColourId, juce::Colours::white);
+
     // Create components for track default settings
     trackLoopLengthSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
     trackVolumeSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
@@ -509,6 +560,13 @@ void SettingsWindow::setupDefaultsTab()
     tab->addAndMakeVisible(trackPanLabel);
     tab->addAndMakeVisible(defaultMetronomeLabel);
     tab->addAndMakeVisible(trackSyncLabel);
+    // Add volume components to tab
+    tab->addAndMakeVisible(inputVolumeSlider.get());
+    tab->addAndMakeVisible(inputRouteVolumeSlider.get());
+    tab->addAndMakeVisible(outputVolumeSlider.get());
+    tab->addAndMakeVisible(inputVolumeLabel);
+    tab->addAndMakeVisible(inputRouteVolumeLabel);
+    tab->addAndMakeVisible(outputVolumeLabel);
     
     // Position components
     const int labelWidth = 150;
@@ -521,20 +579,29 @@ void SettingsWindow::setupDefaultsTab()
     
     // General section with improved spacing
     defaultBPMSlider->setBounds(labelWidth, 50, 200, controlHeight);
-    defaultMetronomeToggle->setBounds(labelWidth, 90, 24, controlHeight);
     
-    // Track section with improved spacing
-    trackLoopLengthSlider->setBounds(labelWidth, 180, 200, controlHeight);
-    trackVolumeSlider->setBounds(labelWidth, 220, 200, controlHeight);
-    trackPanSlider->setBounds(labelWidth, 260, 200, controlHeight);
-    trackSyncToggle->setBounds(labelWidth, 300, 24, controlHeight);
-    
+    // Position the volume sliders between BPM and metronome settings
+    const int volumeStartY = 90;
+    inputVolumeSlider->setBounds(labelWidth, volumeStartY, 200, controlHeight);
+    inputRouteVolumeSlider->setBounds(labelWidth, volumeStartY + 40, 200, controlHeight);
+    outputVolumeSlider->setBounds(labelWidth, volumeStartY + 80, 200, controlHeight);
+
+    // Adjust metronome toggle position to be below the new sliders
+    defaultMetronomeToggle->setBounds(labelWidth, volumeStartY + 120, 24, controlHeight);
+
+    // Update the track section start Y-position to leave room for the new controls
+    const int trackSectionStartY = 250; // Updated value
+    trackLoopLengthSlider->setBounds(labelWidth, trackSectionStartY + 40, 200, controlHeight);
+    trackVolumeSlider->setBounds(labelWidth, trackSectionStartY + 80, 200, controlHeight);
+    trackPanSlider->setBounds(labelWidth, trackSectionStartY + 120, 200, controlHeight);
+    trackSyncToggle->setBounds(labelWidth, trackSectionStartY + 160, 24, controlHeight);
+            
     // Pan labels positioning - aligned precisely with the slider
     panLabelsArea->setBounds(labelWidth, 280, 200, 20);
     // Position L at left edge, C in center, R at right edge of slider
-    leftLabel->setBounds(0, 0, 20, 20);
-    centerLabel->setBounds(90, 0, 20, 20);
-    rightLabel->setBounds(180, 0, 20, 20);
+    leftLabel->setBounds(5, 0, 20, 20);
+    centerLabel->setBounds(50, 0, 20, 20);
+    rightLabel->setBounds(95, 0, 20, 20);
     
     // Initialize values from settings
     updateUIFromSettings();
@@ -554,7 +621,7 @@ void SettingsWindow::setupDefaultsTab()
     tab->addAndMakeVisible(buttonHoldLabel);
 
     // Position the slider under the track toggle
-    buttonHoldDurationSlider->setBounds(labelWidth, 340, 200, controlHeight);
+    buttonHoldDurationSlider->setBounds(labelWidth, trackSectionStartY + 200, 200, controlHeight);
 
     // Now update its value here instead of updateUIFromSettings():
     buttonHoldDurationSlider->setValue(settingsManager.getButtonHoldDuration(), juce::dontSendNotification);
@@ -654,6 +721,11 @@ void SettingsWindow::updateUIFromSettings()
     defaultBPMSlider->setValue(settingsManager.getDefaultBPM(), juce::dontSendNotification);
     defaultMetronomeToggle->setToggleState(settingsManager.getDefaultMetronomeEnabled(), juce::dontSendNotification);
     
+    // Update volume sliders from settings
+    inputVolumeSlider->setValue(settingsManager.getDefaultInputGain(), juce::dontSendNotification);
+    inputRouteVolumeSlider->setValue(settingsManager.getDefaultInputRouteVolume(), juce::dontSendNotification);
+    outputVolumeSlider->setValue(settingsManager.getDefaultMainVolume(), juce::dontSendNotification);
+
     // Update track default settings
     trackLoopLengthSlider->setValue(settingsManager.getDefaultTrackLoopLengthInBeats(), juce::dontSendNotification);
     trackVolumeSlider->setValue(settingsManager.getDefaultTrackVolume(), juce::dontSendNotification);
@@ -690,6 +762,14 @@ void SettingsWindow::applySettings()
     settingsManager.setDefaultBPM(static_cast<int>(defaultBPMSlider->getValue()));
     settingsManager.setDefaultMetronomeEnabled(defaultMetronomeToggle->getToggleState());
     
+    // Apply volume settings
+    DBG("TTest: SW Input Volume: " + juce::String(inputVolumeSlider->getValue()) +
+        ", Input Route Volume: " + juce::String(inputRouteVolumeSlider->getValue()) +
+        ", Output Volume: " + juce::String(outputVolumeSlider->getValue()));
+    settingsManager.setDefaultInputGain(static_cast<float>(inputVolumeSlider->getValue()));
+    settingsManager.setDefaultInputRouteVolume(static_cast<float>(inputRouteVolumeSlider->getValue()));
+    settingsManager.setDefaultMainVolume(static_cast<float>(outputVolumeSlider->getValue()));
+
     // Apply track default settings
     settingsManager.setDefaultTrackLoopLengthInBeats(static_cast<int>(trackLoopLengthSlider->getValue()));
     settingsManager.setDefaultTrackVolume(static_cast<float>(trackVolumeSlider->getValue()));
@@ -712,7 +792,32 @@ void SettingsWindow::buttonClicked(juce::Button* button)
         
         // Find the DialogWindow that contains this component and close it
         if (auto* dw = findParentComponentOfClass<juce::DialogWindow>())
+        {
+            // On desktop platforms, use exitModalState to properly close the dialog
             dw->exitModalState(0);
+        }
+        else
+        {
+            // On mobile or in case the dialog window isn't found directly,
+            // use a different approach to close the window
+            juce::Component* parent = getParentComponent();
+            while (parent != nullptr)
+            {
+                if (auto* dialogWindow = dynamic_cast<juce::DialogWindow*>(parent))
+                {
+                    dialogWindow->exitModalState(0);
+                    break;
+                }
+                parent = parent->getParentComponent();
+            }
+            
+            // If still not found, try to close any modal component that might be active
+            if (juce::Component::getCurrentlyModalComponent() != nullptr)
+                juce::Component::getCurrentlyModalComponent()->exitModalState(0);
+        }
+        
+        // Log that close was attempted
+        DBG("SettingsWindow: Close button pressed, attempting to close window");
     }
     else if (button == audioSettingsButton.get())
     {
@@ -942,6 +1047,10 @@ void SettingsWindow::resetDefaultSettings()
     settingsManager.setDefaultTrackPan(0.0f);
     settingsManager.setDefaultTrackSyncToTempo(true);
     settingsManager.setButtonHoldDuration(2.0f);
+    // Reset volume settings
+    settingsManager.setDefaultInputGain(0.8f);
+    settingsManager.setDefaultInputRouteVolume(0.8f);
+    settingsManager.setDefaultMainVolume(0.8f);
 }
 
 //==============================================================================
@@ -950,32 +1059,81 @@ void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioE
     class SettingsDialogWindow : public juce::DialogWindow
     {
     public:
-        SettingsDialogWindow(const juce::String& title, juce::Component* content)
-            : juce::DialogWindow(title, juce::Colours::darkgrey, true, true)
+        SettingsDialogWindow(const juce::String& title, juce::Component* content, 
+                             std::function<void()> closeCallback)
+            : juce::DialogWindow(title, juce::Colours::darkgrey, true, true),
+              onCloseCallback(closeCallback)
         {
             setContentOwned(content, true);
             setResizable(true, false);
             centreWithSize(getWidth(), getHeight());
+            
+            // Ensure proper platform-specific behavior
+            setUsingNativeTitleBar(true);
+            
+            #if JUCE_IOS || JUCE_ANDROID
+                // On mobile, we might want different behavior
+                setResizable(false, false);
+                
+                // Create mobile-friendly close button if needed
+                if (content != nullptr && dynamic_cast<SettingsWindow*>(content) != nullptr)
+                {
+                    auto* settingsWindow = dynamic_cast<SettingsWindow*>(content);
+                    if (settingsWindow->closeButton != nullptr)
+                    {
+                        // Make the button more prominent on mobile
+                        settingsWindow->closeButton->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+                        settingsWindow->closeButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+                    }
+                }
+            #endif
+            
             setVisible(true);
         }
         
         void closeButtonPressed() override
         {
+            // Call the callback to apply settings
+            if (onCloseCallback)
+            {
+                onCloseCallback();
+                DBG("SettingsDialogWindow: closeButtonPressed - callback executed");
+            }
+                
             setVisible(false);
             exitModalState(0);
-            delete this;
+            
+            // Use MessageManager to safely delete this on the message thread
+            juce::MessageManager::callAsync([this]() { delete this; });
         }
+        
+    private:
+        std::function<void()> onCloseCallback;
     };
     
     auto* settingsWindow = new SettingsWindow(settingsManager, audioEngine, keyManager);
     
-    auto* dialogWindow = new SettingsDialogWindow("Settings", settingsWindow);
-    dialogWindow->setUsingNativeTitleBar(true);
+    // Create a callback function that will apply settings when window closes
+    std::function<void()> applySettingsCallback = [settingsWindow]() {
+        // Apply settings before closing
+        settingsWindow->applySettings();
+        DBG("SettingsWindow closing - applying settings");
+    };
     
-    // Calculate dialog size (80% of screen or fixed size, whichever is smaller)
+    auto* dialogWindow = new SettingsDialogWindow("Settings", settingsWindow, applySettingsCallback);
+    
+    // Calculate dialog size
     auto screenArea = juce::Desktop::getInstance().getDisplays().getMainDisplay().userArea;
-    int width = juce::jmin(screenArea.getWidth() * 0.8, 600.0);
-    int height = juce::jmin(screenArea.getHeight() * 0.8, 500.0);
+    
+    #if JUCE_IOS || JUCE_ANDROID
+        // On mobile devices, use most of the screen
+        int width = screenArea.getWidth() * 0.95;
+        int height = screenArea.getHeight() * 0.95;
+    #else
+        // On desktop, use a reasonable size
+        int width = juce::jmin(screenArea.getWidth() * 0.8, 600.0);
+        int height = juce::jmin(screenArea.getHeight() * 0.8, 500.0);
+    #endif
     
     dialogWindow->centreWithSize(width, height);
 }

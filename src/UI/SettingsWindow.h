@@ -112,6 +112,11 @@ private:
     std::unique_ptr<juce::Label> generalSectionLabel;
     std::unique_ptr<juce::Label> trackSectionLabel;
     
+    // General volume levels
+    std::unique_ptr<juce::Slider> inputVolumeSlider;
+    std::unique_ptr<juce::Slider> inputRouteVolumeSlider;
+    std::unique_ptr<juce::Slider> outputVolumeSlider;
+
     // Track default settings components
     std::unique_ptr<juce::Slider> trackLoopLengthSlider;
     std::unique_ptr<juce::Slider> trackVolumeSlider;

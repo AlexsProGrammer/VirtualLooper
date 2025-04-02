@@ -2007,6 +2007,7 @@ void AudioEngine::provideTrackBuffersToEffects()
 void AudioEngine::setInputRouteVolume(float volume)
 {
     // Constrain the volume value between 0.0 and 1.0
+    DBG("TTest: AE Setting input route volume: " + juce::String(volume));
     inputRouteVolume = juce::jlimit(0.0f, 1.0f, volume);
 }
 
