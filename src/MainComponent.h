@@ -178,7 +178,7 @@ private:
                                 bool shouldDrawButtonAsDown) override
         {
             auto bounds = button.getLocalBounds().toFloat().reduced(0.5f, 0.5f);
-            float cornerRadius = 10.0f;
+            float cornerRadius = 5.0f;
             
             // Create the rounded rectangle path that will be used for clipping
             juce::Path clipPath;
