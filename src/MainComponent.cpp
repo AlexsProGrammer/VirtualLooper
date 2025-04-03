@@ -98,7 +98,7 @@ MainComponent::MainComponent()
     enterButton.addListener(this);
     exitButton.addListener(this);
     allStartStopButton.addListener(this);
-    updateAllStartStopButtonColor(); // Initialize allstartstop button color
+    tapTempoButton.addListener(this);
     
     // Add listeners for all knobs - ensure inputFxKnob has a listener
     inputFxKnob.addListener(this);
@@ -113,13 +113,7 @@ MainComponent::MainComponent()
     trackEditButton.addMouseListener(this, false);
     allStartStopButton.addMouseListener(this, false);
 
-    // // Initialize menu state and log available effects
-    // juce::Logger::writeToLog("Loaded input effects: " + menuState.inputEffects.joinIntoString(", "));
-    // juce::Logger::writeToLog("Loaded track effects: " + menuState.trackEffects.joinIntoString(", "));
-
-    // // Log number of effects
-    // juce::Logger::writeToLog("Number of input effects: " + juce::String(menuState.inputEffects.size()));
-    // juce::Logger::writeToLog("Number of track effects: " + juce::String(menuState.trackEffects.size()));
+    updateAllStartStopButtonColor(); // Initialize allstartstop button color
 
     // Verify that effect infos are properly populated
     for (auto& effectName : menuState.inputEffects)
@@ -887,6 +881,20 @@ void MainComponent::timerCallback()
     // Update the AllStartStop button color based on track states
     updateAllStartStopButtonColor();
 
+    // Check for tap tempo timeout
+    if (!tapTimes.empty())
+    {
+        juce::int64 currentTime = juce::Time::currentTimeMillis();
+        if ((currentTime - lastTapTime) > tapTempoTimeoutMs)
+        {
+            // Timeout occurred, reset tap history
+            tapTimes.clear();
+            // Only log if we had started a sequence
+            if (tapTimes.size() >= 2)
+                juce::Logger::writeToLog("Tap tempo sequence abandoned due to timeout");
+        }
+    }
+
     // Check if menu mode has changed
     if (prevMenuMode != menuState.currentMode) {
         // Menu mode changed - update button states
@@ -1043,6 +1051,10 @@ void MainComponent::buttonClicked(juce::Button* button)
     {
         // Handle all start/stop button
         handleAllStartStopButton();
+    }
+    else if (button == &tapTempoButton)
+    {
+        handleTapTempo();
     }
 
     // Ensure we update button states after any change
@@ -3598,5 +3610,125 @@ void MainComponent::handleOutputVolumeDecAction(bool isKeyDown)
         
         // This will trigger sliderValueChanged which will update audioEngine
         DBG("Output volume decreased to: " + juce::String(newValue));
+    }
+}
+
+
+// Implement the handleTapTempo method
+void MainComponent::handleTapTempo()
+{
+    juce::int64 currentTime = juce::Time::currentTimeMillis();
+    
+    // Check if we've timed out since the last tap
+    if (lastTapTime > 0 && (currentTime - lastTapTime) > tapTempoTimeoutMs)
+    {
+        // Timeout occurred, reset tap history
+        tapTimes.clear();
+        juce::Logger::writeToLog("Tap tempo sequence reset due to timeout");
+    }
+    
+    // Store this tap time
+    tapTimes.push_back(currentTime);
+    lastTapTime = currentTime;
+    
+    // Provide visual feedback
+    tapTempoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange);
+    juce::Timer::callAfterDelay(100, [this]() {
+        tapTempoButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+    });
+    
+    // We need at least minTapsRequired taps to calculate tempo
+    if (tapTimes.size() >= minTapsRequired)
+    {
+        // Calculate the average interval between taps
+        double totalInterval = 0.0;
+        int intervalCount = 0;
+        
+        // Use all taps, starting from the second one
+        // This captures all intervals for a more accurate average
+        for (int i = 1; i < tapTimes.size(); ++i)
+        {
+            totalInterval += (tapTimes[i] - tapTimes[i-1]);
+            intervalCount++;
+        }
+        
+        if (intervalCount > 0)
+        {
+            double averageIntervalMs = totalInterval / intervalCount;
+            
+            // Calculate BPM (beats per minute)
+            // BPM = (60 seconds * 1000 milliseconds) / average interval in ms
+            int calculatedBPM = static_cast<int>(std::round(60000.0 / averageIntervalMs));
+            
+            // Round to standard BPM value
+            int standardBPM = roundToStandardBPM(calculatedBPM);
+            
+            // Update the BPM in the audio engine and UI
+            juce::Logger::writeToLog("Tap tempo: Raw BPM = " + juce::String(calculatedBPM) + 
+                                    ", Rounded to standard BPM = " + juce::String(standardBPM) +
+                                    " (using " + juce::String(intervalCount) + " intervals)");
+            
+            currentBPM = standardBPM;
+            audioEngine.setBPM(currentBPM);
+            
+            // Update BPM display - show both the BPM and indicate they can continue tapping
+            // if (tapTimes.size() == minTapsRequired) {
+            //     // First calculation - indicate it's initial
+            //     displayBox.setText("BPM set to " + juce::String(currentBPM) + 
+            //                      " (keep tapping to refine)");
+            // } else {
+            //     // Refined calculation - show how many taps we're using
+            //     displayBox.setText("BPM refined to " + juce::String(currentBPM) + 
+            //                      " (using " + juce::String(tapTimes.size()) + " taps)");
+            // }
+            
+            // Don't clear tap history - allow continuous refinement
+            // Only clear if we've reached a high number of taps to prevent overflow
+            if (tapTimes.size() > 20) {
+                // Keep only the last 10 taps for efficiency
+                std::vector<juce::int64> recentTaps(tapTimes.end() - 10, tapTimes.end());
+                tapTimes = recentTaps;
+                juce::Logger::writeToLog("Limiting tap history to last 10 taps");
+            }
+        }
+    }
+    else
+    {
+        // Not enough taps yet, show how many more are needed
+        int tapsLeft = minTapsRequired - static_cast<int>(tapTimes.size());
+        displayBox.setText("Tap tempo: " + juce::String(tapsLeft) + 
+                         " more tap" + (tapsLeft > 1 ? "s" : "") + " needed");
+    }
+}
+
+// Implement the roundToStandardBPM method
+int MainComponent::roundToStandardBPM(int calculatedBPM)
+{
+    // Constrain BPM to a reasonable range
+    calculatedBPM = juce::jlimit(40, 300, calculatedBPM);
+    
+    // Find the closest standard BPM
+    int closestBPM = standardBPMs[0];
+    int minDifference = std::abs(calculatedBPM - standardBPMs[0]);
+    
+    for (int stdBPM : standardBPMs)
+    {
+        int difference = std::abs(calculatedBPM - stdBPM);
+        if (difference < minDifference)
+        {
+            minDifference = difference;
+            closestBPM = stdBPM;
+        }
+    }
+    
+    // If the calculated BPM is very close to a standard value (within 2 BPM),
+    // use the standard value, otherwise use the calculated value
+    if (minDifference <= 2)
+    {
+        return closestBPM;
+    }
+    else
+    {
+        return calculatedBPM;
     }
 }

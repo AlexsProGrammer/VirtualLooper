@@ -340,6 +340,26 @@ private:
     // Track effects handling methods
     void valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property);
 
+    
+    // Add these variables for tap tempo functionality
+    std::vector<juce::int64> tapTimes;
+    juce::int64 lastTapTime;
+    const juce::int64 tapTempoTimeoutMs = 2000; // 2 seconds timeout
+    const int minTapsRequired = 3;
+    
+    // Method to handle tap tempo calculations
+    void handleTapTempo();
+    
+    // Method to round BPM to standard values
+    int roundToStandardBPM(int calculatedBPM);
+    
+    // Standard BPM values
+    const std::vector<int> standardBPMs = {
+        60, 70, 72, 75, 80, 84, 88, 90, 92, 96, 
+        100, 104, 108, 112, 116, 120, 124, 126, 128, 
+        132, 136, 138, 140, 144, 148, 152, 156, 160, 
+        164, 168, 172, 174, 176, 180, 184, 188, 192
+    };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
