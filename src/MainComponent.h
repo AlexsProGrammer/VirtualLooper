@@ -361,6 +361,63 @@ private:
         164, 168, 172, 174, 176, 180, 184, 188, 192
     };
 
+    // Effect indices for Input FX buttons (A, B, C, D)
+    static const int inputFxButtonAIndex = 0;  // Effect index for Input FX button A (click)
+    static const int inputFxButtonBIndex = 1;  // Effect index for Input FX button B (click)
+    static const int inputFxButtonCIndex = 2;  // Effect index for Input FX button C (click)
+    static const int inputFxButtonDIndex = 3;  // Effect index for Input FX button D (click)
+
+    // Effect indices for Input FX buttons when held
+    static const int inputFxButtonAHoldIndex = 4;  // Effect index for Input FX button A (hold)
+    static const int inputFxButtonBHoldIndex = 5;  // Effect index for Input FX button B (hold)
+    static const int inputFxButtonCHoldIndex = 6;  // Effect index for Input FX button C (hold)
+    static const int inputFxButtonDHoldIndex = 7;  // Effect index for Input FX button D (hold)
+
+    // Effect indices for Track FX buttons (A, B, C, D)
+    static const int trackFxButtonAIndex = 0;   // Effect index for Track FX button A (click)
+    static const int trackFxButtonBIndex = 1;   // Effect index for Track FX button B (click)
+    static const int trackFxButtonCIndex = 2;   // Effect index for Track FX button C (click) 
+    static const int trackFxButtonDIndex = 3;   // Effect index for Track FX button D (click)
+
+    // Effect indices for Track FX buttons when held
+    static const int trackFxButtonAHoldIndex = 4;  // Effect index for Track FX button A (hold)
+    static const int trackFxButtonBHoldIndex = 5;  // Effect index for Track FX button B (hold)
+    static const int trackFxButtonCHoldIndex = 6;  // Effect index for Track FX button C (hold)
+    static const int trackFxButtonDHoldIndex = 7;  // Effect index for Track FX button D (hold)
+
+    // Variables to track button hold states for Input FX buttons
+    bool isInputFxButtonABeingHeld = false;
+    bool isInputFxButtonBBeingHeld = false;
+    bool isInputFxButtonCBeingHeld = false;
+    bool isInputFxButtonDBeingHeld = false;
+    juce::int64 inputFxButtonAMouseDownTime = 0;
+    juce::int64 inputFxButtonBMouseDownTime = 0;
+    juce::int64 inputFxButtonCMouseDownTime = 0;
+    juce::int64 inputFxButtonDMouseDownTime = 0;
+
+    // Variables to track button hold states for Track FX buttons
+    bool isTrackFxButtonABeingHeld = false;
+    bool isTrackFxButtonBBeingHeld = false;
+    bool isTrackFxButtonCBeingHeld = false;
+    bool isTrackFxButtonDBeingHeld = false;
+    juce::int64 trackFxButtonAMouseDownTime = 0;
+    juce::int64 trackFxButtonBMouseDownTime = 0;
+    juce::int64 trackFxButtonCMouseDownTime = 0;
+    juce::int64 trackFxButtonDMouseDownTime = 0;
+
+    // Helper methods for handling button holds and clicks
+    void handleInputFxButtonHold(juce::Button* button, int effectIndex);
+    void handleTrackFxButtonHold(juce::Button* button, int effectIndex);
+    void handleInputFxButtonClick(juce::Button* button, int effectIndex);
+    void handleTrackFxButtonClick(juce::Button* button, int effectIndex);
+    
+    // Helper to maintain button colors
+    void updateButtonAppearanceFromState();
+    // Helper methods for effect status visualization
+    juce::String getInputEffectNameForIndex(int index) const;
+    juce::String getTrackEffectNameForIndex(int index) const;
+    bool isEffectActive(const juce::String& effectName, bool isInputEffect) const;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
 

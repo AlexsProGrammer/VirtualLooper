@@ -99,6 +99,11 @@ MainComponent::MainComponent()
     exitButton.addListener(this);
     allStartStopButton.addListener(this);
     tapTempoButton.addListener(this);
+
+    // Add mouse listeners for buttons
+    inputEditButton.addMouseListener(this, false);
+    trackEditButton.addMouseListener(this, false);
+    allStartStopButton.addMouseListener(this, false);
     
     // Add listeners for all knobs - ensure inputFxKnob has a listener
     inputFxKnob.addListener(this);
@@ -108,10 +113,29 @@ MainComponent::MainComponent()
     inputRouteKnob.addListener(this);
     outputLevelKnob.addListener(this);
 
-    // Add mouse listeners for buttons
-    inputEditButton.addMouseListener(this, false);
-    trackEditButton.addMouseListener(this, false);
-    allStartStopButton.addMouseListener(this, false);
+    // Add listeners for Input FX buttons
+    inputFxButtonA.addListener(this);
+    inputFxButtonB.addListener(this);
+    inputFxButtonC.addListener(this);
+    inputFxButtonD.addListener(this);
+
+    // Add listeners for Track FX buttons
+    trackFxButtonA.addListener(this);
+    trackFxButtonB.addListener(this);
+    trackFxButtonC.addListener(this);
+    trackFxButtonD.addListener(this);
+
+    // Add mouse listeners for Input FX buttons
+    inputFxButtonA.addMouseListener(this, false);
+    inputFxButtonB.addMouseListener(this, false);
+    inputFxButtonC.addMouseListener(this, false);
+    inputFxButtonD.addMouseListener(this, false);
+
+    // Add mouse listeners for Track FX buttons
+    trackFxButtonA.addMouseListener(this, false);
+    trackFxButtonB.addMouseListener(this, false);
+    trackFxButtonC.addMouseListener(this, false);
+    trackFxButtonD.addMouseListener(this, false);
 
     updateAllStartStopButtonColor(); // Initialize allstartstop button color
 
@@ -512,7 +536,58 @@ void MainComponent::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white);
     //g.setFont (15.0f);
     //g.drawFittedText ("Hello MainComponent!", getLocalBounds(), juce::Justification::centred, 1);
+    
+    // Draw Input and Track A B C D buttons
+    updateButtonAppearanceFromState();
 
+    // Add button hold highlighting animation on top of base colors
+    auto drawButtonHoldHighlight = [&](juce::Button& button, bool isBeingHeld, juce::int64 mouseDownTime) {
+        if (isBeingHeld) {
+            auto elapsed = juce::Time::currentTimeMillis() - mouseDownTime;
+            float holdMs = (float)(getHoldTime() * 1000.0f);
+            float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+            
+            auto bounds = button.getBounds();
+            
+            // Change color based on hold progress
+            juce::Colour flashColor;
+            if (percentComplete >= 1.0f) {
+                flashColor = juce::Colours::purple;
+            } else {
+                flashColor = juce::Colours::red.interpolatedWith(juce::Colours::purple, percentComplete);
+            }
+            
+            // Draw highlight effect around the button with rounded corners
+            g.setColour(flashColor);
+            g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
+            
+            // Change button color gradually from red to purple during hold
+            juce::Colour buttonColor;
+            if (percentComplete < 1.0f) {
+                buttonColor = juce::Colours::red.interpolatedWith(juce::Colours::purple, percentComplete);
+            } else {
+                buttonColor = juce::Colours::purple;
+            }
+            button.setColour(juce::TextButton::buttonColourId, buttonColor);
+            
+            // Force repaint for animation if not complete
+            if (percentComplete < 1.0f)
+                repaint();
+        }
+    };
+    
+    // Apply hold animations for Input FX buttons
+    drawButtonHoldHighlight(inputFxButtonA, isInputFxButtonABeingHeld, inputFxButtonAMouseDownTime);
+    drawButtonHoldHighlight(inputFxButtonB, isInputFxButtonBBeingHeld, inputFxButtonBMouseDownTime);
+    drawButtonHoldHighlight(inputFxButtonC, isInputFxButtonCBeingHeld, inputFxButtonCMouseDownTime);
+    drawButtonHoldHighlight(inputFxButtonD, isInputFxButtonDBeingHeld, inputFxButtonDMouseDownTime);
+    
+    // Apply hold animations for Track FX buttons
+    drawButtonHoldHighlight(trackFxButtonA, isTrackFxButtonABeingHeld, trackFxButtonAMouseDownTime);
+    drawButtonHoldHighlight(trackFxButtonB, isTrackFxButtonBBeingHeld, trackFxButtonBMouseDownTime);
+    drawButtonHoldHighlight(trackFxButtonC, isTrackFxButtonCBeingHeld, trackFxButtonCMouseDownTime);
+    drawButtonHoldHighlight(trackFxButtonD, isTrackFxButtonDBeingHeld, trackFxButtonDMouseDownTime);
+    
     // Draw highlights for buttons being held
     if (isInputEditButtonBeingHeld)
     {
@@ -615,7 +690,7 @@ void MainComponent::paint (juce::Graphics& g)
             juce::Colour baseColor = (audioEngine.isTrackPlaying(0) || 
                                     audioEngine.isTrackRecording(0)) ? 
                                     juce::Colours::lime : 
-                                    (audioEngine.hasContent(0) ? juce::Colours::darkgreen : juce::Colour(16, 16, 23));
+                                    (audioEngine.hasContent(0) ? juce::Colours::darkblue : juce::Colour(16, 16, 23));
                                     
             allStartStopButton.setColour(juce::TextButton::buttonColourId, 
                                      baseColor.interpolatedWith(juce::Colours::red.darker(), percentComplete));
@@ -894,6 +969,22 @@ void MainComponent::timerCallback()
                 juce::Logger::writeToLog("Tap tempo sequence abandoned due to timeout");
         }
     }
+    
+    // Check if menu mode has changed and update button colors
+    if (prevMenuMode != menuState.currentMode || prevEffectIndex != menuState.currentEffectIndex) 
+    {
+        prevMenuMode = menuState.currentMode;
+        prevEffectIndex = menuState.currentEffectIndex;
+        
+        // Update all button colors to reflect current state
+        updateButtonAppearanceFromState();
+    }
+    
+    // Periodically refresh button appearances to maintain colors
+    static int colorRefreshCounter = 0;
+    if (++colorRefreshCounter % 10 == 0) {  // Every ~0.5 seconds
+        updateButtonAppearanceFromState();
+    }
 
     // Check if menu mode has changed
     if (prevMenuMode != menuState.currentMode) {
@@ -957,8 +1048,8 @@ void MainComponent::buttonClicked(juce::Button* button)
                 
                 // Visual feedback - green when active, light grey when inactive but in menu
                 if (!isCurrentlyEnabled) {
-                    // Activating - turn green
-                    inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green.darker());
+                    // Activating - turn lime
+                    inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime.darker());
                 } else {
                     // Deactivating - turn light grey since we're still in menu
                     inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey.darker());
@@ -1047,6 +1138,40 @@ void MainComponent::buttonClicked(juce::Button* button)
         updateEffectControls();
         displayBox.setText(getDisplayText());
     }
+    // Handle Input FX buttons click
+    else if (button == &inputFxButtonA)
+    {
+        handleInputFxButtonClick(button, inputFxButtonAIndex);
+    }
+    else if (button == &inputFxButtonB)
+    {
+        handleInputFxButtonClick(button, inputFxButtonBIndex);
+    }
+    else if (button == &inputFxButtonC)
+    {
+        handleInputFxButtonClick(button, inputFxButtonCIndex);
+    }
+    else if (button == &inputFxButtonD)
+    {
+        handleInputFxButtonClick(button, inputFxButtonDIndex);
+    }
+    // Handle Track FX buttons click
+    else if (button == &trackFxButtonA)
+    {
+        handleTrackFxButtonClick(button, trackFxButtonAIndex);
+    }
+    else if (button == &trackFxButtonB)
+    {
+        handleTrackFxButtonClick(button, trackFxButtonBIndex);
+    }
+    else if (button == &trackFxButtonC)
+    {
+        handleTrackFxButtonClick(button, trackFxButtonCIndex);
+    }
+    else if (button == &trackFxButtonD)
+    {
+        handleTrackFxButtonClick(button, trackFxButtonDIndex);
+    }
     else if (button == &allStartStopButton)
     {
         // Handle all start/stop button
@@ -1127,7 +1252,7 @@ void MainComponent::updateEffectControls()
             
             // Update edit button color - green if active, darker grey if inactive but in menu
             inputEditButton.setColour(juce::TextButton::buttonColourId,
-                                    isEnabled ? juce::Colours::green.darker() : juce::Colour(24, 30, 24));
+                                    isEnabled ? juce::Colours::lime.darker() : juce::Colours::darkblue);
             
             // UPDATED: Always enable the knob when in input FX menu, regardless of effect enabled state
             inputFxKnob.setEnabled(true);
@@ -1184,7 +1309,7 @@ void MainComponent::updateEffectControls()
             if (trackEffectEditMode[currentEffect])
             {
                 // Edit mode (lime green)
-                trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
+                trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime.darker());
                 trackFxKnob.setEnabled(true);
                 
                 // Update the main parameter knob value for the current effect and selected track
@@ -2081,6 +2206,56 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
             repaint(); // Start the visual feedback
         }
     }
+    // Handle Input FX buttons mouseDown
+    else if (event.eventComponent == &inputFxButtonA)
+    {
+        isInputFxButtonABeingHeld = true;
+        inputFxButtonAMouseDownTime = juce::Time::currentTimeMillis();
+        repaint();
+    }
+    else if (event.eventComponent == &inputFxButtonB)
+    {
+        isInputFxButtonBBeingHeld = true;
+        inputFxButtonBMouseDownTime = juce::Time::currentTimeMillis();
+        repaint();
+    }
+    else if (event.eventComponent == &inputFxButtonC)
+    {
+        isInputFxButtonCBeingHeld = true;
+        inputFxButtonCMouseDownTime = juce::Time::currentTimeMillis();
+        repaint();
+    }
+    else if (event.eventComponent == &inputFxButtonD)
+    {
+        isInputFxButtonDBeingHeld = true;
+        inputFxButtonDMouseDownTime = juce::Time::currentTimeMillis();
+        repaint();
+    }
+    // Handle Track FX buttons mouseDown
+    else if (event.eventComponent == &trackFxButtonA)
+    {
+        isTrackFxButtonABeingHeld = true;
+        trackFxButtonAMouseDownTime = juce::Time::currentTimeMillis();
+        repaint();
+    }
+    else if (event.eventComponent == &trackFxButtonB)
+    {
+        isTrackFxButtonBBeingHeld = true;
+        trackFxButtonBMouseDownTime = juce::Time::currentTimeMillis();
+        repaint();
+    }
+    else if (event.eventComponent == &trackFxButtonC)
+    {
+        isTrackFxButtonCBeingHeld = true;
+        trackFxButtonCMouseDownTime = juce::Time::currentTimeMillis();
+        repaint();
+    }
+    else if (event.eventComponent == &trackFxButtonD)
+    {
+        isTrackFxButtonDBeingHeld = true;
+        trackFxButtonDMouseDownTime = juce::Time::currentTimeMillis();
+        repaint();
+    }
     else if (event.eventComponent == &undoRedoButton)
     {
         // New code for undo button hold detection
@@ -2131,6 +2306,148 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
         }
         // Short clicks are already handled in buttonClicked
     }
+    // Handle Input FX buttons mouseUp
+    else if (event.eventComponent == &inputFxButtonA)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - inputFxButtonAMouseDownTime;
+        isInputFxButtonABeingHeld = false;
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle hold action for Input FX button A
+            handleInputFxButtonHold(&inputFxButtonA, inputFxButtonAHoldIndex);
+        }
+        else
+        {
+            // Update button colors after release (for short press only)
+            updateButtonAppearanceFromState();
+        }
+    }
+    else if (event.eventComponent == &inputFxButtonB)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - inputFxButtonBMouseDownTime;
+        isInputFxButtonBBeingHeld = false;
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle hold action for Input FX button B
+            handleInputFxButtonHold(&inputFxButtonB, inputFxButtonBHoldIndex);
+        }
+        else
+        {
+            // Update button colors after release (for short press only)
+            updateButtonAppearanceFromState();
+        }
+    }
+    else if (event.eventComponent == &inputFxButtonC)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - inputFxButtonCMouseDownTime;
+        isInputFxButtonCBeingHeld = false;
+        repaint();
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle hold action for Input FX button C
+            handleInputFxButtonHold(&inputFxButtonC, inputFxButtonCHoldIndex);
+        }
+        else
+        {
+            // Update button colors after release (for short press only)
+            updateButtonAppearanceFromState();
+        }
+        // Short clicks are handled in buttonClicked
+    }
+    else if (event.eventComponent == &inputFxButtonD)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - inputFxButtonDMouseDownTime;
+        isInputFxButtonDBeingHeld = false;
+        repaint();
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle hold action for Input FX button D
+            handleInputFxButtonHold(&inputFxButtonD, inputFxButtonDHoldIndex);
+        }
+        else
+        {
+            // Update button colors after release (for short press only)
+            updateButtonAppearanceFromState();
+        }
+        // Short clicks are handled in buttonClicked
+    }
+    // Handle Track FX buttons mouseUp
+    else if (event.eventComponent == &trackFxButtonA)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - trackFxButtonAMouseDownTime;
+        isTrackFxButtonABeingHeld = false;
+        repaint();
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle hold action for Track FX button A
+            handleTrackFxButtonHold(&trackFxButtonA, trackFxButtonAHoldIndex);
+        }
+        else
+        {
+            // Update button colors after release (for short press only)
+            updateButtonAppearanceFromState();
+        }
+        // Short clicks are handled in buttonClicked
+    }
+    else if (event.eventComponent == &trackFxButtonB)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - trackFxButtonBMouseDownTime;
+        isTrackFxButtonBBeingHeld = false;
+        repaint();
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle hold action for Track FX button B
+            handleTrackFxButtonHold(&trackFxButtonB, trackFxButtonBHoldIndex);
+        }
+        else
+        {
+            // Update button colors after release (for short press only)
+            updateButtonAppearanceFromState();
+        }
+        // Short clicks are handled in buttonClicked
+    }
+    else if (event.eventComponent == &trackFxButtonC)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - trackFxButtonCMouseDownTime;
+        isTrackFxButtonCBeingHeld = false;
+        repaint();
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle hold action for Track FX button C
+            handleTrackFxButtonHold(&trackFxButtonC, trackFxButtonCHoldIndex);
+        }
+        else
+        {
+            // Update button colors after release (for short press only)
+            updateButtonAppearanceFromState();
+        }
+        // Short clicks are handled in buttonClicked
+    }
+    else if (event.eventComponent == &trackFxButtonD)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - trackFxButtonDMouseDownTime;
+        isTrackFxButtonDBeingHeld = false;
+        repaint();
+        
+        if (holdDuration >= holdMs)
+        {
+            // Handle hold action for Track FX button D
+            handleTrackFxButtonHold(&trackFxButtonD, trackFxButtonDHoldIndex);
+        }
+        else
+        {
+            // Update button colors after release (for short press only)
+            updateButtonAppearanceFromState();
+        }
+        // Short clicks are handled in buttonClicked
+    }
     else if (event.eventComponent == &undoRedoButton)
     {
         auto holdDuration = juce::Time::currentTimeMillis() - undoButtonMouseDownTime;
@@ -2171,6 +2488,10 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
         }
         // Short clicks are already handled in buttonClicked
     }
+    
+    // Update all button colors to reflect the current state
+    updateButtonAppearanceFromState();
+    repaint();
 }
 
 void MainComponent::mouseExit(const juce::MouseEvent& event)
@@ -2197,6 +2518,64 @@ void MainComponent::mouseExit(const juce::MouseEvent& event)
     {
         // Cancel the long-press if mouse leaves the button
         isUndoButtonBeingHeld = false;
+        repaint();
+    }
+    // Handle Input FX buttons mouseExit
+    else if (event.eventComponent == &inputFxButtonA && isInputFxButtonABeingHeld)
+    {
+        isInputFxButtonABeingHeld = false;
+        // Reset button color
+        inputFxButtonA.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+        repaint();
+    }
+    else if (event.eventComponent == &inputFxButtonB && isInputFxButtonBBeingHeld)
+    {
+        isInputFxButtonBBeingHeld = false;
+        // Reset button color
+        inputFxButtonB.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+        repaint();
+    }
+    else if (event.eventComponent == &inputFxButtonC && isInputFxButtonCBeingHeld)
+    {
+        isInputFxButtonCBeingHeld = false;
+        // Reset button color
+        inputFxButtonC.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+        repaint();
+    }
+    else if (event.eventComponent == &inputFxButtonD && isInputFxButtonDBeingHeld)
+    {
+        isInputFxButtonDBeingHeld = false;
+        // Reset button color
+        inputFxButtonD.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+        repaint();
+    }
+    // Handle Track FX buttons mouseExit
+    else if (event.eventComponent == &trackFxButtonA && isTrackFxButtonABeingHeld)
+    {
+        isTrackFxButtonABeingHeld = false;
+        // Reset button color
+        trackFxButtonA.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+        repaint();
+    }
+    else if (event.eventComponent == &trackFxButtonB && isTrackFxButtonBBeingHeld)
+    {
+        isTrackFxButtonBBeingHeld = false;
+        // Reset button color
+        trackFxButtonB.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+        repaint();
+    }
+    else if (event.eventComponent == &trackFxButtonC && isTrackFxButtonCBeingHeld)
+    {
+        isTrackFxButtonCBeingHeld = false;
+        // Reset button color
+        trackFxButtonC.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+        repaint();
+    }
+    else if (event.eventComponent == &trackFxButtonD && isTrackFxButtonDBeingHeld)
+    {
+        isTrackFxButtonDBeingHeld = false;
+        // Reset button color
+        trackFxButtonD.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
         repaint();
     }
     else if (event.eventComponent == &allStartStopButton && isAllStartStopButtonBeingHeld)
@@ -2648,12 +3027,12 @@ void MainComponent::updateAllStartStopButtonColor()
     if (anyTrackActive)
     {
         // One or more tracks are playing - use bright green
-        allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
+        allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime.darker());
     }
     else if (anyTrackHasContent)
     {
-        // No tracks playing, but at least one has content - use dark green
-        allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkgreen);
+        // No tracks playing, but at least one has content - use dark blue
+        allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkblue);
     }
     else
     {
@@ -3670,18 +4049,7 @@ void MainComponent::handleTapTempo()
             
             currentBPM = standardBPM;
             audioEngine.setBPM(currentBPM);
-            
-            // Update BPM display - show both the BPM and indicate they can continue tapping
-            // if (tapTimes.size() == minTapsRequired) {
-            //     // First calculation - indicate it's initial
-            //     displayBox.setText("BPM set to " + juce::String(currentBPM) + 
-            //                      " (keep tapping to refine)");
-            // } else {
-            //     // Refined calculation - show how many taps we're using
-            //     displayBox.setText("BPM refined to " + juce::String(currentBPM) + 
-            //                      " (using " + juce::String(tapTimes.size()) + " taps)");
-            // }
-            
+                        
             // Don't clear tap history - allow continuous refinement
             // Only clear if we've reached a high number of taps to prevent overflow
             if (tapTimes.size() > 20) {
@@ -3731,4 +4099,361 @@ int MainComponent::roundToStandardBPM(int calculatedBPM)
     {
         return calculatedBPM;
     }
+}
+
+
+void MainComponent::handleInputFxButtonClick(juce::Button* button, int effectIndex)
+{
+    // Dont do anything if already in inputfx menu and on the same effect
+    if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
+        menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+        menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue)
+    {
+        if (menuState.currentEffectIndex == effectIndex)
+            return;
+    }
+
+    // Save the index if you were in trackfx menu to lastTrackMenuIndex
+    if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
+        menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+        menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue)
+    {
+        menuState.lastTrackEffectIndex = menuState.currentEffectIndex;
+    }
+
+    // Show the input FX bank menu
+    menuState.currentMode = MenuStateManager::MenuMode::InputFxList;
+    
+    // Set to the specific effect index for this button
+    menuState.currentEffectIndex = effectIndex;
+    
+    // Immediately enter edit mode for the effect
+    menuState.enterEffectEdit();
+
+    // Set up callback in MenuStateManager to notify when scrolling effects
+    menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
+    
+    // Update UI for initial effect
+    updateEffectControls();
+    
+    displayBox.setText(getDisplayText());
+    
+    // Visual feedback - set to red and maintain it
+    button->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+    
+    // Update all buttons to reflect current state
+    juce::Timer::callAfterDelay(10, [this]() {
+        updateButtonAppearanceFromState();
+        repaint();
+    });
+}
+
+void MainComponent::handleInputFxButtonHold(juce::Button* button, int effectIndex)
+{
+    // Dont do anything if already in inputfx menu and on the same effect
+    if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
+        menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+        menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue)
+    {
+        if (menuState.currentEffectIndex == effectIndex)
+            return;
+    }
+
+    // Show the input FX bank menu
+    menuState.currentMode = MenuStateManager::MenuMode::InputFxList;
+    
+    // Set to the specific effect index for this button's hold action
+    menuState.currentEffectIndex = effectIndex;
+    
+    // Immediately enter edit mode for the effect
+    menuState.enterEffectEdit();
+
+    // Set up callback in MenuStateManager to notify when scrolling effects
+    menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
+    
+    // Update UI for initial effect
+    updateEffectControls();
+    
+    displayBox.setText(getDisplayText());
+    
+    // Visual feedback - set to purple and maintain it
+    button->setColour(juce::TextButton::buttonColourId, juce::Colours::purple);
+    
+    // Update all buttons to reflect current state
+    juce::Timer::callAfterDelay(10, [this]() {
+        updateButtonAppearanceFromState();
+        repaint();
+    });
+}
+
+void MainComponent::handleTrackFxButtonClick(juce::Button* button, int effectIndex)
+{
+    DBG("Track FX button click: " + juce::String(effectIndex));
+    // Dont do anything if already in trackfx menu and on the same effect
+    if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
+        menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+        menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue)
+    {
+        if (menuState.currentEffectIndex == effectIndex)
+            return;
+    }
+
+    // Show the track FX bank menu
+    menuState.currentMode = MenuStateManager::MenuMode::TrackFxList;
+    
+    // Set to the specific effect index for this button
+    menuState.currentEffectIndex = effectIndex;
+    
+    // Immediately enter edit mode for the effect
+    menuState.enterEffectEdit();
+    
+    // Set up callback in MenuStateManager to notify when scrolling effects
+    menuState.scrollEffectCallback = [this]() { 
+        // Get the new current effect name after scrolling
+        juce::String currentEffect = menuState.getCurrentEffectName();
+        
+        // Always activate selection mode for the newly selected effect
+        if (!currentEffect.isEmpty()) {
+            trackEffectSelectionMode[currentEffect] = true;
+        }
+        
+        // Make sure we update compatibility and buttons for the newly selected effect
+        updateEffectControls();
+        updateTrackCompatibilityForCurrentEffect();
+    };
+
+    // Immediately activate selection mode for the current effect
+    juce::String currentEffect = menuState.getCurrentEffectName();
+    if (!currentEffect.isEmpty()) {
+        trackEffectSelectionMode[currentEffect] = true;
+    }
+    
+    // Update UI for initial effect
+    updateEffectControls();
+    
+    displayBox.setText(getDisplayText());
+    
+    // Visual feedback - set to red and maintain it
+    button->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+    
+    // Update all buttons to reflect current state
+    juce::Timer::callAfterDelay(10, [this]() {
+        updateButtonAppearanceFromState();
+        repaint();
+    });
+        
+    // Update all track components for effect compatibility
+    updateTrackCompatibilityForCurrentEffect();
+    
+    statusChanged = true;
+}
+
+void MainComponent::handleTrackFxButtonHold(juce::Button* button, int effectIndex)
+{
+    DBG("Track FX button hold: " + juce::String(effectIndex));
+    // Dont do anything if already in trackfx menu and on the same effect
+    if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
+        menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+        menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue)
+    {
+        if (menuState.currentEffectIndex == effectIndex)
+            return;
+    }
+
+    // Show the track FX bank menu
+    menuState.currentMode = MenuStateManager::MenuMode::TrackFxList;
+    
+    // Set to the specific effect index for this button's hold action
+    menuState.currentEffectIndex = effectIndex;
+    
+    // Immediately enter edit mode for the effect
+    menuState.enterEffectEdit();
+    
+    // Set up callback in MenuStateManager to notify when scrolling effects
+    menuState.scrollEffectCallback = [this]() { 
+        // Get the new current effect name after scrolling
+        juce::String currentEffect = menuState.getCurrentEffectName();
+        
+        // Always activate selection mode for the newly selected effect
+        if (!currentEffect.isEmpty()) {
+            trackEffectSelectionMode[currentEffect] = true;
+        }
+        
+        // Make sure we update compatibility and buttons for the newly selected effect
+        updateEffectControls();
+        updateTrackCompatibilityForCurrentEffect();
+    };
+
+    // Immediately activate selection mode for the current effect
+    juce::String currentEffect = menuState.getCurrentEffectName();
+    if (!currentEffect.isEmpty()) {
+        trackEffectSelectionMode[currentEffect] = true;
+    }
+    
+    // Update UI for initial effect
+    updateEffectControls();
+    
+    displayBox.setText(getDisplayText());
+    
+    // Visual feedback - set to purple and maintain it
+    button->setColour(juce::TextButton::buttonColourId, juce::Colours::purple);
+    
+    // Update all buttons to reflect current state
+    juce::Timer::callAfterDelay(10, [this]() {
+        updateButtonAppearanceFromState();
+        repaint();
+    });
+        
+    // Update all track components for effect compatibility
+    updateTrackCompatibilityForCurrentEffect();
+    
+    statusChanged = true;
+}
+
+
+juce::String MainComponent::getInputEffectNameForIndex(int index) const
+{
+    if (index >= 0 && index < menuState.inputEffects.size()) {
+        return menuState.inputEffects[index];
+    }
+    return {};
+}
+
+juce::String MainComponent::getTrackEffectNameForIndex(int index) const
+{
+    auto combinedEffects = menuState.getCombinedTrackEffects();
+    if (index >= 0 && index < combinedEffects.size()) {
+        return combinedEffects[index];
+    }
+    return {};
+}
+
+bool MainComponent::isEffectActive(const juce::String& effectName, bool isInputEffect) const
+{
+    if (effectName.isEmpty())
+        return false;
+        
+    if (isInputEffect) {
+        return audioEngine.isNamedEffectEnabled(effectName);
+    } else {
+        // Check if active on any track
+        for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+            if (audioEngine.isNamedEffectEnabled(effectName, i)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+
+void MainComponent::updateButtonAppearanceFromState()
+{
+    // Define base colors for different states
+    juce::Colour baseButtonColor = juce::Colour(16, 16, 23);
+    juce::Colour redActiveColor = juce::Colours::red.darker(0.7f);
+    juce::Colour purpleActiveColor = juce::Colours::purple.darker(0.7f);
+    
+    // Check if we're in any effects menu
+    bool isInEffectsMenu = (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
+                          menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+                          menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue ||
+                          menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
+                          menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+                          menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue);
+    
+    // Check if we're in input FX mode
+    bool isInInputFXMode = (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
+                           menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+                           menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue);
+    
+    // Check if we're in track FX mode
+    bool isInTrackFXMode = (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
+                           menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+                           menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue);
+    
+    // Helper lambda to set button color based on effect state
+    auto setButtonColor = [&](juce::Button& button, int clickIndex, int holdIndex, bool isInputEffect) {
+        // Default to base color
+        juce::Colour buttonColor = baseButtonColor;
+        
+        // Get effect names for click and hold actions
+        juce::String clickEffectName = isInputEffect ? 
+            getInputEffectNameForIndex(clickIndex) : 
+            getTrackEffectNameForIndex(clickIndex);
+            
+        juce::String holdEffectName = isInputEffect ? 
+            getInputEffectNameForIndex(holdIndex) : 
+            getTrackEffectNameForIndex(holdIndex);
+        
+        // Current effect in the menu
+        juce::String currentEffect = menuState.getCurrentEffectName();
+        
+        // Check if this button represents the currently selected effect in the menu
+        bool isCurrentlySelected = false;
+        
+        if (isInEffectsMenu) {
+            if (isInputEffect && isInInputFXMode) {
+                isCurrentlySelected = (currentEffect == clickEffectName || currentEffect == holdEffectName);
+            }
+            else if (!isInputEffect && isInTrackFXMode) {
+                isCurrentlySelected = (currentEffect == clickEffectName || currentEffect == holdEffectName);
+            }
+        }
+        
+        // If button is being held, show purple regardless of other states
+        bool isBeingHeld = false;
+        if (isInputEffect) {
+            if (&button == &inputFxButtonA) isBeingHeld = isInputFxButtonABeingHeld;
+            else if (&button == &inputFxButtonB) isBeingHeld = isInputFxButtonBBeingHeld;
+            else if (&button == &inputFxButtonC) isBeingHeld = isInputFxButtonCBeingHeld;
+            else if (&button == &inputFxButtonD) isBeingHeld = isInputFxButtonDBeingHeld;
+        } else {
+            if (&button == &trackFxButtonA) isBeingHeld = isTrackFxButtonABeingHeld;
+            else if (&button == &trackFxButtonB) isBeingHeld = isTrackFxButtonBBeingHeld;
+            else if (&button == &trackFxButtonC) isBeingHeld = isTrackFxButtonCBeingHeld;
+            else if (&button == &trackFxButtonD) isBeingHeld = isTrackFxButtonDBeingHeld;
+        }
+        
+        if (isBeingHeld) {
+            buttonColor = juce::Colours::purple;
+            button.setColour(juce::TextButton::buttonColourId, buttonColor);
+            return;
+        }
+        
+        // For clicked effects that are active in current menu, show red
+        if (isCurrentlySelected) {
+            if (currentEffect == clickEffectName) {
+                buttonColor = juce::Colours::red.darker(0.2f);
+                button.setColour(juce::TextButton::buttonColourId, buttonColor);
+                return;
+            }
+            else if (currentEffect == holdEffectName) {
+                buttonColor = juce::Colours::purple;
+                button.setColour(juce::TextButton::buttonColourId, buttonColor);
+                return;
+            }
+        }
+        
+        // For effects that are active but not in focus (when not in the menu or another effect is selected)
+        if (isEffectActive(clickEffectName, isInputEffect)) {
+            buttonColor = redActiveColor;
+        } 
+        else if (isEffectActive(holdEffectName, isInputEffect)) {
+            buttonColor = purpleActiveColor;
+        }
+        
+        button.setColour(juce::TextButton::buttonColourId, buttonColor);
+    };
+    
+    // Apply colors to all buttons
+    setButtonColor(inputFxButtonA, inputFxButtonAIndex, inputFxButtonAHoldIndex, true);
+    setButtonColor(inputFxButtonB, inputFxButtonBIndex, inputFxButtonBHoldIndex, true);
+    setButtonColor(inputFxButtonC, inputFxButtonCIndex, inputFxButtonCHoldIndex, true);
+    setButtonColor(inputFxButtonD, inputFxButtonDIndex, inputFxButtonDHoldIndex, true);
+    
+    setButtonColor(trackFxButtonA, trackFxButtonAIndex, trackFxButtonAHoldIndex, false);
+    setButtonColor(trackFxButtonB, trackFxButtonBIndex, trackFxButtonBHoldIndex, false);
+    setButtonColor(trackFxButtonC, trackFxButtonCIndex, trackFxButtonCHoldIndex, false);
+    setButtonColor(trackFxButtonD, trackFxButtonDIndex, trackFxButtonDHoldIndex, false);
 }
