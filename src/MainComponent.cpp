@@ -4372,7 +4372,7 @@ void MainComponent::updateButtonAppearanceFromState()
                            menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
                            menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue);
     
-    // Helper lambda to set button color based on effect state
+    // Helper lambda to set button color based on effect state, including diagonal split for dual active effects
     auto setButtonColor = [&](juce::Button& button, int clickIndex, int holdIndex, bool isInputEffect) {
         // Default to base color
         juce::Colour buttonColor = baseButtonColor;
@@ -4418,29 +4418,83 @@ void MainComponent::updateButtonAppearanceFromState()
         if (isBeingHeld) {
             buttonColor = juce::Colours::purple;
             button.setColour(juce::TextButton::buttonColourId, buttonColor);
+            
+            // Reset any custom lookAndFeel when being held
+            if (splitLookAndFeels.find(&button) != splitLookAndFeels.end()) {
+                button.setLookAndFeel(nullptr);
+                splitLookAndFeels.erase(&button);
+            }
             return;
         }
         
         // For clicked effects that are active in current menu, show red
         if (isCurrentlySelected) {
             if (currentEffect == clickEffectName) {
-                buttonColor = juce::Colours::red.darker(0.2f);
+                buttonColor = juce::Colours::red;
                 button.setColour(juce::TextButton::buttonColourId, buttonColor);
+                
+                // Reset any custom lookAndFeel when selected
+                if (splitLookAndFeels.find(&button) != splitLookAndFeels.end()) {
+                    button.setLookAndFeel(nullptr);
+                    splitLookAndFeels.erase(&button);
+                }
                 return;
             }
             else if (currentEffect == holdEffectName) {
                 buttonColor = juce::Colours::purple;
                 button.setColour(juce::TextButton::buttonColourId, buttonColor);
+                
+                // Reset any custom lookAndFeel when selected
+                if (splitLookAndFeels.find(&button) != splitLookAndFeels.end()) {
+                    button.setLookAndFeel(nullptr);
+                    splitLookAndFeels.erase(&button);
+                }
                 return;
             }
         }
         
-        // For effects that are active but not in focus (when not in the menu or another effect is selected)
-        if (isEffectActive(clickEffectName, isInputEffect)) {
+        // Get active status for both effects
+        bool clickEffectActive = isEffectActive(clickEffectName, isInputEffect);
+        bool holdEffectActive = isEffectActive(holdEffectName, isInputEffect);
+        
+        // Special case: Both click and hold effects are active when not in menu mode
+        // CRITICAL FIX: FIRST check if BOTH effects are active
+        if (clickEffectActive && holdEffectActive) {
+            // Create a diagonal split background with both colors
+            if (splitLookAndFeels.find(&button) == splitLookAndFeels.end()) {
+                splitLookAndFeels[&button] = std::make_unique<DiagonalSplitButtonLookAndFeel>(
+                    redActiveColor, purpleActiveColor);
+            }
+            
+            button.setLookAndFeel(splitLookAndFeels[&button].get());
+            return;
+        } 
+        // Only click effect is active (NOT both)
+        else if (clickEffectActive) {
+            // Reset any custom lookAndFeel if we're only showing click effect
+            if (splitLookAndFeels.find(&button) != splitLookAndFeels.end()) {
+                button.setLookAndFeel(nullptr);
+                splitLookAndFeels.erase(&button);
+            }
             buttonColor = redActiveColor;
         } 
-        else if (isEffectActive(holdEffectName, isInputEffect)) {
+        // Only hold effect is active (NOT both)
+        else if (holdEffectActive) {
+            // Reset any custom lookAndFeel if we're only showing hold effect
+            if (splitLookAndFeels.find(&button) != splitLookAndFeels.end()) {
+                button.setLookAndFeel(nullptr);
+                splitLookAndFeels.erase(&button);
+            }
             buttonColor = purpleActiveColor;
+        }
+        // Neither effect is active
+        else {
+            // Reset any custom lookAndFeel if we're not using any effect
+            if (splitLookAndFeels.find(&button) != splitLookAndFeels.end()) {
+                button.setLookAndFeel(nullptr);
+                splitLookAndFeels.erase(&button);
+            }
+            buttonColor = baseButtonColor;
         }
         
         button.setColour(juce::TextButton::buttonColourId, buttonColor);

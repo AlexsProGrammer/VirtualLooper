@@ -165,6 +165,65 @@ public:
     KeybindingManager* getKeybindingManager() { return keybindingManager.get(); }
 
 private:
+    // Custom LookAndFeel for diagonal split buttons with rounded corners
+    class DiagonalSplitButtonLookAndFeel : public juce::LookAndFeel_V4
+    {
+    public:
+        DiagonalSplitButtonLookAndFeel(juce::Colour leftColor, juce::Colour rightColor)
+            : leftColour(leftColor), rightColour(rightColor) {}
+            
+        void drawButtonBackground(juce::Graphics& g, juce::Button& button, 
+                                const juce::Colour& backgroundColour,
+                                bool shouldDrawButtonAsHighlighted, 
+                                bool shouldDrawButtonAsDown) override
+        {
+            auto bounds = button.getLocalBounds().toFloat().reduced(0.5f, 0.5f);
+            float cornerRadius = 10.0f;
+            
+            // Create the rounded rectangle path that will be used for clipping
+            juce::Path clipPath;
+            clipPath.addRoundedRectangle(bounds, cornerRadius);
+            
+            // Save the current graphics state so we can restore it later
+            juce::Graphics::ScopedSaveState saveState(g);
+            
+            // Apply the clipping path to ensure our triangles are constrained to the rounded rectangle
+            g.reduceClipRegion(clipPath);
+            
+            // Create a path for the left triangle (bottom-left to top-right diagonal)
+            juce::Path leftTriangle;
+            leftTriangle.startNewSubPath(bounds.getBottomLeft());
+            leftTriangle.lineTo(bounds.getTopLeft());
+            leftTriangle.lineTo(bounds.getTopRight());
+            leftTriangle.lineTo(bounds.getBottomLeft());
+            leftTriangle.closeSubPath();
+            
+            // Create a path for the right triangle
+            juce::Path rightTriangle;
+            rightTriangle.startNewSubPath(bounds.getBottomLeft());
+            rightTriangle.lineTo(bounds.getTopRight());
+            rightTriangle.lineTo(bounds.getBottomRight());
+            rightTriangle.lineTo(bounds.getBottomLeft());
+            rightTriangle.closeSubPath();
+            
+            // Fill the triangles with different colors
+            g.setColour(leftColour);
+            g.fillPath(leftTriangle);
+            
+            g.setColour(rightColour);
+            g.fillPath(rightTriangle);
+            
+            // Draw the outline - this will automatically be clipped to the rounded rectangle
+            g.setColour(juce::Colour(16, 16, 23));
+            g.drawRoundedRectangle(bounds, cornerRadius, 1.0f);
+        }
+        
+    private:
+        juce::Colour leftColour;
+        juce::Colour rightColour;
+    };
+
+    //==============================================================================
     // Method to create the menu bar
     void createMenuBar();
     
@@ -411,6 +470,8 @@ private:
     void handleInputFxButtonClick(juce::Button* button, int effectIndex);
     void handleTrackFxButtonClick(juce::Button* button, int effectIndex);
     
+    // Static storage for diagonal split button look and feels
+    std::map<juce::Button*, std::unique_ptr<MainComponent::DiagonalSplitButtonLookAndFeel>> MainComponent::splitLookAndFeels;
     // Helper to maintain button colors
     void updateButtonAppearanceFromState();
     // Helper methods for effect status visualization
