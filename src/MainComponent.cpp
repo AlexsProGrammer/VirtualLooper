@@ -2725,7 +2725,7 @@ void MainComponent::showSettingsWindow()
     float prevMainVolume = settingsManager.getDefaultMainVolume();
     
     // Show the settings window
-    SettingsWindow::showSettingsDialog(settingsManager, audioEngine, *keybindingManager);
+    SettingsWindow::showSettingsDialog(settingsManager, audioEngine, *keybindingManager, menuState);
     
     // Create a timer that checks for window closure and then applies settings
     class SettingsClosureTimer : public juce::Timer
@@ -4113,12 +4113,23 @@ void MainComponent::handleInputFxButtonClick(juce::Button* button, int effectInd
             return;
     }
 
-    // Save the index if you were in trackfx menu to lastTrackMenuIndex
-    if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
-        menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
-        menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue)
-    {
-        menuState.lastTrackEffectIndex = menuState.currentEffectIndex;
+    juce::String effectName;
+    
+    // Get the actual button index (0-3) based on which button was clicked
+    int buttonIndex = -1;
+    if (button == &inputFxButtonA) buttonIndex = 0;
+    else if (button == &inputFxButtonB) buttonIndex = 1;
+    else if (button == &inputFxButtonC) buttonIndex = 2;
+    else if (button == &inputFxButtonD) buttonIndex = 3;
+    
+    if (buttonIndex >= 0) {
+        // Get the configured effect index for this button's click action
+        effectIndex = settingsManager.getInputFxButtonBinding(buttonIndex, false);
+        
+        // Ensure the index is valid
+        if (effectIndex >= 0 && effectIndex < menuState.inputEffects.size()) {
+            effectName = menuState.inputEffects[effectIndex];
+        }
     }
 
     // Show the input FX bank menu
@@ -4159,6 +4170,25 @@ void MainComponent::handleInputFxButtonHold(juce::Button* button, int effectInde
             return;
     }
 
+    juce::String effectName;
+    
+    // Get the actual button index (0-3) based on which button was clicked
+    int buttonIndex = -1;
+    if (button == &inputFxButtonA) buttonIndex = 0;
+    else if (button == &inputFxButtonB) buttonIndex = 1;
+    else if (button == &inputFxButtonC) buttonIndex = 2;
+    else if (button == &inputFxButtonD) buttonIndex = 3;
+    
+    if (buttonIndex >= 0) {
+        // Get the configured effect index for this button's hold action
+        effectIndex = settingsManager.getInputFxButtonBinding(buttonIndex, true);
+        
+        // Ensure the index is valid
+        if (effectIndex >= 0 && effectIndex < menuState.inputEffects.size()) {
+            effectName = menuState.inputEffects[effectIndex];
+        }
+    }
+
     // Show the input FX bank menu
     menuState.currentMode = MenuStateManager::MenuMode::InputFxList;
     
@@ -4188,7 +4218,6 @@ void MainComponent::handleInputFxButtonHold(juce::Button* button, int effectInde
 
 void MainComponent::handleTrackFxButtonClick(juce::Button* button, int effectIndex)
 {
-    DBG("Track FX button click: " + juce::String(effectIndex));
     // Dont do anything if already in trackfx menu and on the same effect
     if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
         menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
@@ -4196,6 +4225,28 @@ void MainComponent::handleTrackFxButtonClick(juce::Button* button, int effectInd
     {
         if (menuState.currentEffectIndex == effectIndex)
             return;
+    }
+
+    juce::String effectName;
+    
+    // Get the actual button index (0-3) based on which button was clicked
+    int buttonIndex = -1;
+    if (button == &trackFxButtonA) buttonIndex = 0;
+    else if (button == &trackFxButtonB) buttonIndex = 1;
+    else if (button == &trackFxButtonC) buttonIndex = 2;
+    else if (button == &trackFxButtonD) buttonIndex = 3;
+    
+    if (buttonIndex >= 0) {
+        // Get the configured effect index for this button's click action
+        effectIndex = settingsManager.getTrackFxButtonBinding(buttonIndex, false);
+        
+        // Get a list of all track effects (native + input effects)
+        auto trackEffects = menuState.getCombinedTrackEffects();
+        
+        // Ensure the index is valid
+        if (effectIndex >= 0 && effectIndex < trackEffects.size()) {
+            effectName = trackEffects[effectIndex];
+        }
     }
 
     // Show the track FX bank menu
@@ -4250,7 +4301,6 @@ void MainComponent::handleTrackFxButtonClick(juce::Button* button, int effectInd
 
 void MainComponent::handleTrackFxButtonHold(juce::Button* button, int effectIndex)
 {
-    DBG("Track FX button hold: " + juce::String(effectIndex));
     // Dont do anything if already in trackfx menu and on the same effect
     if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
         menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
@@ -4258,6 +4308,28 @@ void MainComponent::handleTrackFxButtonHold(juce::Button* button, int effectInde
     {
         if (menuState.currentEffectIndex == effectIndex)
             return;
+    }
+
+    juce::String effectName;
+    
+    // Get the actual button index (0-3) based on which button was clicked
+    int buttonIndex = -1;
+    if (button == &trackFxButtonA) buttonIndex = 0;
+    else if (button == &trackFxButtonB) buttonIndex = 1;
+    else if (button == &trackFxButtonC) buttonIndex = 2;
+    else if (button == &trackFxButtonD) buttonIndex = 3;
+    
+    if (buttonIndex >= 0) {
+        // Get the configured effect index for this button's hold action
+        effectIndex = settingsManager.getTrackFxButtonBinding(buttonIndex, true);
+        
+        // Get a list of all track effects (native + input effects)
+        auto trackEffects = menuState.getCombinedTrackEffects();
+        
+        // Ensure the index is valid
+        if (effectIndex >= 0 && effectIndex < trackEffects.size()) {
+            effectName = trackEffects[effectIndex];
+        }
     }
 
     // Show the track FX bank menu
@@ -4372,6 +4444,39 @@ void MainComponent::updateButtonAppearanceFromState()
                            menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
                            menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue);
     
+    auto getInputEffectNameForIndexLocal = [this](int index) {
+        // Convert button indices (0-3) to actual effect indices by using the settings manager
+        if (index >= 0 && index < 4) {
+            // For click, get the configured effect index
+            index = settingsManager.getInputFxButtonBinding(index, false);
+        } else if (index >= 4 && index < 8) {
+            // For hold, get the configured effect index
+            index = settingsManager.getInputFxButtonBinding(index - 4, true);
+        }
+        
+        // Now use the real effect index
+        if (index >= 0 && index < menuState.inputEffects.size()) {
+            return menuState.inputEffects[index];
+        }
+        return juce::String("No Effect");
+    };
+    auto getTrackEffectNameForIndexLocal = [this](int index) {
+        // Convert button indices (0-3) to actual effect indices by using the settings manager
+        if (index >= 0 && index < 4) {
+            // For click, get the configured effect index
+            index = settingsManager.getTrackFxButtonBinding(index, false);
+        } else if (index >= 4 && index < 8) {
+            // For hold, get the configured effect index
+            index = settingsManager.getTrackFxButtonBinding(index - 4, true);
+        }
+        
+        // Now use the real effect index
+        auto trackEffects = menuState.getCombinedTrackEffects();
+        if (index >= 0 && index < trackEffects.size()) {
+            return trackEffects[index];
+        }
+        return juce::String("No Effect");
+    };
     // Helper lambda to set button color based on effect state, including diagonal split for dual active effects
     auto setButtonColor = [&](juce::Button& button, int clickIndex, int holdIndex, bool isInputEffect) {
         // Default to base color
@@ -4379,12 +4484,12 @@ void MainComponent::updateButtonAppearanceFromState()
         
         // Get effect names for click and hold actions
         juce::String clickEffectName = isInputEffect ? 
-            getInputEffectNameForIndex(clickIndex) : 
-            getTrackEffectNameForIndex(clickIndex);
+            getInputEffectNameForIndexLocal(clickIndex) : 
+            getTrackEffectNameForIndexLocal(clickIndex);
             
         juce::String holdEffectName = isInputEffect ? 
-            getInputEffectNameForIndex(holdIndex) : 
-            getTrackEffectNameForIndex(holdIndex);
+            getInputEffectNameForIndexLocal(holdIndex) : 
+            getTrackEffectNameForIndexLocal(holdIndex);
         
         // Current effect in the menu
         juce::String currentEffect = menuState.getCurrentEffectName();

@@ -107,6 +107,18 @@ public:
     void setButtonHoldDuration(float newDuration);
     float getButtonHoldDuration() const;
 
+    //==============================================================================
+    // Effect Bindings settings
+    int getInputFxButtonBinding(int buttonIndex, bool isHold) const;
+    void setInputFxButtonBinding(int buttonIndex, bool isHold, int effectIndex);
+    
+    int getTrackFxButtonBinding(int buttonIndex, bool isHold) const;
+    void setTrackFxButtonBinding(int buttonIndex, bool isHold, int effectIndex);
+    
+    // Helper method to get binding property name
+    juce::String getBindingPropertyName(bool isInput, int buttonIndex, bool isHold) const;
+
+
 private:
     // Create default settings if none exist
     void createDefaultSettings();
@@ -118,6 +130,26 @@ private:
     juce::PropertiesFile::Options getPropertiesFileOptions();
     
     float buttonHoldDuration = 2.0f; // Defaults to 2 seconds
+
+    // Default input effect button indices
+    static const int DEFAULT_INPUT_FX_A_CLICK = 0;
+    static const int DEFAULT_INPUT_FX_B_CLICK = 1;
+    static const int DEFAULT_INPUT_FX_C_CLICK = 2;
+    static const int DEFAULT_INPUT_FX_D_CLICK = 3;
+    static const int DEFAULT_INPUT_FX_A_HOLD = 4;
+    static const int DEFAULT_INPUT_FX_B_HOLD = 5;
+    static const int DEFAULT_INPUT_FX_C_HOLD = 6;
+    static const int DEFAULT_INPUT_FX_D_HOLD = 7;
+    
+    // Default track effect button indices
+    static const int DEFAULT_TRACK_FX_A_CLICK = 0;
+    static const int DEFAULT_TRACK_FX_B_CLICK = 1;
+    static const int DEFAULT_TRACK_FX_C_CLICK = 2;
+    static const int DEFAULT_TRACK_FX_D_CLICK = 3;
+    static const int DEFAULT_TRACK_FX_A_HOLD = 4;
+    static const int DEFAULT_TRACK_FX_B_HOLD = 5;
+    static const int DEFAULT_TRACK_FX_C_HOLD = 6;
+    static const int DEFAULT_TRACK_FX_D_HOLD = 7;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsManager)
 };

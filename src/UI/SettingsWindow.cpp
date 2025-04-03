@@ -66,9 +66,11 @@ private:
 
 
 //==============================================================================
-SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse, KeybindingManager& keyManager)
+SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse, 
+                    KeybindingManager& keyManager, MenuStateManager& menuStateManagerToUse)
     : settingsManager(settingsManagerToUse),
-      audioEngine(audioEngineToUse)
+    audioEngine(audioEngineToUse),
+    menuStateManager(&menuStateManagerToUse)  // Fix: Pass the address to initialize the pointer
 {
     // Initialize the tabbed component
     tabs = std::make_unique<juce::TabbedComponent>(juce::TabbedButtonBar::TabsAtTop);
@@ -77,12 +79,14 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     auto audioTab = new juce::Component();
     auto appearanceTab = new juce::Component();
     auto defaultsTab = new juce::Component();
+    auto effectBindingsTab = new juce::Component();
     
     // Add tabs to the tabbed component
     tabs->addTab("Audio", juce::Colours::darkgrey, audioTab, true);
     tabs->addTab("Appearance", juce::Colours::darkgrey, appearanceTab, true);
     tabs->addTab("Defaults", juce::Colours::darkgrey, defaultsTab, true);
-    
+    tabs->addTab("Effect-Bindings", juce::Colours::darkgrey, effectBindingsTab, true);
+
     // Create and add the keybindings tab
     keybindingsTab = std::make_unique<KeybindingsTab>(keyManager, settingsManager);
     tabs->addTab("Keybindings", juce::Colours::darkgrey, keybindingsTab.get(), true);
@@ -95,6 +99,7 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     setupAudioTab();
     setupAppearanceTab();
     setupDefaultsTab();
+    setupEffectBindingsTab();
     
     // Add the tabbed component to this component
     addAndMakeVisible(tabs.get());
@@ -168,41 +173,74 @@ void SettingsWindow::resized()
         const int buttonHeight = 24;
         const int margin       = 10;
 
-        // Example for tab 0 or 1 reset buttons...
-        if (tabs->getCurrentTabIndex() == 2)  // Defaults tab
+        // Handle different tabs
+        switch (tabs->getCurrentTabIndex())
         {
-            const int labelWidth    = 150;
-            const int controlHeight = 24;
-            const int trackSectionStartY = 250;
+            case 2:  // Defaults tab
+            {
+                const int labelWidth    = 150;
+                const int controlHeight = 24;
+                const int trackSectionStartY = 250;
 
-            // Position the custom header components
-            generalHeaderComponent->setBounds(20, 10,
-                                              currentTab->getWidth() - 40, 30);
-            trackHeaderComponent->setBounds(20, trackSectionStartY, currentTab->getWidth() - 40, 30);
+                // Position the custom header components
+                generalHeaderComponent->setBounds(20, 10, currentTab->getWidth() - 40, 30);
+                trackHeaderComponent->setBounds(20, trackSectionStartY, currentTab->getWidth() - 40, 30);
 
+                // General defaults
+                defaultBPMSlider->setBounds(labelWidth, 50, 200, controlHeight);
 
-            // General defaults
-            defaultBPMSlider->setBounds(labelWidth, 50, 200, controlHeight);
+                // Position the volume sliders between BPM and metronome settings in general
+                const int volumeStartY = 90;
+                inputVolumeSlider->setBounds(labelWidth, volumeStartY, 200, controlHeight);
+                inputRouteVolumeSlider->setBounds(labelWidth, volumeStartY + 40, 200, controlHeight);
+                outputVolumeSlider->setBounds(labelWidth, volumeStartY + 80, 200, controlHeight);
+                defaultMetronomeToggle->setBounds(labelWidth, volumeStartY + 120, 24, controlHeight);
 
-            // Position the volume sliders between BPM and metronome settings in general
-            const int volumeStartY = 90;
-            inputVolumeSlider->setBounds(labelWidth, volumeStartY, 200, controlHeight);
-            inputRouteVolumeSlider->setBounds(labelWidth, volumeStartY + 40, 200, controlHeight);
-            outputVolumeSlider->setBounds(labelWidth, volumeStartY + 80, 200, controlHeight);
+                // Track defaults
+                trackLoopLengthSlider->setBounds(labelWidth, trackSectionStartY + 40, 200, controlHeight);
+                trackVolumeSlider->setBounds(labelWidth, trackSectionStartY + 80, 200, controlHeight);
+                trackPanSlider->setBounds(labelWidth, trackSectionStartY + 120, 200, controlHeight);
+                trackSyncToggle->setBounds(labelWidth, trackSectionStartY + 160, 24, controlHeight);
+                buttonHoldDurationSlider->setBounds(labelWidth, trackSectionStartY + 200, 200, controlHeight);
 
-            defaultMetronomeToggle->setBounds(labelWidth, volumeStartY + 120, 24, controlHeight);
-
-            // Track defaults
-            trackLoopLengthSlider->setBounds(labelWidth, trackSectionStartY + 40, 200, controlHeight);
-            trackVolumeSlider->setBounds(labelWidth, trackSectionStartY + 80, 200, controlHeight);
-            trackPanSlider->setBounds(labelWidth, trackSectionStartY + 120, 200, controlHeight);
-            trackSyncToggle->setBounds(labelWidth, trackSectionStartY + 160, 24, controlHeight);
-            buttonHoldDurationSlider->setBounds(labelWidth, trackSectionStartY + 200, 200, controlHeight);
-
-            // Position reset button
-            if (resetDefaultsButton)
-                resetDefaultsButton->setBounds(currentTab->getWidth() - buttonWidth - margin,
-                                               margin, buttonWidth, buttonHeight);
+                // Position reset button
+                if (resetDefaultsButton)
+                    resetDefaultsButton->setBounds(currentTab->getWidth() - buttonWidth - margin, margin, buttonWidth, buttonHeight);
+                break;
+            }
+            
+            case 3:  // Effect Bindings tab
+            {
+                // Position reset button
+                if (resetEffectBindingsButton)
+                    resetEffectBindingsButton->setBounds(currentTab->getWidth() - 120 - margin, margin, 120, 30);
+                
+                // Make sure the header components are properly sized
+                if (inputFxHeaderComponent)
+                    inputFxHeaderComponent->setBounds(20, 20, currentTab->getWidth() - 40, 30);
+                
+                if (trackFxHeaderComponent)
+                {
+                    // Find the y position where track FX section starts
+                    int trackFxY = 20;
+                    for (auto& row : bindingRows)
+                    {
+                        if (!row.isInput)
+                        {
+                            trackFxY = row.label->getY() - 45; // Position header above first track FX row
+                            break;
+                        }
+                    }
+                    
+                    if (trackFxY <= 20) trackFxY = 240; // Fallback if position not found
+                    trackFxHeaderComponent->setBounds(20, trackFxY, currentTab->getWidth() - 40, 30);
+                }
+                
+                break;
+            }
+            
+            default:
+                break;
         }
     }
 }
@@ -968,11 +1006,48 @@ void SettingsWindow::buttonClicked(juce::Button* button)
     {
         showResetConfirmation("Defaults", [this]() { resetDefaultSettings(); });
     }
+    else if (button == resetEffectBindingsButton.get())
+{
+    showResetConfirmation("Effect-Bindings", [this]() { 
+        resetEffectBindingsSettings(); 
+        // We don't need to call updateUIFromSettings() here because resetEffectBindingsSettings()
+        // already updates the UI directly with the new values
+    });
+}
 }
 
 void SettingsWindow::comboBoxChanged(juce::ComboBox* comboBox)
 {
-    juce::ignoreUnused(comboBox);
+    // Check if it's an effect binding combobox
+    for (auto& row : bindingRows)
+    {
+        if (comboBox == row.comboBox.get())
+        {
+            int selectedIndex = comboBox->getSelectedItemIndex();
+            
+            if (row.isInput)
+            {
+                settingsManager.setInputFxButtonBinding(row.buttonIndex, row.isHold, selectedIndex);
+                juce::Logger::writeToLog("Set Input FX binding for button " + 
+                                    juce::String('A' + row.buttonIndex) + 
+                                    (row.isHold ? " (hold)" : " (click)") + 
+                                    " to index " + juce::String(selectedIndex));
+            }
+            else
+            {
+                settingsManager.setTrackFxButtonBinding(row.buttonIndex, row.isHold, selectedIndex);
+                juce::Logger::writeToLog("Set Track FX binding for button " + 
+                                    juce::String('A' + row.buttonIndex) + 
+                                    (row.isHold ? " (hold)" : " (click)") + 
+                                    " to index " + juce::String(selectedIndex));
+            }
+            
+            // Apply the settings immediately
+            applySettings();
+            return;
+        }
+    }
+
     // Apply settings when a combo box changes
     applySettings();
 }
@@ -1054,7 +1129,8 @@ void SettingsWindow::resetDefaultSettings()
 }
 
 //==============================================================================
-void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine, KeybindingManager& keyManager)
+void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine, 
+    KeybindingManager& keyManager, MenuStateManager& menuStateManager)
 {
     class SettingsDialogWindow : public juce::DialogWindow
     {
@@ -1105,19 +1181,19 @@ void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioE
             
             // Use MessageManager to safely delete this on the message thread
             juce::MessageManager::callAsync([this]() { delete this; });
+
+            // juce::DialogWindow::closeButtonPressed();
         }
         
     private:
         std::function<void()> onCloseCallback;
     };
     
-    auto* settingsWindow = new SettingsWindow(settingsManager, audioEngine, keyManager);
+    auto* settingsWindow = new SettingsWindow(settingsManager, audioEngine, keyManager, menuStateManager);
     
     // Create a callback function that will apply settings when window closes
     std::function<void()> applySettingsCallback = [settingsWindow]() {
-        // Apply settings before closing
         settingsWindow->applySettings();
-        DBG("SettingsWindow closing - applying settings");
     };
     
     auto* dialogWindow = new SettingsDialogWindow("Settings", settingsWindow, applySettingsCallback);
@@ -1153,6 +1229,17 @@ void SettingsWindow::timerCallback()
         if (trackHeaderComponent != nullptr)
             trackHeaderComponent->repaint();
     }
+    
+    // Add this new section to check effect bindings tab headers
+    if (tabs->getCurrentTabIndex() == 3)
+    {
+        // Force repaint on the effect bindings header components if they exist
+        if (inputFxHeaderComponent != nullptr)
+            inputFxHeaderComponent->repaint();
+            
+        if (trackFxHeaderComponent != nullptr)
+            trackFxHeaderComponent->repaint();
+    }
 }
 
 // Add a method to reset keybindings settings
@@ -1164,4 +1251,200 @@ void SettingsWindow::resetKeybindingsSettings()
         // which will properly handle the reset through its click handler
         keybindingsTab->triggerResetButtonClick();
     }
+}
+
+// Update setupEffectBindingsTab method
+void SettingsWindow::setupEffectBindingsTab()
+{
+    if (!menuStateManager)
+    {
+        juce::Logger::writeToLog("ERROR: MenuStateManager not available for Effect Bindings tab setup");
+        return;
+    }
+    
+    auto* tab = tabs->getTabContentComponent(3); // Effect Bindings is at index 3
+    
+    // Create reset button first
+    resetEffectBindingsButton = std::make_unique<juce::TextButton>("Reset to Default");
+    resetEffectBindingsButton->addListener(this);
+    resetEffectBindingsButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    resetEffectBindingsButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    tab->addAndMakeVisible(resetEffectBindingsButton.get());
+    
+    // Layout constants
+    const int margin = 20;
+    const int rowHeight = 30;
+    const int labelWidth = 150;
+    const int comboWidth = 200;
+    const int headerHeight = 30;
+    int y = margin;
+    
+    // Create header for Input FX section - use SectionHeaderComponent like in defaults tab
+    inputFxHeaderComponent = std::make_unique<SectionHeaderComponent>("INPUT FX BUTTON BINDINGS");
+    inputFxHeaderComponent->setBounds(margin, y, tab->getWidth() - 2*margin, headerHeight);
+    tab->addAndMakeVisible(inputFxHeaderComponent.get());
+    y += headerHeight + 10;  // Add more space after header
+    
+    // Get input effects list
+    const juce::StringArray& inputEffects = menuStateManager->inputEffects;
+    
+    // Create binding rows for Input FX buttons
+    for (int i = 0; i < 4; i++)
+    {
+        char buttonLetter = static_cast<char>('A' + i);
+        juce::String buttonText = juce::String::charToString(buttonLetter);
+        
+        // Click row
+        auto& clickRow = bindingRows.emplace_back();
+        clickRow.labelText = juce::String("Button ") + buttonText + " Click";
+        clickRow.label = std::make_unique<juce::Label>("", clickRow.labelText);
+        clickRow.label->setFont(juce::Font(14.0f));
+        clickRow.label->setColour(juce::Label::textColourId, juce::Colours::white);
+        clickRow.label->setBounds(margin, y, labelWidth, rowHeight);
+        
+        clickRow.comboBox = std::make_unique<juce::ComboBox>();
+        clickRow.comboBox->addItemList(inputEffects, 1);
+        int clickEffectIndex = settingsManager.getInputFxButtonBinding(i, false);
+        clickRow.comboBox->setSelectedItemIndex(clickEffectIndex, juce::dontSendNotification);
+        clickRow.comboBox->setBounds(margin + labelWidth, y, comboWidth, rowHeight);
+        clickRow.comboBox->addListener(this);
+        clickRow.isInput = true;
+        clickRow.buttonIndex = i;
+        clickRow.isHold = false;
+        
+        tab->addAndMakeVisible(clickRow.label.get());
+        tab->addAndMakeVisible(clickRow.comboBox.get());
+        y += rowHeight + 5;
+        
+        // Hold row
+        auto& holdRow = bindingRows.emplace_back();
+        holdRow.labelText = juce::String("Button ") + buttonText + " Hold";
+        holdRow.label = std::make_unique<juce::Label>("", holdRow.labelText);
+        holdRow.label->setFont(juce::Font(14.0f));
+        holdRow.label->setColour(juce::Label::textColourId, juce::Colours::white);
+        holdRow.label->setBounds(margin, y, labelWidth, rowHeight);
+        
+        holdRow.comboBox = std::make_unique<juce::ComboBox>();
+        holdRow.comboBox->addItemList(inputEffects, 1);
+        int holdEffectIndex = settingsManager.getInputFxButtonBinding(i, true);
+        holdRow.comboBox->setSelectedItemIndex(holdEffectIndex, juce::dontSendNotification);
+        holdRow.comboBox->setBounds(margin + labelWidth, y, comboWidth, rowHeight);
+        holdRow.comboBox->addListener(this);
+        holdRow.isInput = true;
+        holdRow.buttonIndex = i;
+        holdRow.isHold = true;
+        
+        tab->addAndMakeVisible(holdRow.label.get());
+        tab->addAndMakeVisible(holdRow.comboBox.get());
+        y += rowHeight + 5;
+    }
+    
+    y += 20; // More extra space between sections for better visual separation
+    
+    // Create header for Track FX section with improved positioning
+    trackFxHeaderComponent = std::make_unique<SectionHeaderComponent>("TRACK FX BUTTON BINDINGS");
+    trackFxHeaderComponent->setBounds(margin, y, tab->getWidth() - 2*margin, headerHeight);
+    tab->addAndMakeVisible(trackFxHeaderComponent.get());
+    y += headerHeight + 10;  // Add more space after header
+    
+    // Position reset button
+    resetEffectBindingsButton->setBounds(tab->getWidth() - 120 - margin, margin, 120, 30);
+    // Get all track effects (combined list of native track effects and input effects)
+    juce::StringArray trackEffects = menuStateManager->getCombinedTrackEffects();
+    
+    // Create binding rows for Track FX buttons
+    for (int i = 0; i < 4; i++)
+    {
+        char buttonLetter = static_cast<char>('A' + i);
+        juce::String buttonText = juce::String::charToString(buttonLetter);
+        
+        // Click row
+        auto& clickRow = bindingRows.emplace_back();
+        clickRow.labelText = juce::String("Button ") + buttonText + " Click";
+        clickRow.label = std::make_unique<juce::Label>("", clickRow.labelText);
+        clickRow.label->setFont(juce::Font(14.0f));
+        clickRow.label->setColour(juce::Label::textColourId, juce::Colours::white);
+        clickRow.label->setBounds(margin, y, labelWidth, rowHeight);
+        
+        clickRow.comboBox = std::make_unique<juce::ComboBox>();
+        clickRow.comboBox->addItemList(trackEffects, 1);
+        int clickEffectIndex = settingsManager.getTrackFxButtonBinding(i, false);
+        clickRow.comboBox->setSelectedItemIndex(clickEffectIndex, juce::dontSendNotification);
+        clickRow.comboBox->setBounds(margin + labelWidth, y, comboWidth, rowHeight);
+        clickRow.comboBox->addListener(this);
+        clickRow.isInput = false;
+        clickRow.buttonIndex = i;
+        clickRow.isHold = false;
+        
+        tab->addAndMakeVisible(clickRow.label.get());
+        tab->addAndMakeVisible(clickRow.comboBox.get());
+        y += rowHeight + 5;
+        
+        // Hold row
+        auto& holdRow = bindingRows.emplace_back();
+        holdRow.labelText = juce::String("Button ") + buttonText + " Hold";
+        holdRow.label = std::make_unique<juce::Label>("", holdRow.labelText);
+        holdRow.label->setFont(juce::Font(14.0f));
+        holdRow.label->setColour(juce::Label::textColourId, juce::Colours::white);
+        holdRow.label->setBounds(margin, y, labelWidth, rowHeight);
+        
+        holdRow.comboBox = std::make_unique<juce::ComboBox>();
+        holdRow.comboBox->addItemList(trackEffects, 1);
+        int holdEffectIndex = settingsManager.getTrackFxButtonBinding(i, true);
+        holdRow.comboBox->setSelectedItemIndex(holdEffectIndex, juce::dontSendNotification);
+        holdRow.comboBox->setBounds(margin + labelWidth, y, comboWidth, rowHeight);
+        holdRow.comboBox->addListener(this);
+        holdRow.isInput = false;
+        holdRow.buttonIndex = i;
+        holdRow.isHold = true;
+        
+        tab->addAndMakeVisible(holdRow.label.get());
+        tab->addAndMakeVisible(holdRow.comboBox.get());
+        y += rowHeight + 5;
+    }
+    
+    // Position reset button
+    resetEffectBindingsButton->setBounds(tab->getWidth() - 120 - margin, margin, 120, 30);
+}
+
+void SettingsWindow::resetEffectBindingsSettings()
+{
+    // Reset to default button indices using the default arrays
+    for (int i = 0; i < kNumEffectButtons; i++)
+    {
+        // Input FX buttons
+        settingsManager.setInputFxButtonBinding(i, false, defaultInputFxBindings[i][kClickIndex]);  // Click
+        settingsManager.setInputFxButtonBinding(i, true, defaultInputFxBindings[i][kHoldIndex]);    // Hold
+        
+        // Track FX buttons
+        settingsManager.setTrackFxButtonBinding(i, false, defaultTrackFxBindings[i][kClickIndex]);  // Click
+        settingsManager.setTrackFxButtonBinding(i, true, defaultTrackFxBindings[i][kHoldIndex]);    // Hold
+    }
+    
+    // Update UI
+    for (auto& row : bindingRows)
+    {
+        int defaultIndex;
+        
+        if (row.isInput)
+        {
+            defaultIndex = row.isHold ? 
+                defaultInputFxBindings[row.buttonIndex][kHoldIndex] : 
+                defaultInputFxBindings[row.buttonIndex][kClickIndex];
+        }
+        else
+        {
+            defaultIndex = row.isHold ? 
+                defaultTrackFxBindings[row.buttonIndex][kHoldIndex] : 
+                defaultTrackFxBindings[row.buttonIndex][kClickIndex];
+        }
+        
+        row.comboBox->setSelectedItemIndex(defaultIndex, juce::dontSendNotification);
+    }
+    
+    // Apply the changes to settings manager and save to disk
+    applySettings();
+    
+    // Log that reset was completed
+    juce::Logger::writeToLog("Effect bindings reset to default values");
 }

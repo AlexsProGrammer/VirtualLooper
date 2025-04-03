@@ -16,6 +16,7 @@
 #include <JuceHeader.h>
 #include "../SettingsManager.h"
 #include "KeybindingsTab.h"
+#include "MenuStateManager.h"
 #include "../AudioEngine.h"
 
 //==============================================================================
@@ -32,8 +33,8 @@ class SettingsWindow  : public juce::Component,
 {
 public:
     //==============================================================================
-    SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse, KeybindingManager& keyManager);
-    ~SettingsWindow() override;
+    SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngine& audioEngineToUse, 
+                    KeybindingManager& keyManager, MenuStateManager& menuStateManagerToUse);    ~SettingsWindow() override;
 
     //==============================================================================
     void paint(juce::Graphics& g) override;
@@ -47,8 +48,9 @@ public:
     
     //==============================================================================
     // Show the settings window as a dialog
-    static void showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine, KeybindingManager& keyManager);
-    
+    static void showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine, 
+                    KeybindingManager& keyManager, MenuStateManager& menuStateManager);
+
     // Add timer callback
     void timerCallback() override;
 
@@ -61,6 +63,7 @@ private:
     void setupAudioTab();
     void setupAppearanceTab();
     void setupDefaultsTab();
+    void setupEffectBindingsTab();
     
     void refreshAudioDevices();
     void applySettings();
@@ -71,12 +74,14 @@ private:
     void resetAudioSettings();
     void resetAppearanceSettings();
     void resetDefaultSettings();
+    void resetEffectBindingsSettings();
     void showResetConfirmation(const juce::String& tabName, std::function<void()> resetFunction);
     
     //==============================================================================
     // Member variables
     SettingsManager& settingsManager;
     AudioEngine& audioEngine;
+    MenuStateManager* menuStateManager;
     
     // Add these new buttons
     std::unique_ptr<juce::TextButton> resetAudioButton;
@@ -136,6 +141,47 @@ private:
     // Header component pointers
     std::unique_ptr<SectionHeaderComponent> generalHeaderComponent;
     std::unique_ptr<SectionHeaderComponent> trackHeaderComponent;
+        
+    //==============================================================================
+      
+    // Add effect bindings tab components
+    struct BindingRow
+    {
+        juce::String labelText;
+        std::unique_ptr<juce::Label> label;
+        std::unique_ptr<juce::ComboBox> comboBox;
+        bool isInput;
+        int buttonIndex;
+        bool isHold;
+    };
+    
+    std::vector<BindingRow> bindingRows;
+    std::unique_ptr<juce::TextButton> resetEffectBindingsButton;
+
+    // Replace the label headers with SectionHeaderComponent
+    std::unique_ptr<SectionHeaderComponent> inputFxHeaderComponent;
+    std::unique_ptr<SectionHeaderComponent> trackFxHeaderComponent;
+    
+    // Default effect bindings arrays
+    static constexpr int kNumEffectButtons = 4;
+    static constexpr int kClickIndex = 0;
+    static constexpr int kHoldIndex = 1;
+
+    // Arrays to store default effect indices [button][action]
+    // where action is 0 for click, 1 for hold
+    int defaultInputFxBindings[kNumEffectButtons][2] = {
+        {0, 4},  // Button A: click = effect 0, hold = effect 4
+        {1, 5},  // Button B: click = effect 1, hold = effect 5
+        {2, 6},  // Button C: click = effect 2, hold = effect 6
+        {3, 7}   // Button D: click = effect 3, hold = effect 7
+    };
+
+    int defaultTrackFxBindings[kNumEffectButtons][2] = {
+        {0, 4},  // Button A: click = effect 0, hold = effect 4
+        {1, 5},  // Button B: click = effect 1, hold = effect 5
+        {2, 6},  // Button C: click = effect 2, hold = effect 6
+        {3, 7}   // Button D: click = effect 3, hold = effect 7
+    };
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsWindow)
 };

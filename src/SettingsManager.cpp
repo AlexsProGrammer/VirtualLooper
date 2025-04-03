@@ -77,6 +77,26 @@ void SettingsManager::createDefaultSettings()
     
     properties->setValue("buttonHoldDuration", 0.5f);
     
+    // Default effect bindings for input buttons
+    properties->setValue("inputFxA_click", DEFAULT_INPUT_FX_A_CLICK);
+    properties->setValue("inputFxB_click", DEFAULT_INPUT_FX_B_CLICK);
+    properties->setValue("inputFxC_click", DEFAULT_INPUT_FX_C_CLICK);
+    properties->setValue("inputFxD_click", DEFAULT_INPUT_FX_D_CLICK);
+    properties->setValue("inputFxA_hold", DEFAULT_INPUT_FX_A_HOLD);
+    properties->setValue("inputFxB_hold", DEFAULT_INPUT_FX_B_HOLD);
+    properties->setValue("inputFxC_hold", DEFAULT_INPUT_FX_C_HOLD);
+    properties->setValue("inputFxD_hold", DEFAULT_INPUT_FX_D_HOLD);
+    
+    // Default effect bindings for track buttons
+    properties->setValue("trackFxA_click", DEFAULT_TRACK_FX_A_CLICK);
+    properties->setValue("trackFxB_click", DEFAULT_TRACK_FX_B_CLICK);
+    properties->setValue("trackFxC_click", DEFAULT_TRACK_FX_C_CLICK);
+    properties->setValue("trackFxD_click", DEFAULT_TRACK_FX_D_CLICK);
+    properties->setValue("trackFxA_hold", DEFAULT_TRACK_FX_A_HOLD);
+    properties->setValue("trackFxB_hold", DEFAULT_TRACK_FX_B_HOLD);
+    properties->setValue("trackFxC_hold", DEFAULT_TRACK_FX_C_HOLD);
+    properties->setValue("trackFxD_hold", DEFAULT_TRACK_FX_D_HOLD);
+    
     saveSettings();
 }
 
@@ -366,4 +386,65 @@ void SettingsManager::setButtonHoldDuration(float newDuration)
 float SettingsManager::getButtonHoldDuration() const
 {
     return (float)properties->getDoubleValue("buttonHoldDuration", 2.0);
+}
+
+
+// Add these implementations at the end of the file:
+juce::String SettingsManager::getBindingPropertyName(bool isInput, int buttonIndex, bool isHold) const
+{
+    // Convert buttonIndex (0-3) to letter (A-D)
+    char buttonLetter = 'A' + buttonIndex;
+    
+    juce::String prefix = isInput ? "inputFx" : "trackFx";
+    juce::String action = isHold ? "_hold" : "_click";
+    
+    return prefix + juce::String(buttonLetter) + action;
+}
+
+int SettingsManager::getInputFxButtonBinding(int buttonIndex, bool isHold) const
+{
+    juce::String propName = getBindingPropertyName(true, buttonIndex, isHold);
+    
+    // Get default value based on button index and action
+    int defaultValue = isHold ? 
+        (buttonIndex == 0 ? DEFAULT_INPUT_FX_A_HOLD :
+         buttonIndex == 1 ? DEFAULT_INPUT_FX_B_HOLD :
+         buttonIndex == 2 ? DEFAULT_INPUT_FX_C_HOLD :
+                          DEFAULT_INPUT_FX_D_HOLD) :
+        (buttonIndex == 0 ? DEFAULT_INPUT_FX_A_CLICK :
+         buttonIndex == 1 ? DEFAULT_INPUT_FX_B_CLICK :
+         buttonIndex == 2 ? DEFAULT_INPUT_FX_C_CLICK :
+                          DEFAULT_INPUT_FX_D_CLICK);
+                          
+    return properties->getIntValue(propName, defaultValue);
+}
+
+void SettingsManager::setInputFxButtonBinding(int buttonIndex, bool isHold, int effectIndex)
+{
+    juce::String propName = getBindingPropertyName(true, buttonIndex, isHold);
+    properties->setValue(propName, effectIndex);
+}
+
+int SettingsManager::getTrackFxButtonBinding(int buttonIndex, bool isHold) const
+{
+    juce::String propName = getBindingPropertyName(false, buttonIndex, isHold);
+    
+    // Get default value based on button index and action
+    int defaultValue = isHold ? 
+        (buttonIndex == 0 ? DEFAULT_TRACK_FX_A_HOLD :
+         buttonIndex == 1 ? DEFAULT_TRACK_FX_B_HOLD :
+         buttonIndex == 2 ? DEFAULT_TRACK_FX_C_HOLD :
+                          DEFAULT_TRACK_FX_D_HOLD) :
+        (buttonIndex == 0 ? DEFAULT_TRACK_FX_A_CLICK :
+         buttonIndex == 1 ? DEFAULT_TRACK_FX_B_CLICK :
+         buttonIndex == 2 ? DEFAULT_TRACK_FX_C_CLICK :
+                          DEFAULT_TRACK_FX_D_CLICK);
+                          
+    return properties->getIntValue(propName, defaultValue);
+}
+
+void SettingsManager::setTrackFxButtonBinding(int buttonIndex, bool isHold, int effectIndex)
+{
+    juce::String propName = getBindingPropertyName(false, buttonIndex, isHold);
+    properties->setValue(propName, effectIndex);
 }

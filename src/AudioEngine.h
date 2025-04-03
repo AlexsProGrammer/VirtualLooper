@@ -180,6 +180,8 @@ public:
     
     // Add a helper method to initialize effect parameters
     void initializeEffectParameters();
+    
+    // MenuStateManager& getMenuStateManager() { return menuState; }
 
 private:
     // Parameter layout for APVTS
