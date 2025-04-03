@@ -61,16 +61,16 @@ void SettingsManager::createDefaultSettings()
     properties->setValue("fontSize", 14);
     
     // Default project settings
-    properties->setValue("defaultBPM", 120);
-    properties->setValue("defaultLoopLengthInBeats", 16);
+    properties->setValue("defaultBPM", 104);
+    properties->setValue("defaultLoopLengthInBeats", 4);
     properties->setValue("defaultMetronomeEnabled", false);
-    properties->setValue("defaultMetronomeVolume", 0.6f);
+    properties->setValue("defaultMetronomeVolume", 0.4f);
     properties->setValue("defaultInputGain", 0.8f);
     properties->setValue("defaultMainVolume", 0.8f);
     properties->setValue("defaultInputRouteVolume", 0.8f);
     
     // Default track settings
-    properties->setValue("defaultTrackLoopLengthInBeats", 16);
+    properties->setValue("defaultTrackLoopLengthInBeats", 4);
     properties->setValue("defaultTrackSyncToTempo", true);
     properties->setValue("defaultTrackVolume", 0.8f);
     properties->setValue("defaultTrackPan", 0.0f);

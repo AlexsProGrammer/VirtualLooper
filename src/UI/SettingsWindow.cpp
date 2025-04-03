@@ -597,7 +597,7 @@ void SettingsWindow::setupDefaultsTab()
     trackSyncToggle->setBounds(labelWidth, trackSectionStartY + 160, 24, controlHeight);
             
     // Pan labels positioning - aligned precisely with the slider
-    panLabelsArea->setBounds(labelWidth, 280, 200, 20);
+    panLabelsArea->setBounds(labelWidth, trackSectionStartY + 137, 200, 20);
     // Position L at left edge, C in center, R at right edge of slider
     leftLabel->setBounds(5, 0, 20, 20);
     centerLabel->setBounds(50, 0, 20, 20);
