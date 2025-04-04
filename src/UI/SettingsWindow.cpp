@@ -167,6 +167,52 @@ void SettingsWindow::resized()
             closeButtonHeight);
     #endif
 
+    // Resize viewports to match their tabs
+    for (int i = 0; i < tabs->getNumTabs(); ++i)
+    {
+        if (auto* tab = tabs->getTabContentComponent(i))
+        {
+            switch (i)
+            {
+                case 0: // Audio tab
+                    if (audioTabViewport)
+                    {
+                        audioTabViewport->setBounds(0, 0, tab->getWidth(), tab->getHeight());
+                        if (audioTabContent)
+                            audioTabContent->setSize(tab->getWidth(), juce::jmax(tab->getHeight(), calculateContentHeight(audioTabContent.get())));
+                    }
+                    break;
+                    
+                case 1: // Appearance tab
+                    if (appearanceTabViewport)
+                    {
+                        appearanceTabViewport->setBounds(0, 0, tab->getWidth(), tab->getHeight());
+                        if (appearanceTabContent)
+                            appearanceTabContent->setSize(tab->getWidth(), juce::jmax(tab->getHeight(), calculateContentHeight(appearanceTabContent.get())));
+                    }
+                    break;
+                    
+                case 2: // Defaults tab
+                    if (defaultsTabViewport)
+                    {
+                        defaultsTabViewport->setBounds(0, 0, tab->getWidth(), tab->getHeight());
+                        if (defaultsTabContent)
+                            defaultsTabContent->setSize(tab->getWidth(), juce::jmax(tab->getHeight(), calculateContentHeight(defaultsTabContent.get())));
+                    }
+                    break;
+                    
+                case 3: // Effect Bindings tab
+                    if (effectBindingsTabViewport)
+                    {
+                        effectBindingsTabViewport->setBounds(0, 0, tab->getWidth(), tab->getHeight());
+                        if (effectBindingsTabContent)
+                            effectBindingsTabContent->setSize(tab->getWidth(), juce::jmax(tab->getHeight(), calculateContentHeight(effectBindingsTabContent.get())));
+                    }
+                    break;
+            }
+        }
+    }
+    
     if (auto* currentTab = tabs->getTabContentComponent(tabs->getCurrentTabIndex()))
     {
         const int buttonWidth  = 100;
@@ -250,18 +296,21 @@ void SettingsWindow::setupAudioTab()
 {
     auto* tab = tabs->getTabContentComponent(0);
     
+    // Create content component and viewport
+    audioTabContent = std::make_unique<juce::Component>();
+    audioTabViewport = std::make_unique<juce::Viewport>();
+    audioTabViewport->setViewedComponent(audioTabContent.get(), false); // false = don't delete when viewport is deleted
+    audioTabViewport->setScrollBarsShown(true, false); // Show vertical scrollbar only
+    
+    // Add viewport to tab
+    tab->addAndMakeVisible(audioTabViewport.get());
+    
     // Create reset button first
     resetAudioButton = std::make_unique<juce::TextButton>("Reset to Default");
     resetAudioButton->addListener(this);
     resetAudioButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
     resetAudioButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    tab->addAndMakeVisible(resetAudioButton.get());
-    
-    // Calculate initial position
-    const int buttonWidth = 100;
-    const int buttonHeight = 24;
-    const int margin = 10;
-    resetAudioButton->setBounds(tab->getWidth() - buttonWidth - margin, margin, buttonWidth, buttonHeight);
+    audioTabContent->addAndMakeVisible(resetAudioButton.get());
     
     // Create components for audio settings
     inputDeviceComboBox = std::make_unique<juce::ComboBox>("inputDeviceCombo");
@@ -310,17 +359,17 @@ void SettingsWindow::setupAudioTab()
     audioDeviceInfoLabel->setMinimumHorizontalScale(1.0f);
     audioDeviceInfoLabel->setColour(juce::Label::textColourId, juce::Colours::white);
     
-    // Add components to tab
-    tab->addAndMakeVisible(inputDeviceComboBox.get());
-    tab->addAndMakeVisible(outputDeviceComboBox.get());
-    tab->addAndMakeVisible(sampleRateComboBox.get());
-    tab->addAndMakeVisible(bufferSizeComboBox.get());
-    tab->addAndMakeVisible(audioSettingsButton.get());
-    tab->addAndMakeVisible(audioDeviceInfoLabel.get());
-    tab->addAndMakeVisible(inputLabel);
-    tab->addAndMakeVisible(outputLabel);
-    tab->addAndMakeVisible(sampleRateLabel);
-    tab->addAndMakeVisible(bufferSizeLabel);
+    // Add components to content component (not directly to tab)
+    audioTabContent->addAndMakeVisible(inputDeviceComboBox.get());
+    audioTabContent->addAndMakeVisible(outputDeviceComboBox.get());
+    audioTabContent->addAndMakeVisible(sampleRateComboBox.get());
+    audioTabContent->addAndMakeVisible(bufferSizeComboBox.get());
+    audioTabContent->addAndMakeVisible(audioSettingsButton.get());
+    audioTabContent->addAndMakeVisible(audioDeviceInfoLabel.get());
+    audioTabContent->addAndMakeVisible(inputLabel);
+    audioTabContent->addAndMakeVisible(outputLabel);
+    audioTabContent->addAndMakeVisible(sampleRateLabel);
+    audioTabContent->addAndMakeVisible(bufferSizeLabel);
     
     // Position components
     const int labelWidth = 120;
@@ -337,6 +386,19 @@ void SettingsWindow::setupAudioTab()
     // Increase height for audio device info label to show all content
     audioDeviceInfoLabel->setBounds(20, 20 + ySpacing * 5, controlWidth + labelWidth, controlHeight * 3);
     
+    // Position reset button
+    const int buttonWidth = 100;
+    const int buttonHeight = 24;
+    const int margin = 10;
+    resetAudioButton->setBounds(tab->getWidth() - buttonWidth - margin, margin, buttonWidth, buttonHeight);
+    
+    // Set content component size based on its contents
+    int contentHeight = calculateContentHeight(audioTabContent.get());
+    audioTabContent->setSize(tab->getWidth(), contentHeight);
+    
+    // Make the viewport fill the tab
+    audioTabViewport->setBounds(0, 0, tab->getWidth(), tab->getHeight());
+    
     // Refresh available devices
     refreshAudioDevices();
 }
@@ -345,17 +407,26 @@ void SettingsWindow::setupAppearanceTab()
 {
     auto* tab = tabs->getTabContentComponent(1);
     
+    // Create content component and viewport
+    appearanceTabContent = std::make_unique<juce::Component>();
+    appearanceTabViewport = std::make_unique<juce::Viewport>();
+    appearanceTabViewport->setViewedComponent(appearanceTabContent.get(), false);
+    appearanceTabViewport->setScrollBarsShown(true, false);
+    
+    // Add viewport to tab
+    tab->addAndMakeVisible(appearanceTabViewport.get());
+    
     // Create reset button first
     resetAppearanceButton = std::make_unique<juce::TextButton>("Reset to Default");
     resetAppearanceButton->addListener(this);
     resetAppearanceButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
     resetAppearanceButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    tab->addAndMakeVisible(resetAppearanceButton.get());
+    appearanceTabContent->addAndMakeVisible(resetAppearanceButton.get());
     
     // Calculate initial position
-    const int resetButtonWidth = 100;  // Changed variable name to avoid redefinition
-    const int resetButtonHeight = 24;  // Changed variable name to avoid redefinition
-    const int resetMargin = 10;       // Changed variable name to avoid redefinition
+    const int resetButtonWidth = 100;
+    const int resetButtonHeight = 24;
+    const int resetMargin = 10;
     resetAppearanceButton->setBounds(tab->getWidth() - resetButtonWidth - resetMargin, 
                                    resetMargin, resetButtonWidth, resetButtonHeight);
     
@@ -412,14 +483,14 @@ void SettingsWindow::setupAppearanceTab()
         return font;
     }());
     
-    // Add components to tab
-    tab->addAndMakeVisible(fontSizeSlider.get());
-    tab->addAndMakeVisible(primaryColorSelector.get());
-    tab->addAndMakeVisible(secondaryColorSelector.get());
-    tab->addAndMakeVisible(primaryColorLabel);
-    tab->addAndMakeVisible(secondaryColorLabel);
-    tab->addAndMakeVisible(fontSizeLabel);
-    tab->addAndMakeVisible(restartLabel.get());
+    // Add components to content component (not directly to tab)
+    appearanceTabContent->addAndMakeVisible(fontSizeSlider.get());
+    appearanceTabContent->addAndMakeVisible(primaryColorSelector.get());
+    appearanceTabContent->addAndMakeVisible(secondaryColorSelector.get());
+    appearanceTabContent->addAndMakeVisible(primaryColorLabel);
+    appearanceTabContent->addAndMakeVisible(secondaryColorLabel);
+    appearanceTabContent->addAndMakeVisible(fontSizeLabel);
+    appearanceTabContent->addAndMakeVisible(restartLabel.get());
     
     // Position components
     const int labelWidth = 120;
@@ -437,40 +508,51 @@ void SettingsWindow::setupAppearanceTab()
     int tabWidth = tab->getWidth() > 0 ? tab->getWidth() : 600; // Default width if not set yet
     int colorSelectorWidth = (tabWidth - (3 * margin)) / 2;
     
-    // Place color selectors side by side with their labels, with fixed positions to ensure visibility
-    // First color selector (left)
+    // Place color selectors side by side with their labels
     primaryColorLabel->setBounds(margin, margin + controlHeight + 60, colorSelectorWidth, controlHeight);
     primaryColorSelector->setBounds(margin, margin + 2*controlHeight + 60, colorSelectorWidth, colorSelectorHeight);
     
-    // Second color selector (right)
     secondaryColorLabel->setBounds(2*margin + colorSelectorWidth, margin + controlHeight + 60, colorSelectorWidth, controlHeight);
     secondaryColorSelector->setBounds(2*margin + colorSelectorWidth, margin + 2*controlHeight + 60, colorSelectorWidth, colorSelectorHeight);
+    
+    // Set content component size based on its contents
+    int contentHeight = 2*margin + 2*controlHeight + 60 + colorSelectorHeight + 20;
+    contentHeight = juce::jmax(calculateContentHeight(appearanceTabContent.get()), contentHeight);
+    appearanceTabContent->setSize(tab->getWidth(), contentHeight);
+    
+    // Make the viewport fill the tab
+    appearanceTabViewport->setBounds(0, 0, tab->getWidth(), tab->getHeight());
 }
 
 void SettingsWindow::setupDefaultsTab()
 {
     auto* tab = tabs->getTabContentComponent(2);
     
+    // Create content component and viewport
+    defaultsTabContent = std::make_unique<juce::Component>();
+    defaultsTabViewport = std::make_unique<juce::Viewport>();
+    defaultsTabViewport->setViewedComponent(defaultsTabContent.get(), false);
+    defaultsTabViewport->setScrollBarsShown(true, false);
+    
+    // Add viewport to tab
+    tab->addAndMakeVisible(defaultsTabViewport.get());
+    
     // Create reset button first
     resetDefaultsButton = std::make_unique<juce::TextButton>("Reset to Default");
     resetDefaultsButton->addListener(this);
     resetDefaultsButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
     resetDefaultsButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    tab->addAndMakeVisible(resetDefaultsButton.get());
-    
-    // Calculate initial position
-    const int buttonWidth = 100;
-    const int buttonHeight = 24;
-    const int margin = 10;
-    resetDefaultsButton->setBounds(tab->getWidth() - buttonWidth - margin, margin, buttonWidth, buttonHeight);
+    defaultsTabContent->addAndMakeVisible(resetDefaultsButton.get());
     
     // Create section headers using the custom component
     generalHeaderComponent = std::make_unique<SectionHeaderComponent>("GENERAL DEFAULTS");
     trackHeaderComponent = std::make_unique<SectionHeaderComponent>("LOOP TRACK DEFAULTS");
     
-    // Add headers to the tab
-    tab->addAndMakeVisible(generalHeaderComponent.get());
-    tab->addAndMakeVisible(trackHeaderComponent.get());
+    // Add headers to the content component
+    defaultsTabContent->addAndMakeVisible(generalHeaderComponent.get());
+    defaultsTabContent->addAndMakeVisible(trackHeaderComponent.get());
+    
+    // ... [rest of the existing setupDefaultsTab code, changing tab->addAndMakeVisible to defaultsTabContent->addAndMakeVisible]
     
     // Create components for general default project settings
     defaultBPMSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
@@ -582,38 +664,44 @@ void SettingsWindow::setupDefaultsTab()
     trackPanLabel->attachToComponent(trackPanSlider.get(), true);
     trackPanLabel->setColour(juce::Label::textColourId, juce::Colours::white);
     
-    // Add components to tab
-    tab->addAndMakeVisible(generalSectionLabel.get());
-    tab->addAndMakeVisible(trackSectionLabel.get());
-    tab->addAndMakeVisible(defaultBPMSlider.get());
-    tab->addAndMakeVisible(defaultMetronomeToggle.get());
-    tab->addAndMakeVisible(trackLoopLengthSlider.get());
-    tab->addAndMakeVisible(trackVolumeSlider.get());
-    tab->addAndMakeVisible(trackPanSlider.get());
-    tab->addAndMakeVisible(trackSyncToggle.get());
-    tab->addAndMakeVisible(panLabelsArea);
-    tab->addAndMakeVisible(bpmLabel);
-    tab->addAndMakeVisible(trackLoopLabel);
-    tab->addAndMakeVisible(trackVolumeLabel);
-    tab->addAndMakeVisible(trackPanLabel);
-    tab->addAndMakeVisible(defaultMetronomeLabel);
-    tab->addAndMakeVisible(trackSyncLabel);
-    // Add volume components to tab
-    tab->addAndMakeVisible(inputVolumeSlider.get());
-    tab->addAndMakeVisible(inputRouteVolumeSlider.get());
-    tab->addAndMakeVisible(outputVolumeSlider.get());
-    tab->addAndMakeVisible(inputVolumeLabel);
-    tab->addAndMakeVisible(inputRouteVolumeLabel);
-    tab->addAndMakeVisible(outputVolumeLabel);
+    // Add components to content component (not directly to tab)
+    defaultsTabContent->addAndMakeVisible(generalSectionLabel.get());
+    defaultsTabContent->addAndMakeVisible(trackSectionLabel.get());
+    defaultsTabContent->addAndMakeVisible(defaultBPMSlider.get());
+    defaultsTabContent->addAndMakeVisible(defaultMetronomeToggle.get());
+    defaultsTabContent->addAndMakeVisible(trackLoopLengthSlider.get());
+    defaultsTabContent->addAndMakeVisible(trackVolumeSlider.get());
+    defaultsTabContent->addAndMakeVisible(trackPanSlider.get());
+    defaultsTabContent->addAndMakeVisible(trackSyncToggle.get());
+    defaultsTabContent->addAndMakeVisible(panLabelsArea);
+    defaultsTabContent->addAndMakeVisible(bpmLabel);
+    defaultsTabContent->addAndMakeVisible(trackLoopLabel);
+    defaultsTabContent->addAndMakeVisible(trackVolumeLabel);
+    defaultsTabContent->addAndMakeVisible(trackPanLabel);
+    defaultsTabContent->addAndMakeVisible(defaultMetronomeLabel);
+    defaultsTabContent->addAndMakeVisible(trackSyncLabel);
+    // Add volume components to content component
+    defaultsTabContent->addAndMakeVisible(inputVolumeSlider.get());
+    defaultsTabContent->addAndMakeVisible(inputRouteVolumeSlider.get());
+    defaultsTabContent->addAndMakeVisible(outputVolumeSlider.get());
+    defaultsTabContent->addAndMakeVisible(inputVolumeLabel);
+    defaultsTabContent->addAndMakeVisible(inputRouteVolumeLabel);
+    defaultsTabContent->addAndMakeVisible(outputVolumeLabel);
     
     // Position components
     const int labelWidth = 150;
     const int controlHeight = 24;
     const int sectionSpacing = 40;
     
+    // Calculate initial position of reset button
+    const int buttonWidth = 100;
+    const int buttonHeight = 24;
+    const int margin = 10;
+    resetDefaultsButton->setBounds(tab->getWidth() - buttonWidth - margin, margin, buttonWidth, buttonHeight);
+    
     // Position the section headers
     generalHeaderComponent->setBounds(20, 10, tab->getWidth() - 40, 30);
-    trackHeaderComponent->setBounds(20, 140, tab->getWidth() - 40, 30);
+    trackHeaderComponent->setBounds(20, 250, tab->getWidth() - 40, 30);
     
     // General section with improved spacing
     defaultBPMSlider->setBounds(labelWidth, 50, 200, controlHeight);
@@ -628,7 +716,7 @@ void SettingsWindow::setupDefaultsTab()
     defaultMetronomeToggle->setBounds(labelWidth, volumeStartY + 120, 24, controlHeight);
 
     // Update the track section start Y-position to leave room for the new controls
-    const int trackSectionStartY = 250; // Updated value
+    const int trackSectionStartY = 290; // Updated value
     trackLoopLengthSlider->setBounds(labelWidth, trackSectionStartY + 40, 200, controlHeight);
     trackVolumeSlider->setBounds(labelWidth, trackSectionStartY + 80, 200, controlHeight);
     trackPanSlider->setBounds(labelWidth, trackSectionStartY + 120, 200, controlHeight);
@@ -638,11 +726,8 @@ void SettingsWindow::setupDefaultsTab()
     panLabelsArea->setBounds(labelWidth, trackSectionStartY + 137, 200, 20);
     // Position L at left edge, C in center, R at right edge of slider
     leftLabel->setBounds(5, 0, 20, 20);
-    centerLabel->setBounds(50, 0, 20, 20);
-    rightLabel->setBounds(95, 0, 20, 20);
-    
-    // Initialize values from settings
-    updateUIFromSettings();
+    centerLabel->setBounds(90, 0, 20, 20);
+    rightLabel->setBounds(175, 0, 20, 20);
 
     // Create button hold duration slider with proper formatting
     buttonHoldDurationSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
@@ -650,19 +735,26 @@ void SettingsWindow::setupDefaultsTab()
     buttonHoldDurationSlider->setTextValueSuffix(" s");
     buttonHoldDurationSlider->setNumDecimalPlacesToDisplay(2);
     buttonHoldDurationSlider->addListener(this);
-    tab->addAndMakeVisible(buttonHoldDurationSlider.get());
+    defaultsTabContent->addAndMakeVisible(buttonHoldDurationSlider.get());
 
     // Create and attach label
     auto* buttonHoldLabel = new juce::Label("", "Hold Duration:");
     buttonHoldLabel->attachToComponent(buttonHoldDurationSlider.get(), true);
     buttonHoldLabel->setColour(juce::Label::textColourId, juce::Colours::white);
-    tab->addAndMakeVisible(buttonHoldLabel);
+    defaultsTabContent->addAndMakeVisible(buttonHoldLabel);
 
     // Position the slider under the track toggle
     buttonHoldDurationSlider->setBounds(labelWidth, trackSectionStartY + 200, 200, controlHeight);
 
-    // Now update its value here instead of updateUIFromSettings():
-    buttonHoldDurationSlider->setValue(settingsManager.getButtonHoldDuration(), juce::dontSendNotification);
+    // Initialize values from settings
+    updateUIFromSettings();
+    
+    // Set content component size based on its contents - make sure to include the bottom-most element
+    int contentHeight = calculateContentHeight(defaultsTabContent.get());
+    defaultsTabContent->setSize(tab->getWidth(), contentHeight);
+    
+    // Make the viewport fill the tab
+    defaultsTabViewport->setBounds(0, 0, tab->getWidth(), tab->getHeight());
 }
 
 //==============================================================================
@@ -1264,12 +1356,21 @@ void SettingsWindow::setupEffectBindingsTab()
     
     auto* tab = tabs->getTabContentComponent(3); // Effect Bindings is at index 3
     
+    // Create content component and viewport
+    effectBindingsTabContent = std::make_unique<juce::Component>();
+    effectBindingsTabViewport = std::make_unique<juce::Viewport>();
+    effectBindingsTabViewport->setViewedComponent(effectBindingsTabContent.get(), false);
+    effectBindingsTabViewport->setScrollBarsShown(true, false);
+    
+    // Add viewport to tab
+    tab->addAndMakeVisible(effectBindingsTabViewport.get());
+    
     // Create reset button first
     resetEffectBindingsButton = std::make_unique<juce::TextButton>("Reset to Default");
     resetEffectBindingsButton->addListener(this);
     resetEffectBindingsButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
     resetEffectBindingsButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-    tab->addAndMakeVisible(resetEffectBindingsButton.get());
+    effectBindingsTabContent->addAndMakeVisible(resetEffectBindingsButton.get());
     
     // Layout constants
     const int margin = 20;
@@ -1282,7 +1383,7 @@ void SettingsWindow::setupEffectBindingsTab()
     // Create header for Input FX section - use SectionHeaderComponent like in defaults tab
     inputFxHeaderComponent = std::make_unique<SectionHeaderComponent>("INPUT FX BUTTON BINDINGS");
     inputFxHeaderComponent->setBounds(margin, y, tab->getWidth() - 2*margin, headerHeight);
-    tab->addAndMakeVisible(inputFxHeaderComponent.get());
+    effectBindingsTabContent->addAndMakeVisible(inputFxHeaderComponent.get());
     y += headerHeight + 10;  // Add more space after header
     
     // Get input effects list
@@ -1312,8 +1413,8 @@ void SettingsWindow::setupEffectBindingsTab()
         clickRow.buttonIndex = i;
         clickRow.isHold = false;
         
-        tab->addAndMakeVisible(clickRow.label.get());
-        tab->addAndMakeVisible(clickRow.comboBox.get());
+        effectBindingsTabContent->addAndMakeVisible(clickRow.label.get());
+        effectBindingsTabContent->addAndMakeVisible(clickRow.comboBox.get());
         y += rowHeight + 5;
         
         // Hold row
@@ -1334,8 +1435,8 @@ void SettingsWindow::setupEffectBindingsTab()
         holdRow.buttonIndex = i;
         holdRow.isHold = true;
         
-        tab->addAndMakeVisible(holdRow.label.get());
-        tab->addAndMakeVisible(holdRow.comboBox.get());
+        effectBindingsTabContent->addAndMakeVisible(holdRow.label.get());
+        effectBindingsTabContent->addAndMakeVisible(holdRow.comboBox.get());
         y += rowHeight + 5;
     }
     
@@ -1344,7 +1445,7 @@ void SettingsWindow::setupEffectBindingsTab()
     // Create header for Track FX section with improved positioning
     trackFxHeaderComponent = std::make_unique<SectionHeaderComponent>("TRACK FX BUTTON BINDINGS");
     trackFxHeaderComponent->setBounds(margin, y, tab->getWidth() - 2*margin, headerHeight);
-    tab->addAndMakeVisible(trackFxHeaderComponent.get());
+    effectBindingsTabContent->addAndMakeVisible(trackFxHeaderComponent.get());
     y += headerHeight + 10;  // Add more space after header
     
     // Position reset button
@@ -1376,8 +1477,8 @@ void SettingsWindow::setupEffectBindingsTab()
         clickRow.buttonIndex = i;
         clickRow.isHold = false;
         
-        tab->addAndMakeVisible(clickRow.label.get());
-        tab->addAndMakeVisible(clickRow.comboBox.get());
+        effectBindingsTabContent->addAndMakeVisible(clickRow.label.get());
+        effectBindingsTabContent->addAndMakeVisible(clickRow.comboBox.get());
         y += rowHeight + 5;
         
         // Hold row
@@ -1398,13 +1499,17 @@ void SettingsWindow::setupEffectBindingsTab()
         holdRow.buttonIndex = i;
         holdRow.isHold = true;
         
-        tab->addAndMakeVisible(holdRow.label.get());
-        tab->addAndMakeVisible(holdRow.comboBox.get());
+        effectBindingsTabContent->addAndMakeVisible(holdRow.label.get());
+        effectBindingsTabContent->addAndMakeVisible(holdRow.comboBox.get());
         y += rowHeight + 5;
     }
     
-    // Position reset button
-    resetEffectBindingsButton->setBounds(tab->getWidth() - 120 - margin, margin, 120, 30);
+    // Set content component size based on its contents
+    int contentHeight = y + 20; // Add padding at the bottom
+    effectBindingsTabContent->setSize(tab->getWidth(), contentHeight);
+    
+    // Make the viewport fill the tab
+    effectBindingsTabViewport->setBounds(0, 0, tab->getWidth(), tab->getHeight());
 }
 
 void SettingsWindow::resetEffectBindingsSettings()
@@ -1447,4 +1552,19 @@ void SettingsWindow::resetEffectBindingsSettings()
     
     // Log that reset was completed
     juce::Logger::writeToLog("Effect bindings reset to default values");
+}
+
+int SettingsWindow::calculateContentHeight(juce::Component* content)
+{
+    int maxBottom = 0;
+    
+    // Iterate through all child components to find the lowest bottom edge
+    for (int i = 0; i < content->getNumChildComponents(); ++i)
+    {
+        juce::Component* child = content->getChildComponent(i);
+        maxBottom = juce::jmax(maxBottom, child->getBottom());
+    }
+    
+    // Add some extra padding at the bottom
+    return maxBottom + 30;
 }

@@ -183,5 +183,24 @@ private:
         {3, 7}   // Button D: click = effect 3, hold = effect 7
     };
     
+    //===================================================================
+
+    // Add these new member variables for content components and viewports
+    std::unique_ptr<juce::Viewport> audioTabViewport;
+    std::unique_ptr<juce::Component> audioTabContent;
+    
+    std::unique_ptr<juce::Viewport> appearanceTabViewport;
+    std::unique_ptr<juce::Component> appearanceTabContent;
+    
+    std::unique_ptr<juce::Viewport> defaultsTabViewport;
+    std::unique_ptr<juce::Component> defaultsTabContent;
+    
+    std::unique_ptr<juce::Viewport> effectBindingsTabViewport;
+    std::unique_ptr<juce::Component> effectBindingsTabContent;
+    
+    // Helper method to calculate content height
+    int calculateContentHeight(juce::Component* content);
+    
+    
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsWindow)
 };
