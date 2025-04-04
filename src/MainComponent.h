@@ -471,7 +471,7 @@ private:
     void handleTrackFxButtonClick(juce::Button* button, int effectIndex);
     
     // Static storage for diagonal split button look and feels
-    std::map<juce::Button*, std::unique_ptr<MainComponent::DiagonalSplitButtonLookAndFeel>> MainComponent::splitLookAndFeels;
+    std::map<juce::Button*, std::unique_ptr<DiagonalSplitButtonLookAndFeel>> splitLookAndFeels;
     // Helper to maintain button colors
     void updateButtonAppearanceFromState();
     // Helper methods for effect status visualization
