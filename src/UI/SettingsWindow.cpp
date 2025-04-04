@@ -212,7 +212,7 @@ void SettingsWindow::resized()
             }
         }
     }
-    
+
     if (auto* currentTab = tabs->getTabContentComponent(tabs->getCurrentTabIndex()))
     {
         const int buttonWidth  = 100;
@@ -1234,7 +1234,6 @@ void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioE
         {
             setContentOwned(content, true);
             setResizable(true, false);
-            centreWithSize(getWidth(), getHeight());
             
             // Ensure proper platform-specific behavior
             setUsingNativeTitleBar(true);
@@ -1255,8 +1254,6 @@ void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioE
                     }
                 }
             #endif
-            
-            setVisible(true);
         }
         
         void closeButtonPressed() override
@@ -1273,8 +1270,6 @@ void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioE
             
             // Use MessageManager to safely delete this on the message thread
             juce::MessageManager::callAsync([this]() { delete this; });
-
-            // juce::DialogWindow::closeButtonPressed();
         }
         
     private:
@@ -1303,7 +1298,49 @@ void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioE
         int height = juce::jmin(screenArea.getHeight() * 0.8, 500.0);
     #endif
     
-    dialogWindow->centreWithSize(width, height);
+    // Set size first
+    dialogWindow->setSize(width, height);
+    
+    // For mobile devices, center the dialog on the screen
+    #if JUCE_IOS || JUCE_ANDROID
+        dialogWindow->centreWithSize(width, height);
+    #else
+        // Find the parent component (the main window) to center relative to it
+        juce::Component* mainComponent = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+        if (mainComponent == nullptr)
+            mainComponent = juce::TopLevelWindow::getActiveTopLevelWindow();
+    #endif
+    
+    if (mainComponent != nullptr)
+    {
+        // Center the dialog within the main window
+        juce::Rectangle<int> parentBounds;
+        
+        // Get the main window bounds
+        juce::TopLevelWindow* parentWindow = mainComponent->findParentComponentOfClass<juce::TopLevelWindow>();
+        if (parentWindow != nullptr)
+            parentBounds = parentWindow->getBounds();
+        else
+            parentBounds = mainComponent->getScreenBounds();
+        
+        // Calculate center position
+        int x = parentBounds.getCentreX() - (width / 2);
+        int y = parentBounds.getCentreY() - (height / 2);
+        
+        // Ensure the dialog stays within the screen bounds
+        x = juce::jmax(0, juce::jmin(x, screenArea.getRight() - width));
+        y = juce::jmax(0, juce::jmin(y, screenArea.getBottom() - height));
+        
+        dialogWindow->setBounds(x, y, width, height);
+    }
+    else
+    {
+        // No parent found, center on screen
+        dialogWindow->centreWithSize(width, height);
+    }
+    
+    // Make it visible after positioning
+    dialogWindow->setVisible(true);
 }
     
 void SettingsWindow::timerCallback()
