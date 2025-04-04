@@ -185,13 +185,19 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID)
         case outputVolumeIncButton: return juce::KeyPress(juce::KeyPress::F8Key);
         case outputVolumeDecButton: return juce::KeyPress(juce::KeyPress::F7Key);
 
-        
         // Track edit defaults (q, e, t, u, o)
-        case track1FX:    return juce::KeyPress('q');
-        case track2FX:    return juce::KeyPress('e');
-        case track3FX:    return juce::KeyPress('t');
-        case track4FX:    return juce::KeyPress('u');
-        case track5FX:    return juce::KeyPress('o');
+        // case track1Edit:    return juce::KeyPress('q');
+        // case track2Edit:    return juce::KeyPress('e');
+        // case track3Edit:    return juce::KeyPress('t');
+        // case track4Edit:    return juce::KeyPress('u');
+        // case track5Edit:    return juce::KeyPress('o');
+        
+        // Track fx defaults (w, r, z, i, p)
+        case track1FX:    return juce::KeyPress('w');
+        case track2FX:    return juce::KeyPress('r');
+        case track3FX:    return juce::KeyPress('z');
+        case track4FX:    return juce::KeyPress('i');
+        case track5FX:    return juce::KeyPress('p');
         
         // Track loop defaults (y, c, b, m, .)
         case track1Loop:    return juce::KeyPress('y');

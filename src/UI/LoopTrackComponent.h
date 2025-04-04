@@ -169,8 +169,9 @@ private:
     juce::Colour getStateColour() const;
     void handleLoopButtonClick();
     juce::String getTrackLengthText() const;
-    void handleFXButtonLongPress(); // New method for long-press
-    bool anyTracksSelected() const;  // New helper method
+    void handleFXButtonLongPress();
+    void handleEditButtonLongPress();
+    bool anyTracksSelected() const;
     // Track effects handling methods
     bool canResetEffectParams() const;
     void resetCurrentEffectParamsToMaster();
@@ -183,6 +184,7 @@ private:
     
     //==============================================================================
     // UI Components
+    juce::TextButton editButton;
     juce::TextButton fxButton;
     juce::Slider volumeSlider;
     std::unique_ptr<AdvancedAudioVisualizerComponent> audioVisualizer; // Add audio visualizer component
@@ -214,6 +216,11 @@ private:
     
     //==============================================================================
     // Edit button long-press detection
+    juce::int64 editButtonMouseDownTime;
+    bool isEditButtonBeingHeld = false;
+
+    //==============================================================================
+    // FX button long-press detection
     juce::int64 fxButtonMouseDownTime;
     bool isFXButtonBeingHeld = false;
     

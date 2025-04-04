@@ -61,6 +61,8 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
       lastUpdateTime(juce::Time::currentTimeMillis()),
       stopButtonMouseDownTime(0),
       isStopButtonBeingHeld(false),
+      editButtonMouseDownTime(0),
+      isEditButtonBeingHeld(false),
       fxButtonMouseDownTime(0),
       isFXButtonBeingHeld(false),
       undoButtonMouseDownTime(0),
@@ -82,6 +84,14 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
     trackLabel.setColour(juce::Label::textColourId, juce::Colours::white);
     addAndMakeVisible(trackLabel);
     
+    // Initialize edit button
+    editButton.setButtonText("Edit");
+    editButton.addListener(this);
+    editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+    editButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    editButton.addMouseListener(this, false); 
+    addAndMakeVisible(editButton);
+
     // Initialize FX button with mouse listeners for long-press detection
     fxButton.setButtonText("FX");
     fxButton.addListener(this);
@@ -368,7 +378,65 @@ void LoopTrackComponent::paint(juce::Graphics& g)
         if (percentComplete < 1.0f)
             repaint();
     }
-    
+
+    // Draw the highlighting effect for edit button when being held
+    if (isEditButtonBeingHeld)
+    {
+        auto elapsed = juce::Time::currentTimeMillis() - editButtonMouseDownTime;
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+        
+        auto bounds = editButton.getBounds();
+        
+        // Change color based on hold progress
+        juce::Colour flashColor;
+        if (percentComplete >= 1.0f) {
+            // Use light blue when fully held
+            flashColor = juce::Colours::lightblue.withAlpha(0.7f);
+        } else {
+            // Gradually turn blue during hold
+            flashColor = juce::Colours::blue.withAlpha(percentComplete * 0.7f);
+        }
+        
+        // First draw the background fill that gradually changes opacity
+        juce::Colour fillColor;
+        if (percentComplete >= 1.0f) {
+            // Solid background when fully held
+            fillColor = juce::Colours::lightblue.darker(0.2f).withAlpha(0.8f);
+        } else {
+            // Background with increasing opacity during hold
+            fillColor = juce::Colours::blue.withAlpha(percentComplete * 0.4f);
+        }
+        
+        // Fill background with progress color
+        g.setColour(fillColor);
+        g.fillRoundedRectangle(bounds.toFloat(), 6.0f);
+        
+        // Draw highlight border effect around the button with rounded corners
+        g.setColour(flashColor);
+        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 6.0f, 2.0f);
+        
+        // Change button text color for better contrast when background changes
+        editButton.setColour(juce::TextButton::textColourOffId, 
+                        percentComplete > 0.7f ? juce::Colours::white : juce::Colours::white);
+        
+        // Change button color to match the highlight effect
+        if (percentComplete < 1.0f) {
+            // Gradually change color from base color to blue darker
+            juce::Colour baseColor = juce::Colour(16, 16, 23); // Match MainComponent's dark color
+            juce::Colour targetColor = juce::Colours::blue.darker(0.2f);
+            editButton.setColour(juce::TextButton::buttonColourId, 
+                            baseColor.interpolatedWith(targetColor, percentComplete));
+        } else {
+            // Use blue when fully held
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::blue.darker());
+        }
+        
+        // Force repaint to update the animation
+        if (percentComplete < 1.0f)
+            repaint();
+    }
+
     // Draw the highlighting effect for fx button when being held
     if (isFXButtonBeingHeld)
     {
@@ -745,12 +813,21 @@ void LoopTrackComponent::resized()
     
     // If startY is negative, just start at 0 and reduce spacing
     int startY = 0; //  jmax(0, startY);
-    
-    // Position fx button at top
-    fxButton.setBounds(leftColumn.getX() + 3, 
-                         leftColumn.getY() + startY, 
-                         leftColumn.getWidth() - 6, 
-                         fxButtonHeight);
+
+    // Position edit button and fx button side by side at top
+    int buttonWidth = (leftColumn.getWidth() - 6) / 2 - 2;  // Half width for each button
+        
+    // Position edit button on the left
+    editButton.setBounds(leftColumn.getX() + 3, 
+                        leftColumn.getY() + startY, 
+                        buttonWidth, 
+                        fxButtonHeight);
+        
+    // Position fx button on the right
+    fxButton.setBounds(leftColumn.getX() + 3 + buttonWidth + 4, 
+                        leftColumn.getY() + startY, 
+                        buttonWidth, 
+                        fxButtonHeight);
     
     // Position undo button below fx button with minimal spacing
     int undoButtonSize = jmin(40, (int)(leftColumn.getWidth() * 0.4f));
@@ -832,6 +909,14 @@ void LoopTrackComponent::mouseDown(const juce::MouseEvent& event)
         isStopButtonBeingHeld = true;
         repaint(); // Start the visual feedback
     }
+    else if (event.eventComponent == &editButton)
+    {
+        juce::Logger::writeToLog("mouseDown editbutton");
+
+        editButtonMouseDownTime = juce::Time::currentTimeMillis();
+        isEditButtonBeingHeld = true;
+        repaint(); // Start the visual feedback
+    }
     else if (event.eventComponent == &fxButton)
     {
         juce::Logger::writeToLog("mouseDown fxbutton");
@@ -891,6 +976,22 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event)
             //     audioEngine.stopRecording(trackIndex);
             //     updateTrackState(); // <--- Added for instant feedback
             // }
+        }
+    }
+    else if (event.eventComponent == &editButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - editButtonMouseDownTime;
+        isEditButtonBeingHeld = false;
+        
+        // Reset edit button appearance
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        repaint();
+        
+        // If held for hold duration or longer, show track settings dialog
+        if (holdDuration >= holdMs)
+        {
+            // Call the long-press handler
+            handleEditButtonLongPress();
         }
     }
     else if (event.eventComponent == &fxButton)
@@ -1013,6 +1114,13 @@ void LoopTrackComponent::mouseExit(const juce::MouseEvent& event)
         stopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
         repaint();
     }
+    else if (event.eventComponent == &editButton && isEditButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isEditButtonBeingHeld = false;
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        repaint();
+    }
     else if (event.eventComponent == &fxButton && isFXButtonBeingHeld)
     {
         // Cancel the long-press if mouse leaves the button
@@ -1032,7 +1140,26 @@ void LoopTrackComponent::mouseExit(const juce::MouseEvent& event)
 //==============================================================================
 void LoopTrackComponent::buttonClicked(juce::Button* button)
 {
-    if (button == &fxButton)
+    if (button == &editButton)
+    {
+        // Handle edit button click
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Edit button clicked");
+        
+        // Get main component
+        Component* parent = getParentComponent();
+        while (parent != nullptr && parent->getName() != "MainComponent")
+        {
+            parent = parent->getParentComponent();
+        }
+
+        MainComponent* mainComponent = dynamic_cast<MainComponent*>(parent);
+        if (mainComponent != nullptr)
+        {
+            // Insert your edit button action here
+            // For example: mainComponent->showEditMenuForTrack(trackIndex);
+        }
+    }
+    else if (button == &fxButton)
     {
         // Only handle quick clicks here - long presses are handled in mouseUp
         DBG("LoopTrackComponent " + juce::String(trackIndex) + ": FX button clicked directly");
@@ -1605,7 +1732,17 @@ void LoopTrackComponent::refreshAllTrackCompatiblity()
 void LoopTrackComponent::handleFXButtonLongPress()
 {
     // Show the track settings dialog - using the existing method
+    // showTrackSettingsDialog();
+}
+
+// Add this method implementation anywhere in the implementation file, perhaps near handleFXButtonLongPress
+void LoopTrackComponent::handleEditButtonLongPress()
+{
+    // Show the track settings dialog - using the existing method
     showTrackSettingsDialog();
+
+    // Log the action
+    // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + ": Edit button long-press detected");
 }
 
 //==============================================================================
@@ -2333,7 +2470,14 @@ void LoopTrackComponent::handleLoopAction(bool isKeyDown)
 // Update the showVisualFeedbackForButton to be more sophisticated
 void LoopTrackComponent::showVisualFeedbackForButton(juce::Button* button, bool pressed)
 {
-    if (button == &fxButton) {
+    if (button == &editButton) {
+        if (pressed) {
+            button->setColour(juce::TextButton::buttonColourId, juce::Colours::blue.darker());
+        } else {
+            button->setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        }
+    }
+    else if (button == &fxButton) {
         if (pressed) {
             button->setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
         } else {
