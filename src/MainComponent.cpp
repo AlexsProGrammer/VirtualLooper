@@ -196,12 +196,12 @@ MainComponent::MainComponent()
                 
             case KeybindingManager::menuButton:
                 DBG("Triggering MENU short press action");
-                buttonClicked(&menuButtonLeft1);
+                buttonClicked(&menuButtonLeft);
                 break;
 
             case KeybindingManager::loopMenuButton:
                 DBG("Triggering LOOP MENU short press action");
-                buttonClicked(&menuButtonLeft2);
+                buttonClicked(&trackButtonLeft);
                 break;
 
             case KeybindingManager::enterMenuButton:
@@ -243,14 +243,14 @@ MainComponent::MainComponent()
                 
             case KeybindingManager::menuButton:
                 DBG("Triggering MENU long press action");
-                buttonClicked(&menuButtonLeft1);
+                buttonClicked(&menuButtonLeft);
                 // Add long-press functionality for menu button if needed
                 // For example: showSettingsWindow();
                 break;
             
             case KeybindingManager::loopMenuButton:
                 DBG("Triggering LOOP MENU long press action");
-                buttonClicked(&menuButtonLeft2);
+                buttonClicked(&trackButtonLeft);
                 break;
 
             case KeybindingManager::enterMenuButton:
@@ -335,10 +335,10 @@ void MainComponent::setupUIComponents()
     inputRouteLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
     addAndMakeVisible(inputRouteLabel);
 
-    menuButtonLeft1.setButtonText ("MENU");
-    addAndMakeVisible (menuButtonLeft1);
-    menuButtonLeft2.setButtonText ("LOOP");
-    addAndMakeVisible (menuButtonLeft2);
+    menuButtonLeft.setButtonText ("MENU");
+    addAndMakeVisible (menuButtonLeft);
+    trackButtonLeft.setButtonText ("TRACK");
+    addAndMakeVisible (trackButtonLeft);
     
 
     enterButton.setButtonText ("ENTER");
@@ -760,13 +760,13 @@ void MainComponent::resized()
     
     // Buttons around the display
     int button_spacing = 10;
-    menuButtonLeft1.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
+    menuButtonLeft.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
                              displayBox.getY() + button_spacing + 4, buttonSizeSmall, buttonSizeSmall / 2);
-    menuButtonLeft2.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
-                             menuButtonLeft1.getBottom() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
+    trackButtonLeft.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
+                             menuButtonLeft.getBottom() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
 
     // Position input route knob to the left of the menu buttons
-    inputRouteKnob.setBounds(menuButtonLeft1.getX() - knobSizeSmall - margin + 5, 
+    inputRouteKnob.setBounds(menuButtonLeft.getX() - knobSizeSmall - margin + 5, 
                         displayBox.getY() + button_spacing - 10, knobSizeSmall, displayHeight);
     
     // Position the label beneath the knob
@@ -1233,7 +1233,7 @@ void MainComponent::updateEffectControls()
             if (loopTracks[i] != nullptr) {
                 loopTracks[i]->setCompatible(false);
                 loopTracks[i]->setSelected(false);
-                loopTracks[i]->setBlinkingEdit(false);
+                loopTracks[i]->setBlinkingFX(false);
             }
         }
     };
@@ -1364,7 +1364,7 @@ void MainComponent::updateEffectControls()
                         loopTracks[i]->setCompatible(true);
                         bool isBeingEdited = (menu.getCurrentEditingTrack() == i);
                         loopTracks[i]->setSelected(isBeingEdited);
-                        loopTracks[i]->setBlinkingEdit(!isBeingEdited);
+                        loopTracks[i]->setBlinkingFX(!isBeingEdited);
                         bool effectActive = audioEngine.isNamedEffectEnabled(currentEffect, i);
                         loopTracks[i]->setEffectActive(effectActive);
                         bool hasCustomParams = menu.hasTrackSpecificParams(i, currentEffect) && 
@@ -1432,7 +1432,7 @@ void MainComponent::updateEffectControls()
                         loopTracks[i]->setSelected(effectActive);
                         bool hasCustomParams = menu.hasTrackSpecificParams(i, currentEffect);
                         loopTracks[i]->setHasCustomParams(hasCustomParams);
-                        loopTracks[i]->setBlinkingEdit(false);
+                        loopTracks[i]->setBlinkingFX(false);
                     }
                 }
             }
@@ -2830,7 +2830,7 @@ void MainComponent::handleTrackSelection(int trackIndex)
                 loopTracks[i]->setSelected(i == trackIndex);
                 
                 // Update blinking state (all non-selected tracks should blink in edit mode)
-                loopTracks[i]->setBlinkingEdit(i != trackIndex);
+                loopTracks[i]->setBlinkingFX(i != trackIndex);
                 
                 // Update effect active state
                 bool effectActive = audioEngine.isNamedEffectEnabled(currentEffect, i);
@@ -2901,7 +2901,7 @@ void MainComponent::updateTrackEditButtonBlinking(bool enable)
             bool effectActive = !currentEffect.isEmpty() && 
                                 audioEngine.isNamedEffectEnabled(currentEffect, i);
             
-            loopTracks[i]->setBlinkingEdit(enable && effectActive);
+            loopTracks[i]->setBlinkingFX(enable && effectActive);
         }
     }
 }
@@ -2933,7 +2933,7 @@ void MainComponent::toggleTrackEffectEditMode(const juce::String& effectName)
             
             // Force blinking state update
             bool shouldBlink = !wasInEditMode && trackEffectEditMode[effectName];
-            loopTracks[i]->setBlinkingEdit(shouldBlink);
+            loopTracks[i]->setBlinkingFX(shouldBlink);
             loopTracks[i]->setCompatible(true);  // All tracks compatible in edit mode
         }
     }
@@ -3258,7 +3258,7 @@ bool MainComponent::keyStateChanged(bool isKeyDown)
         for (int i = 0; i < NUM_LOOP_TRACKS; i++)
         {
             int editKey = KeybindingManager::getDefaultKeyPress(
-                (KeybindingManager::CommandIDs)(KeybindingManager::track1Edit + (i * 16))).getKeyCode();
+                (KeybindingManager::CommandIDs)(KeybindingManager::track1FX + (i * 16))).getKeyCode();
                 
             int loopKey = KeybindingManager::getDefaultKeyPress(
                 (KeybindingManager::CommandIDs)(KeybindingManager::track1Loop + (i * 16))).getKeyCode();
@@ -3335,8 +3335,8 @@ void MainComponent::handleLoopMenuAction(bool isKeyDown)
     if (isKeyDown)
     {
         DBG("MainComponent: Loop menu button pressed");
-        // This is a short press action - simulate a click on menuButtonLeft2
-        buttonClicked(&menuButtonLeft2);
+        // This is a short press action - simulate a click on trackButtonLeft
+        buttonClicked(&trackButtonLeft);
     }
 }
 
@@ -3365,8 +3365,8 @@ void MainComponent::handleMenuAction(bool isKeyDown)
     if (isKeyDown)
     {
         DBG("MainComponent: Menu button pressed");
-        // This is a short press action - simulate a click on menuButtonLeft1
-        buttonClicked(&menuButtonLeft1);
+        // This is a short press action - simulate a click on menuButtonLeft
+        buttonClicked(&menuButtonLeft);
     }
 }
 

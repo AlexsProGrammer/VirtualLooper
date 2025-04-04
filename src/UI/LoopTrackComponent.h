@@ -89,8 +89,8 @@ public:
     void toggleSelected();
 
     // New methods for blinking edit button
-    void setBlinkingEdit(bool shouldBlink);
-    bool isBlinkingEditActive() const { return isBlinkingEdit; }
+    void setBlinkingFX(bool shouldBlink);
+    bool isBlinkingEditActive() const { return isBlinkingFX; }
     
     // New method to indicate custom parameters
     void setHasCustomParams(bool hasCustom);
@@ -135,7 +135,7 @@ public:
 
     //==============================================================================
     // Add methods to handle key commands
-    void handleEditAction(bool isKeyDown);
+    void handleFXAction(bool isKeyDown);
     void handleLoopAction(bool isKeyDown);
     void handleStopAction(bool isKeyDown);
     void handleUndoAction(bool isKeyDown); 
@@ -169,7 +169,7 @@ private:
     juce::Colour getStateColour() const;
     void handleLoopButtonClick();
     juce::String getTrackLengthText() const;
-    void handleEditButtonLongPress(); // New method for long-press
+    void handleFXButtonLongPress(); // New method for long-press
     bool anyTracksSelected() const;  // New helper method
     // Track effects handling methods
     bool canResetEffectParams() const;
@@ -183,7 +183,7 @@ private:
     
     //==============================================================================
     // UI Components
-    juce::TextButton editButton;
+    juce::TextButton fxButton;
     juce::Slider volumeSlider;
     std::unique_ptr<AdvancedAudioVisualizerComponent> audioVisualizer; // Add audio visualizer component
     juce::TextButton undoButton; // New Undo button
@@ -214,8 +214,8 @@ private:
     
     //==============================================================================
     // Edit button long-press detection
-    juce::int64 editButtonMouseDownTime;
-    bool isEditButtonBeingHeld = false;
+    juce::int64 fxButtonMouseDownTime;
+    bool isFXButtonBeingHeld = false;
     
     bool isSelected;
     bool isCompatible;
@@ -237,7 +237,7 @@ private:
     static std::vector<LoopTrackComponent*> allTracks;
     static void updateMultiSelection(LoopTrackComponent* primaryTrack, bool selected);
     
-    bool isBlinkingEdit = false;
+    bool isBlinkingFX = false;
     bool hasCustomParams = false;
     int blinkCounter = 0;
     bool flashResetEffect = false;

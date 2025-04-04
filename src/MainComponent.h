@@ -267,8 +267,8 @@ private:
     std::unique_ptr<AdvancedAudioVisualizerComponent> inputLevelVisualizer;
 
     juce::TextEditor displayBox;
-    juce::TextButton menuButtonLeft1;
-    juce::TextButton menuButtonLeft2;
+    juce::TextButton menuButtonLeft;
+    juce::TextButton trackButtonLeft;
     juce::Slider inputRouteKnob;
     juce::Label inputRouteLabel;
     juce::TextButton enterButton;
