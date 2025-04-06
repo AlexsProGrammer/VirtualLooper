@@ -52,30 +52,35 @@ public:
 
         // Track-specific commands (for 5 tracks)
         // Track 1
-        track1FX = 0x2000,
-        track1Loop = 0x2001,
-        track1Stop = 0x2002,
-        track1Undo = 0x2003, 
+        track1Edit = 0x2000,
+        track1FX = 0x2001,
+        track1Loop = 0x2002,
+        track1Stop = 0x2003,
+        track1Undo = 0x2004, 
         // Track 2
-        track2FX = 0x2010,
-        track2Loop = 0x2011,
-        track2Stop = 0x2012,
-        track2Undo = 0x2013,
+        track2Edit = 0x2010,
+        track2FX = 0x2011,
+        track2Loop = 0x2012,
+        track2Stop = 0x2013,
+        track2Undo = 0x2014,
         // Track 3
-        track3FX = 0x2020,
-        track3Loop = 0x2021,
-        track3Stop = 0x2022,
-        track3Undo = 0x2023,
+        track3Edit = 0x2020,
+        track3FX = 0x2021,
+        track3Loop = 0x2022,
+        track3Stop = 0x2023,
+        track3Undo = 0x2024,
         // Track 4
-        track4FX = 0x2030,
-        track4Loop = 0x2031,
-        track4Stop = 0x2032,
-        track4Undo = 0x2033,
+        track4Edit = 0x2030,
+        track4FX = 0x2031,
+        track4Loop = 0x2032,
+        track4Stop = 0x2033,
+        track4Undo = 0x2034,
         // Track 5
-        track5FX = 0x2040,
-        track5Loop = 0x2041,
-        track5Stop = 0x2042,
-        track5Undo = 0x2043,
+        track5Edit = 0x2040,
+        track5FX = 0x2041,
+        track5Loop = 0x2042,
+        track5Stop = 0x2043,
+        track5Undo = 0x2044,
 
         // For more commands, add them here...
     };

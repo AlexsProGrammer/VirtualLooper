@@ -3539,6 +3539,9 @@ bool MainComponent::keyStateChanged(bool isKeyDown)
         for (int i = 0; i < NUM_LOOP_TRACKS; i++)
         {
             int editKey = KeybindingManager::getDefaultKeyPress(
+                (KeybindingManager::CommandIDs)(KeybindingManager::track1Edit + (i * 16))).getKeyCode();
+                
+            int fxKey = KeybindingManager::getDefaultKeyPress(
                 (KeybindingManager::CommandIDs)(KeybindingManager::track1FX + (i * 16))).getKeyCode();
                 
             int loopKey = KeybindingManager::getDefaultKeyPress(
@@ -3551,6 +3554,7 @@ bool MainComponent::keyStateChanged(bool isKeyDown)
                 (KeybindingManager::CommandIDs)(KeybindingManager::track1Undo + (i * 16))).getKeyCode();
             
             checkKeyUp(editKey, "Track " + juce::String(i+1) + " Edit");
+            checkKeyUp(fxKey, "Track " + juce::String(i+1) + " FX");
             checkKeyUp(loopKey, "Track " + juce::String(i+1) + " Loop");
             checkKeyUp(stopKey, "Track " + juce::String(i+1) + " Stop");
             checkKeyUp(undoKey, "Track " + juce::String(i+1) + " Undo");

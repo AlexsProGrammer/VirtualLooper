@@ -205,12 +205,21 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
         int keyCode = key.getKeyCode();
         DBG("MainComponent short: " + juce::String(keyCode));
         // Trigger appropriate action based on command
+        int track1EditCode = KeybindingManager::track1Edit + 16 * trackIndex;
         int track1FXCode = KeybindingManager::track1FX + 16 * trackIndex;
         int track1LoopCode = KeybindingManager::track1Loop + 16 * trackIndex;
         int track1StopCode = KeybindingManager::track1Stop + 16 * trackIndex;
         int track1UndoCode = KeybindingManager::track1Undo + 16 * trackIndex;
 
-        if (keyCode == track1FXCode)
+        if (keyCode == track1EditCode)
+        {
+            DBG("Triggering TRACK Edit short press action");
+            // Show visual feedback and trigger the regular click handler
+            showVisualFeedbackForButton(&editButton, true);
+            buttonClicked(&editButton);
+            showVisualFeedbackForButton(&editButton, false);
+        }
+        else if (keyCode == track1FXCode)
         {
             DBG("Triggering TRACK FX short press action");
             // Show visual feedback and trigger the regular click handler
@@ -253,12 +262,19 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
         DBG("MainComponent hold: " + juce::String(keyCode));
         
         // Trigger appropriate action based on command
+        int track1EditCode = KeybindingManager::track1Edit + 16 * trackIndex;
         int track1FXCode = KeybindingManager::track1FX + 16 * trackIndex;
         int track1LoopCode = KeybindingManager::track1Loop + 16 * trackIndex;
         int track1StopCode = KeybindingManager::track1Stop + 16 * trackIndex;
         int track1UndoCode = KeybindingManager::track1Undo + 16 * trackIndex;
         
-        if (keyCode == track1FXCode)
+        if (keyCode == track1EditCode)
+        {
+            DBG("Triggering TRACK Edit long press action");
+            handleEditButtonLongPress();
+            showVisualFeedbackForButton(&editButton, false);
+        } 
+        else if (keyCode == track1FXCode)
         {
             DBG("Triggering TRACK FX long press action");
             handleFXButtonLongPress();
@@ -2508,33 +2524,6 @@ void LoopTrackComponent::showVisualFeedbackForButton(juce::Button* button, bool 
     repaint();
 }
 
-// bool MainComponent::keyPressed(const juce::KeyPress& key)
-// {
-//     DBG("MainComponent: keyPressed: " + key.getTextDescription());
-    
-//     // First check if it's one of our known commands
-//     auto cmdID = keybindingManager->getCommandForKeyPress(key);
-//     if (cmdID != 0)
-//     {
-//         // We'll use our own logic to determine if this is a keyDown event
-//         juce::ApplicationCommandTarget::InvocationInfo info(cmdID);
-//         info.isKeyDown = true;
-        
-//         // Directly perform the command on our target
-//         return keybindingManager->perform(info);
-
-//         // // Replace keyPressed with handleKeyDown
-//         shortHoldDetector.handleKeyDown(key);
-        
-//         // // Let the command manager handle it
-//         // keybindingManager->getCommandManager().invokeDirectly(cmdID, true);
-//         // return true;
-//     }
-    
-//     // Otherwise, let other components handle the key
-//     return false;
-// }
-
 // bool LoopTrackComponent::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent)  // <-- changed code
 bool LoopTrackComponent::keyPressed(const juce::KeyPress& key)
 {
@@ -2544,10 +2533,39 @@ bool LoopTrackComponent::keyPressed(const juce::KeyPress& key)
     return true; // consumed
 }
 
-// bool LoopTrackComponent::keyReleased(const juce::KeyPress& key, juce::Component* originatingComponent) // <-- changed code
-// {
-//     // Forward key-up to ShortHoldKeyDetector
-//     shortHoldDetector.handleKeyUp(key);
-//     DBG("LoopTrackComponent " + juce::String(trackIndex) + ": keyReleased " + key.getTextDescription());
-//     return true; // consumed
-// }
+void LoopTrackComponent::handleEditAction(bool isKeyDown)
+{
+    // Create a KeyPress for the appropriate edit key for this track
+    juce::KeyPress key(KeybindingManager::track1Edit + 16 * trackIndex);
+    
+    if (isKeyDown)
+    {
+        // Key down - start tracking for potential hold
+        editButtonMouseDownTime = juce::Time::currentTimeMillis();
+        isEditButtonBeingHeld = true;
+        
+        // Show visual feedback for the button press
+        showVisualFeedbackForButton(&editButton, true);
+        
+        // Start the short hold detector
+        shortHoldDetector.handleKeyDown(key);
+        
+        repaint(); // To show the button being held
+    }
+    else
+    {
+        // Key up - check if it was a short or long press
+        isEditButtonBeingHeld = false;
+        
+        // Show visual feedback for the button release
+        showVisualFeedbackForButton(&editButton, false);
+        
+        // Tell the short hold detector about the key up
+        shortHoldDetector.handleKeyUp(key);
+        
+        // Reset the edit button appearance
+        // editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        
+        repaint(); // To update the button appearance
+    }
+}

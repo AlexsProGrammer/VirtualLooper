@@ -135,6 +135,7 @@ public:
 
     //==============================================================================
     // Add methods to handle key commands
+    void handleEditAction(bool isKeyDown);
     void handleFXAction(bool isKeyDown);
     void handleLoopAction(bool isKeyDown);
     void handleStopAction(bool isKeyDown);
