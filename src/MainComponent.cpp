@@ -99,6 +99,7 @@ MainComponent::MainComponent()
     exitButton.addListener(this);
     allStartStopButton.addListener(this);
     tapTempoButton.addListener(this);
+    metronomeStartStopButton.addListener(this);
     menuButtonLeft.addListener(this);
     trackButtonLeft.addListener(this);
 
@@ -107,6 +108,8 @@ MainComponent::MainComponent()
     inputEditButton.addMouseListener(this, false);
     trackEditButton.addMouseListener(this, false);
     allStartStopButton.addMouseListener(this, false);
+    tapTempoButton.addMouseListener(this, false);
+    metronomeStartStopButton.addMouseListener(this, false);
     
     // Add listeners for all knobs - ensure inputFxKnob has a listener
     inputFxKnob.addListener(this);
@@ -141,6 +144,9 @@ MainComponent::MainComponent()
     trackFxButtonD.addMouseListener(this, false);
 
     updateAllStartStopButtonColor(); // Initialize allstartstop button color
+    
+    // Initialize button color
+    updateMetronomeButtonColor();
 
     // Verify that effect infos are properly populated
     for (auto& effectName : menuState.inputEffects)
@@ -169,6 +175,14 @@ MainComponent::MainComponent()
 
     // Pass the MenuStateManager to AudioEngine
     audioEngine.setMenuStateManager(&menuState);
+    
+    // Set up the settings value change callback
+    menuState.settingValueChangedCallback = [this](const juce::String& settingID, float value) {
+        handleSettingValueChanged(settingID, value);
+    };
+    
+    // After all initialization is complete, sync the values from AudioEngine to Menu
+    syncAudioEngineSettingsToMenu();
 
     // Set up short-hold detector for keyboard controls
     shortHoldDetector.setHoldTimeSeconds(settingsManager.getButtonHoldDuration());
@@ -394,7 +408,7 @@ void MainComponent::setupUIComponents()
     inputFxButtonD.setButtonText ("D");
     addAndMakeVisible (inputFxButtonD);
 
-    allStartStopButton.setButtonText ("ALL\nSTART/STOP");
+    allStartStopButton.setButtonText ("START/\nSTOP");
     addAndMakeVisible (allStartStopButton);
     undoRedoButton.setButtonText ("UNDO/\nREDO");
     addAndMakeVisible (undoRedoButton);
@@ -422,8 +436,8 @@ void MainComponent::setupUIComponents()
 
     tapTempoButton.setButtonText ("TAP\nTEMPO");
     addAndMakeVisible (tapTempoButton);
-    startStopButton.setButtonText ("START/\nSTOP");
-    addAndMakeVisible (startStopButton);
+    metronomeStartStopButton.setButtonText ("Metr.\nON/OFF");
+    addAndMakeVisible (metronomeStartStopButton);
 
     trackFxButtonA.setButtonText ("A");
     addAndMakeVisible (trackFxButtonA);
@@ -539,11 +553,50 @@ void MainComponent::paint (juce::Graphics& g)
     //g.setFont (15.0f);
     //g.drawFittedText ("Hello MainComponent!", getLocalBounds(), juce::Justification::centred, 1);
     
+    // create juce func for button void to udpate appearnce
+    // auto drawButtonHoldEffect = [&](juce::Button* button, juce::int64 buttonMouseDownTime) {
+    auto drawButtonHoldEffect = [&](juce::Button& button, bool isBeingHeld, juce::int64 buttonMouseDownTime) {
+        if (isBeingHeld) {
+            auto elapsed = juce::Time::currentTimeMillis() - buttonMouseDownTime;
+            float holdMs = (float)(getHoldTime() * 1000.0f);
+            float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+            
+            auto bounds = button.getBounds();
+            
+            // Change color based on hold progress
+            juce::Colour flashColor;
+            if (percentComplete >= 1.0f) {
+                // Use orange when fully held
+                flashColor = juce::Colours::orange.withAlpha(0.7f);
+            } else {
+                // Gradually turn orange during hold
+                flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
+            }
+            
+            // Draw highlight effect around the button with rounded corners
+            g.setColour(flashColor);
+            g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
+            
+            // Change button color gradually to orange
+            if (percentComplete < 1.0f) {
+                button.setColour(juce::TextButton::buttonColourId, 
+                                    juce::Colour(16, 16, 23).interpolatedWith(juce::Colours::orange.darker(), percentComplete));
+            } else {
+                // Use orange when fully held
+                button.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+            }
+            
+            // Force repaint for animation if not complete
+            if (percentComplete < 1.0f)
+                repaint();
+        }
+    };
+
     // Draw Input and Track A B C D buttons
     updateButtonAppearanceFromState();
 
     // Add button hold highlighting animation on top of base colors
-    auto drawButtonHoldHighlight = [&](juce::Button& button, bool isBeingHeld, juce::int64 mouseDownTime) {
+    auto drawFXButtonHoldHighlight = [&](juce::Button& button, bool isBeingHeld, juce::int64 mouseDownTime) {
         if (isBeingHeld) {
             auto elapsed = juce::Time::currentTimeMillis() - mouseDownTime;
             float holdMs = (float)(getHoldTime() * 1000.0f);
@@ -579,132 +632,28 @@ void MainComponent::paint (juce::Graphics& g)
     };
     
     // Apply hold animations for Input FX buttons
-    drawButtonHoldHighlight(inputFxButtonA, isInputFxButtonABeingHeld, inputFxButtonAMouseDownTime);
-    drawButtonHoldHighlight(inputFxButtonB, isInputFxButtonBBeingHeld, inputFxButtonBMouseDownTime);
-    drawButtonHoldHighlight(inputFxButtonC, isInputFxButtonCBeingHeld, inputFxButtonCMouseDownTime);
-    drawButtonHoldHighlight(inputFxButtonD, isInputFxButtonDBeingHeld, inputFxButtonDMouseDownTime);
+    drawFXButtonHoldHighlight(inputFxButtonA, isInputFxButtonABeingHeld, inputFxButtonAMouseDownTime);
+    drawFXButtonHoldHighlight(inputFxButtonB, isInputFxButtonBBeingHeld, inputFxButtonBMouseDownTime);
+    drawFXButtonHoldHighlight(inputFxButtonC, isInputFxButtonCBeingHeld, inputFxButtonCMouseDownTime);
+    drawFXButtonHoldHighlight(inputFxButtonD, isInputFxButtonDBeingHeld, inputFxButtonDMouseDownTime);
     
     // Apply hold animations for Track FX buttons
-    drawButtonHoldHighlight(trackFxButtonA, isTrackFxButtonABeingHeld, trackFxButtonAMouseDownTime);
-    drawButtonHoldHighlight(trackFxButtonB, isTrackFxButtonBBeingHeld, trackFxButtonBMouseDownTime);
-    drawButtonHoldHighlight(trackFxButtonC, isTrackFxButtonCBeingHeld, trackFxButtonCMouseDownTime);
-    drawButtonHoldHighlight(trackFxButtonD, isTrackFxButtonDBeingHeld, trackFxButtonDMouseDownTime);
+    drawFXButtonHoldHighlight(trackFxButtonA, isTrackFxButtonABeingHeld, trackFxButtonAMouseDownTime);
+    drawFXButtonHoldHighlight(trackFxButtonB, isTrackFxButtonBBeingHeld, trackFxButtonBMouseDownTime);
+    drawFXButtonHoldHighlight(trackFxButtonC, isTrackFxButtonCBeingHeld, trackFxButtonCMouseDownTime);
+    drawFXButtonHoldHighlight(trackFxButtonD, isTrackFxButtonDBeingHeld, trackFxButtonDMouseDownTime);
     
     // Draw highlights for buttons being held
-    if (isInputEditButtonBeingHeld)
-    {
-        auto elapsed = juce::Time::currentTimeMillis() - inputEditButtonMouseDownTime;
-        float holdMs = (float)(getHoldTime() * 1000.0f);
-        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
-        
-        auto bounds = inputEditButton.getBounds();
-        
-        // Change color based on hold progress
-        juce::Colour flashColor;
-        if (percentComplete >= 1.0f) {
-            // Use orange when fully held
-            flashColor = juce::Colours::orange.withAlpha(0.7f);
-        } else {
-            // Gradually turn orange during hold
-            flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
-        }
-        
-        // Draw highlight effect around the button with rounded corners
-        g.setColour(flashColor);
-        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
-        
-        // Change button color gradually to orange
-        if (percentComplete < 1.0f) {
-            inputEditButton.setColour(juce::TextButton::buttonColourId, 
-                                 juce::Colour(16, 16, 23).interpolatedWith(juce::Colours::orange.darker(), percentComplete));
-        } else {
-            // Use orange when fully held
-            inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
-        }
-        
-        // Force repaint for animation if not complete
-        if (percentComplete < 1.0f)
-            repaint();
-    }
-    
-    if (isTrackEditButtonBeingHeld)
-    {
-        auto elapsed = juce::Time::currentTimeMillis() - trackEditButtonMouseDownTime;
-        float holdMs = (float)(getHoldTime() * 1000.0f);
-        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
-        
-        auto bounds = trackEditButton.getBounds();
-        
-        // Change color based on hold progress
-        juce::Colour flashColor;
-        if (percentComplete >= 1.0f) {
-            // Use orange when fully held
-            flashColor = juce::Colours::orange.withAlpha(0.7f);
-        } else {
-            // Gradually turn orange during hold
-            flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
-        }
-        
-        // Draw highlight effect around the button with rounded corners
-        g.setColour(flashColor);
-        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
-        
-        // Change button color gradually to orange
-        if (percentComplete < 1.0f) {
-            trackEditButton.setColour(juce::TextButton::buttonColourId, 
-                                 juce::Colour(16, 16, 23).interpolatedWith(juce::Colours::orange.darker(), percentComplete));
-        } else {
-            // Use orange when fully held
-            trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
-        }
-        
-        // Force repaint for animation if not complete
-        if (percentComplete < 1.0f)
-            repaint();
-    }
+    drawButtonHoldEffect(inputEditButton, isInputEditButtonBeingHeld, inputEditButtonMouseDownTime);
+    drawButtonHoldEffect(trackEditButton, isTrackEditButtonBeingHeld, trackEditButtonMouseDownTime);
 
     // Draw highlighting effect for allStartStopButton when being held
-    if (isAllStartStopButtonBeingHeld)
-    {
-        auto elapsed = juce::Time::currentTimeMillis() - allStartStopButtonMouseDownTime;
-        float holdMs = (float)(getHoldTime() * 1000.0f);
-        float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+    drawButtonHoldEffect(allStartStopButton, isAllStartStopButtonBeingHeld, allStartStopButtonMouseDownTime);
         
-        auto bounds = allStartStopButton.getBounds();
-        
-        // Change color based on hold progress
-        juce::Colour flashColor;
-        if (percentComplete >= 1.0f) {
-            // Use orange/red when fully held (clear action)
-            flashColor = juce::Colours::orangered.withAlpha(0.7f);
-        } else {
-            // Gradually turn red during hold
-            flashColor = juce::Colours::red.withAlpha(percentComplete * 0.7f);
-        }
-        
-        // Draw highlight effect around the button with rounded corners
-        g.setColour(flashColor);
-        g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
-        
-        // Change button color gradually to indicate danger/warning
-        if (percentComplete < 1.0f) {
-            // Get the current button color based on state
-            juce::Colour baseColor = (audioEngine.isTrackPlaying(0) || 
-                                    audioEngine.isTrackRecording(0)) ? 
-                                    juce::Colours::lime : 
-                                    (audioEngine.hasContent(0) ? juce::Colours::darkblue : juce::Colour(16, 16, 23));
-                                    
-            allStartStopButton.setColour(juce::TextButton::buttonColourId, 
-                                     baseColor.interpolatedWith(juce::Colours::red.darker(), percentComplete));
-        } else {
-            // Use red when fully held to indicate clear action is ready
-            allStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.darker());
-        }
-        
-        // Force repaint for animation if not complete
-        if (percentComplete < 1.0f)
-            repaint();
-    }
+    // Draw highlighting effect for tapTempoButton when being held
+    drawButtonHoldEffect(tapTempoButton, isTapTempoButtonBeingHeld, tapTempoButtonMouseDownTime);
+    // Draw highlighting effect for metronomeStartStopButton when being held
+    drawButtonHoldEffect(metronomeStartStopButton, isMetronomeButtonBeingHeld, metronomeButtonMouseDownTime);
 }
 
 void MainComponent::resized()
@@ -809,14 +758,14 @@ void MainComponent::resized()
     int tempoBlockWidth = (buttonSizeMediumWidth * 2) + margin;
     int tempoBlockStartX = trackButtonsStartX - margin * 3 - tempoBlockWidth;
 
-    startStopButton.setBounds(
+    metronomeStartStopButton.setBounds(
         tempoBlockStartX, 
         buttonRowY, 
         buttonSizeMediumWidth, 
         buttonSizeMediumHeight);
 
     tapTempoButton.setBounds(
-        startStopButton.getRight() + margin, 
+        metronomeStartStopButton.getRight() + margin, 
         buttonRowY, 
         buttonSizeMediumWidth, 
         buttonSizeMediumHeight);
@@ -957,6 +906,32 @@ void MainComponent::timerCallback()
     
     // Update the AllStartStop button color based on track states
     updateAllStartStopButtonColor();
+
+    // Handle tap tempo button hold detection
+    if (isTapTempoButtonBeingHeld)
+    {
+        auto currentTime = juce::Time::currentTimeMillis();
+        auto holdTime = currentTime - tapTempoButtonMouseDownTime;
+        
+        if (holdTime > getHoldTime() * 1000)
+        {
+            // Visual feedback - will trigger repaint to show the hold effect
+            repaint();
+        }
+    }
+    
+    // Handle metronome button hold detection
+    if (isMetronomeButtonBeingHeld)
+    {
+        auto currentTime = juce::Time::currentTimeMillis();
+        auto holdTime = currentTime - metronomeButtonMouseDownTime;
+        
+        if (holdTime > getHoldTime() * 1000)
+        {
+            // Visual feedback - will trigger repaint to show the hold effect
+            repaint();
+        }
+    }
 
     // Check for tap tempo timeout
     if (!tapTimes.empty())
@@ -1225,12 +1200,38 @@ void MainComponent::buttonClicked(juce::Button* button)
     }
     else if (button == &allStartStopButton)
     {
-        // Handle all start/stop button
-        handleAllStartStopButton();
+        // Add the same check for allstartstop button to prevent both hold and click actions
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        if (!isAllStartStopButtonBeingHeld || (juce::Time::currentTimeMillis() - allStartStopButtonMouseDownTime < holdMs))
+        {
+            // Handle all start/stop button
+            handleAllStartStopButton();
+        }
     }
     else if (button == &tapTempoButton)
     {
-        handleTapTempo();
+        // Add the same check for tap button to prevent both hold and click actions
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        if (!isTapTempoButtonBeingHeld || (juce::Time::currentTimeMillis() - tapTempoButtonMouseDownTime < holdMs))
+        {
+            handleTapTempo();
+        }
+    }
+    else if (button == &metronomeStartStopButton)
+    {            
+        // Add the same check for metronome button to prevent both hold and click actions
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        if (!isMetronomeButtonBeingHeld || (juce::Time::currentTimeMillis() - metronomeButtonMouseDownTime < holdMs))
+        {
+            // Toggle metronome active state
+            bool currentState = audioEngine.isMetronomeActive();
+            audioEngine.setMetronomeActive(!currentState);
+            
+            // Update button color based on new state
+            updateMetronomeButtonColor();
+            
+            juce::Logger::writeToLog("Metronome " + juce::String(currentState ? "disabled" : "enabled"));
+        }
     }
 
     // Ensure we update button states after any change
@@ -2489,6 +2490,20 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
         isAllStartStopButtonBeingHeld = true;
         repaint();
     }
+    // Handle tap tempo button
+    else if (event.eventComponent == &tapTempoButton)
+    {
+        tapTempoButtonMouseDownTime = juce::Time::currentTimeMillis();
+        isTapTempoButtonBeingHeld = true;
+        repaint();
+    }
+    // Handle metronome button
+    else if (event.eventComponent == &metronomeStartStopButton)
+    {
+        metronomeButtonMouseDownTime = juce::Time::currentTimeMillis();
+        isMetronomeButtonBeingHeld = true;
+        repaint();
+    }
 }
 
 void MainComponent::mouseUp(const juce::MouseEvent& event)
@@ -2708,6 +2723,36 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
         }
         // Short clicks are already handled in buttonClicked
     }
+    // Handle tap tempo button
+    else if (event.eventComponent == &tapTempoButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - tapTempoButtonMouseDownTime;
+        isTapTempoButtonBeingHeld = false;
+
+        repaint();
+        
+        // If held long enough, trigger the hold action
+        if (holdDuration >= holdMs)
+        {
+            handleTapTempoButtonHold();
+        }
+        // Otherwise it's a regular click (already handled by buttonClicked)
+    }
+    // Handle metronome button
+    else if (event.eventComponent == &metronomeStartStopButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - metronomeButtonMouseDownTime;
+        isMetronomeButtonBeingHeld = false;
+        
+        // Reset color to appropriate state based on track states
+        repaint();
+        
+        // If held long enough, trigger the hold action
+        if (holdDuration >= holdMs)
+        {
+            handleMetronomeButtonHold();
+        }
+    }
     
     // Update all button colors to reflect the current state
     updateButtonAppearanceFromState();
@@ -2805,6 +2850,22 @@ void MainComponent::mouseExit(const juce::MouseEvent& event)
         
         // Reset color to appropriate state based on track states
         updateAllStartStopButtonColor();
+        repaint();
+    }
+    else if (event.eventComponent == &tapTempoButton && isTapTempoButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isTapTempoButtonBeingHeld = false;
+        
+        // Reset color to appropriate state based on track states
+        repaint();
+    }
+    else if (event.eventComponent == &metronomeStartStopButton && isMetronomeButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isMetronomeButtonBeingHeld = false;
+        
+        // Reset color to appropriate state based on track states
         repaint();
     }
 }
@@ -4835,6 +4896,33 @@ void MainComponent::updateButtonAppearanceFromState()
     setButtonColor(trackFxButtonB, trackFxButtonBIndex, trackFxButtonBHoldIndex, false);
     setButtonColor(trackFxButtonC, trackFxButtonCIndex, trackFxButtonCHoldIndex, false);
     setButtonColor(trackFxButtonD, trackFxButtonDIndex, trackFxButtonDHoldIndex, false);
+    
+    // Update tap tempo button appearance
+    if (menuState.currentMode == MenuStateManager::MenuMode::SettingsValue && 
+        menuState.currentSettingsCategoryIndex >= 0 && 
+        menuState.currentSettingsCategoryIndex < menuState.settingsCategories.size())
+    {
+        const auto& category = menuState.settingsCategories[menuState.currentSettingsCategoryIndex];
+        if (category.key == "basic" && 
+            menuState.currentSettingsIndex >= 0 && 
+            menuState.currentSettingsIndex < category.settings.size() &&
+            category.settings[menuState.currentSettingsIndex].parameterID == "tempo")
+        {
+            // If we're editing the tempo value, highlight the tap tempo button
+            tapTempoButton.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        }
+        else
+        {
+            tapTempoButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        }
+    }
+    else
+    {
+        tapTempoButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+    }
+    
+    // Update metronome button appearance
+    updateMetronomeButtonColor();
 }
 
 // Settings menu button click handler
@@ -4887,5 +4975,229 @@ void MainComponent::handleTrackSettingsAction(bool isKeyDown)
         
         displayBox.setText(getDisplayText());
         updateEffectControls();
+    }
+}
+
+void MainComponent::syncAudioEngineSettingsToMenu()
+{
+    // Sync metronome settings
+    menuState.setSettingValue("metronome_active", audioEngine.isMetronomeActive() ? 1.0f : 0.0f);
+    menuState.setSettingValue("metronome_volume", audioEngine.getMetronomeVolume());
+    
+    // Update button UI
+    updateMetronomeButtonColor();
+
+    // Sync BPM/Tempo
+    int bpm = audioEngine.getBPM();
+    // Assuming BPM range is 60-200 in menu.json
+    float normalizedBPM = (float)(bpm - 60) / (200.0f - 60.0f);
+    menuState.setSettingValue("tempo", normalizedBPM);
+    
+    // Sync volume settings
+    menuState.setSettingValue("input_gain", audioEngine.getInputGain());
+    menuState.setSettingValue("main_volume", audioEngine.getMainVolume());
+    menuState.setSettingValue("input_route", audioEngine.getInputRouteVolume());
+    
+    // If you have other basic settings, sync them here
+    
+    juce::Logger::writeToLog("Synchronized AudioEngine settings to MenuStateManager");
+}
+
+void MainComponent::handleSettingValueChanged(const juce::String& settingID, float normalizedValue)
+{
+    juce::Logger::writeToLog("Updating AudioEngine setting: " + settingID + " = " + juce::String(normalizedValue));
+    
+    // Update AudioEngine based on the setting ID
+    if (settingID == "metronome_active")
+    {
+        bool active = normalizedValue >= 0.5f;
+        audioEngine.setMetronomeActive(active);
+    }
+    else if (settingID == "metronome_volume")
+    {
+        audioEngine.setMetronomeVolume(normalizedValue);
+    }
+    else if (settingID == "tempo")
+    {
+        // Find the tempo setting in the settings categories
+        int bpm = 120; // Default fallback
+
+        // Look through settings categories to find the tempo setting
+        for (const auto& category : menuState.settingsCategories) 
+        {
+            for (const auto& setting : category.settings) 
+            {
+                if (setting.parameterID == "tempo") 
+                {
+                    // Get the actual BPM value directly from the normalized value
+                    float actualValue = menuState.normalizedToActualValue(normalizedValue, setting);
+                    bpm = static_cast<int>(actualValue);
+                    break;
+                }
+            }
+        }
+
+        juce::Logger::writeToLog("Setting BPM to: " + juce::String(bpm));
+        audioEngine.setBPM(bpm);
+        
+        // Update the displayed BPM
+        bpmLabel.setText(juce::String(bpm), juce::dontSendNotification);
+    }
+    else if (settingID == "input_gain")
+    {
+        audioEngine.setInputGain(normalizedValue);
+        inputVolumeKnob.setValue(normalizedValue, juce::dontSendNotification);
+    }
+    else if (settingID == "main_volume")
+    {
+        audioEngine.setMainVolume(normalizedValue);
+        outputLevelKnob.setValue(normalizedValue, juce::dontSendNotification);
+    }
+    else if (settingID == "input_route")
+    {
+        audioEngine.setInputRouteVolume(normalizedValue);
+        inputRouteKnob.setValue(normalizedValue, juce::dontSendNotification);
+    }
+    // Add any other settings here
+
+    // Update the display to show the current value
+    displayBox.setText(getDisplayText());
+}
+
+void MainComponent::handleTapTempoButtonHold()
+{
+    // Navigate to the basic settings category
+    auto& menu = menuState;
+    
+    // Set to settings categories mode
+    menu.currentMode = MenuStateManager::MenuMode::SettingsCategories;
+    
+    // Find the index of the basic settings category
+    int basicCategoryIndex = -1;
+    for (int i = 0; i < menu.settingsCategories.size(); ++i) 
+    {
+        if (menu.settingsCategories[i].key == "basic") 
+        {
+            basicCategoryIndex = i;
+            break;
+        }
+    }
+    
+    if (basicCategoryIndex >= 0) 
+    {
+        // Select the basic category
+        menu.currentSettingsCategoryIndex = basicCategoryIndex;
+        
+        // Enter the basic category
+        menu.currentMode = MenuStateManager::MenuMode::SettingsList;
+        
+        // Find the index of the tempo setting
+        int tempoSettingIndex = -1;
+        const auto& basicCategory = menu.settingsCategories[basicCategoryIndex];
+        
+        for (int i = 0; i < basicCategory.settings.size(); ++i) 
+        {
+            if (basicCategory.settings[i].parameterID == "tempo") 
+            {
+                tempoSettingIndex = i;
+                break;
+            }
+        }
+        
+        if (tempoSettingIndex >= 0) 
+        {
+            // Select the tempo setting
+            menu.currentSettingsIndex = tempoSettingIndex;
+            
+            // Enter the tempo value edit mode
+            menu.currentMode = MenuStateManager::MenuMode::SettingsValue;
+            
+            // Update the display
+            displayBox.setText(getDisplayText());
+            
+            // Set button color to orange
+            menuButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+            
+            // Update all other UI elements after the navigation
+            updateEffectControls();
+        }
+    }
+    
+    juce::Logger::writeToLog("Tap Tempo Button HELD - Direct tempo edit access");
+}
+
+void MainComponent::handleMetronomeButtonHold()
+{
+    // Navigate to the basic settings category
+    auto& menu = menuState;
+    
+    // Set to settings categories mode
+    menu.currentMode = MenuStateManager::MenuMode::SettingsCategories;
+    
+    // Find the index of the basic settings category
+    int basicCategoryIndex = -1;
+    for (int i = 0; i < menu.settingsCategories.size(); ++i) 
+    {
+        if (menu.settingsCategories[i].key == "basic") 
+        {
+            basicCategoryIndex = i;
+            break;
+        }
+    }
+    
+    if (basicCategoryIndex >= 0) 
+    {
+        // Select the basic category
+        menu.currentSettingsCategoryIndex = basicCategoryIndex;
+        
+        // Enter the basic category
+        menu.currentMode = MenuStateManager::MenuMode::SettingsList;
+        
+        // Find the index of the metronome_volume setting
+        int volumeSettingIndex = -1;
+        const auto& basicCategory = menu.settingsCategories[basicCategoryIndex];
+        
+        for (int i = 0; i < basicCategory.settings.size(); ++i) 
+        {
+            if (basicCategory.settings[i].parameterID == "metronome_volume") 
+            {
+                volumeSettingIndex = i;
+                break;
+            }
+        }
+        
+        if (volumeSettingIndex >= 0) 
+        {
+            // Select the metronome_volume setting
+            menu.currentSettingsIndex = volumeSettingIndex;
+            
+            // Enter the value edit mode
+            menu.currentMode = MenuStateManager::MenuMode::SettingsValue;
+            
+            // Update the display
+            displayBox.setText(getDisplayText());
+            
+            // Set button color to orange
+            menuButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+            
+            // Update all other UI elements after the navigation
+            updateEffectControls();
+        }
+    }
+    
+    juce::Logger::writeToLog("Metronome Button HELD - Direct metronome volume edit access");
+}
+
+void MainComponent::updateMetronomeButtonColor()
+{
+    bool isActive = audioEngine.isMetronomeActive();
+    
+    if (isActive) {
+        // Active - use lime green
+        metronomeStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime.darker(0.7f));
+    } 
+    else {
+        // Inactive - use default
+        metronomeStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     }
 }

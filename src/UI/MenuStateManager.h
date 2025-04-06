@@ -216,6 +216,8 @@ public:
 
     //======================================================================
     // Settings management methods
+    // Callback
+    std::function<void(const juce::String&, float)> settingValueChangedCallback = nullptr;
     // Lists of settings
     std::vector<SettingsCategory> settingsCategories;
     std::vector<SettingInfo> trackSettings;

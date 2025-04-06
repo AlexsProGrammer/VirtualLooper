@@ -1369,6 +1369,10 @@ void MenuStateManager::adjustSettingValue(float newNormalizedValue)
             const auto& setting = category.settings[currentSettingsIndex];
             settingsValues[setting.parameterID] = newNormalizedValue;
             
+            // Call callback if set to notify MainComponent about the change
+            if (settingValueChangedCallback)
+                settingValueChangedCallback(setting.parameterID, newNormalizedValue);
+            
             juce::Logger::writeToLog("Updated setting " + setting.parameterID + " to " + 
                                     juce::String(newNormalizedValue));
         }

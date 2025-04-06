@@ -169,6 +169,9 @@ public:
     void handleSettingsMenuAction(bool isKeyDown);
     void handleTrackSettingsAction(bool isKeyDown);
 
+    // Update audioengine settings based on the current settings in menu
+    void handleSettingValueChanged(const juce::String& settingID, float normalizedValue);
+
 private:
     // Custom LookAndFeel for diagonal split buttons with rounded corners
     class DiagonalSplitButtonLookAndFeel : public juce::LookAndFeel_V4
@@ -304,7 +307,7 @@ private:
     juce::Slider menuKnob4;
 
     juce::TextButton tapTempoButton;
-    juce::TextButton startStopButton;
+    juce::TextButton metronomeStartStopButton;
     juce::Label bpmLabel;
     juce::ToggleButton metronomeButton;
 
@@ -474,6 +477,15 @@ private:
     void handleTrackFxButtonHold(juce::Button* button, int effectIndex);
     void handleInputFxButtonClick(juce::Button* button, int effectIndex);
     void handleTrackFxButtonClick(juce::Button* button, int effectIndex);
+
+    // Button hold vars for taptempo and metronomestartstop
+    bool isTapTempoButtonBeingHeld = false;
+    juce::int64 tapTempoButtonMouseDownTime = 0;
+    void handleTapTempoButtonHold();
+    bool isMetronomeButtonBeingHeld = false;
+    juce::int64 metronomeButtonMouseDownTime = 0;
+    void handleMetronomeButtonHold();
+    void updateMetronomeButtonColor();
     
     // Static storage for diagonal split button look and feels
     std::map<juce::Button*, std::unique_ptr<DiagonalSplitButtonLookAndFeel>> splitLookAndFeels;
@@ -483,6 +495,7 @@ private:
     juce::String getInputEffectNameForIndex(int index) const;
     juce::String getTrackEffectNameForIndex(int index) const;
     bool isEffectActive(const juce::String& effectName, bool isInputEffect) const;
+    void syncAudioEngineSettingsToMenu();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
