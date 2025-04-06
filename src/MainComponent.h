@@ -164,6 +164,11 @@ public:
     // Accessor for the keybinding manager
     KeybindingManager* getKeybindingManager() { return keybindingManager.get(); }
 
+    //=====================================================================
+    // Add methods to handle Menu and Track Settings
+    void handleSettingsMenuAction(bool isKeyDown);
+    void handleTrackSettingsAction(bool isKeyDown);
+
 private:
     // Custom LookAndFeel for diagonal split buttons with rounded corners
     class DiagonalSplitButtonLookAndFeel : public juce::LookAndFeel_V4

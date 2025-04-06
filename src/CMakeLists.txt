@@ -42,6 +42,7 @@ juce_add_binary_data(LoopStationBinaryData
    ${CMAKE_SOURCE_DIR}/assets/logo.png
 #    ${CMAKE_SOURCE_DIR}/assets/fonts/default_font.ttf
    ${CMAKE_SOURCE_DIR}/assets/effects.json
+   ${CMAKE_SOURCE_DIR}/assets/menu.json
 )
 
 # Generate JUCE header
@@ -115,11 +116,20 @@ target_link_libraries(JUCELoopStation
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
-
-# Copy effects.json to the build directory
-set_source_files_properties(${CMAKE_SOURCE_DIR}/assets/effects.json PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-target_sources(JUCELoopStation PRIVATE ${CMAKE_SOURCE_DIR}/assets/effects.json)
-
+# Copy effects.json and menu.json to the build directory
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/assets/effects.json 
+    ${CMAKE_SOURCE_DIR}/assets/menu.json 
+    PROPERTIES MACOSX_PACKAGE_LOCATION Resources
+)
+# target_sources(JUCELoopStation PRIVATE 
+#     ${CMAKE_SOURCE_DIR}/assets/effects.json 
+#     ${CMAKE_SOURCE_DIR}/assets/menu.json
+# )
+target_sources(JUCELoopStation PRIVATE 
+    ${CMAKE_SOURCE_DIR}/assets/effects.json 
+    ${CMAKE_SOURCE_DIR}/assets/menu.json
+)
 # add_custom_command(
 #     TARGET JUCELoopStation POST_BUILD
 #     COMMAND ${CMAKE_COMMAND} -E copy

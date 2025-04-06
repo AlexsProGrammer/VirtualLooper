@@ -32,6 +32,38 @@ MenuStateManager::MenuStateManager()
         juce::Logger::writeToLog("Using fallback input effects: " + inputEffects.joinIntoString(", "));
         juce::Logger::writeToLog("Using fallback track effects: " + trackEffects.joinIntoString(", "));
     }
+
+    // After loading effects, try to load settings
+    bool settingsLoaded = false;
+    
+    // Initialize settings file paths
+    initializeSettingsFile();
+    
+    // First check if binary data was successfully loadd
+    if (!settingsCategories.empty() && !trackSettings.empty()) {
+        juce::Logger::writeToLog("Settings already loaded from binary data");
+        settingsLoaded = true;
+    }
+    
+    if (!settingsLoaded)
+    {
+        juce::Logger::writeToLog("WARNING: menu.json not found, using fallback settings lists");
+        // Create a basic settings category
+        SettingsCategory generalCategory;
+        generalCategory.key = "general";
+        generalCategory.label = "General Settings";
+        settingsCategories.push_back(generalCategory);
+        
+        // Add a fallback track setting
+        SettingInfo defaultSetting;
+        defaultSetting.label = "Default Setting";
+        defaultSetting.parameterID = "default_setting";
+        defaultSetting.type = ParamType::Float;
+        trackSettings.push_back(defaultSetting);
+        
+        // Log the fallback settings
+        juce::Logger::writeToLog("Using fallback menu and track settings");
+    }
     
     // Initialize track-specific parameters for 5 tracks
     trackSpecificParams.resize(5);
@@ -65,75 +97,75 @@ void MenuStateManager::initializeEffectsFile()
     
     // Try file system as fallback...
 
-    // Desktop platforms
-    #if JUCE_LINUX
-    defaultJsonFile = juce::File::getCurrentWorkingDirectory()
-                      .getChildFile("src")
-                      .getChildFile("data")
-                      .getChildFile("effects.json");
+    // // Desktop platforms
+    // #if JUCE_LINUX
+    // defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+    //                   .getChildFile("src")
+    //                   .getChildFile("data")
+    //                   .getChildFile("effects.json");
                       
-    if (!defaultJsonFile.existsAsFile())
-        defaultJsonFile = juce::File::getCurrentWorkingDirectory()
-                          .getParentDirectory()
-                          .getChildFile("src")
-                          .getChildFile("data")
-                          .getChildFile("effects.json");
-    #endif
+    // if (!defaultJsonFile.existsAsFile())
+    //     defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+    //                       .getParentDirectory()
+    //                       .getChildFile("src")
+    //                       .getChildFile("data")
+    //                       .getChildFile("effects.json");
+    // #endif
     
-    #if JUCE_MAC
-    // Try multiple macOS locations
-    defaultJsonFile = juce::File::getCurrentWorkingDirectory()
-                      .getChildFile("src")
-                      .getChildFile("data")
-                      .getChildFile("effects.json");
+    // #if JUCE_MAC
+    // // Try multiple macOS locations
+    // defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+    //                   .getChildFile("src")
+    //                   .getChildFile("data")
+    //                   .getChildFile("effects.json");
                       
-    if (!defaultJsonFile.existsAsFile())
-        defaultJsonFile = juce::File::getCurrentWorkingDirectory()
-                          .getParentDirectory()
-                          .getChildFile("src")
-                          .getChildFile("data")
-                          .getChildFile("effects.json");
+    // if (!defaultJsonFile.existsAsFile())
+    //     defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+    //                       .getParentDirectory()
+    //                       .getChildFile("src")
+    //                       .getChildFile("data")
+    //                       .getChildFile("effects.json");
     
-    // For app bundle when packaged
-    if (!defaultJsonFile.existsAsFile())
-        defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentApplicationFile)
-                          .getParentDirectory()
-                          .getParentDirectory()
-                          .getChildFile("Resources")
-                          .getChildFile("effects.json");
-    #endif
+    // // For app bundle when packaged
+    // if (!defaultJsonFile.existsAsFile())
+    //     defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentApplicationFile)
+    //                       .getParentDirectory()
+    //                       .getParentDirectory()
+    //                       .getChildFile("Resources")
+    //                       .getChildFile("effects.json");
+    // #endif
     
-    #if JUCE_WINDOWS
-    defaultJsonFile = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-                      .getChildFile("scripts")
-                      .getChildFile("juce")
-                      .getChildFile("VirtualLooper")
-                      .getChildFile("src")
-                      .getChildFile("data")
-                      .getChildFile("effects.json");
+    // #if JUCE_WINDOWS
+    // defaultJsonFile = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+    //                   .getChildFile("scripts")
+    //                   .getChildFile("juce")
+    //                   .getChildFile("VirtualLooper")
+    //                   .getChildFile("src")
+    //                   .getChildFile("data")
+    //                   .getChildFile("effects.json");
                       
-    if (!defaultJsonFile.existsAsFile())
-        defaultJsonFile = juce::File::getCurrentWorkingDirectory()
-                          .getChildFile("src")
-                          .getChildFile("data")
-                          .getChildFile("effects.json");
-    #endif
+    // if (!defaultJsonFile.existsAsFile())
+    //     defaultJsonFile = juce::File::getCurrentWorkingDirectory()
+    //                       .getChildFile("src")
+    //                       .getChildFile("data")
+    //                       .getChildFile("effects.json");
+    // #endif
     
-    // Mobile platforms
-    #if JUCE_IOS
-    // iOS app bundle
-    defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentApplicationFile)
-                      .getParentDirectory()
-                      .getChildFile("effects.json");
-    #endif
+    // // Mobile platforms
+    // #if JUCE_IOS
+    // // iOS app bundle
+    // defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentApplicationFile)
+    //                   .getParentDirectory()
+    //                   .getChildFile("effects.json");
+    // #endif
     
-    #if JUCE_ANDROID
-    // On Android, resources are in assets folder
-    defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentApplicationFile)
-                      .getParentDirectory()
-                      .getChildFile("assets")
-                      .getChildFile("effects.json");
-    #endif
+    // #if JUCE_ANDROID
+    // // On Android, resources are in assets folder
+    // defaultJsonFile = juce::File::getSpecialLocation(juce::File::currentApplicationFile)
+    //                   .getParentDirectory()
+    //                   .getChildFile("assets")
+    //                   .getChildFile("effects.json");
+    // #endif
 
     juce::Logger::writeToLog("ERROR (should not be called): Looking for effects.json at: " + defaultJsonFile.getFullPathName());
 }
@@ -518,11 +550,21 @@ void MenuStateManager::exitMenu()
     {
         lastTrackEffectIndex = currentEffectIndex;
     }
+    else if (currentMode == MenuMode::SettingsCategories)
+    {
+        lastCurrentSettingsCategoryIndex = currentSettingsCategoryIndex;
+    }
+    else if (currentMode == MenuMode::TrackSettings)
+    {
+        lastCurrentTrackSettingIndex = currentTrackSettingIndex;
+    }
 
-    // IMPORTANT FIX: Always reset track selection when exiting any menu
+    // IMPORTANT FIX: Always reset track selection when exiting any menu related to looptracks
     if (currentMode == MenuMode::TrackFxEdit || 
         currentMode == MenuMode::TrackFxParamValue ||
-        currentMode == MenuMode::TrackFxList)
+        currentMode == MenuMode::TrackFxList ||
+        currentMode == MenuMode::TrackSettings ||
+        currentMode == MenuMode::TrackSettingsValue)
     {
         setCurrentEditingTrack(-1);
     }
@@ -532,6 +574,10 @@ void MenuStateManager::exitMenu()
         // Return to effect list view
         currentMode = (currentMode == MenuMode::InputFxEdit) ? MenuMode::InputFxList
                                                              : MenuMode::TrackFxList;
+    }
+    else if (currentMode == MenuMode::SettingsList)
+    {
+        currentMode = MenuMode::SettingsCategories;
     }
     else
     {
@@ -546,6 +592,10 @@ void MenuStateManager::enterParameterValueEdit()
         currentMode = MenuMode::InputFxParamValue;
     else if (currentMode == MenuMode::TrackFxEdit)
         currentMode = MenuMode::TrackFxParamValue;
+    else if (currentMode == MenuMode::SettingsList)
+        currentMode = MenuMode::SettingsValue;
+    else if (currentMode == MenuMode::TrackSettings)
+        currentMode = MenuMode::TrackSettingsValue;
 }
 
 void MenuStateManager::confirmParameterValue()
@@ -554,6 +604,10 @@ void MenuStateManager::confirmParameterValue()
         currentMode = MenuMode::InputFxEdit;
     else if (currentMode == MenuMode::TrackFxParamValue)
         currentMode = MenuMode::TrackFxEdit;
+    else if (currentMode == MenuMode::SettingsValue)
+        currentMode = MenuMode::SettingsList;
+    else if (currentMode == MenuMode::TrackSettingsValue)
+        currentMode = MenuMode::TrackSettings;
 }
 
 void MenuStateManager::cancelParameterValue()
@@ -562,6 +616,10 @@ void MenuStateManager::cancelParameterValue()
         currentMode = MenuMode::InputFxEdit;
     else if (currentMode == MenuMode::TrackFxParamValue)
         currentMode = MenuMode::TrackFxEdit;
+    else if (currentMode == MenuMode::SettingsValue)
+        currentMode = MenuMode::SettingsList;
+    else if (currentMode == MenuMode::TrackSettingsValue)
+        currentMode = MenuMode::TrackSettings;
 }
 
 float MenuStateManager::normalizedToActualValue(float normalizedValue, const ParameterInfo& paramInfo) const
@@ -646,8 +704,8 @@ juce::String MenuStateManager::getFormattedParamValue(const ParameterInfo& param
             
         case ParamType::Enum:
         {
-            // For enums, normalizedValue is now a direct index
-            int index = static_cast<int>(normalizedValue);
+            // For enums, normalizedValue is a direct index
+            int index = static_cast<int>(normalizedValue); // * (paramInfo.enumValues.size() - 1) + 0.5f);
             if (index >= 0 && index < paramInfo.enumValues.size())
                 return paramInfo.enumValues[index];
             return "Invalid";
@@ -1062,4 +1120,468 @@ bool MenuStateManager::isTrackParamSyncedWithMaster(int trackIndex, const juce::
     }
     
     return true;
+}
+
+//======================================================================
+void MenuStateManager::initializeSettingsFile()
+{
+    juce::Logger::writeToLog("MenuStateManager: Initializing menu settings file paths...");
+    
+    // First try to load from binary resources (most reliable)
+    auto* menuJsonData = BinaryData::menu_json;
+    int menuJsonSize = BinaryData::menu_jsonSize;
+    
+    if (menuJsonData != nullptr && menuJsonSize > 0)
+    {
+        juce::Logger::writeToLog("Loading menu.json from embedded binary data");
+        juce::String jsonContent(juce::CharPointer_UTF8(menuJsonData), 
+                                juce::CharPointer_UTF8(menuJsonData + menuJsonSize));
+        
+        bool loaded = loadSettingsFromJSON(jsonContent);
+        if (loaded) {
+            juce::Logger::writeToLog("Successfully loaded settings from embedded JSON");
+            return;
+        }
+    }
+    
+    // If binary data failed, try loading from file system like effects.json
+    // Use similar platform-specific code as in initializeEffectsFile()
+    // ...
+}
+
+bool MenuStateManager::loadSettingsFromJSON(const juce::String& jsonData)
+{
+    juce::Logger::writeToLog("Parsing menu JSON data...");
+    
+    auto jsonVar = juce::JSON::parse(jsonData);
+    
+    // Check if parsing succeeded
+    if (jsonVar.isVoid()) {
+        juce::Logger::writeToLog("ERROR: Failed to parse JSON data");
+        return false;
+    }
+    
+    if (!jsonVar.hasProperty("menu")) {
+        juce::Logger::writeToLog("ERROR: JSON missing 'menu' property");
+        return false;
+    }
+    
+    if (!jsonVar.hasProperty("track")) {
+        juce::Logger::writeToLog("ERROR: JSON missing 'track' property");
+        return false;
+    }
+    
+    // Clear existing data
+    settingsCategories.clear();
+    trackSettings.clear();
+    settingsValues.clear();
+    masterTrackSettings.clear();
+    
+    // Parse settings categories and options
+    auto menuObj = jsonVar["menu"];
+    if (auto* categoryObj = menuObj.getDynamicObject())
+    {
+        for (auto& prop : categoryObj->getProperties())
+        {
+            SettingsCategory category;
+            auto categoryValue = prop.value;
+            
+            category.key = categoryValue["key"].toString();
+            category.label = categoryValue["label"].toString();
+            
+            auto settingsArray = categoryValue["settings"];
+            for (int i = 0; i < settingsArray.size(); ++i)
+            {
+                auto settingJson = settingsArray[i];
+                SettingInfo settingInfo = parseSettingFromJSON(settingJson);
+                category.settings.push_back(settingInfo);
+                
+                // Initialize with default value
+                settingsValues[settingInfo.parameterID] = actualToNormalizedValue(settingInfo.defaultValue, settingInfo);
+            }
+            
+            settingsCategories.push_back(category);
+            juce::Logger::writeToLog("Added settings category: " + category.label);
+        }
+    }
+    
+    // Parse track settings
+    auto trackSettingsArray = jsonVar["track"];
+    for (int i = 0; i < trackSettingsArray.size(); ++i)
+    {
+        auto settingJson = trackSettingsArray[i];
+        SettingInfo settingInfo = parseSettingFromJSON(settingJson);
+        trackSettings.push_back(settingInfo);
+        
+        // Initialize master track settings with defaults
+        float normalizedDefault = actualToNormalizedValue(settingInfo.defaultValue, settingInfo);
+        masterTrackSettings[settingInfo.parameterID] = normalizedDefault;
+        
+        // Initialize all tracks with the same defaults
+        for (auto& trackSetting : trackSpecificSettings) {
+            trackSetting[settingInfo.parameterID] = normalizedDefault;
+        }
+    }
+    
+    juce::Logger::writeToLog("Successfully loaded settings from menu JSON");
+    return true;
+}
+
+MenuStateManager::SettingInfo MenuStateManager::parseSettingFromJSON(const juce::var& settingJson)
+{
+    SettingInfo info;
+    
+    info.label = settingJson["label"].toString();
+    info.parameterID = settingJson["parameterID"].toString();
+    
+    auto type = settingJson["type"].toString();
+    if (type == "float")
+        info.type = ParamType::Float;
+    else if (type == "integer")
+        info.type = ParamType::Int;
+    else if (type == "enum")
+        info.type = ParamType::Enum;
+    else if (type == "bool")
+        info.type = ParamType::Boolean;
+        
+    if (settingJson.hasProperty("range"))
+    {
+        auto range = settingJson["range"];
+        info.minValue = static_cast<float>(range["min"]);
+        info.maxValue = static_cast<float>(range["max"]);
+        info.stepValue = static_cast<float>(range["step"]);
+    }
+    
+    if (settingJson.hasProperty("values") && info.type == ParamType::Enum)
+    {
+        auto values = settingJson["values"];
+        for (int i = 0; i < values.size(); ++i)
+            info.enumValues.add(values[i].toString());
+    }
+    
+    if (settingJson.hasProperty("unit"))
+        info.unit = settingJson["unit"].toString();
+        
+    if (settingJson.hasProperty("default"))
+    {
+        if (info.type == ParamType::Enum)
+        {
+            auto defaultStr = settingJson["default"].toString();
+            int index = info.enumValues.indexOf(defaultStr);
+            if (index >= 0)
+                info.defaultValue = static_cast<float>(index);
+        }
+        else
+        {
+            info.defaultValue = static_cast<float>(settingJson["default"]);
+        }
+    }
+    
+    if (settingJson.hasProperty("description"))
+        info.description = settingJson["description"].toString();
+        
+    return info;
+}
+
+
+juce::String MenuStateManager::getFormattedSettingValue(const SettingInfo& paramInfo, float normalizedValue) const
+{
+    float actualValue = normalizedToActualValue(normalizedValue, paramInfo);
+    
+    switch (paramInfo.type)
+    {
+        case ParamType::Float:
+            return juce::String(actualValue, 2) + (paramInfo.unit.isEmpty() ? "" : " " + paramInfo.unit);
+            
+        case ParamType::Int:
+            return juce::String(static_cast<int>(actualValue)) + (paramInfo.unit.isEmpty() ? "" : " " + paramInfo.unit);
+            
+        case ParamType::Enum:
+        {
+            // For enums, normalizedValue is a direct index
+            int index = static_cast<int>(normalizedValue); //  * (paramInfo.enumValues.size() - 1) + 0.5f);
+            if (index >= 0 && index < paramInfo.enumValues.size())
+                return paramInfo.enumValues[index];
+            return "Invalid";
+        }
+        
+        case ParamType::Boolean:
+            return actualValue >= 0.5f ? "On" : "Off";
+            
+        default:
+            return juce::String(actualValue);
+    }
+}
+
+// Settings navigation methods
+void MenuStateManager::scrollSettingsCategories(int direction)
+{
+    if (!settingsCategories.empty())
+    {
+        currentSettingsCategoryIndex = (currentSettingsCategoryIndex + direction + static_cast<int>(settingsCategories.size())) % 
+                                        static_cast<int>(settingsCategories.size());
+    }
+    
+    // Call callback to update UI
+    if (scrollEffectCallback)
+        scrollEffectCallback();
+}
+
+void MenuStateManager::enterSettingsCategory()
+{
+    if (currentMode == MenuMode::SettingsCategories)
+    {
+        currentMode = MenuMode::SettingsList;
+        currentSettingsIndex = 0;
+    }
+}
+
+void MenuStateManager::scrollSettingsList(int direction)
+{
+    if (currentSettingsCategoryIndex >= 0 && currentSettingsCategoryIndex < settingsCategories.size())
+    {
+        const auto& category = settingsCategories[currentSettingsCategoryIndex];
+        if (!category.settings.empty())
+        {
+            currentSettingsIndex = (currentSettingsIndex + direction + static_cast<int>(category.settings.size())) % 
+                                 static_cast<int>(category.settings.size());
+        }
+    }
+    
+    // Call callback to update UI
+    if (scrollEffectCallback)
+        scrollEffectCallback();
+}
+
+// void MenuStateManager::enterSettingValue()
+// {
+//     if (currentMode == MenuMode::SettingsList)
+//         currentMode = MenuMode::SettingsValue;
+// }
+
+void MenuStateManager::adjustSettingValue(float newNormalizedValue)
+{
+    if (currentSettingsCategoryIndex >= 0 && currentSettingsCategoryIndex < settingsCategories.size())
+    {
+        const auto& category = settingsCategories[currentSettingsCategoryIndex];
+        if (currentSettingsIndex >= 0 && currentSettingsIndex < category.settings.size())
+        {
+            const auto& setting = category.settings[currentSettingsIndex];
+            settingsValues[setting.parameterID] = newNormalizedValue;
+            
+            juce::Logger::writeToLog("Updated setting " + setting.parameterID + " to " + 
+                                    juce::String(newNormalizedValue));
+        }
+    }
+}
+
+// void MenuStateManager::exitSettingsMenu()
+// {
+//     if (currentMode == MenuMode::SettingsValue)
+//         currentMode = MenuMode::SettingsList;
+//     else if (currentMode == MenuMode::SettingsList)
+//         currentMode = MenuMode::SettingsCategories;
+//     else if (currentMode == MenuMode::SettingsCategories)
+//         currentMode = MenuMode::None;
+// }
+
+// Track settings methods
+void MenuStateManager::scrollTrackSettings(int direction)
+{
+    if (!trackSettings.empty())
+    {
+        currentTrackSettingIndex = (currentTrackSettingIndex + direction + static_cast<int>(trackSettings.size())) % 
+                                 static_cast<int>(trackSettings.size());
+    }
+    
+    // Call callback to update UI
+    if (scrollEffectCallback)
+        scrollEffectCallback();
+}
+
+// void MenuStateManager::enterTrackSetting()
+// {
+//     if (currentMode == MenuMode::TrackSettings)
+//         currentMode = MenuMode::TrackSettingsValue;
+// }
+
+void MenuStateManager::adjustTrackSettingValue(float newNormalizedValue)
+{
+    if (currentTrackSettingIndex >= 0 && currentTrackSettingIndex < trackSettings.size())
+    {
+        const auto& setting = trackSettings[currentTrackSettingIndex];
+        
+        // Check if we're editing a specific track or master
+        if (currentEditingTrackIndex >= 0 && currentEditingTrackIndex < trackSpecificSettings.size())
+        {
+            // Update track-specific setting
+            trackSpecificSettings[currentEditingTrackIndex][setting.parameterID] = newNormalizedValue;
+            
+            juce::Logger::writeToLog("Updated track " + juce::String(currentEditingTrackIndex) + 
+                                    " setting " + setting.parameterID + " to " + 
+                                    juce::String(newNormalizedValue));
+        }
+        else
+        {
+            // Update master track setting
+            masterTrackSettings[setting.parameterID] = newNormalizedValue;
+            
+            // Update all tracks that don't have custom settings
+            for (int i = 0; i < trackSpecificSettings.size(); ++i)
+            {
+                if (!hasTrackSpecificSetting(i, setting.parameterID))
+                {
+                    trackSpecificSettings[i][setting.parameterID] = newNormalizedValue;
+                }
+            }
+            
+            juce::Logger::writeToLog("Updated master track setting " + setting.parameterID + 
+                                    " to " + juce::String(newNormalizedValue));
+        }
+    }
+}
+
+// void MenuStateManager::exitTrackSettingsMenu()
+// {
+//     if (currentMode == MenuMode::TrackSettingsValue)
+//         currentMode = MenuMode::TrackSettings;
+//     else if (currentMode == MenuMode::TrackSettings)
+//         currentMode = MenuMode::None;
+// }
+
+float MenuStateManager::getSettingValue(const juce::String& parameterID) const
+{
+    if (settingsValues.find(parameterID) != settingsValues.end())
+        return settingsValues.at(parameterID);
+        
+    return 0.5f; // Default if not found
+}
+
+void MenuStateManager::setSettingValue(const juce::String& parameterID, float normalizedValue)
+{
+    settingsValues[parameterID] = normalizedValue;
+}
+
+float MenuStateManager::getTrackSettingValue(int trackIndex, const juce::String& parameterID) const
+{
+    // If specific track requested and it has custom setting, return that
+    if (trackIndex >= 0 && trackIndex < trackSpecificSettings.size() &&
+        hasTrackSpecificSetting(trackIndex, parameterID))
+    {
+        return trackSpecificSettings[trackIndex].at(parameterID);
+    }
+    
+    // Otherwise return master setting
+    if (masterTrackSettings.find(parameterID) != masterTrackSettings.end())
+        return masterTrackSettings.at(parameterID);
+        
+    return 0.5f; // Default if not found
+}
+
+void MenuStateManager::setTrackSettingValue(int trackIndex, const juce::String& parameterID, float normalizedValue)
+{
+    if (trackIndex >= 0 && trackIndex < trackSpecificSettings.size())
+    {
+        trackSpecificSettings[trackIndex][parameterID] = normalizedValue;
+    }
+    else
+    {
+        masterTrackSettings[parameterID] = normalizedValue;
+    }
+}
+
+bool MenuStateManager::hasTrackSpecificSetting(int trackIndex, const juce::String& parameterID) const
+{
+    if (trackIndex < 0 || trackIndex >= trackSpecificSettings.size())
+        return false;
+        
+    auto& trackSettings = trackSpecificSettings[trackIndex];
+    return trackSettings.find(parameterID) != trackSettings.end() &&
+           (masterTrackSettings.find(parameterID) == masterTrackSettings.end() ||
+            std::abs(trackSettings.at(parameterID) - masterTrackSettings.at(parameterID)) > 0.001f);
+}
+
+void MenuStateManager::resetTrackSettingToMaster(int trackIndex, const juce::String& parameterID)
+{
+    if (trackIndex < 0 || trackIndex >= trackSpecificSettings.size())
+        return;
+        
+    // If we have a master setting for this parameterID, copy it to the track
+    if (masterTrackSettings.find(parameterID) != masterTrackSettings.end())
+    {
+        trackSpecificSettings[trackIndex][parameterID] = masterTrackSettings[parameterID];
+        juce::Logger::writeToLog("Reset track " + juce::String(trackIndex) + 
+                                " setting " + parameterID + " to master value");
+    }
+    // Otherwise remove the track-specific setting
+    else if (trackSpecificSettings[trackIndex].find(parameterID) != trackSpecificSettings[trackIndex].end())
+    {
+        trackSpecificSettings[trackIndex].erase(parameterID);
+    }
+}
+
+float MenuStateManager::normalizedToActualValue(float normalizedValue, const SettingInfo& paramInfo) const
+{
+    switch (paramInfo.type)
+    {
+        case ParamType::Float:
+            return paramInfo.minValue + normalizedValue * (paramInfo.maxValue - paramInfo.minValue);
+            
+        case ParamType::Int:
+        {
+            int steps = static_cast<int>((paramInfo.maxValue - paramInfo.minValue) / paramInfo.stepValue + 0.5f);
+            int step = static_cast<int>(normalizedValue * steps + 0.5f);
+            return paramInfo.minValue + step * paramInfo.stepValue;
+        }
+        
+        case ParamType::Enum:
+        {
+            // For enums, return the normalized index directly
+            if (paramInfo.enumValues.isEmpty())
+                return 0.0f;
+            return normalizedValue;
+        }
+        
+        case ParamType::Boolean:
+            return normalizedValue >= 0.5f ? 1.0f : 0.0f;
+            
+        default:
+            return normalizedValue;
+    }
+}
+
+float MenuStateManager::actualToNormalizedValue(float actualValue, const SettingInfo& paramInfo) const
+{
+    switch (paramInfo.type)
+    {
+        case ParamType::Float:
+        {
+            if (std::abs(paramInfo.maxValue - paramInfo.minValue) < 0.00001f)
+                return 0.5f;
+            return (actualValue - paramInfo.minValue) / (paramInfo.maxValue - paramInfo.minValue);
+        }
+        
+        case ParamType::Int:
+        {
+            int steps = static_cast<int>((paramInfo.maxValue - paramInfo.minValue) / paramInfo.stepValue + 0.5f);
+            if (steps <= 0)
+                return 0.5f;
+            int step = static_cast<int>((actualValue - paramInfo.minValue) / paramInfo.stepValue + 0.5f);
+            return static_cast<float>(step) / static_cast<float>(steps);
+        }
+        
+        case ParamType::Enum:
+        {
+            // For enums, return the normalized index directly
+            if (paramInfo.enumValues.isEmpty())
+                return 0.0f;
+            return actualValue;
+        }
+        
+        case ParamType::Boolean:
+            return actualValue >= 0.5f ? 1.0f : 0.0f;
+            
+        default:
+            return actualValue;
+    }
 }

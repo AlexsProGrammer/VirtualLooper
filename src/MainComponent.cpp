@@ -99,6 +99,9 @@ MainComponent::MainComponent()
     exitButton.addListener(this);
     allStartStopButton.addListener(this);
     tapTempoButton.addListener(this);
+    menuButtonLeft.addListener(this);
+    trackButtonLeft.addListener(this);
+
 
     // Add mouse listeners for buttons
     inputEditButton.addMouseListener(this, false);
@@ -340,7 +343,6 @@ void MainComponent::setupUIComponents()
     trackButtonLeft.setButtonText ("TRACK");
     addAndMakeVisible (trackButtonLeft);
     
-
     enterButton.setButtonText ("ENTER");
     addAndMakeVisible (enterButton);
     exitButton.setButtonText ("EXIT");
@@ -1078,6 +1080,39 @@ void MainComponent::buttonClicked(juce::Button* button)
             }
         }
     }
+    else if (button == &menuButtonLeft)
+    {
+        // Open the general settings menu
+        menu.currentMode = MenuStateManager::MenuMode::SettingsCategories;
+        menu.currentSettingsCategoryIndex = 0;
+        displayBox.setText(getDisplayText());
+
+        // Restore the last selected menu category
+        menuState.currentSettingsCategoryIndex = menuState.lastCurrentSettingsCategoryIndex;
+        
+        // Visual feedback
+        // menuButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        // juce::Timer::callAfterDelay(300, [this]() {
+        //     updateEffectControls();
+        // });
+    }
+    else if (button == &trackButtonLeft)
+    {
+        // Open the track settings menu
+        menu.currentMode = MenuStateManager::MenuMode::TrackSettings;
+        menu.currentTrackSettingIndex = 0;
+        menu.setCurrentEditingTrack(-1); // Start with master track settings
+        displayBox.setText(getDisplayText());
+        
+        // Restore the last selected menu category
+        menuState.currentTrackSettingIndex = menuState.lastCurrentTrackSettingIndex;
+
+        // Visual feedback
+        // trackButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        // juce::Timer::callAfterDelay(300, [this]() {
+        //     updateEffectControls();
+        // });
+    }
     else if (button == &enterButton)
     {
         using MM = MenuStateManager::MenuMode;
@@ -1110,11 +1145,21 @@ void MainComponent::buttonClicked(juce::Button* button)
                 prevValueKnob = currentValue;
             }
         }
-        else if (menu.currentMode == MM::InputFxParamValue || menu.currentMode == MM::TrackFxParamValue)
+        else if (menu.currentMode == MM::InputFxParamValue || menu.currentMode == MM::TrackFxParamValue || 
+                 menu.currentMode == MM::SettingsValue || menu.currentMode == MM::TrackSettingsValue)
         {
             // When confirming with ENTER, the parameter has already been updated in sliderValueChanged
             // So just exit parameter value edit mode
             menu.confirmParameterValue();
+        }
+        else if (menu.currentMode == MM::SettingsList || menu.currentMode == MM::TrackSettings) 
+        {
+            // TODO: add valueKnob.setValue with current value from selected settings
+            menu.enterParameterValueEdit();
+        }
+        else if (menu.currentMode == MM::SettingsCategories)
+        {
+            menu.enterSettingsCategory();
         }
     }
     else if (button == &exitButton)
@@ -1128,6 +1173,12 @@ void MainComponent::buttonClicked(juce::Button* button)
             // On EXIT/CANCEL, revert to original value before entering parameter edit
             auto effectName = menu.getCurrentEffectName();
             
+            // Get the original value from before parameter editing started
+            menu.cancelParameterValue();
+        }
+        else if (menu.currentMode == MenuStateManager::MenuMode::SettingsValue
+            || menu.currentMode == MenuStateManager::MenuMode::TrackSettingsValue)
+        {
             // Get the original value from before parameter editing started
             menu.cancelParameterValue();
         }
@@ -1452,6 +1503,27 @@ void MainComponent::updateEffectControls()
     {
         // No effect selected - reset everything
         resetTrackFXDisplay();
+    }
+    
+    // Handle menu settings button state
+    bool isInSettingsMenu = (menu.currentMode == MenuStateManager::MenuMode::SettingsCategories ||
+                            menu.currentMode == MenuStateManager::MenuMode::SettingsList ||
+                            menu.currentMode == MenuStateManager::MenuMode::SettingsValue);
+    
+    if (isInSettingsMenu) {
+        menuButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+    } else {
+        menuButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+    }
+    
+    // Handle track settings button state
+    bool isInTrackSettingsMenu = (menu.currentMode == MenuStateManager::MenuMode::TrackSettings ||
+                                 menu.currentMode == MenuStateManager::MenuMode::TrackSettingsValue);
+    
+    if (isInTrackSettingsMenu) {
+        trackButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+    } else {
+        trackButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     }
 }
 
@@ -2067,6 +2139,58 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                 }
                 break;
             }
+            // Handle settings categories and values
+            case MM::SettingsCategories:
+                {
+                    float currentValue = slider->getValue();
+                    float delta = currentValue - prevValueKnob;
+                    
+                    if (std::abs(delta) > 0.1f) {
+                        menu.scrollSettingsCategories(delta > 0 ? 1 : -1);
+                        prevValueKnob = currentValue;
+                    }
+                }
+                break;
+                
+            case MM::SettingsList:
+                {
+                    float currentValue = slider->getValue();
+                    float delta = currentValue - prevValueKnob;
+                    
+                    if (std::abs(delta) > 0.1f) {
+                        menu.scrollSettingsList(delta > 0 ? 1 : -1);
+                        prevValueKnob = currentValue;
+                    }
+                }
+                break;
+                
+            case MM::SettingsValue:
+                {
+                    // Direct value adjustment
+                    float currentValue = slider->getValue();
+                    menu.adjustSettingValue(currentValue);
+                }
+                break;
+                
+            case MM::TrackSettings:
+                {
+                    float currentValue = slider->getValue();
+                    float delta = currentValue - prevValueKnob;
+                    
+                    if (std::abs(delta) > 0.1f) {
+                        menu.scrollTrackSettings(delta > 0 ? 1 : -1);
+                        prevValueKnob = currentValue;
+                    }
+                }
+                break;
+                
+            case MM::TrackSettingsValue:
+                {
+                    // Direct value adjustment
+                    float currentValue = slider->getValue();
+                    menu.adjustTrackSettingValue(currentValue);
+                }
+                break;
             
             default:
                 prevValueKnob = currentValue;
@@ -2093,8 +2217,8 @@ juce::String MainComponent::getDisplayText()
     }
 
     // Return early if the effect name is empty to avoid crashes
-    if (menu.currentMode != MM::None && effectName.isEmpty())
-        return "Invalid Effect";
+    // if (menu.currentMode != MM::None && effectName.isEmpty())
+    //     return "Invalid Effect";
         
     switch (menu.currentMode)
     {
@@ -2171,6 +2295,102 @@ juce::String MainComponent::getDisplayText()
                     : "FX::T::") + effectName +
                    "::" + paramInfo.label + "\nValue = < " + valueStr + " >";
         }
+
+        // Settings categories and values
+        case MM::SettingsCategories:
+            {
+                if (menu.settingsCategories.empty())
+                    return "Settings\n<No Categories>";
+                    
+                const auto& category = menu.settingsCategories[menu.currentSettingsCategoryIndex];
+                return "Settings\n< " + category.label + " >";
+            }
+            
+        case MM::SettingsList:
+            {
+                if (menu.currentSettingsCategoryIndex < 0 || 
+                    menu.currentSettingsCategoryIndex >= menu.settingsCategories.size())
+                    return "Settings\n<Invalid Category>";
+                    
+                const auto& category = menu.settingsCategories[menu.currentSettingsCategoryIndex];
+                
+                if (menu.currentSettingsIndex < 0 || 
+                    menu.currentSettingsIndex >= category.settings.size())
+                    return category.label + "\n<No Settings>";
+                    
+                const auto& setting = category.settings[menu.currentSettingsIndex];
+                float normalizedValue = menu.getSettingValue(setting.parameterID);
+                juce::String valueStr = menu.getFormattedSettingValue(setting, normalizedValue);
+                
+                return category.label + "\n< " + setting.label + ": " + valueStr + " >";
+            }
+            
+        case MM::SettingsValue:
+            {
+                if (menu.currentSettingsCategoryIndex < 0 || 
+                    menu.currentSettingsCategoryIndex >= menu.settingsCategories.size())
+                    return "Settings\n<Invalid Category>";
+                    
+                const auto& category = menu.settingsCategories[menu.currentSettingsCategoryIndex];
+                
+                if (menu.currentSettingsIndex < 0 || 
+                    menu.currentSettingsIndex >= category.settings.size())
+                    return category.label + "\n<Invalid Setting>";
+                    
+                const auto& setting = category.settings[menu.currentSettingsIndex];
+                float normalizedValue = menu.getSettingValue(setting.parameterID);
+                juce::String valueStr = menu.getFormattedSettingValue(setting, normalizedValue);
+                
+                return category.label + "::" + setting.label + "\nValue = < " + valueStr + " >";
+            }
+            
+        case MM::TrackSettings:
+            {
+                if (menu.trackSettings.empty())
+                    return "Track Settings\n<No Settings>";
+                    
+                const auto& setting = menu.trackSettings[menu.currentTrackSettingIndex];
+                
+                // Show which track is being edited
+                juce::String trackPrefix;
+                if (menu.getCurrentEditingTrack() >= 0)
+                    trackPrefix = "Track " + juce::String(menu.getCurrentEditingTrack() + 1) + "::";
+                else
+                    trackPrefix = "Master::";
+                    
+                // Add * if this track has a custom value
+                juce::String customMarker = "";
+                if (menu.getCurrentEditingTrack() >= 0 && 
+                    menu.hasTrackSpecificSetting(menu.getCurrentEditingTrack(), setting.parameterID))
+                    customMarker = "*";
+                    
+                float value = menu.getTrackSettingValue(menu.getCurrentEditingTrack(), setting.parameterID);
+                juce::String valueStr = menu.getFormattedSettingValue(setting, value);
+                
+                return trackPrefix + "Settings\n< " + setting.label + customMarker + ": " + valueStr + " >";
+            }
+            
+        case MM::TrackSettingsValue:
+            {
+                if (menu.trackSettings.empty() || 
+                    menu.currentTrackSettingIndex < 0 || 
+                    menu.currentTrackSettingIndex >= menu.trackSettings.size())
+                    return "Track Settings\n<Invalid Setting>";
+                    
+                const auto& setting = menu.trackSettings[menu.currentTrackSettingIndex];
+                
+                // Show which track is being edited
+                juce::String trackPrefix;
+                if (menu.getCurrentEditingTrack() >= 0)
+                    trackPrefix = "Track " + juce::String(menu.getCurrentEditingTrack() + 1) + "::";
+                else
+                    trackPrefix = "Master::";
+                    
+                float value = menu.getTrackSettingValue(menu.getCurrentEditingTrack(), setting.parameterID);
+                juce::String valueStr = menu.getFormattedSettingValue(setting, value);
+                
+                return trackPrefix + "Settings::" + setting.label + "\nValue = < " + valueStr + " >";
+            }
     }
     return {};
 }
@@ -4615,4 +4835,57 @@ void MainComponent::updateButtonAppearanceFromState()
     setButtonColor(trackFxButtonB, trackFxButtonBIndex, trackFxButtonBHoldIndex, false);
     setButtonColor(trackFxButtonC, trackFxButtonCIndex, trackFxButtonCHoldIndex, false);
     setButtonColor(trackFxButtonD, trackFxButtonDIndex, trackFxButtonDHoldIndex, false);
+}
+
+// Settings menu button click handler
+void MainComponent::handleSettingsMenuAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        // Toggle between main screen and settings menu
+        auto& menu = menuState;
+        
+        if (menu.currentMode == MenuStateManager::MenuMode::None)
+        {
+            menu.currentMode = MenuStateManager::MenuMode::SettingsCategories;
+            menu.currentSettingsCategoryIndex = 0;
+            menuButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        }
+        else if (menu.currentMode == MenuStateManager::MenuMode::SettingsCategories ||
+                menu.currentMode == MenuStateManager::MenuMode::SettingsList ||
+                menu.currentMode == MenuStateManager::MenuMode::SettingsValue)
+        {
+            menu.currentMode = MenuStateManager::MenuMode::None;
+            menuButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        }
+        
+        displayBox.setText(getDisplayText());
+        updateEffectControls();
+    }
+}
+
+void MainComponent::handleTrackSettingsAction(bool isKeyDown)
+{
+    if (isKeyDown)
+    {
+        // Toggle between main screen and track settings menu
+        auto& menu = menuState;
+        
+        if (menu.currentMode == MenuStateManager::MenuMode::None)
+        {
+            menu.currentMode = MenuStateManager::MenuMode::TrackSettings;
+            menu.currentTrackSettingIndex = 0;
+            menu.setCurrentEditingTrack(-1); // Start with master track settings
+            trackButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
+        }
+        else if (menu.currentMode == MenuStateManager::MenuMode::TrackSettings ||
+                menu.currentMode == MenuStateManager::MenuMode::TrackSettingsValue)
+        {
+            menu.currentMode = MenuStateManager::MenuMode::None;
+            trackButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        }
+        
+        displayBox.setText(getDisplayText());
+        updateEffectControls();
+    }
 }

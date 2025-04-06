@@ -18,7 +18,16 @@ public:
         InputFxEdit,  // "FX::I::<EffectName>"
         TrackFxEdit,  // "FX::T::<EffectName>"
         InputFxParamValue,   // "FX::I::<EffectName>::<ParamName>"
-        TrackFxParamValue    // "FX::T::<EffectName>::<ParamName>"
+        TrackFxParamValue,    // "FX::T::<EffectName>::<ParamName>"
+        
+        // New menu modes for settings
+        SettingsCategories,   // Top-level menu categories (General settings)
+        SettingsList,         // Settings options within a category
+        SettingsValue,        // Change a specific setting's value
+        
+        // Track settings menu modes
+        TrackSettings,        // Track settings list
+        TrackSettingsValue    // Change a specific track setting value
     };
 
     // Parameter type enum
@@ -29,9 +38,8 @@ public:
         Enum,
         Boolean
     };
-
-    // Structure to hold parameter information
-    struct ParameterInfo
+    // Structure to hold setting information
+    struct SettingInfo
     {
         juce::String label;
         juce::String parameterID;
@@ -43,6 +51,21 @@ public:
         juce::String unit;
         float defaultValue = 0.5f;
         juce::String description;
+
+        virtual ~SettingInfo() = default; // Ensure proper cleanup for derived classes
+    };
+
+    // Structure for a settings category
+    struct SettingsCategory
+    {
+        juce::String key;
+        juce::String label;
+        std::vector<SettingInfo> settings;
+    };
+
+    // Structure to hold parameter information, derived from SettingInfo
+    struct ParameterInfo : public SettingInfo
+    {
         bool isMain = false;
     };
 
@@ -191,12 +214,61 @@ public:
     // Track-specific parameters - first dimension is track index, second maps effect names to parameters
     std::vector<std::map<juce::String, EffectParams>> trackSpecificParams;
 
+    //======================================================================
+    // Settings management methods
+    // Lists of settings
+    std::vector<SettingsCategory> settingsCategories;
+    std::vector<SettingInfo> trackSettings;
+
+    // Maps each setting variable to its normalized value
+    std::map<juce::String, float> settingsValues;
+    std::map<juce::String, float> masterTrackSettings;
+    std::vector<std::map<juce::String, float>> trackSpecificSettings;
+
+    // Current settings navigation state
+    int currentSettingsCategoryIndex = 0;
+    int lastCurrentSettingsCategoryIndex = 0;
+    int currentSettingsIndex = 0;
+    int currentTrackSettingIndex = 0;
+    int lastCurrentTrackSettingIndex = 0;
+
+    // Load settings from menu.json
+    bool loadSettingsFromJSON(const juce::File& jsonFile);
+    bool loadSettingsFromJSON(const juce::String& jsonData);
+
+    // Settings navigation methods
+    void scrollSettingsCategories(int direction);
+    void enterSettingsCategory();
+    void scrollSettingsList(int direction);
+    void enterSettingValue();
+    void adjustSettingValue(float newNormalizedValue);
+    void exitSettingsMenu();
+
+    // Track settings methods
+    void scrollTrackSettings(int direction);
+    void enterTrackSetting();
+    void adjustTrackSettingValue(float newNormalizedValue);
+    void exitTrackSettingsMenu();
+    float getSettingValue(const juce::String& variable) const;
+    void setSettingValue(const juce::String& variable, float normalizedValue);
+    float getTrackSettingValue(int trackIndex, const juce::String& variable) const;
+    void setTrackSettingValue(int trackIndex, const juce::String& variable, float normalizedValue);
+    bool hasTrackSpecificSetting(int trackIndex, const juce::String& variable) const;
+    void resetTrackSettingToMaster(int trackIndex, const juce::String& variable);
+
+    // Helper
+    juce::String getFormattedSettingValue(const SettingInfo& paramInfo, float normalizedValue) const;
+    float normalizedToActualValue(float normalizedValue, const SettingInfo& paramInfo) const;
+    float actualToNormalizedValue(float actualValue, const SettingInfo& paramInfo) const;
+
 private:
     // Helper method to parse parameter info from JSON
     ParameterInfo parseParameterFromJSON(const juce::var& paramJson);
+    SettingInfo parseSettingFromJSON(const juce::var& settingJson);
     
     // Helper init effects.json based on os
     void initializeEffectsFile();
+    void initializeSettingsFile();
 
     // Default JSON file path
     juce::File defaultJsonFile;
