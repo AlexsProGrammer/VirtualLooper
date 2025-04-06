@@ -14,6 +14,7 @@
 #include "SettingsManager.h"
 #include "LoopTrack.h"
 #include "EffectsProcessor.h"
+#include "UI/OscillatorComponent.h"
 #include <array>
 
 //==============================================================================
@@ -52,7 +53,7 @@ AudioEngine::AudioEngine()
     // Initialize input effects processor
     inputEffects = std::make_unique<EffectsProcessor>(effectsAPVTS);
     
-    
+    enableOscillator(false); // Initialize oscillator state
     
     // Initialize loop tracks with settings loaded from the settings manager
     for (int i = 0; i < NUM_TRACKS; ++i)
@@ -963,6 +964,29 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
 
         for (int i = 0; i < bufferToFill.numSamples; ++i)
             dest[i] = src[i] * inputGain;
+    }
+
+    // IMPORTANT: Add oscillator signal directly to input buffer with higher gain
+    // This ensures it's treated like a true input source
+    if (oscillatorEnabled && oscillatorBuffer.getNumSamples() > 0)
+    {
+        // Use a higher gain for oscillator to make it more prominent
+        const float oscGain = 0.5f; // Adjust this value if needed (0.5 is 50% volume)
+        
+        // Mix in oscillator signal to input buffer
+        for (int ch = 0; ch < juce::jmin(inputBuffer.getNumChannels(), oscillatorBuffer.getNumChannels()); ++ch)
+        {
+            // Add oscillator signal with appropriate gain
+            inputBuffer.addFrom(ch, 0, oscillatorBuffer, ch, 0, 
+                juce::jmin(inputBuffer.getNumSamples(), oscillatorBuffer.getNumSamples()), oscGain);
+        }
+        
+        // Log peak level after mixing
+        float mixedLevel = inputBuffer.getMagnitude(0, 0, inputBuffer.getNumSamples());
+        if (mixedLevel > 0.01f)
+        {
+            juce::Logger::writeToLog("Input buffer with oscillator, level: " + juce::String(mixedLevel));
+        }
     }
 
     // Now it's safe to clear the output region so we don't double up signals
@@ -2014,4 +2038,42 @@ void AudioEngine::setInputRouteVolume(float volume)
 float AudioEngine::getInputRouteVolume() const
 {
     return inputRouteVolume;
+}
+
+void AudioEngine::setOscillatorBuffer(const juce::AudioBuffer<float>& buffer)
+{
+    // Make sure our buffer is the right size
+    if (oscillatorBuffer.getNumSamples() < buffer.getNumSamples() || 
+        oscillatorBuffer.getNumChannels() != buffer.getNumChannels())
+    {
+        oscillatorBuffer.setSize(buffer.getNumChannels(), buffer.getNumSamples());
+    }
+    
+    // Copy the buffer data
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+    {
+        oscillatorBuffer.copyFrom(ch, 0, buffer, ch, 0, buffer.getNumSamples());
+    }
+    
+    // Log the actual peak level for debugging
+    float peakLevel = 0.0f;
+    for (int ch = 0; ch < buffer.getNumChannels(); ch++)
+    {
+        for (int i = 0; i < buffer.getNumSamples(); i++)
+        {
+            peakLevel = juce::jmax(peakLevel, std::abs(buffer.getSample(ch, i)));
+        }
+    }
+    
+    juce::Logger::writeToLog("AudioEngine received oscillator buffer with peak level: " + juce::String(peakLevel));
+}
+
+void AudioEngine::enableOscillator(bool shouldEnable)
+{
+    oscillatorEnabled = shouldEnable;
+}
+
+bool AudioEngine::isOscillatorEnabled() const
+{
+    return oscillatorEnabled;
 }

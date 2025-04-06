@@ -8,7 +8,8 @@ enum MenuIDs
     LoadProject,
     ExportWAV,
     ExportMP3,
-    Settings
+    Settings,
+    DebugOscillator = 1100 
 };
 
 MainComponent::MainComponent()
@@ -293,6 +294,9 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    // Ensure oscillator is destroyed before AudioEngine
+    oscillatorWindow = nullptr;
+
     setLookAndFeel(nullptr);
     shutdownAudio();
 }
@@ -904,6 +908,9 @@ void MainComponent::timerCallback()
     // Update loop tracks, handle effect parameters, etc.
     displayBox.setText(getDisplayText());
     
+    // Update oscillator audio data if window is open
+    updateOscillatorAudio();
+
     // Update the AllStartStop button color based on track states
     updateAllStartStopButtonColor();
 
@@ -2879,7 +2886,7 @@ void MainComponent::createMenuBar()
 
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { "File", "Settings" };
+    return { "File", "Settings", "Debug" };
 }
 
 juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex, const juce::String& menuName)
@@ -2897,6 +2904,10 @@ juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex, const juce::String
     else if (menuIndex == 1)  // Settings menu
     {
         menu.addItem(Settings, "Settings...");
+    }
+    else if (menuIndex == 2)  // Debug menu
+    {
+        menu.addItem(DebugOscillator, "Oscillator");
     }
     
     return menu;
@@ -2929,6 +2940,10 @@ void MainComponent::handleMenuAction(int menuItemID)
             
         case Settings:
             showSettingsWindow();
+            break;
+            
+        case DebugOscillator:
+            createOscillatorWindow();
             break;
             
         default:
@@ -5204,4 +5219,88 @@ void MainComponent::updateMetronomeButtonColor()
         // Inactive - use default
         metronomeStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     }
+}
+
+
+// Oscillator Windows
+void MainComponent::updateOscillatorAudio()
+{
+    // Only process if oscillator window exists and is visible
+    if (oscillatorWindow != nullptr && oscillatorWindow->isVisible())
+    {
+        auto* oscillator = oscillatorWindow->getOscillatorComponent();
+        
+        if (oscillator != nullptr)
+        {
+            // Enable oscillator in audio engine if the oscillator is playing
+            bool isPlaying = oscillator->isPlaying();
+            audioEngine.enableOscillator(isPlaying);
+            
+            if (isPlaying)
+            {
+                // Always get the latest buffer even if the flag isn't set
+                // This ensures we have continuous audio flow
+                const auto& buffer = oscillator->getCurrentBuffer();
+                
+                // Calculate and log the peak level for debugging
+                float peakLevel = 0.0f;
+                for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                {
+                    for (int i = 0; i < buffer.getNumSamples(); ++i)
+                    {
+                        peakLevel = juce::jmax(peakLevel, std::abs(buffer.getSample(ch, i)));
+                    }
+                }
+                
+                // Only log when there's actual signal
+                if (peakLevel > 0.001f)
+                {
+                    juce::Logger::writeToLog("Sending oscillator buffer to engine: level=" + 
+                                           juce::String(peakLevel) + 
+                                           ", samples=" + juce::String(buffer.getNumSamples()));
+                }
+                
+                audioEngine.setOscillatorBuffer(buffer);
+                oscillator->clearNewBufferFlag();
+            }
+        }
+    }
+    else
+    {
+        // Make sure oscillator is disabled in audio engine if window is closed
+        audioEngine.enableOscillator(false);
+    }
+}
+
+void MainComponent::createOscillatorWindow()
+{
+    if (oscillatorWindow == nullptr)
+    {
+        oscillatorWindow = std::make_unique<OscillatorWindow>("Debug Oscillator");
+        
+        // Set up with correct sample rate
+        double sampleRate = audioEngine.getCurrentSampleRate();
+        int bufferSize = 512; // Use a reasonable default buffer size
+        
+        oscillatorWindow->getOscillatorComponent()->prepareToPlay(bufferSize, sampleRate);
+        
+        // Make sure it starts disabled in the audio engine
+        audioEngine.enableOscillator(false);
+        
+        juce::Logger::writeToLog("Created oscillator window with sample rate: " + 
+                               juce::String(sampleRate) + "Hz");
+    }
+    else if (!oscillatorWindow->isVisible())
+    {
+        // If window exists but is hidden, show it
+        oscillatorWindow->setVisible(true);
+        
+        // Ensure the oscillator is properly prepared
+        double sampleRate = audioEngine.getCurrentSampleRate();
+        int bufferSize = 512;
+        oscillatorWindow->getOscillatorComponent()->prepareToPlay(bufferSize, sampleRate);
+    }
+    
+    // Bring to front
+    oscillatorWindow->toFront(true);
 }

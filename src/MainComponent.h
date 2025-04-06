@@ -497,6 +497,11 @@ private:
     bool isEffectActive(const juce::String& effectName, bool isInputEffect) const;
     void syncAudioEngineSettingsToMenu();
 
+    // Oscillator window
+    std::unique_ptr<OscillatorWindow> oscillatorWindow;
+    void createOscillatorWindow();
+    void updateOscillatorAudio();
+    
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
 

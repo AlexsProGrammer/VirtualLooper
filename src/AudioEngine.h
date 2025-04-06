@@ -18,6 +18,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "EffectsProcessor.h" // Include EffectsProcessor.h before using it
 #include "UI/MenuStateManager.h"
+#include "UI/OscillatorComponent.h"
 
 // Forward declarations
 class LoopTrack;
@@ -180,8 +181,11 @@ public:
     
     // Add a helper method to initialize effect parameters
     void initializeEffectParameters();
-    
-    // MenuStateManager& getMenuStateManager() { return menuState; }
+
+    // Oscillator-related methods
+    void setOscillatorBuffer(const juce::AudioBuffer<float>& buffer);
+    void enableOscillator(bool shouldEnable);
+    bool isOscillatorEnabled() const;
 
 private:
     // Parameter layout for APVTS
@@ -252,6 +256,10 @@ private:
     {
         return trackIndex >= 0 && trackIndex < NUM_TRACKS;
     }
+
+    // Oscillator state
+    juce::AudioBuffer<float> oscillatorBuffer;
+    bool oscillatorEnabled;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioEngine)
 };
