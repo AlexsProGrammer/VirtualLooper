@@ -1806,7 +1806,7 @@
             "1/32"
           ],
           "unit": "notes",
-          "default": "1/4",
+          "default": "Thru",
           "description": "Determines the length of the audio segment to be repeated. 'Thru' disables the repeat effect, passing the audio signal through unchanged. '1/4', '1/8', and '1/16' correspond to quarter note, eighth note, and sixteenth note repeat lengths respectively, synchronized to the current tempo of the loop station.  These lengths are based on beat subdivisions, creating rhythmically accurate repeats.",
           "main": true
         }

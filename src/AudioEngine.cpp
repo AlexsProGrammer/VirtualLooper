@@ -898,20 +898,16 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     // Provide track buffers to effects that need them
     provideTrackBuffersToEffects();
 
-    // Before processing audio, only process track effects if they're explicitly enabled
+    // Process track effects FIRST (before regular processing)
     for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
     {
-        // Only process track effects if:
-        // 1. The track effects processor exists
-        // 2. At least one track effect is enabled
-        // 3. The track is playing
-        if (trackEffects[trackIndex] != nullptr && 
-            (trackEffects[trackIndex]->isNamedEffectEnabled("BeatShift") || 
-             trackEffects[trackIndex]->isNamedEffectEnabled("BeatRepeat")) && 
-            loopTracks[trackIndex] != nullptr && 
-            loopTracks[trackIndex]->isPlaying())
+        if (loopTracks[trackIndex] && loopTracks[trackIndex]->isPlaying())
         {
-            trackEffects[trackIndex]->processTrackEffects();
+            // Call processTrackEffects on the track's effect processor
+            if (trackEffects[trackIndex] != nullptr)
+            {
+                trackEffects[trackIndex]->processTrackEffects();
+            }
         }
     }
 
@@ -956,14 +952,62 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     juce::AudioBuffer<float> inputBuffer(2, bufferToFill.numSamples);
     inputBuffer.clear();
 
-    // Copy input data (if available)
-    for (int ch = 0; ch < juce::jmin(2, bufferToFill.buffer->getNumChannels()); ++ch)
-    {
-        float* dest = inputBuffer.getWritePointer(ch);
-        const float* src = bufferToFill.buffer->getReadPointer(ch, bufferToFill.startSample);
+    // // Copy input data (if available)
+    // for (int ch = 0; ch < juce::jmin(2, bufferToFill.buffer->getNumChannels()); ++ch)
+    // {
+    //     float* dest = inputBuffer.getWritePointer(ch);
+    //     const float* src = bufferToFill.buffer->getReadPointer(ch, bufferToFill.startSample);
 
-        for (int i = 0; i < bufferToFill.numSamples; ++i)
-            dest[i] = src[i] * inputGain;
+    //     for (int i = 0; i < bufferToFill.numSamples; ++i)
+    //         dest[i] = src[i] * inputGain;
+    // }
+
+    // Now create a separate buffer for each track that will be processed with effects
+    std::array<juce::AudioBuffer<float>, NUM_TRACKS> processedTrackBuffers;
+    
+    // Process each track and apply effects
+    for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
+    {
+        if (loopTracks[trackIndex] != nullptr && loopTracks[trackIndex]->isPlaying())
+        {
+            // Get a pointer to the track's internal buffer
+            juce::AudioBuffer<float>* trackBuffer = loopTracks[trackIndex]->getAudioBuffer();
+            if (trackBuffer != nullptr)
+            {
+                // Create a buffer with the current block size for processing
+                processedTrackBuffers[trackIndex].setSize(2, bufferToFill.numSamples);
+                processedTrackBuffers[trackIndex].clear();
+                
+                // Get current playback position and loop length
+                int playPosition = loopTracks[trackIndex]->getCurrentPlayPosition();
+                int loopLength = loopTracks[trackIndex]->getLengthInSamples();
+                
+                if (loopLength > 0)
+                {
+                    // Copy the relevant section of the loop buffer to our processing buffer
+                    for (int channel = 0; channel < juce::jmin(2, trackBuffer->getNumChannels()); ++channel)
+                    {
+                        float* outputData = processedTrackBuffers[trackIndex].getWritePointer(channel);
+                        const float* loopData = trackBuffer->getReadPointer(channel);
+                        
+                        for (int i = 0; i < bufferToFill.numSamples; ++i)
+                        {
+                            int readPos = (playPosition + i) % loopLength;
+                            outputData[i] = loopData[readPos];
+                        }
+                    }
+                    
+                    // Apply track effects to the copied buffer
+                    if (trackEffects[trackIndex] != nullptr)
+                    {
+                        juce::Logger::writeToLog("Processing effects for track " + juce::String(trackIndex));
+                        trackEffects[trackIndex]->process(processedTrackBuffers[trackIndex]);
+                    }
+                    
+                    // The processed buffer will be mixed to the output later
+                }
+            }
+        }
     }
 
     // IMPORTANT: Add oscillator signal directly to input buffer with higher gain
@@ -1009,6 +1053,42 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     // Create a buffer for mixed output
     juce::AudioBuffer<float> outputBuffer(2, bufferToFill.numSamples);
     outputBuffer.clear();
+
+    // Add tracks to output
+    for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
+    {
+        // Skip tracks that aren't playing or have no content
+        if (!loopTracks[trackIndex] || !loopTracks[trackIndex]->isPlaying())
+            continue;
+            
+        // Mix the processed track buffer into the output
+        const float trackVolume = loopTracks[trackIndex]->getVolume();
+        const float trackPan = loopTracks[trackIndex]->getPan();
+        
+        // Skip silent tracks
+        if (trackVolume <= 0.0f)
+            continue;
+            
+        // Calculate left/right gains based on pan
+        float gainL = trackVolume * (1.0f - std::max(0.0f, trackPan));
+        float gainR = trackVolume * (1.0f + std::min(0.0f, trackPan));
+        
+        // If we have a valid processed buffer for this track, mix it
+        if (processedTrackBuffers[trackIndex].getNumSamples() > 0)
+        {
+            for (int channel = 0; channel < juce::jmin(2, processedTrackBuffers[trackIndex].getNumChannels()); ++channel)
+            {
+                float* outputData = outputBuffer.getWritePointer(channel);
+                const float* trackData = processedTrackBuffers[trackIndex].getReadPointer(channel);
+                float gain = (channel == 0) ? gainL : gainR;
+                
+                for (int i = 0; i < bufferToFill.numSamples; ++i)
+                {
+                    outputData[i] += trackData[i] * gain;
+                }
+            }
+        }
+    }
 
     // NEW: Direct monitoring - add input signal directly to output
     // This ensures the processed input is always audible through output
@@ -1110,13 +1190,16 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
 
     outputBuffer.applyGain(mainVolume);
 
-    for (int ch = 0; ch < juce::jmin(2, bufferToFill.buffer->getNumChannels()); ++ch)
+    // Copy to output buffer
+    for (int channel = 0; channel < juce::jmin(outputBuffer.getNumChannels(), bufferToFill.buffer->getNumChannels()); ++channel)
     {
-        float* outData = bufferToFill.buffer->getWritePointer(ch, bufferToFill.startSample);
-        const float* srcData = outputBuffer.getReadPointer(ch);
-
+        float* dest = bufferToFill.buffer->getWritePointer(channel, bufferToFill.startSample);
+        const float* src = outputBuffer.getReadPointer(channel);
+        
         for (int i = 0; i < bufferToFill.numSamples; ++i)
-            outData[i] = srcData[i];
+        {
+            dest[i] = src[i];
+        }
     }
 
     // Measure input level from the input buffer
@@ -1673,8 +1756,25 @@ bool AudioEngine::hasContent(int trackIndex) const
 //==============================================================================
 void AudioEngine::processInputEffects(juce::AudioBuffer<float>& buffer)
 {
+    // Process input effects
     if (inputEffects != nullptr)
+    {
         inputEffects->process(buffer);
+    }
+    
+    // Now apply track effects if applicable
+    int currentSelectedTrack = -1; // You need a way to determine which track is selected
+    
+    // If we have a selected track and it's playing, process its effects
+    if (currentSelectedTrack >= 0 && currentSelectedTrack < NUM_TRACKS && 
+        loopTracks[currentSelectedTrack] && loopTracks[currentSelectedTrack]->isPlaying())
+    {
+        if (trackEffects[currentSelectedTrack] != nullptr)
+        {
+            // Apply track effects to the buffer
+            trackEffects[currentSelectedTrack]->process(buffer);
+        }
+    }
 }
 
 void AudioEngine::updateTracks()
@@ -2008,24 +2108,38 @@ int AudioEngine::getTrackPlayPosition(int trackIndex) const
 
 void AudioEngine::provideTrackBuffersToEffects()
 {
-    // Provide track buffers to effects that need them (like VoCoder, BeatRepeat)
-    std::array<juce::AudioBuffer<float>*, 5> trackBuffers;
+    // Create an array of buffer pointers
+    std::array<juce::AudioBuffer<float>*, NUM_TRACKS> trackBuffers;
     
+    // Fill array with track buffers
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
-        trackBuffers[i] = loopTracks[i]->getAudioBufferPtr();
+        if (loopTracks[i] != nullptr)
+        {
+            trackBuffers[i] = loopTracks[i]->getAudioBuffer();
+        }
+        else
+        {
+            trackBuffers[i] = nullptr;
+        }
     }
     
-    // Set buffers for track effects
+    // Provide these buffers to input effects (for vocoder etc.)
+    if (inputEffects != nullptr)
+    {
+        inputEffects->setTrackAudioBuffers(trackBuffers);
+    }
+    
+    // Also provide track buffers to each track effect processor
     for (int i = 0; i < NUM_TRACKS; ++i)
     {
         if (trackEffects[i] != nullptr)
         {
+            // Let each track effects processor know about all track buffers
             trackEffects[i]->setTrackAudioBuffers(trackBuffers);
         }
     }
 }
-
 
 // Add setter/getter implementations for the input route volume
 void AudioEngine::setInputRouteVolume(float volume)
