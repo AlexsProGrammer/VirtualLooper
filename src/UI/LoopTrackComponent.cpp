@@ -571,10 +571,32 @@ void LoopTrackComponent::paint(juce::Graphics& g)
         if (percentComplete < 1.0f)
             repaint();
     }
-    
-    // Get current effect name to check if it's enabled on this track
-    juce::String currentEffect = menuManager != nullptr ? menuManager->getCurrentEffectName() : "";
-    bool effectEnabled = !currentEffect.isEmpty() && audioEngine.isNamedEffectEnabled(currentEffect, trackIndex);
+
+    juce::String currentEffect = "";
+    bool effectEnabled = false;
+    // Add safety checks for any string operations
+    // Before setting colors based on effect states:
+    try {
+        // Your existing paint code
+        
+        // When checking for effect status, add null checks
+        if (&audioEngine != nullptr && trackIndex >= 0) {
+            // Get current effect name to check if it's enabled on this track
+            currentEffect = menuManager != nullptr ? menuManager->getCurrentEffectName() : "";
+            effectEnabled = !currentEffect.isEmpty() && audioEngine.isNamedEffectEnabled(currentEffect, trackIndex);
+        }
+        
+        // // If you're accessing effect names from elsewhere:
+        // juce::String effectName = getEffectName();
+        // if (effectName.isNotEmpty()) {
+        //     // Use the effect name
+        // }
+    }
+    catch (std::exception& e) {
+        // Log the exception but don't crash
+        juce::Logger::writeToLog("Exception in LoopTrackComponent::paint: " + juce::String(e.what()));
+    }
+
 
     // Get the main component to check if we're in track selection mode
     Component* parent = getParentComponent();

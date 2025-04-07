@@ -631,15 +631,40 @@ void EffectsProcessor::enableNamedEffect(const juce::String& effectName, bool en
 {
     if (effectEnabled.find(effectName) != effectEnabled.end())
     {
+        // Log the change
+        juce::Logger::writeToLog("Effect " + effectName + (enable ? " enabled" : " disabled"));
+        
+        // If disabling an effect, clear callbacks first
+        if (!enable && associatedTrack != nullptr)
+        {
+            if (effectName == "BeatRepeat" || effectName == "BeatShift")
+            {
+                juce::Logger::writeToLog("Clearing track processing callbacks");
+                associatedTrack->clearProcessingCallback();
+            }
+        }
+        
+        // Update the effect enabled state
         effectEnabled[effectName] = enable;
         
-        // Log the effect state change
-        juce::Logger::writeToLog("Effect '" + effectName + "' " + 
-                              (enable ? "enabled" : "disabled"));
+        // If enabling an effect, set up callbacks after state change
+        if (enable && associatedTrack != nullptr)
+        {
+            if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr)
+            {
+                juce::Logger::writeToLog("Setting up BeatRepeat callback");
+                trackBeatRepeatEffect->processTrack();
+            }
+            else if (effectName == "BeatShift" && beatShiftEffect != nullptr)
+            {
+                juce::Logger::writeToLog("Setting up BeatShift callback");
+                beatShiftEffect->processTrack();
+            }
+        }
     }
     else
     {
-        juce::Logger::writeToLog("Unknown effect: " + effectName);
+        juce::Logger::writeToLog("WARNING: Unknown effect: " + effectName);
     }
 }
 
@@ -979,27 +1004,21 @@ void EffectsProcessor::processTrackEffects()
     }
     
     // Process track effects that need direct track manipulation
-    // Each effect should only be processed if it's explicitly enabled
-    
-    if (effectEnabled["BeatShift"] && beatShiftEffect != nullptr) {
-        juce::Logger::writeToLog("Processing BeatShift track effect");
-        // Cast to track effect type and call the track-specific process method
-        auto* trackEffect = dynamic_cast<VirtualLoopStationTrackEffects::BeatShiftEffect*>(beatShiftEffect.get());
-        if (trackEffect) {
-            trackEffect->processTrack();
-        } else {
-            juce::Logger::writeToLog("ERROR: BeatShift effect could not be cast to proper type");
+    try {
+        // Process BeatRepeat effect if enabled
+        if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr) {
+            juce::Logger::writeToLog("Processing BeatRepeat track effect");
+            trackBeatRepeatEffect->processTrack();
+        }
+        
+        // Process BeatShift effect if enabled
+        if (effectEnabled["BeatShift"] && beatShiftEffect != nullptr) {
+            juce::Logger::writeToLog("Processing BeatShift track effect");
+            beatShiftEffect->processTrack();
         }
     }
-    
-    if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr) {
-        juce::Logger::writeToLog("Processing BeatRepeat track effect");
-        // Cast to track effect type and call the track-specific process method
-        auto* trackEffect = dynamic_cast<VirtualLoopStationTrackEffects::BeatRepeatEffect*>(trackBeatRepeatEffect.get());
-        if (trackEffect) {
-            trackEffect->processTrack();
-        } else {
-            juce::Logger::writeToLog("ERROR: BeatRepeat effect could not be cast to proper type");
-        }
+    catch (std::exception& e) {
+        // Catch and log any exceptions to prevent crashes
+        juce::Logger::writeToLog("Exception in processTrackEffects: " + juce::String(e.what()));
     }
 }

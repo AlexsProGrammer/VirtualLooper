@@ -139,6 +139,21 @@ public:
     
     // Add to the public section:
     juce::AudioBuffer<float>* getAudioBuffer() { return &loopBuffer; }
+
+    //===============================================================================
+    // Set the effects processor for this track
+    // Add this new type definition
+    using ProcessingCallback = std::function<void(juce::AudioBuffer<float>&, int, int)>;
+    
+    // Method to set a processing callback for effects
+    void setProcessingCallback(ProcessingCallback callback) {
+        processingCallback = callback;
+    }
+    
+    // Method to clear the processing callback
+    void clearProcessingCallback() {
+        processingCallback = nullptr;
+    }
     
 private:
     void calculateLoopLengthInSamples(int bpm, double sampleRate);
@@ -185,6 +200,9 @@ private:
     // For effects that manipulate playback
     bool positionOverride = false;
     int requestedPlayPosition = 0;
+    
+    // Processing callback for non-destructive effect processing
+    ProcessingCallback processingCallback;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LoopTrack)
 };

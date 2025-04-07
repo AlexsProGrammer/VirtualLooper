@@ -106,7 +106,13 @@ private:
     std::atomic<float>* typeParam = nullptr;
     std::atomic<float>* lengthParam = nullptr;
 
-    // Parameter values
+    // Parameter values and enums
+    enum BeatRepeatType { Forward, Reverse, Mix, Saw };
+    enum BeatRepeatLength { Thru, Half, Quarter, Eighth, Sixteenth, ThirtySecond };
+
+    BeatRepeatType currentType_ = Forward;
+    BeatRepeatLength currentLength_ = Quarter;
+    
     int typeValue = 0;                // Default to "Forward"
     int lengthValue = 0;              // Default to "Thru"
 
@@ -138,6 +144,20 @@ private:
 
     /** @brief Gets the current playhead info if available. */
     juce::Optional<juce::AudioPlayHead::PositionInfo> getPositionInfo() const;
+
+    //==============================================================================
+    // Non-destructive processing callback
+    void applyBeatRepeatEffect(juce::AudioBuffer<float>& buffer, int currentPosition, int loopLengthInSamples);
+    
+    // Helper methods for each repeat mode
+    void applyForwardRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
+                          int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples);
+    void applyReverseRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
+                           int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples);
+    void applyMixRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
+                       int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples);
+    void applySawRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
+                       int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples);
 
     //==============================================================================
     // Custom BeatRepeatEffect Members

@@ -336,7 +336,7 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
     if (!playing || !hasRecordedContent || loopBuffer.getNumSamples() == 0)
     {
         if (playing) {
-            juce::Logger::writeToLog("Warning: Track is playing but has no content");
+            juce::Logger::writeToLog("WARNING: Track is playing but has no content");
         }
         
         // Set level to 0 when not playing
@@ -361,41 +361,66 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
         positionOverride = false;
     }
 
-    // CRITICAL FIX: Don't modify the original loop buffer for playback
-    // Instead, always create a clean copy for each process call
-    for (int channel = 0; channel < juce::jmin(loopBuffer.getNumChannels(), outputBuffer.getNumChannels()); ++channel)
+    // Create a temporary buffer for processing that's a copy of what we'll play
+    juce::AudioBuffer<float> tempBuffer(loopBuffer.getNumChannels(), numSamples);
+    tempBuffer.clear();
+    
+    // Fill the temporary buffer with data from the loop buffer
+    for (int channel = 0; channel < juce::jmin(loopBuffer.getNumChannels(), tempBuffer.getNumChannels()); ++channel)
     {
-        float* outData = outputBuffer.getWritePointer(channel);
+        float* outData = tempBuffer.getWritePointer(channel);
         const float* loopData = loopBuffer.getReadPointer(channel);
         
         // Handle playback direction
-        for (int i = 0; i < numSamples; ++i)
+        if (playForward)
         {
-            int readPos;
-            if (playForward)
+            for (int i = 0; i < numSamples; ++i)
             {
-                readPos = (playPosition + i) % loopLengthInSamples;
+                // Safety check to avoid out of bounds
+                int readPosition = (playPosition + i) % loopLengthInSamples;
+                if (readPosition >= 0 && readPosition < loopLengthInSamples)
+                    outData[i] = loopData[readPosition];
+                else
+                    outData[i] = 0.0f;
             }
-            else
+        }
+        else
+        {
+            // Backwards playback
+            for (int i = 0; i < numSamples; ++i)
             {
-                // Reverse playback
-                readPos = (loopLengthInSamples - 1) - ((playPosition + i) % loopLengthInSamples);
-            }
-            
-            // Safety check
-            if (readPos >= 0 && readPos < loopBuffer.getNumSamples())
-            {
-                outData[i] = loopData[readPos] * volume;
-            }
-            else
-            {
-                outData[i] = 0.0f; // Silence for out-of-bounds reads
+                // Safety check to avoid out of bounds
+                int readPosition = loopLengthInSamples - 1 - ((playPosition + i) % loopLengthInSamples);
+                if (readPosition >= 0 && readPosition < loopLengthInSamples)
+                    outData[i] = loopData[readPosition];
+                else
+                    outData[i] = 0.0f;
             }
         }
     }
     
     // Update play position based on direction
     playPosition = (playPosition + numSamples) % loopLengthInSamples;
+    
+    
+    // Apply any processing callback if set
+    if (processingCallback)
+    {
+        juce::Logger::writeToLog("Applying processing callback at position: " + 
+                           juce::String(playPosition) + "/" + 
+                           juce::String(loopLengthInSamples));
+        
+        processingCallback(tempBuffer, playPosition, loopLengthInSamples);
+        
+        juce::Logger::writeToLog("Processing callback applied");
+    }
+    
+    // Copy processed buffer to output
+    outputBuffer.clear();
+    for (int channel = 0; channel < juce::jmin(outputBuffer.getNumChannels(), tempBuffer.getNumChannels()); ++channel)
+    {
+        outputBuffer.addFrom(channel, 0, tempBuffer, channel, 0, tempBuffer.getNumSamples());
+    }
     
     // Apply panning if stereo
     if (outputBuffer.getNumChannels() >= 2)

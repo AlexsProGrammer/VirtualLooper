@@ -839,12 +839,7 @@ void AudioEngine::prepareToPlay(double sampleRate, int samplesPerBlockExpected)
         if (trackEffects[i] != nullptr)
         {
             trackEffects[i]->setAssociatedTrack(loopTracks[i].get(), i);
-        }
-        else
-        {
-            juce::Logger::writeToLog("ERROR: Track effect for track " + juce::String(i) + " is null.");
-            trackEffects[i] = std::make_unique<EffectsProcessor>(effectsAPVTS);
-            trackEffects[i]->setAssociatedTrack(loopTracks[i].get(), i);
+            juce::Logger::writeToLog("Track " + juce::String(i) + " associated with effects processor");
         }
     }
     
@@ -901,13 +896,9 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
     // Process track effects FIRST (before regular processing)
     for (int trackIndex = 0; trackIndex < NUM_TRACKS; ++trackIndex)
     {
-        if (loopTracks[trackIndex] && loopTracks[trackIndex]->isPlaying())
+        if (trackEffects[trackIndex] != nullptr)
         {
-            // Call processTrackEffects on the track's effect processor
-            if (trackEffects[trackIndex] != nullptr)
-            {
-                trackEffects[trackIndex]->processTrackEffects();
-            }
+            trackEffects[trackIndex]->processTrackEffects(); // Add this line
         }
     }
 
@@ -1179,9 +1170,29 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferTo
             // *** FIX: This is the ONLY place where processPlayback should be called
             loopTracks[trackIndex]->processPlayback(trackBuffer, bufferToFill.numSamples);
 
-            // Mix track into output buffer
-            for (int ch = 0; ch < outputBuffer.getNumChannels(); ++ch)
-                outputBuffer.addFrom(ch, 0, trackBuffer, ch, 0, bufferToFill.numSamples);
+            // // Mix track into output buffer
+            // for (int ch = 0; ch < outputBuffer.getNumChannels(); ++ch)
+            //     outputBuffer.addFrom(ch, 0, trackBuffer, ch, 0, bufferToFill.numSamples);
+            // Add safety check before adding to output buffer
+            if (trackBuffer.getNumSamples() > 0 && outputBuffer.getNumSamples() > 0)
+            {
+                // Verify buffer sizes match before adding
+                int samplesToAdd = juce::jmin(trackBuffer.getNumSamples(), outputBuffer.getNumSamples());
+                
+                if (samplesToAdd > 0)
+                {
+                    juce::Logger::writeToLog("Adding track " + juce::String(trackIndex) + 
+                                            " buffer to output, samples: " + juce::String(samplesToAdd));
+                    
+                    // Use safer version with explicit sample counts
+                    for (int channel = 0; channel < juce::jmin(trackBuffer.getNumChannels(), 
+                                                            outputBuffer.getNumChannels()); ++channel)
+                    {
+                        outputBuffer.addFrom(channel, 0, trackBuffer, channel, 0, samplesToAdd, 
+                                            getTrackVolume(trackIndex));
+                    }
+                }
+            }
         }
     }
 
