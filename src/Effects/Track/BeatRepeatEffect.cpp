@@ -1,5 +1,6 @@
 #include "BeatRepeatEffect.h"
 #include <cmath>
+#include <limits>
 
 namespace VirtualLoopStationTrackEffects
 {
@@ -8,140 +9,248 @@ namespace VirtualLoopStationTrackEffects
 BeatRepeatEffect::BeatRepeatEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts)
 {
-    // Get parameter pointers
-    typeParam = processorState.getRawParameterValue("BeatRepeatType");
-    lengthParam = processorState.getRawParameterValue("BeatRepeatLength");
+    typeParam = processorState.getRawParameterValue("TrackBeatRepeatType");
+    lengthParam = processorState.getRawParameterValue("TrackBeatRepeatLength");
 
-    // Initialize values from parameters
+    processorState.addParameterListener("TrackBeatRepeatType", this);
+    processorState.addParameterListener("TrackBeatRepeatLength", this);
+
     updateLocalValues();
-
-    // Register listeners for parameter changes
-    processorState.addParameterListener("BeatRepeatType", this);
-    processorState.addParameterListener("BeatRepeatLength", this);
-
-    // Log initialization
-    juce::Logger::writeToLog("BeatRepeatEffect initialized");
+    previousLength_ = currentLength_; // Initialize previous length
+    activeRepeatLengthInSamples_ = 0; // Initialize active length
 }
 
 BeatRepeatEffect::~BeatRepeatEffect()
 {
-    // Remove parameter listeners
-    processorState.removeParameterListener("BeatRepeatType", this);
-    processorState.removeParameterListener("BeatRepeatLength", this);
-
-    // Clear pointers
-    associatedTrack = nullptr;
+    processorState.removeParameterListener("TrackBeatRepeatType", this);
+    processorState.removeParameterListener("TrackBeatRepeatLength", this);
 }
 
 //==============================================================================
-void BeatRepeatEffect::prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels)
+void BeatRepeatEffect::prepareToPlay(double sampleRate, int /*samplesPerBlock*/, int numChannels)
 {
     sampleRate_ = sampleRate;
     numChannels_ = numChannels;
 
-    juce::Logger::writeToLog("BeatRepeatEffect::prepareToPlay - sampleRate: " + 
-                        juce::String(sampleRate_) + ", channels: " + 
-                        juce::String(numChannels_));
+    // Initial buffer size - will be resized in updateTempo if needed
+    int initialBufferSize = static_cast<int>(sampleRate_ * 10.0); // Default 10 seconds
+    if (initialBufferSize <= 0) initialBufferSize = 44100 * 10; // Fallback size
+    effectBufferSize_ = initialBufferSize;
 
-    // Calculate buffer size needed (max 4 seconds of audio)
-    bufferSizeSamples_ = static_cast<int>(std::ceil(4.0 * sampleRate_));
+    effectBuffer_.setSize(numChannels_, effectBufferSize_, false, true, true);
+    effectBuffer_.clear();
 
-    // Allocate audio buffer
-    audioBuffer_.setSize(numChannels_, bufferSizeSamples_);
-    audioBuffer_.clear();
+    juce::Logger::writeToLog("BeatRepeatEffect::prepareToPlay - Rate: " + juce::String(sampleRate_) +
+                             ", Channels: " + juce::String(numChannels_) +
+                             ", Initial BufferSize: " + juce::String(effectBufferSize_));
 
-    // Calculate tempo-dependent values
-    calculateSamplesPerBeat();
-    calculateRepeatLength();
-
-    // Reset state
     reset();
+    // Tempo/length related things will be set by updateTempo
 }
 
 void BeatRepeatEffect::reset()
 {
-    // Clear audio buffer
-    audioBuffer_.clear();
-    
-    // Reset positions and counters
-    currentBufferWritePosition_ = 0;
-    currentRepeatReadPosition_ = 0;
-    repeatCounter_ = 0;
-    hostSampleCounter_ = 0;
-    mixForward_ = true;
+    writePos_ = 0;
+    readPos_ = 0;
+    repeatStartPos_ = 0;
+    needsToSnap_ = false;
+    blockCount_ = 0;
+    activeRepeatLengthInSamples_ = 0; // Reset active length on full reset
+    if (effectBuffer_.getNumSamples() > 0) {
+        effectBuffer_.clear();
+    }
+}
+
+//==============================================================================
+void BeatRepeatEffect::updateTempo(double bpm, double sampleRate, int loopLength)
+{
+    // Basic validation
+    if (bpm <= 0 || sampleRate <= 0) {
+         juce::Logger::writeToLog("BeatRepeatEffect::updateTempo WARNING: Invalid BPM/Rate. Ignoring.");
+         return;
+    }
+
+    juce::Logger::writeToLog("BeatRepeatEffect::updateTempo - Received: BPM=" + juce::String(bpm) +
+                             ", Rate=" + juce::String(sampleRate) +
+                             ", LoopLen=" + juce::String(loopLength));
+
+    bool tempoChanged = false;
+    if (std::abs(sampleRate - sampleRate_) > 0.01) {
+        sampleRate_ = sampleRate;
+        tempoChanged = true;
+    }
+    if (std::abs(bpm - tempoBPM_) > 0.01) {
+        tempoBPM_ = bpm;
+        tempoChanged = true;
+    }
+
+    // Store loop length
+    loopLengthInSamples_ = loopLength;
+
+    // Resize effect buffer if loop length is known and larger than current buffer
+    // Add some headroom (e.g., 1.1x)
+    int requiredBufferSize = static_cast<int>(loopLengthInSamples_ * 1.1);
+    if (loopLengthInSamples_ > 0 && requiredBufferSize > effectBufferSize_) {
+        juce::Logger::writeToLog("BeatRepeatEffect::updateTempo - Resizing effect buffer from " +
+                                 juce::String(effectBufferSize_) + " to " + juce::String(requiredBufferSize));
+        effectBufferSize_ = requiredBufferSize;
+        effectBuffer_.setSize(numChannels_, effectBufferSize_, true, true, true); // Keep existing content if possible
+        // Reset pointers after resize might be safer, although resizing should handle it
+        // writePos_ = wrapBufferIndex(writePos_, effectBufferSize_);
+        // readPos_ = wrapBufferIndex(readPos_, effectBufferSize_);
+        // repeatStartPos_ = wrapBufferIndex(repeatStartPos_, effectBufferSize_);
+    } else if (loopLengthInSamples_ <= 0 && effectBufferSize_ < static_cast<int>(sampleRate_ * 10.0)) {
+        // If loop length becomes unknown, ensure buffer is at least default size
+        effectBufferSize_ = static_cast<int>(sampleRate_ * 10.0);
+        effectBuffer_.setSize(numChannels_, effectBufferSize_, true, true, true);
+    }
+
+
+    if (tempoChanged) {
+        // Recalculate samples per beat
+        samplesPerBeat_ = static_cast<int>(juce::roundToInt((60.0 / tempoBPM_) * sampleRate_));
+        juce::Logger::writeToLog("BeatRepeatEffect::updateTempo - Calculated samplesPerBeat_ = " + juce::String(samplesPerBeat_));
+    }
+
+    // Recalculate repeat length based on potentially new loopLength/samplesPerBeat
+    calculateRepeatLength();
+
+    // If length was active, trigger a re-snap on the next block due to tempo/length change
+    if (currentLength_ != BeatRepeatLength::Thru) {
+         // Store current length as active before recalculating for snap
+         activeRepeatLengthInSamples_ = repeatLengthInSamples_;
+         needsToSnap_ = true;
+         juce::Logger::writeToLog("BeatRepeatEffect::updateTempo - Tempo/LoopLen changed, triggering re-snap.");
+    }
 }
 
 //==============================================================================
 void BeatRepeatEffect::parameterChanged(const juce::String& parameterID, float newValue)
 {
-    // Make changes to effect state atomically
-    if (parameterID == "BeatRepeatType")
-    {
-        // Thread-safe update of currentType_
-        int newTypeValue = static_cast<int>(newValue);
-        typeValue = juce::jlimit(0, 3, newTypeValue);
-        currentType_ = static_cast<BeatRepeatType>(typeValue);
-    }
-    else if (parameterID == "BeatRepeatLength")
-    {
-        // Thread-safe update of currentLength_
-        int newLengthValue = static_cast<int>(newValue);
-        lengthValue = juce::jlimit(0, 5, newLengthValue);
-        currentLength_ = static_cast<BeatRepeatLength>(lengthValue);
-        
-        // Calculate repeat length
-        calculateRepeatLength();
-        
-        // Update flag
-        isRepeating_ = (currentLength_ != Thru);
-    }
+    juce::Logger::writeToLog("BeatRepeatEffect::parameterChanged: " + parameterID + " = " + juce::String(newValue));
 
-    // Add this call to update the callback with new parameters
-    processTrack();
+    if (parameterID == "TrackBeatRepeatType")
+    {
+        currentType_ = static_cast<BeatRepeatType>(static_cast<int>(newValue));
+        // Type change doesn't usually require immediate snap, but might affect playback mode
+    }
+    else if (parameterID == "TrackBeatRepeatLength")
+    {
+        auto newLengthEnum = static_cast<BeatRepeatLength>(static_cast<int>(newValue));
+
+        // Trigger snapping if the length changed to/from Thru, or between non-Thru values
+        if (newLengthEnum != currentLength_) // Use currentLength_ (member) for comparison
+        {
+            // Store the currently active repeat length *before* updating currentLength_ and recalculating
+            activeRepeatLengthInSamples_ = repeatLengthInSamples_;
+
+            // Update the member variable
+            currentLength_ = newLengthEnum;
+
+            // Recalculate the target repeat length based on the NEW enum value
+            calculateRepeatLength(); // Updates repeatLengthInSamples_
+
+            if (currentLength_ != BeatRepeatLength::Thru) {
+                needsToSnap_ = true; // Trigger snap on the next process block
+                juce::Logger::writeToLog("BeatRepeatEffect::parameterChanged - Length changed to " + lengthValueStrings[currentLength_] + ", triggering snap. ActiveLenBefore: " + juce::String(activeRepeatLengthInSamples_) + ", NewTargetLen: " + juce::String(repeatLengthInSamples_) + ", snapbool: " + (needsToSnap_ ? "true" : "false"));
+            } else {
+                needsToSnap_ = false; // Turned off
+                activeRepeatLengthInSamples_ = 0; // No longer repeating
+                juce::Logger::writeToLog("BeatRepeatEffect::parameterChanged - Length set to Thru, disabling snap.");
+            }
+            // previousLength_ = currentLength_; // Update previous length (already handled by comparing newLengthEnum != currentLength_)
+        }
+    }
+}
+
+void BeatRepeatEffect::updateLocalValues()
+{
+    if (typeParam)
+        currentType_ = static_cast<BeatRepeatType>(static_cast<int>(typeParam->load()));
+    if (lengthParam)
+        currentLength_ = static_cast<BeatRepeatLength>(static_cast<int>(lengthParam->load()));
+
+    // Initial calculation requires valid tempo info. Defer to updateTempo.
+    // calculateRepeatLength();
 }
 
 void BeatRepeatEffect::setParameterValue(int paramIndex, float normalizedValue)
 {
-    juce::Logger::writeToLog("BeatRepeatEffect::setParameterValue - Index: " +
-                        juce::String(paramIndex) + ", Value: " + juce::String(normalizedValue));
+    juce::Logger::writeToLog("BeatRepeatEffect::setParameterValue - Index: " + 
+                         juce::String(paramIndex) + ", Value: " + 
+                         juce::String(normalizedValue));
+    
+    // switch (paramIndex) {
+    //     case 0: // Type
+    //         if (typeParam) *typeParam = normalizedValue;
+    //         typeValue = static_cast<int>(normalizedValue);
+    //         currentType_ = static_cast<BeatRepeatType>(typeValue);
+    //         juce::Logger::writeToLog("BeatRepeatEffect: Type set to " + typeValueStrings[typeValue]);
+    //         break;
+            
+    //     case 1: // Length
+    //         if (lengthParam) *lengthParam = normalizedValue;
+    //         lengthValue = static_cast<int>(normalizedValue);
+    //         currentLength_ = static_cast<BeatRepeatLength>(lengthValue);
+    //         juce::Logger::writeToLog("BeatRepeatEffect: Length set to " + lengthValueStrings[lengthValue]);
+    //         calculateRepeatLength();
+    //         break;
+            
+    //     default:
+    //         juce::Logger::writeToLog("BeatRepeatEffect: Unknown parameter index " + 
+    //                              juce::String(paramIndex));
+    //         break;
+    // }
 
-    try {
-        switch (paramIndex) {
-            case 0: // Type parameter
-                typeValue = static_cast<int>(normalizedValue);
-                currentType_ = static_cast<BeatRepeatType>(typeValue);
-                juce::Logger::writeToLog("Type set to: " + typeValueStrings[typeValue]);
-                break;
-                
-            case 1: // Length parameter
-                lengthValue = static_cast<int>(normalizedValue);
-                currentLength_ = static_cast<BeatRepeatLength>(lengthValue);
-                calculateRepeatLength();
-                isRepeating_ = (currentLength_ != Thru);
-                juce::Logger::writeToLog("Length set to: " + lengthValueStrings[lengthValue]);
-                juce::Logger::writeToLog("BeatRepeat: Repeat length = " + juce::String(repeatLengthInSamples_) + 
-                                     " samples, isRepeating = " + juce::String(isRepeating_ ? "true" : "false"));
-                break;
-                
-            default:
-                juce::Logger::writeToLog("WARNING: Unknown parameter index: " + juce::String(paramIndex));
-                return;
-        }
+    
+    // It's generally better to modify the APVTS parameter directly externally,
+    // which will then trigger parameterChanged. - doenst work
+    juce::String paramID = "";
+    if (paramIndex == 0) paramID = "TrackBeatRepeatType";
+    else if (paramIndex == 1) paramID = "TrackBeatRepeatLength";
 
-        // Add this call to update the callback
-        processTrack();
-    } catch (std::exception& e) {
-        juce::Logger::writeToLog("ERROR in setParameterValue: " + juce::String(e.what()));
+    if (!paramID.isEmpty())
+    {
+        parameterChanged(paramID, normalizedValue); // Call the parameterChanged method directly
+        // Alternatively, you can set the value directly on the APVTS parameter - doesnt work
+        // if (auto* parameter = processorState.getParameter(paramID))
+        // {
+        //     // Convert normalized 0..1 value to the parameter's actual range/index
+        //     float actualValue = parameter->convertFrom0to1(normalizedValue);
+        //     // For choice parameters, ensure it's rounded to a valid index
+        //     if (dynamic_cast<juce::AudioParameterChoice*>(parameter)) {
+        //         actualValue = static_cast<float>(juce::roundToInt(actualValue));
+        //     }
+        //     // Set value via APVTS, which triggers listener (parameterChanged)
+        //     parameter->setValueNotifyingHost(parameter->convertTo0to1(actualValue));
+        // }
     }
 }
+
+// float BeatRepeatEffect::getParameterValue(int paramIndex) const
+// {
+//     // ... (Implementation remains the same)
+//     std::atomic<float>* paramPtr = nullptr;
+//     if (paramIndex == 0) paramPtr = typeParam;
+//     else if (paramIndex == 1) paramPtr = lengthParam;
+
+//     if (paramPtr != nullptr) {
+//         juce::String paramID = (paramIndex == 0) ? "TrackBeatRepeatType" : "TrackBeatRepeatLength";
+//         auto* parameter = processorState.getParameter(paramID);
+//          if (auto* rangedParam = dynamic_cast<juce::RangedAudioParameter*>(parameter)) {
+//              return rangedParam->convertTo0to1(paramPtr->load());
+//          }
+//     }
+//     return 0.0f;
+// }
 
 float BeatRepeatEffect::getParameterValue(int paramIndex) const
 {
     switch (paramIndex) {
-        case 0: // Type parameter
+        case 0: // Type
             return static_cast<float>(typeValue);
             
-        case 1: // Length parameter
+        case 1: // Length
             return static_cast<float>(lengthValue);
             
         default:
@@ -150,763 +259,238 @@ float BeatRepeatEffect::getParameterValue(int paramIndex) const
 }
 
 //==============================================================================
-int BeatRepeatEffect::wrapBufferIndex(int index) const
+// Renamed and signature updated to match BaseEffect (with added posInfo)
+void BeatRepeatEffect::processTrackBlock(const juce::AudioBuffer<float>& fullLoopBuffer,
+                                       juce::AudioBuffer<float>& outputBuffer,       // Segment to process (read/write)
+                                       int numSamples,
+                                       int trackPlayPosition,                        // Base playhead in fullLoopBuffer for this block
+                                       int loopLengthInSamplesFromEngine,
+                                       double /*samplesPerBeatFromEngine*/,
+                                       const juce::AudioPlayHead::CurrentPositionInfo& /*posInfo*/)
 {
-    // Handle wrap-around for circular buffer
-    if (index < 0)
-        index += bufferSizeSamples_;
-    return index % bufferSizeSamples_;
+    blockCount_++;
+    const int numOutputChannels = outputBuffer.getNumChannels();
+    const int numInputChannels = fullLoopBuffer.getNumChannels();
+
+    // Update internal loop length if it changed
+    if (loopLengthInSamplesFromEngine != loopLengthInSamples_) {
+        updateTempo(tempoBPM_, sampleRate_, loopLengthInSamplesFromEngine);
+    }
+
+    // --- Basic Sanity Checks ---
+    if (effectBufferSize_ <= 0 || effectBuffer_.getNumSamples() != effectBufferSize_ || loopLengthInSamples_ <= 0 || repeatLengthInSamples_ < 0)
+    {
+        // ... (keep existing skip logic) ...
+        return;
+    }
+
+    // --- Pointers ---
+    auto* effectWritePtrs = effectBuffer_.getArrayOfWritePointers();
+    auto* outputWritePtrs = outputBuffer.getArrayOfWritePointers();
+
+    // --- Handle Snapping Trigger ---
+    if (needsToSnap_ && currentLength_ != BeatRepeatLength::Thru && repeatLengthInSamples_ > 0)
+    {
+        int snapReferencePos = 0;
+
+        // If we are enabling the effect (Thru -> repeat), use playhead as reference
+        if (activeRepeatLengthInSamples_ == 0)
+        {
+            snapReferencePos = trackPlayPosition;
+        }
+        // If we are already repeating and changing length, use current position in previous segment
+        else if (activeRepeatLengthInSamples_ != repeatLengthInSamples_)
+        {
+            int prevSegmentStart = originalLoopPosForRepeatStart_;
+            int prevOffset = currentOffsetInRepeatSegment_;
+            snapReferencePos = wrapBufferIndex(prevSegmentStart + prevOffset, loopLengthInSamples_);
+        }
+        else
+        {
+            snapReferencePos = trackPlayPosition;
+        }
+
+        // Snap to the segment containing snapReferencePos
+        int segmentStartInLoop = (repeatLengthInSamples_ > 0)
+            ? ((snapReferencePos / repeatLengthInSamples_) * repeatLengthInSamples_)
+            : 0;
+
+        int segmentOffset = wrapBufferIndex(segmentStartInLoop, loopLengthInSamples_);
+        originalLoopPosForRepeatStart_ = segmentOffset;
+
+        // Offset within the segment
+        currentOffsetInRepeatSegment_ = wrapBufferIndex(snapReferencePos - segmentStartInLoop, repeatLengthInSamples_);
+
+        // For the history buffer, align repeatStartPos_ and readPos_ to the current writePos_
+        repeatStartPos_ = wrapBufferIndex(writePos_ - currentOffsetInRepeatSegment_, effectBufferSize_);
+        readPos_ = wrapBufferIndex(repeatStartPos_ + currentOffsetInRepeatSegment_, effectBufferSize_);
+
+        needsToSnap_ = false;
+        activeRepeatLengthInSamples_ = repeatLengthInSamples_;
+
+        DBG("BeatRepeat Snap: SnapRef=" + juce::String(snapReferencePos) +
+            ", SegmentStart=" + juce::String(segmentStartInLoop) +
+            ", OriginalStart=" + juce::String(originalLoopPosForRepeatStart_) +
+            ", OffsetInSegment=" + juce::String(currentOffsetInRepeatSegment_));
+    }
+
+    // --- Sample-by-sample processing loop ---
+    for (int sample = 0; sample < numSamples; ++sample)
+    {
+        // Calculate current position within the FULL original loop buffer for reading input history
+        int currentOriginalPos = wrapBufferIndex(trackPlayPosition + sample, loopLengthInSamples_);
+
+        // 1. Write incoming audio (from fullLoopBuffer) to the circular effect buffer (HISTORY)
+        // ... (Keep existing history buffer write logic) ...
+        if (currentOriginalPos >= 0 && currentOriginalPos < fullLoopBuffer.getNumSamples()) {
+            for (int channel = 0; channel < numOutputChannels; ++channel) {
+                int inputChannel = juce::jmin(channel, numInputChannels - 1);
+                if (inputChannel >= 0) effectWritePtrs[channel][writePos_] = fullLoopBuffer.getSample(inputChannel, currentOriginalPos);
+                else effectWritePtrs[channel][writePos_] = 0.0f;
+            }
+        } else {
+             for (int channel = 0; channel < numOutputChannels; ++channel) effectWritePtrs[channel][writePos_] = 0.0f;
+        }
+
+
+        // 2. Read output based on effect state
+        if (currentLength_ != BeatRepeatLength::Thru && repeatLengthInSamples_ > 0)
+        {
+            // --- Repeat Active: Read DIRECTLY from ORIGINAL buffer using FIXED start + offset ---
+
+            // Calculate the specific sample position in the ORIGINAL loop buffer to read
+            int originalLoopPosToRead = wrapBufferIndex(originalLoopPosForRepeatStart_ + currentOffsetInRepeatSegment_, loopLengthInSamples_);
+
+            // --- Read directly from fullLoopBuffer ---
+            if (originalLoopPosToRead >= 0 && originalLoopPosToRead < fullLoopBuffer.getNumSamples()) // Bounds check
+            {
+                for (int channel = 0; channel < numOutputChannels; ++channel)
+                {
+                    int inputChannel = juce::jmin(channel, numInputChannels - 1);
+                    if (inputChannel >= 0) {
+                        outputWritePtrs[channel][sample] = fullLoopBuffer.getSample(inputChannel, originalLoopPosToRead);
+                    } else {
+                         outputWritePtrs[channel][sample] = 0.0f;
+                    }
+                }
+            } else {
+                 // Handle read out of bounds
+                 for (int channel = 0; channel < numOutputChannels; ++channel) outputWritePtrs[channel][sample] = 0.0f;
+                 // if (blockCount_ % 100 == 0) { DBG("BeatRepeat WARNING: Read out of bounds: " + juce::String(originalLoopPosToRead)); }
+            }
+
+            // --- Advance the OFFSET within the repeat segment for the next sample ---
+            switch (currentType_) {
+                case Forward:
+                case Mix: // TODO: Implement Mix
+                case Saw: // TODO: Implement Saw
+                    currentOffsetInRepeatSegment_ = wrapBufferIndex(currentOffsetInRepeatSegment_ + 1, repeatLengthInSamples_);
+                    break;
+                case Reverse:
+                     currentOffsetInRepeatSegment_ = wrapBufferIndex(currentOffsetInRepeatSegment_ - 1, repeatLengthInSamples_);
+                    break;
+                default:
+                    currentOffsetInRepeatSegment_ = wrapBufferIndex(currentOffsetInRepeatSegment_ + 1, repeatLengthInSamples_);
+                    break;
+            }
+
+            // --- Also advance internal readPos_ in history buffer for future snaps ---
+            // (This logic remains the same as before)
+            switch (currentType_) {
+                case Forward: case Mix: case Saw:
+                    readPos_ = repeatStartPos_ + wrapBufferIndex(readPos_ - repeatStartPos_ + 1, repeatLengthInSamples_); break;
+                case Reverse:
+                     readPos_ = repeatStartPos_ + wrapBufferIndex(readPos_ - repeatStartPos_ - 1, repeatLengthInSamples_); break;
+                default:
+                    readPos_ = repeatStartPos_ + wrapBufferIndex(readPos_ - repeatStartPos_ + 1, repeatLengthInSamples_); break;
+            }
+            readPos_ = wrapBufferIndex(readPos_, effectBufferSize_);
+
+        }
+        else // --- Effect is Thru ---
+        {
+            // Pass through the audio that was just written to the effect buffer (current input)
+            for (int channel = 0; channel < numOutputChannels; ++channel) {
+                 outputWritePtrs[channel][sample] = effectBuffer_.getSample(channel % effectBuffer_.getNumChannels(), writePos_);
+            }
+            if (!needsToSnap_) {
+                activeRepeatLengthInSamples_ = 0;
+                originalLoopPosForRepeatStart_ = 0; // Reset original start pos when inactive
+                currentOffsetInRepeatSegment_ = 0; // Reset offset
+            }
+        }
+
+        // 3. Advance write position for the *next* sample in the history buffer
+        writePos_ = wrapBufferIndex(writePos_ + 1, effectBufferSize_);
+
+    } // End of sample loop
 }
 
-void BeatRepeatEffect::updateLocalValues()
+// Empty ProcessBlock
+void BeatRepeatEffect::processBlock(juce::AudioBuffer<float>& buffer)
 {
-    // Update parameter values from APVTS atomics
-    if (typeParam) {
-        typeValue = static_cast<int>(*typeParam);
-        currentType_ = static_cast<BeatRepeatType>(typeValue);
-        juce::Logger::writeToLog("Initial Beat Repeat Type: " + typeValueStrings[typeValue]);
-    }
-    
-    if (lengthParam) {
-        lengthValue = static_cast<int>(*lengthParam);
-        currentLength_ = static_cast<BeatRepeatLength>(lengthValue);
-        juce::Logger::writeToLog("Initial Beat Repeat Length: " + lengthValueStrings[lengthValue]);
-    }
-    
-    // Update isRepeating_ flag based on length value
-    isRepeating_ = (currentLength_ != Thru);
+    // No processing in this method, handled in processTrackBlock
+    // This is a placeholder to match the BaseEffect interface
 }
 
-void BeatRepeatEffect::updateTempoAndRelated(juce::Optional<double> hostBpm)
+//==============================================================================
+int BeatRepeatEffect::wrapBufferIndex(int index, int bufferSize) const
 {
-    // Update tempo if provided
-    if (hostBpm.hasValue() && *hostBpm > 0.0)
-    {
-        tempoBPM_ = *hostBpm;
-    }
-    
-    // Recalculate derived values
-    calculateSamplesPerBeat();
-    calculateRepeatLength();
-}
-
-void BeatRepeatEffect::calculateSamplesPerBeat()
-{
-    // Calculate how many samples per beat at current tempo
-    if (sampleRate_ > 0.0 && tempoBPM_ > 0.0)
-    {
-        samplesPerBeat_ = static_cast<int>((60.0 / tempoBPM_) * sampleRate_);
-        juce::Logger::writeToLog("BeatRepeatEffect: Samples per beat = " + 
-                            juce::String(samplesPerBeat_) + " at " + juce::String(tempoBPM_) + " BPM");
-    }
-    else
-    {
-        samplesPerBeat_ = static_cast<int>(sampleRate_ * 0.5); // Default to 0.5s if no tempo info
-        juce::Logger::writeToLog("BeatRepeatEffect: No valid tempo, using default samples per beat = " + 
-                            juce::String(samplesPerBeat_));
-    }
+    if (bufferSize <= 0) return 0;
+    // Efficient modulo for positive and negative indices
+    return (index % bufferSize + bufferSize) % bufferSize;
 }
 
 void BeatRepeatEffect::calculateRepeatLength()
 {
-    // Skip calculation if we don't have valid tempo info
-    if (samplesPerBeat_ <= 0)
-    {
+    // Calculate based on loop length and selected fraction
+    if (loopLengthInSamples_ <= 0 /*|| samplesPerBeat_ <= 0*/) { // samplesPerBeat not strictly needed for this calc
         repeatLengthInSamples_ = 0;
-        isRepeating_ = false;
+        // DBG("BeatRepeatEffect::calculateRepeatLength - loopLengthInSamples_ invalid (<=0)");
         return;
     }
-    
-    // Calculate repeat length based on note value
-    double beatsPerRepeat = 0.0;
-    
+
+    double fraction = 0.0;
     switch (currentLength_)
     {
-        case BeatRepeatLength::Thru:
-            beatsPerRepeat = 0.0; // No repeat
-            break;
-            
-        case BeatRepeatLength::Half:
-            beatsPerRepeat = 2.0; // Half note = 2 beats
-            break;
-            
-        case BeatRepeatLength::Quarter:
-            beatsPerRepeat = 1.0; // Quarter note = 1 beat
-            break;
-            
-        case BeatRepeatLength::Eighth:
-            beatsPerRepeat = 0.5; // Eighth note = 1/2 beat
-            break;
-            
-        case BeatRepeatLength::Sixteenth:
-            beatsPerRepeat = 0.25; // Sixteenth note = 1/4 beat
-            break;
-            
-        case BeatRepeatLength::ThirtySecond:
-            beatsPerRepeat = 0.125; // 32nd note = 1/8 beat
-            break;
+        // Fractions now represent portion of the *entire loop*
+        case BeatRepeatLength::Thru:         fraction = 0.0; break; // No repeat
+        case BeatRepeatLength::Half:         fraction = 0.5; break; // Half the loop length
+        case BeatRepeatLength::Quarter:      fraction = 0.25; break;// Quarter of the loop length
+        case BeatRepeatLength::Eighth:       fraction = 0.125; break;// Eighth of the loop length
+        case BeatRepeatLength::Sixteenth:    fraction = 0.0625; break;// etc.
+        case BeatRepeatLength::ThirtySecond: fraction = 0.03125; break;
+        default:                             fraction = 0.0; break;
     }
-    
-    // Calculate repeat length in samples
-    repeatLengthInSamples_ = static_cast<int>(samplesPerBeat_ * beatsPerRepeat);
-    
-    // Determine if effect is active
-    isRepeating_ = (currentLength_ != Thru && repeatLengthInSamples_ > 0);
-    
-    // Reset the repeat counter to start fresh
-    repeatCounter_ = 0;
-    
-    juce::Logger::writeToLog("BeatRepeatEffect: Repeat length = " + 
-                        juce::String(repeatLengthInSamples_) + " samples, isRepeating = " + 
-                        juce::String(isRepeating_ ? "true" : "false"));
+
+    // Calculate repeat length in samples based on the loop length
+    repeatLengthInSamples_ = juce::roundToInt(static_cast<double>(loopLengthInSamples_) * fraction);
+
+     // Ensure minimum length of 1 if active, and clamp to buffer size/loop length
+     if (currentLength_ != BeatRepeatLength::Thru && repeatLengthInSamples_ == 0) {
+         repeatLengthInSamples_ = 1; // Minimum length 1 sample if effect is active
+     }
+
+     // Clamp to loop length and buffer size
+     repeatLengthInSamples_ = juce::jmin(repeatLengthInSamples_, loopLengthInSamples_);
+     if (repeatLengthInSamples_ >= effectBufferSize_ && effectBufferSize_ > 0) {
+         repeatLengthInSamples_ = effectBufferSize_ - 1; // Clamp to buffer size minus 1
+         DBG("BeatRepeatEffect::calculateRepeatLength - WARNING: Repeat length clamped to buffer size: " + juce::String(repeatLengthInSamples_));
+     } else if (effectBufferSize_ <= 0) {
+         repeatLengthInSamples_ = 0; // Cannot repeat if buffer is invalid
+     }
+
+     DBG("BeatRepeatEffect::calculateRepeatLength - LengthEnum: " + lengthValueStrings[currentLength_] +
+         ", LoopLenSamples: " + juce::String(loopLengthInSamples_) +
+         ", Fraction: " + juce::String(fraction, 4) +
+         ", Calculated RepeatLengthSamples: " + juce::String(repeatLengthInSamples_));
 }
 
-juce::Optional<juce::AudioPlayHead::PositionInfo> BeatRepeatEffect::getPositionInfo() const
+void BeatRepeatEffect::onEffectEnabled()
 {
-    // In a real implementation, this would get position info from the processor's playhead
-    // For now, we rely on the setPlayheadPosition method being called externally
-    return juce::Optional<juce::AudioPlayHead::PositionInfo>();
-}
-
-//==============================================================================
-void BeatRepeatEffect::setAssociatedTrack(LoopTrack* track, int trackIndex)
-{
-    associatedTrack = track;
-    currentTrackIndex = trackIndex;
-    
-    if (track != nullptr)
-    {
-        juce::Logger::writeToLog("BeatRepeatEffect associated with track " + juce::String(trackIndex));
-    }
-    else
-    {
-        juce::Logger::writeToLog("BeatRepeatEffect track association cleared");
-    }
-}
-
-void BeatRepeatEffect::setPlayheadPosition(juce::int64 position)
-{
-    hostPlayheadPosition = position;
-}
-
-void BeatRepeatEffect::setTempo(double bpm)
-{
-    if (bpm > 0.0)
-    {
-        tempoBPM_ = bpm;
-        updateTempoAndRelated();
-    }
-}
-
-//==============================================================================
-void BeatRepeatEffect::processTrack()
-{
-    if (!associatedTrack || !associatedTrack->isPlaying())
-    {
-        juce::Logger::writeToLog("BeatRepeatEffect: No track associated or track not playing");
-        return;
-    }
-
-    // Always clear any existing callback first to avoid double processing
-    associatedTrack->clearProcessingCallback();
-
-    // Don't set callback if disabled
-    if (currentLength_ == Thru)
-    {
-        juce::Logger::writeToLog("BeatRepeatEffect: Effect is set to Thru, not applying");
-        return;
-    }
-
-    // Log the current settings for debugging
-    juce::Logger::writeToLog("BeatRepeatEffect: Setting up callback with type=" + 
-                         typeValueStrings[typeValue] + ", length=" + lengthValueStrings[lengthValue]);
-
-    // Capture local copies of parameters to avoid thread issues
-    const BeatRepeatType localType = currentType_;
-    const BeatRepeatLength localLength = currentLength_;
-    
-    // Set the callback with extra safety checks
-    associatedTrack->setProcessingCallback(
-        [localType, localLength](juce::AudioBuffer<float>& buffer, int playPosition, int loopLength) {
-            // Validate inputs
-            if (buffer.getNumSamples() <= 0 || buffer.getNumChannels() <= 0 || loopLength <= 0)
-            {
-                juce::Logger::writeToLog("BeatRepeatEffect: Invalid buffer or loop length");
-                return;
-            }
-
-            // Calculate segment size with safety limits
-            float fraction = 1.0f;
-            switch (localLength) {
-                case BeatRepeatLength::Half:        fraction = 0.5f;   break;
-                case BeatRepeatLength::Quarter:     fraction = 0.25f;  break;
-                case BeatRepeatLength::Eighth:      fraction = 0.125f; break;
-                case BeatRepeatLength::Sixteenth:   fraction = 0.0625f; break;
-                case BeatRepeatLength::ThirtySecond: fraction = 0.03125f; break;
-                default: return; // Thru - do nothing
-            }
-            
-            // IMPORTANT: Calculate repeat length with STRICT bounds checking
-            int segmentLength = static_cast<int>(loopLength * fraction);
-            
-            // Ensure we have a valid segment length
-            if (segmentLength <= 0) {
-                juce::Logger::writeToLog("BeatRepeatEffect: Invalid segment length calculated");
-                return;
-            }
-            
-            // Calculate which segment we're in
-            int segmentIndex = 0;
-            if (segmentLength > 0) { // Avoid division by zero
-                segmentIndex = playPosition / segmentLength;
-            }
-            
-            // Ensure segment index is valid
-            if (segmentIndex < 0) {
-                segmentIndex = 0;
-            }
-            
-            // Get the source segment to repeat
-            int segmentStart = segmentIndex * segmentLength;
-            
-            // CRITICAL FIX: Ensure segment doesn't go beyond the loop
-            if (segmentStart >= loopLength) {
-                // We've gone beyond the loop length - this should never happen
-                juce::Logger::writeToLog("BeatRepeatEffect: Segment start beyond loop length: " +
-                                     juce::String(segmentStart) + " vs " + juce::String(loopLength));
-                return;
-            }
-            
-            // Calculate how much of the segment we can actually use
-            int validSegmentLength = juce::jmin(segmentLength, loopLength - segmentStart);
-            
-            // Don't proceed if we can't get a valid segment
-            if (validSegmentLength <= 0) {
-                juce::Logger::writeToLog("BeatRepeatEffect: Invalid segment length: " + 
-                                     juce::String(validSegmentLength));
-                return;
-            }
-            
-            // Copy the selected segment to a temporary buffer with strict size control
-            juce::AudioBuffer<float> segmentBuffer(buffer.getNumChannels(), validSegmentLength);
-            segmentBuffer.clear();
-            
-            for (int ch = 0; ch < buffer.getNumChannels(); ++ch) {
-                const float* src = buffer.getReadPointer(ch);
-                float* dst = segmentBuffer.getWritePointer(ch);
-                
-                // Safely copy only the valid segment data
-                for (int i = 0; i < validSegmentLength; ++i) {
-                    int readPos = segmentStart + i;
-                    if (readPos >= 0 && readPos < loopLength) { // Extra safety check
-                        dst[i] = src[readPos];
-                    }
-                }
-            }
-            
-            // Now we apply the segment to all OTHER segments in the loop
-            // Calculate how many complete segments fit in the loop
-            int numSegments = loopLength / segmentLength;
-            if (numSegments * segmentLength < loopLength) numSegments++; // Include partial segment at end
-            
-            for (int seg = 0; seg < numSegments; ++seg) {
-                // Skip the current segment - we want to keep it intact
-                if (seg == segmentIndex) continue;
-                
-                int targetSegmentStart = seg * segmentLength;
-                
-                // Check if we've gone beyond the buffer
-                if (targetSegmentStart >= loopLength) continue;
-                
-                // Determine how much we can write to this segment
-                int samplesToWrite = juce::jmin(segmentLength, loopLength - targetSegmentStart);
-                
-                // Apply the effect to each channel
-                for (int ch = 0; ch < buffer.getNumChannels(); ++ch) {
-                    float* writeData = buffer.getWritePointer(ch);
-                    const float* sourceData = segmentBuffer.getReadPointer(ch);
-                    
-                    // Apply the effect based on type
-                    switch (localType) {
-                        case BeatRepeatType::Forward:
-                            // Write forward direction
-                            for (int i = 0; i < samplesToWrite; ++i) {
-                                int writePos = targetSegmentStart + i;
-                                // Ensure we're not writing beyond buffer
-                                if (writePos >= 0 && writePos < loopLength) {
-                                    // Use modulo to handle the case where validSegmentLength < samplesToWrite
-                                    int readPos = i % validSegmentLength;
-                                    writeData[writePos] = sourceData[readPos];
-                                }
-                            }
-                            break;
-                            
-                        case BeatRepeatType::Reverse:
-                            // Write reverse direction
-                            for (int i = 0; i < samplesToWrite; ++i) {
-                                int writePos = targetSegmentStart + i;
-                                // Ensure we're not writing beyond buffer
-                                if (writePos >= 0 && writePos < loopLength) {
-                                    // Calculate reverse read position with safety
-                                    int readPos = validSegmentLength - 1 - (i % validSegmentLength);
-                                    // Extra safety check to ensure readPos is valid
-                                    if (readPos >= 0 && readPos < validSegmentLength) {
-                                        writeData[writePos] = sourceData[readPos];
-                                    }
-                                }
-                            }
-                            break;
-                            
-                        case BeatRepeatType::Mix:
-                            // Alternate between forward and reverse
-                            {
-                                bool forward = (seg % 2 == 0);
-                                for (int i = 0; i < samplesToWrite; ++i) {
-                                    int writePos = targetSegmentStart + i;
-                                    if (writePos >= 0 && writePos < loopLength) {
-                                        int readPos;
-                                        if (forward) {
-                                            readPos = i % validSegmentLength;
-                                        } else {
-                                            readPos = validSegmentLength - 1 - (i % validSegmentLength);
-                                        }
-                                        
-                                        // Safety check on readPos
-                                        if (readPos >= 0 && readPos < validSegmentLength) {
-                                            writeData[writePos] = sourceData[readPos];
-                                        }
-                                    }
-                                }
-                            }
-                            break;
-                            
-                        case BeatRepeatType::Saw:
-                            // First 75% forward, last 25% backward
-                            {
-                                int forwardPart = static_cast<int>(samplesToWrite * 0.75f);
-                                for (int i = 0; i < samplesToWrite; ++i) {
-                                    int writePos = targetSegmentStart + i;
-                                    if (writePos >= 0 && writePos < loopLength) {
-                                        int readPos;
-                                        if (i < forwardPart) {
-                                            // Forward part (first 75%)
-                                            readPos = (i * validSegmentLength) / forwardPart;
-                                        } else {
-                                            // Reverse part (last 25%)
-                                            float reversePhase = static_cast<float>(i - forwardPart) / 
-                                                                (samplesToWrite - forwardPart);
-                                            readPos = validSegmentLength - 1 - 
-                                                     static_cast<int>(reversePhase * validSegmentLength);
-                                        }
-                                        
-                                        // Safety check on readPos
-                                        readPos = juce::jlimit(0, validSegmentLength - 1, readPos);
-                                        writeData[writePos] = sourceData[readPos];
-                                    }
-                                }
-                            }
-                            break;
-                    }
-                }
-            }
-        }
-    );
-    
-    juce::Logger::writeToLog("BeatRepeatEffect: Callback set successfully");
-}
-
-// Make each repeat mode function safer:
-// void BeatRepeatEffect::applyForwardRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
-//                                         int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples)
-// {
-//     // Add stricter validation
-//     if (buffer.getNumChannels() == 0 || buffer.getNumSamples() == 0 || 
-//         repeatSegmentLength <= 0 || loopLengthInSamples <= 0) {
-//         juce::Logger::writeToLog("BeatRepeatEffect: Invalid parameters in applyForwardRepeat");
-//         return;
-//     }
-
-//     // Additional safety check for reasonable values
-//     if (repeatSegmentLength > 1000000 || loopLengthInSamples > 10000000) {
-//         juce::Logger::writeToLog("BeatRepeatEffect: Segment or loop length too large: " + 
-//                               juce::String(repeatSegmentLength) + ", " + juce::String(loopLengthInSamples));
-//         return;
-//     }
-
-//     // Log parameters for debugging
-//     juce::Logger::writeToLog("BeatRepeat Forward: segmentIndex=" + juce::String(segmentIndex) + 
-//                           ", segmentStart=" + juce::String(segmentStartSample) + 
-//                           ", repeatLen=" + juce::String(repeatSegmentLength) + 
-//                           ", loopLen=" + juce::String(loopLengthInSamples));
-
-//     // Apply forward repeat effect for all channels
-//     for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
-//         float* channelData = buffer.getWritePointer(channel);
-        
-//         // First, create a temporary copy of the segment data with additional safety checks
-//         int safeLengthToUse = juce::jmin(repeatSegmentLength, loopLengthInSamples - segmentStartSample);
-        
-//         // Extra safety measure - cap to a reasonable maximum size
-//         safeLengthToUse = juce::jmin(safeLengthToUse, 1000000);
-        
-//         if (safeLengthToUse <= 0) {
-//             juce::Logger::writeToLog("BeatRepeatEffect: Invalid safe length: " + juce::String(safeLengthToUse));
-//             continue; // Skip this channel
-//         }
-
-//         // Use stack array for small segments, heap for larger ones
-//         const int STACK_BUFFER_SIZE = 1024; // Use stack for segments up to 1024 samples
-//         float stackBuffer[STACK_BUFFER_SIZE];
-//         std::unique_ptr<float[]> heapBuffer;
-//         float* segmentData;
-        
-//         if (safeLengthToUse <= STACK_BUFFER_SIZE) {
-//             // Use stack memory for small segments (more efficient)
-//             segmentData = stackBuffer;
-//             std::memset(segmentData, 0, safeLengthToUse * sizeof(float));
-//         } else {
-//             // Use heap for larger segments
-//             try {
-//                 heapBuffer = std::make_unique<float[]>(safeLengthToUse);
-//                 segmentData = heapBuffer.get();
-//                 std::memset(segmentData, 0, safeLengthToUse * sizeof(float));
-//             }
-//             catch (std::bad_alloc&) {
-//                 juce::Logger::writeToLog("BeatRepeatEffect: Memory allocation failed for segment data");
-//                 continue; // Skip this channel
-//             }
-//         }
-        
-//         // Safely copy segment data with range checking
-//         for (int i = 0; i < safeLengthToUse; ++i) {
-//             int pos = segmentStartSample + i;
-//             if (pos >= 0 && pos < loopLengthInSamples) {
-//                 segmentData[i] = channelData[pos];
-//             }
-//         }
-        
-//         // Now repeat this segment throughout the rest of the loop buffer - safely
-//         for (int nextSegmentIdx = 0; nextSegmentIdx * safeLengthToUse < loopLengthInSamples; ++nextSegmentIdx) {
-//             // Skip the original segment to avoid copying it over itself
-//             if (nextSegmentIdx == segmentIndex) continue;
-            
-//             int nextSegmentStart = nextSegmentIdx * safeLengthToUse;
-//             if (nextSegmentStart >= loopLengthInSamples) break; // Safety check
-            
-//             int samplesToWrite = juce::jmin(safeLengthToUse, loopLengthInSamples - nextSegmentStart);
-//             if (samplesToWrite <= 0) break; // Another safety check
-            
-//             for (int i = 0; i < samplesToWrite; ++i) {
-//                 int writePos = nextSegmentStart + i;
-//                 if (writePos >= 0 && writePos < loopLengthInSamples) { // Enhanced range check
-//                     channelData[writePos] = segmentData[i % safeLengthToUse];
-//                 }
-//             }
-//         }
-        
-//         // The unique_ptr or stack buffer will be automatically cleaned up when we exit this scope
-//     }
-// }
-
-// void BeatRepeatEffect::applyReverseRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
-//                                         int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples)
-// {
-//     // Add stricter validation
-//     if (buffer.getNumChannels() == 0 || buffer.getNumSamples() == 0 || 
-//         repeatSegmentLength <= 0 || loopLengthInSamples <= 0) {
-//         juce::Logger::writeToLog("BeatRepeatEffect: Invalid parameters in applyReverseRepeat");
-//         return;
-//     }
-
-//     // Additional safety check for reasonable values
-//     if (repeatSegmentLength > 1000000 || loopLengthInSamples > 10000000) {
-//         juce::Logger::writeToLog("BeatRepeatEffect: Segment or loop length too large: " + 
-//                               juce::String(repeatSegmentLength) + ", " + juce::String(loopLengthInSamples));
-//         return;
-//     }
-
-//     // Log parameters for debugging
-//     juce::Logger::writeToLog("BeatRepeat Reverse: segmentIndex=" + juce::String(segmentIndex) + 
-//                           ", segmentStart=" + juce::String(segmentStartSample) + 
-//                           ", repeatLen=" + juce::String(repeatSegmentLength) + 
-//                           ", loopLen=" + juce::String(loopLengthInSamples));
-
-//     // Apply reverse repeat effect for all channels
-//     for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
-//         float* channelData = buffer.getWritePointer(channel);
-        
-//         // First, create a temporary copy of the segment data with safety checks
-//         int safeLengthToUse = juce::jmin(repeatSegmentLength, loopLengthInSamples - segmentStartSample);
-        
-//         // Extra safety measure - cap to a reasonable maximum size
-//         safeLengthToUse = juce::jmin(safeLengthToUse, 1000000);
-        
-//         if (safeLengthToUse <= 0) {
-//             juce::Logger::writeToLog("BeatRepeatEffect: Invalid safe length: " + juce::String(safeLengthToUse));
-//             continue; // Skip this channel
-//         }
-
-//         // Use stack array for small segments, heap for larger ones
-//         const int STACK_BUFFER_SIZE = 1024; // Use stack for segments up to 1024 samples
-//         float stackBuffer[STACK_BUFFER_SIZE];
-//         std::unique_ptr<float[]> heapBuffer;
-//         float* segmentData;
-        
-//         if (safeLengthToUse <= STACK_BUFFER_SIZE) {
-//             // Use stack memory for small segments (more efficient)
-//             segmentData = stackBuffer;
-//             std::memset(segmentData, 0, safeLengthToUse * sizeof(float));
-//         } else {
-//             // Use heap for larger segments
-//             try {
-//                 heapBuffer = std::make_unique<float[]>(safeLengthToUse);
-//                 segmentData = heapBuffer.get();
-//                 std::memset(segmentData, 0, safeLengthToUse * sizeof(float));
-//             }
-//             catch (std::bad_alloc&) {
-//                 juce::Logger::writeToLog("BeatRepeatEffect: Memory allocation failed for segment data");
-//                 continue; // Skip this channel
-//             }
-//         }
-        
-//         // Safely copy segment data with range checking
-//         for (int i = 0; i < safeLengthToUse; ++i) {
-//             int pos = segmentStartSample + i;
-//             if (pos >= 0 && pos < loopLengthInSamples) {
-//                 segmentData[i] = channelData[pos];
-//             }
-//         }
-        
-//         // Apply the reversed segment throughout the buffer
-//         for (int nextSegmentIdx = 0; nextSegmentIdx * safeLengthToUse < loopLengthInSamples; ++nextSegmentIdx) {
-//             int nextSegmentStart = nextSegmentIdx * safeLengthToUse;
-//             if (nextSegmentStart >= loopLengthInSamples) break;
-            
-//             int samplesToWrite = juce::jmin(safeLengthToUse, loopLengthInSamples - nextSegmentStart);
-//             if (samplesToWrite <= 0) break;
-            
-//             for (int i = 0; i < samplesToWrite; ++i) {
-//                 int writePos = nextSegmentStart + i;
-//                 if (writePos >= 0 && writePos < loopLengthInSamples) {
-//                     // Reverse playback logic
-//                     int readPos = safeLengthToUse - 1 - (i % safeLengthToUse);
-//                     channelData[writePos] = segmentData[readPos];
-//                 }
-//             }
-//         }
-        
-//         // The unique_ptr or stack buffer will be automatically cleaned up when we exit this scope
-//     }
-// }
-
-// void BeatRepeatEffect::applyMixRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
-//                                     int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples)
-// {
-//     // Add stricter validation
-//     if (buffer.getNumChannels() == 0 || buffer.getNumSamples() == 0 || 
-//         repeatSegmentLength <= 0 || loopLengthInSamples <= 0) {
-//         juce::Logger::writeToLog("BeatRepeatEffect: Invalid parameters in applyMixRepeat");
-//         return;
-//     }
-
-//     // Additional safety check for reasonable values
-//     if (repeatSegmentLength > 1000000 || loopLengthInSamples > 10000000) {
-//         juce::Logger::writeToLog("BeatRepeatEffect: Segment or loop length too large: " + 
-//                               juce::String(repeatSegmentLength) + ", " + juce::String(loopLengthInSamples));
-//         return;
-//     }
-
-//     // Log parameters for debugging
-//     juce::Logger::writeToLog("BeatRepeat Mix: segmentIndex=" + juce::String(segmentIndex) + 
-//                           ", segmentStart=" + juce::String(segmentStartSample) + 
-//                           ", repeatLen=" + juce::String(repeatSegmentLength) + 
-//                           ", loopLen=" + juce::String(loopLengthInSamples));
-
-//     // Apply mix repeat effect for all channels
-//     for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
-//         float* channelData = buffer.getWritePointer(channel);
-        
-//         // First, create a temporary copy of the segment data with safety checks
-//         int safeLengthToUse = juce::jmin(repeatSegmentLength, loopLengthInSamples - segmentStartSample);
-        
-//         // Extra safety measure - cap to a reasonable maximum size
-//         safeLengthToUse = juce::jmin(safeLengthToUse, 1000000);
-        
-//         if (safeLengthToUse <= 0) {
-//             juce::Logger::writeToLog("BeatRepeatEffect: Invalid safe length: " + juce::String(safeLengthToUse));
-//             continue; // Skip this channel
-//         }
-
-//         // Use stack array for small segments, heap for larger ones
-//         const int STACK_BUFFER_SIZE = 1024; // Use stack for segments up to 1024 samples
-//         float stackBuffer[STACK_BUFFER_SIZE];
-//         std::unique_ptr<float[]> heapBuffer;
-//         float* segmentData;
-        
-//         if (safeLengthToUse <= STACK_BUFFER_SIZE) {
-//             // Use stack memory for small segments (more efficient)
-//             segmentData = stackBuffer;
-//             std::memset(segmentData, 0, safeLengthToUse * sizeof(float));
-//         } else {
-//             // Use heap for larger segments
-//             try {
-//                 heapBuffer = std::make_unique<float[]>(safeLengthToUse);
-//                 segmentData = heapBuffer.get();
-//                 std::memset(segmentData, 0, safeLengthToUse * sizeof(float));
-//             }
-//             catch (std::bad_alloc&) {
-//                 juce::Logger::writeToLog("BeatRepeatEffect: Memory allocation failed for segment data");
-//                 continue; // Skip this channel
-//             }
-//         }
-        
-//         // Safely copy segment data with range checking
-//         for (int i = 0; i < safeLengthToUse; ++i) {
-//             int pos = segmentStartSample + i;
-//             if (pos >= 0 && pos < loopLengthInSamples) {
-//                 segmentData[i] = channelData[pos];
-//             }
-//         }
-        
-//         // Apply alternating forward/reverse segments
-//         for (int nextSegmentIdx = 0; nextSegmentIdx * safeLengthToUse < loopLengthInSamples; ++nextSegmentIdx) {
-//             int nextSegmentStart = nextSegmentIdx * safeLengthToUse;
-//             if (nextSegmentStart >= loopLengthInSamples) break;
-            
-//             int samplesToWrite = juce::jmin(safeLengthToUse, loopLengthInSamples - nextSegmentStart);
-//             if (samplesToWrite <= 0) break;
-            
-//             bool forward = (nextSegmentIdx % 2 == 0);
-            
-//             for (int i = 0; i < samplesToWrite; ++i) {
-//                 int writePos = nextSegmentStart + i;
-//                 if (writePos >= 0 && writePos < loopLengthInSamples) {
-//                     int readPos = forward ? (i % safeLengthToUse) : 
-//                                          (safeLengthToUse - 1 - (i % safeLengthToUse));
-//                     readPos = juce::jlimit(0, safeLengthToUse - 1, readPos); // Ensure read position is within bounds
-//                     channelData[writePos] = segmentData[readPos];
-//                 }
-//             }
-//         }
-        
-//         // The unique_ptr or stack buffer will be automatically cleaned up when we exit this scope
-//     }
-// }
-
-// void BeatRepeatEffect::applySawRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
-//                                     int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples)
-// {
-//     // Add stricter validation
-//     if (buffer.getNumChannels() == 0 || buffer.getNumSamples() == 0 || 
-//         repeatSegmentLength <= 0 || loopLengthInSamples <= 0) {
-//         juce::Logger::writeToLog("BeatRepeatEffect: Invalid parameters in applySawRepeat");
-//         return;
-//     }
-
-//     // Additional safety check for reasonable values
-//     if (repeatSegmentLength > 1000000 || loopLengthInSamples > 10000000) {
-//         juce::Logger::writeToLog("BeatRepeatEffect: Segment or loop length too large: " + 
-//                               juce::String(repeatSegmentLength) + ", " + juce::String(loopLengthInSamples));
-//         return;
-//     }
-
-//     // Log parameters for debugging
-//     juce::Logger::writeToLog("BeatRepeat Saw: segmentIndex=" + juce::String(segmentIndex) + 
-//                           ", segmentStart=" + juce::String(segmentStartSample) + 
-//                           ", repeatLen=" + juce::String(repeatSegmentLength) + 
-//                           ", loopLen=" + juce::String(loopLengthInSamples));
-
-//     // Apply saw repeat effect for all channels
-//     for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
-//         float* channelData = buffer.getWritePointer(channel);
-        
-//         // First, create a temporary copy of the segment data with safety checks
-//         int safeLengthToUse = juce::jmin(repeatSegmentLength, loopLengthInSamples - segmentStartSample);
-        
-//         // Extra safety measure - cap to a reasonable maximum size
-//         safeLengthToUse = juce::jmin(safeLengthToUse, 1000000);
-        
-//         if (safeLengthToUse <= 0) {
-//             juce::Logger::writeToLog("BeatRepeatEffect: Invalid safe length: " + juce::String(safeLengthToUse));
-//             continue; // Skip this channel
-//         }
-
-//         // Use stack array for small segments, heap for larger ones
-//         const int STACK_BUFFER_SIZE = 1024; // Use stack for segments up to 1024 samples
-//         float stackBuffer[STACK_BUFFER_SIZE];
-//         std::unique_ptr<float[]> heapBuffer;
-//         float* segmentData;
-        
-//         if (safeLengthToUse <= STACK_BUFFER_SIZE) {
-//             // Use stack memory for small segments (more efficient)
-//             segmentData = stackBuffer;
-//             std::memset(segmentData, 0, safeLengthToUse * sizeof(float));
-//         } else {
-//             // Use heap for larger segments
-//             try {
-//                 heapBuffer = std::make_unique<float[]>(safeLengthToUse);
-//                 segmentData = heapBuffer.get();
-//                 std::memset(segmentData, 0, safeLengthToUse * sizeof(float));
-//             }
-//             catch (std::bad_alloc&) {
-//                 juce::Logger::writeToLog("BeatRepeatEffect: Memory allocation failed for segment data");
-//                 continue; // Skip this channel
-//             }
-//         }
-        
-//         // Safely copy segment data with range checking
-//         for (int i = 0; i < safeLengthToUse; ++i) {
-//             int pos = segmentStartSample + i;
-//             if (pos >= 0 && pos < loopLengthInSamples) {
-//                 segmentData[i] = channelData[pos];
-//             }
-//         }
-        
-//         // Calculate the 75% point for saw pattern
-//         const int forward75Point = static_cast<int>(safeLengthToUse * 0.75);
-        
-//         // Apply the saw pattern safely
-//         for (int nextSegmentIdx = 0; nextSegmentIdx * safeLengthToUse < loopLengthInSamples; ++nextSegmentIdx) {
-//             int nextSegmentStart = nextSegmentIdx * safeLengthToUse;
-//             if (nextSegmentStart >= loopLengthInSamples) break;
-            
-//             int samplesToWrite = juce::jmin(safeLengthToUse, loopLengthInSamples - nextSegmentStart);
-//             if (samplesToWrite <= 0) break;
-            
-//             for (int i = 0; i < samplesToWrite; ++i) {
-//                 int writePos = nextSegmentStart + i;
-//                 if (writePos >= 0 && writePos < loopLengthInSamples) {
-//                     int readPos;
-//                     if (i < forward75Point) {
-//                         readPos = i % safeLengthToUse;
-//                     } else {
-//                         float reverseProgress = static_cast<float>(i - forward75Point) / 
-//                                              juce::jmax(1.0f, static_cast<float>(safeLengthToUse - forward75Point));
-//                         readPos = forward75Point - static_cast<int>(reverseProgress * forward75Point);
-//                         readPos = juce::jlimit(0, safeLengthToUse - 1, readPos);
-//                     }
-//                     channelData[writePos] = segmentData[readPos];
-//                 }
-//             }
-//         }
-        
-//         // The unique_ptr or stack buffer will be automatically cleaned up when we exit this scope
-//     }
-// }
-
-//==============================================================================
-void BeatRepeatEffect::processBlock(juce::AudioBuffer<float>& buffer)
-{
-    // This is a track-specific effect that primarily works through processTrack(),
-    // which directly manipulates the track's buffer. The processBlock method
-    // is mainly used for monitoring or preview purposes.
-    
-    if (!isRepeating_ || currentLength_ == Thru || !associatedTrack || !associatedTrack->isPlaying()) {
-        return;  // Pass through audio unchanged
-    }
-    
-    // For real-time monitoring/preview, we could implement a version of the effect here,
-    // but for now we'll just pass the audio through since the actual effect happens in processTrack.
+    // Force snap on next process block, using playhead as reference
+    needsToSnap_ = true;
+    activeRepeatLengthInSamples_ = 0; // So snap logic uses playhead
 }
 
 } // namespace VirtualLoopStationTrackEffects

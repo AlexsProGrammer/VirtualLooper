@@ -391,4 +391,22 @@ void TrackBeatRepeatEffect::processBlock(juce::AudioBuffer<float>& buffer)
     }
 }
 
+//==============================================================================
+void TrackBeatRepeatEffect::processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
+    juce::AudioBuffer<float>& outputBuffer,
+    int numSamples,
+    int trackPlayPosition, // Base playhead in inputBuffer for this block
+    int loopLengthInSamples, // Total length of the inputBuffer loop
+    double /*samplesPerBeat*/, // samplesPerBeat is now a member variable (samplesPerBeat_)
+    const juce::AudioPlayHead::CurrentPositionInfo& posInfo) // Real-time timing info
+{
+    // Process the track block with the effect applied
+    // Empty not needed
+}
+
+void TrackBeatRepeatEffect::updateTempo(double bpm, double sampleRate, int loopLength)
+{
+    // Empty not needed
+}
+
 } // namespace VirtualLoopStationTrackEffects

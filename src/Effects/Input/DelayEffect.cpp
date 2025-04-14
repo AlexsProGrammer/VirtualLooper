@@ -389,4 +389,5 @@ float DelayEffect::getParameterValue(int paramIndex) const
     }
 }
 
+
 } // namespace VirtualLoopStationEffects

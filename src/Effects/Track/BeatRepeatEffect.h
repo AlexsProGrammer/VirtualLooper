@@ -2,10 +2,27 @@
 
 #include <JuceHeader.h>
 #include "../BaseEffect.h"
-#include "../../LoopTrack.h"
 
 namespace VirtualLoopStationTrackEffects
 {
+
+enum BeatRepeatType
+{
+    Forward = 0,
+    Reverse,
+    Mix,
+    Saw
+};
+
+enum BeatRepeatLength
+{
+    Thru = 0,
+    Half,
+    Quarter,
+    Eighth,
+    Sixteenth,
+    ThirtySecond
+};
 
 /**
  * @brief Implements a Beat Repeat audio effect inspired by the Roland RC-505.
@@ -18,155 +35,84 @@ namespace VirtualLoopStationTrackEffects
 class BeatRepeatEffect : public BaseEffect
 {
 public:
-    /**
-     * @brief Constructor.
-     * @param apvts Reference to the AudioProcessorValueTreeState managing parameters.
-     */
     BeatRepeatEffect(juce::AudioProcessorValueTreeState& apvts);
-
-    /**
-     * @brief Destructor.
-     */
     ~BeatRepeatEffect() override;
 
-    //==============================================================================
-    // BaseEffect overrides
-    //==============================================================================
-
-    /** @brief Prepares the effect for playback. */
     void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
 
-    /** @brief Processes an audio buffer through the effect. */
     void processBlock(juce::AudioBuffer<float>& buffer) override;
 
-    /** @brief Resets the internal state of the effect. */
+    // Matches the MODIFIED BaseEffect signature
+    void processTrackBlock(const juce::AudioBuffer<float>& fullLoopBuffer,
+        juce::AudioBuffer<float>& outputBuffer,
+        int numSamples,
+        int trackPlayPosition,
+        int loopLengthInSamples,
+        double samplesPerBeat, // samplesPerBeat is now passed directly
+        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override; // Added posInfo
+
+    // Implement updateTempo from BaseEffect
+    void updateTempo(double bpm, double sampleRate, int loopLength) override;
+
     void reset() override;
-
-    /** @brief Called when a registered parameter changes. */
     void parameterChanged(const juce::String& parameterID, float newValue) override;
-
-    /** @brief Set parameter value (overridden from BaseEffect) */
     void setParameterValue(int paramIndex, float normalizedValue) override;
-    
-    /** @brief Get parameter value (overridden from BaseEffect) */
     float getParameterValue(int paramIndex) const override;
-
-    //==============================================================================
-    // Custom BeatRepeatEffect Methods
-    //==============================================================================
-
-    /**
-     * @brief Sets the LoopTrack object that this effect will manipulate
-     * @param track Pointer to the loop track to manipulate
-     * @param trackIndex Index of the track 
-     */
-    void setAssociatedTrack(LoopTrack* track, int trackIndex);
     
-    /**
-     * @brief Sets the current playhead position from the host
-     * @param position Current playhead position in samples
-     */
-    void setPlayheadPosition(juce::int64 position);
-    
-    /**
-     * @brief Sets the current tempo for beat calculations
-     * @param bpm Tempo in Beats Per Minute
-     */
-    void setTempo(double bpm);
-    
-    /**
-     * @brief Process track effects directly
-     * This method allows direct track manipulation before audio processing
-     */
-    void processTrack();
+    void onEffectEnabled();
 
 private:
-    //==============================================================================
-    // Internal State & Buffers
-    //==============================================================================
-
-    double sampleRate_ { 44100.0 };
-    int numChannels_ { 2 };
-    double tempoBPM_ { 120.0 }; // Default tempo
-
-    juce::AudioBuffer<float> audioBuffer_;          // Circular buffer for recent audio
-    int bufferSizeSamples_ { 0 };                   // Actual size of audioBuffer_ in samples
-    int currentBufferWritePosition_ { 0 };          // Write index for the circular buffer
-    int currentRepeatReadPosition_ { 0 };           // Read index used during repetition
-    long long hostSampleCounter_ { 0 };             // Counter synced to host playback start, used for phase alignment
-
-    int samplesPerBeat_ { 0 };                      // Samples per beat at current tempo
-    int repeatLengthInSamples_ { 0 };               // Length of the repeat segment in samples
-    int repeatCounter_ { 0 };                       // Sample counter within the current repeat cycle
-
-    bool isRepeating_ { false };                    // Flag indicating if the effect is active (Length != "Thru")
-    bool mixForward_ { true };                      // Flag for alternating direction in Mix mode
+    void updateLocalValues();
+    void calculateRepeatLength(); // Still needed based on currentLength_ and samplesPerBeat_
+    int wrapBufferIndex(int index, int bufferSize) const;
 
     // Parameter pointers
     std::atomic<float>* typeParam = nullptr;
     std::atomic<float>* lengthParam = nullptr;
 
-    // Parameter values and enums
-    enum BeatRepeatType { Forward, Reverse, Mix, Saw };
-    enum BeatRepeatLength { Thru, Half, Quarter, Eighth, Sixteenth, ThirtySecond };
-
+    // Local parameter values
     BeatRepeatType currentType_ = Forward;
-    BeatRepeatLength currentLength_ = Quarter;
+    BeatRepeatLength currentLength_ = Thru;
+
+    // Local copies of parameter values
+    int typeValue = 0;
+    int lengthValue = 0;
     
-    int typeValue = 0;                // Default to "Forward"
-    int lengthValue = 0;              // Default to "Thru"
+    // DSP State
+    double sampleRate_ = 44100.0;
+    int numChannels_ = 2;
+    double tempoBPM_ = 120.0;
+    int samplesPerBeat_ = 0; // Updated by updateTempo
+    int loopLengthInSamples_ = 0; // Store track's loop length
+    int repeatLengthInSamples_ = 0; // Calculated based on loopLengthInSamples_ & fraction
+    int activeRepeatLengthInSamples_ = 0; // Stores the length *before* a snap change
 
-    // Parameter string values from AudioEngine
-    const juce::StringArray typeValueStrings = { "Forward", "Reverse", "Mix", "Saw" };
-    const juce::StringArray lengthValueStrings = { "Thru", "1/2", "1/4", "1/8", "1/16", "1/32" };
+    // Circular buffer (for history/snapping)
+    juce::AudioBuffer<float> effectBuffer_;
+    int effectBufferSize_ = 0;
+    int writePos_ = 0;
+    int readPos_ = 0;        // Still tracks position in history buffer for snapping
+    int repeatStartPos_ = 0; // Start position in history buffer
 
-    //==============================================================================
-    // Helper Functions
-    //==============================================================================
+    // --- State for Direct Original Buffer Reading ---
+    int originalLoopPosForRepeatStart_ = 0; // Start position in the original loop buffer
+    int currentOffsetInRepeatSegment_ = 0; // Current offset from the start pos
 
-    /** @brief Updates local parameter values from APVTS */
-    void updateLocalValues();
-    
-    /** @brief Updates internal tempo and calculates tempo-dependent values. */
-    void updateTempoAndRelated(juce::Optional<double> hostBpm = juce::Optional<double>());
 
-    /** @brief Calculates samplesPerBeat_ based on tempo and sample rate. */
-    void calculateSamplesPerBeat();
+    // --- Parameter Change Tracking ---
+    BeatRepeatLength previousLength_ = Thru; // To detect changes
 
-    /** @brief Calculates repeatLengthInSamples_ based on currentLength_ and samplesPerBeat_. */
-    void calculateRepeatLength();
+    // Snapping Logic State
+    bool needsToSnap_ = false; // Flag to indicate snapping is required
+    // Parameter strings for display
+    static const inline std::vector<juce::String> typeValueStrings = 
+        {"Forward", "Reverse", "Mix", "Saw"};
+    static const inline std::vector<juce::String> lengthValueStrings = 
+        {"Thru", "1/2", "1/4", "1/8", "1/16", "1/32"};
 
-    /** @brief Fetches current parameter values from APVTS and updates internal state. */
-    void updateParameters();
+    // --- Debugging ---
+    juce::int64 blockCount_ = 0; // Counter for logging periodically
 
-    /** @brief Safely wraps an index around the buffer size. */
-    int wrapBufferIndex(int index) const;
-
-    /** @brief Gets the current playhead info if available. */
-    juce::Optional<juce::AudioPlayHead::PositionInfo> getPositionInfo() const;
-
-    //==============================================================================
-    // Non-destructive processing callback
-    void applyBeatRepeatEffect(juce::AudioBuffer<float>& buffer, int currentPosition, int loopLengthInSamples);
-    
-    // Helper methods for each repeat mode
-    void applyForwardRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
-                          int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples);
-    void applyReverseRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
-                           int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples);
-    void applyMixRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
-                       int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples);
-    void applySawRepeat(juce::AudioBuffer<float>& buffer, int segmentIndex, 
-                       int segmentStartSample, int repeatSegmentLength, int loopLengthInSamples);
-
-    //==============================================================================
-    // Custom BeatRepeatEffect Members
-    //==============================================================================
-    LoopTrack* associatedTrack = nullptr;
-    int currentTrackIndex = -1;
-    juce::int64 hostPlayheadPosition = 0;
-
-    //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BeatRepeatEffect)
 };
 

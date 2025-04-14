@@ -40,6 +40,7 @@
 #include "Effects/Track/BeatRepeatEffect.h"
 #include "Effects/Track/BeatShiftEffect.h"
 
+#include "LoopTrack.h" // Include LoopTrack header for track effects
 
 // Initialize the static member for distortion
 float EffectsProcessor::currentDriveAmount = 2.0f;
@@ -61,9 +62,7 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvts)
     : apvts(apvts),
       currentSampleRate(44100.0),
       currentBlockSize(512),
-      numChannels(2),
-      associatedTrack(nullptr),
-      trackIndex(-1)
+      numChannels(2)
 {
     
     // Initialize effect enablement map
@@ -385,6 +384,7 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected, double sampleR
     if (vocoderEffect != nullptr)
         vocoderEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
     
+    // Track effects
     if (trackBeatRepeatEffect != nullptr)
         trackBeatRepeatEffect->prepareToPlay(sampleRate, samplesPerBlockExpected, numChannels);
 
@@ -523,32 +523,130 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer)
         juce::Logger::writeToLog("WARNING: VoCoder effect enabled but pointer is null");
 
     
-    // Now process track-specific effects if any are active
-    bool anyTrackEffectsActive = false;
+    // // Now process track-specific effects if any are active
+    // bool anyTrackEffectsActive = false;
     
-    if (effectEnabled.find("BeatShift") != effectEnabled.end() && effectEnabled.at("BeatShift")) {
-        anyTrackEffectsActive = true;
-    }
+    // if (effectEnabled.find("BeatShift") != effectEnabled.end() && effectEnabled.at("BeatShift")) {
+    //     anyTrackEffectsActive = true;
+    // }
     
-    if (effectEnabled.find("BeatRepeat") != effectEnabled.end() && effectEnabled.at("BeatRepeat")) {
-        anyTrackEffectsActive = true;
-    }
+    // if (effectEnabled.find("BeatRepeat") != effectEnabled.end() && effectEnabled.at("BeatRepeat")) {
+    //     anyTrackEffectsActive = true;
+    // }
     
-    if (!anyTrackEffectsActive) {
-        return; // No track effects to process
-    }
+    // if (!anyTrackEffectsActive) {
+    //     return; // No track effects to process
+    // }
     
-    // Process track-specific effects
-    if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr)
-        trackBeatRepeatEffect->processBlock(buffer);
-    else if (effectEnabled["BeatRepeat"])
-        juce::Logger::writeToLog("WARNING: Beat repeat effect enabled but pointer is null");
+    // // Process track-specific effects
+    // if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr)
+    //     trackBeatRepeatEffect->processBlock(buffer);
+    // else if (effectEnabled["BeatRepeat"])
+    //     juce::Logger::writeToLog("WARNING: Beat repeat effect enabled but pointer is null");
         
-    if (effectEnabled["BeatShift"] && beatShiftEffect != nullptr)
-        beatShiftEffect->processBlock(buffer);
-    else if (effectEnabled["BeatShift"])
-        juce::Logger::writeToLog("WARNING: Beat shift effect enabled but pointer is null");
+    // if (effectEnabled["BeatShift"] && beatShiftEffect != nullptr)
+    //     beatShiftEffect->processBlock(buffer);
+    // else if (effectEnabled["BeatShift"])
+    //     juce::Logger::writeToLog("WARNING: Beat shift effect enabled but pointer is null");
 }
+
+
+//==============================================================================
+// Process Track Effects (Updated Implementation)
+void EffectsProcessor::processTrackEffects(int trackIndex,
+                                         const juce::AudioBuffer<float>& fullLoopBuffer, // Read-only full loop
+                                         juce::AudioBuffer<float>& outputBuffer, // Segment to process (read/write)
+                                         int numSamples,
+                                         int trackPlayPosition,
+                                         int loopLengthInSamples,
+                                         double samplesPerBeat,
+                                         const juce::AudioPlayHead::CurrentPositionInfo& posInfo)
+{
+    // --- Apply Enabled Track Effects Sequentially ---
+    // The outputBuffer starts with the raw audio segment. Each effect processes it in place.
+
+    // BeatRepeat
+    if (isNamedEffectEnabled("BeatRepeat") && trackBeatRepeatEffect)
+    {
+        // Pass the necessary info. The effect reads from fullLoopBuffer for history
+        // and reads/writes to outputBuffer for the current segment's processing.
+        trackBeatRepeatEffect->processTrackBlock(fullLoopBuffer,
+                                                 outputBuffer, // Process this segment in place
+                                                 numSamples,
+                                                 trackPlayPosition,
+                                                 loopLengthInSamples,
+                                                 samplesPerBeat, // Pass calculated value
+                                                 posInfo);
+    }
+    // else: If BeatRepeat is not active, outputBuffer remains unchanged (raw audio segment).
+
+    // BeatShift (Apply similarly if implemented)
+    if (isNamedEffectEnabled("BeatShift") && beatShiftEffect)
+    {
+        // BeatShift would also read from fullLoopBuffer and write to outputBuffer
+        // (or potentially just modify read pointers conceptually)
+        // beatShiftEffect->processTrackBlock(fullLoopBuffer, // Read from full
+        //                                    outputBuffer,   // Write to segment
+        //                                    numSamples,
+        //                                    trackPlayPosition,
+        //                                    loopLengthInSamples,
+        //                                    samplesPerBeat,
+        //                                    posInfo);
+    }
+
+    // ... Add other track effects here in the desired processing order ...
+}
+
+
+//==============================================================================
+// Update Tempo for Track Effects
+void EffectsProcessor::updateTrackTempo(int trackIndex, double bpm, double sampleRate, int loopLength)
+{
+    juce::Logger::writeToLog("EffectsProcessor::updateTrackTempo (Track " + juce::String(trackIndex) +
+                             ") - BPM: " + juce::String(bpm) +
+                             ", Rate: " + juce::String(sampleRate) +
+                             ", LoopLen: " + juce::String(loopLength));
+
+    // Pass the update to relevant effects
+    if (trackBeatRepeatEffect)
+    {
+        trackBeatRepeatEffect->updateTempo(bpm, sampleRate, loopLength);
+    }
+    if (beatShiftEffect)
+    {
+        // beatShiftEffect->updateTempo(bpm, sampleRate, loopLength);
+    }
+    // Update other track effects...
+
+    // Also update input effects if trackIndex is -1 (or handle separately)
+    // no use case currently
+    // if (trackIndex == -1) {
+    //      if (granularDelayEffect) granularDelayEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (loFiEffect) loFiEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (reverbEffect) reverbEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (filterEffect) filterEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (dynamicsEffect) dynamicsEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (eqEffect) eqEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (vocalDistortionEffect) vocalDistortionEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (distortionEffect) distortionEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (g2bEffect) g2bEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (slowGearEffect) slowGearEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (transposeEffect) transposeEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (pitchBendEffect) pitchBendEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (tremoloEffect) tremoloEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (slicerEffect) slicerEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (delayEffect) delayEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (panningDelayEffect) panningDelayEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (chorusEffect) chorusEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (radioEffect) radioEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (electricEffect) electricEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (robotEffect) robotEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (warpEffect) warpEffect->updateTempo(bpm, sampleRate, loopLength);
+    //      if (vocoderEffect) vocoderEffect->updateTempo(bpm, sampleRate, loopLength);
+    // }
+}
+
+//==============================================================================
 
 void EffectsProcessor::releaseResources()
 {
@@ -629,43 +727,21 @@ void EffectsProcessor::releaseResources()
 //==============================================================================
 void EffectsProcessor::enableNamedEffect(const juce::String& effectName, bool enable)
 {
-    if (effectEnabled.find(effectName) != effectEnabled.end())
+    // Update effect enabled state
+    effectEnabled[effectName] = enable;
+
+    // Call for Track Effects onEffectEnabled
+    if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr && enable)
     {
-        // Log the change
-        juce::Logger::writeToLog("Effect " + effectName + (enable ? " enabled" : " disabled"));
-        
-        // If disabling an effect, clear callbacks first
-        if (!enable && associatedTrack != nullptr)
-        {
-            if (effectName == "BeatRepeat" || effectName == "BeatShift")
-            {
-                juce::Logger::writeToLog("Clearing track processing callbacks");
-                associatedTrack->clearProcessingCallback();
-            }
-        }
-        
-        // Update the effect enabled state
-        effectEnabled[effectName] = enable;
-        
-        // If enabling an effect, set up callbacks after state change
-        if (enable && associatedTrack != nullptr)
-        {
-            if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr)
-            {
-                juce::Logger::writeToLog("Setting up BeatRepeat callback");
-                trackBeatRepeatEffect->processTrack();
-            }
-            else if (effectName == "BeatShift" && beatShiftEffect != nullptr)
-            {
-                juce::Logger::writeToLog("Setting up BeatShift callback");
-                beatShiftEffect->processTrack();
-            }
-        }
+        trackBeatRepeatEffect->onEffectEnabled();
     }
-    else
+    else if (effectName == "BeatShift" && beatShiftEffect != nullptr && enable)
     {
-        juce::Logger::writeToLog("WARNING: Unknown effect: " + effectName);
+        // beatShiftEffect->onEffectEnabled();
     }
+    
+    juce::Logger::writeToLog((enable ? "Effect " + effectName + " enabled" : 
+                          "Effect " + effectName + " disabled"));
 }
 
 bool EffectsProcessor::isNamedEffectEnabled(const juce::String& effectName) const
@@ -979,46 +1055,4 @@ void EffectsProcessor::initializeDefaultParameters(MenuStateManager* menuManager
 void EffectsProcessor::setTrackAudioBuffers(std::array<juce::AudioBuffer<float>*, 5> buffers)
 {
     trackAudioBuffers = buffers;
-}
-
-// Associated Track and process Track Effects
-void EffectsProcessor::setAssociatedTrack(LoopTrack* track, int index)
-{
-    associatedTrack = track;
-    trackIndex = index;
-
-    // Pass to track-specific effects
-    if (trackBeatRepeatEffect != nullptr)
-        trackBeatRepeatEffect->setAssociatedTrack(track, index);
-
-    // Similar for other track effects
-    if (beatShiftEffect != nullptr)
-        beatShiftEffect->setAssociatedTrack(track, index);
-}
-
-void EffectsProcessor::processTrackEffects()
-{
-    // Only process track effects if there's an associated track
-    if (associatedTrack == nullptr) {
-        return;
-    }
-    
-    // Process track effects that need direct track manipulation
-    try {
-        // Process BeatRepeat effect if enabled
-        if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr) {
-            juce::Logger::writeToLog("Processing BeatRepeat track effect");
-            trackBeatRepeatEffect->processTrack();
-        }
-        
-        // Process BeatShift effect if enabled
-        if (effectEnabled["BeatShift"] && beatShiftEffect != nullptr) {
-            juce::Logger::writeToLog("Processing BeatShift track effect");
-            beatShiftEffect->processTrack();
-        }
-    }
-    catch (std::exception& e) {
-        // Catch and log any exceptions to prevent crashes
-        juce::Logger::writeToLog("Exception in processTrackEffects: " + juce::String(e.what()));
-    }
 }

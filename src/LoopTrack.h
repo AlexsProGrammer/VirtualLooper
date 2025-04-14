@@ -81,7 +81,6 @@ public:
     bool isOverdubbing() const;
     float getPlaybackProgress() const;
     float getRecordingProgress() const;
-    int getLengthInSamples() const;
     bool isLoopFinished() const;
     bool hasContent() const;
     
@@ -89,13 +88,31 @@ public:
     // Playback direction control
     void setPlaybackDirection(bool isForward);
     bool isPlaybackForward() const;
-    
-    // Position manipulation for effects
-    void setPlayPosition(int newPosition);
-    int getCurrentPlayPosition() const;
-    
+        
     // Additional access for track effects
     juce::AudioBuffer<float>* getAudioBufferPtr() { return &loopBuffer; }
+
+    //==============================================================================
+    // Read-only access to the loop buffer
+    const juce::AudioBuffer<float>& getLoopBuffer() const;
+
+    // Get current playback position (intended position before effects)
+    int getCurrentPlayPosition() const;
+
+    // Get loop length
+    int getLengthInSamples() const;
+
+    // Get sample rate (needed by effects)
+    double getCurrentSampleRate() const;
+
+    // Get BPM (needed by effects)
+    int getCurrentBPM() const;
+
+    /** Advances the internal playhead by the specified number of samples. */
+    void advancePlayhead(int samplesToAdvance);
+
+    // Method to set playhead (for seeking, beat shift reset etc.)
+    void setPlayPosition(int newPosition);
 
     //==============================================================================
     void saveToXml(juce::XmlElement* xml) const;
@@ -137,28 +154,25 @@ public:
     // Get the current audio level (for visualization)
     float getCurrentLevel() const { return currentAudioLevel; }
     
-    // Add to the public section:
-    juce::AudioBuffer<float>* getAudioBuffer() { return &loopBuffer; }
+    /** Applies panning to stereo audio data. */
+    void applyPanToBuffer(float* leftChannel, float* rightChannel, int numSamples);
+
+    /** Gets the current smoothed audio level for metering. */
+    float getCurrentAudioLevel() const { return currentAudioLevel; }
 
     //===============================================================================
     // Set the effects processor for this track
+    
     // Add this new type definition
-    using ProcessingCallback = std::function<void(juce::AudioBuffer<float>&, int, int)>;
+    // using ProcessingCallback = std::function<void(juce::AudioBuffer<float>&, int, int)>;
     
-    // Method to set a processing callback for effects
-    void setProcessingCallback(ProcessingCallback callback) {
-        processingCallback = callback;
-    }
-    
-    // Method to clear the processing callback
-    void clearProcessingCallback() {
-        processingCallback = nullptr;
-    }
+    // NEW: Method to get the raw playback segment for the current block
+    void getPlaybackSegment(juce::AudioBuffer<float>& destBuffer, int numSamplesToFill);
+
     
 private:
     void calculateLoopLengthInSamples(int bpm, double sampleRate);
     void resizeLoopBufferIfNeeded(int requiredLength);
-    void applyPanToBuffer(float* leftChannel, float* rightChannel, int numSamples);
     
     // Audio data and settings
     juce::AudioBuffer<float> loopBuffer;
@@ -192,7 +206,7 @@ private:
     
     // Add member variable to track current audio level
     float currentAudioLevel = 0.0f;
-    float levelSmoothingFactor = 0.8f; // For smoothing level changes
+    const float levelSmoothingFactor = 0.8f; // For smoothing level changes
 
     // Playback control
     bool playForward = true;  // Controls playback direction
@@ -200,9 +214,6 @@ private:
     // For effects that manipulate playback
     bool positionOverride = false;
     int requestedPlayPosition = 0;
-    
-    // Processing callback for non-destructive effect processing
-    ProcessingCallback processingCallback;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LoopTrack)
 };

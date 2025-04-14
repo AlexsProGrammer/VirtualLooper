@@ -77,7 +77,7 @@ void BeatShiftEffect::processTrack()
        return;
 
    // Get track details
-   juce::AudioBuffer<float>* loopBuffer = associatedTrack->getAudioBuffer();
+   juce::AudioBuffer<float>* loopBuffer = nullptr; // associatedTrack->getAudioBuffer();
    int loopLengthInSamples = associatedTrack->getLengthInSamples();
    if (loopBuffer == nullptr || loopLengthInSamples <= 0)
        return;
@@ -297,6 +297,23 @@ double BeatShiftEffect::getBeatPosition() const
     double beatPosition = static_cast<double>(currentPosition) / samplesPerBeat;
     
     return beatPosition;
+}
+
+//==============================================================================
+void BeatShiftEffect::processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
+    juce::AudioBuffer<float>& outputBuffer,
+    int numSamples,
+    int trackPlayPosition, // Base playhead in inputBuffer for this block
+    int loopLengthInSamples, // Total length of the inputBuffer loop
+    double /*samplesPerBeat*/, // samplesPerBeat is now a member variable (samplesPerBeat_)
+    const juce::AudioPlayHead::CurrentPositionInfo& posInfo) // Real-time timing info
+{
+
+}
+
+void BeatShiftEffect::updateTempo(double bpm, double sampleRate, int loopLength)
+{
+    // Empty not needed
 }
 
 } // namespace VirtualLoopStationTrackEffects

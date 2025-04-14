@@ -79,6 +79,15 @@ public:
      */
     void processTrack(){};
 
+    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
+        juce::AudioBuffer<float>& outputBuffer,
+        int numSamples,
+        int trackPlayPosition,
+        int loopLengthInSamples,
+        double samplesPerBeat,
+        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override;
+    void updateTempo(double bpm, double sampleRate, int loopLength) override;
+
 private:
     //==============================================================================
     // Internal State & Buffers

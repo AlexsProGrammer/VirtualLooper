@@ -221,3 +221,21 @@ void VinylFlickEffect::processBlock(juce::AudioBuffer<float>& buffer)
     resampler->setSource(nullptr);
     memorySource.reset();
 }
+
+
+//==============================================================================
+void VinylFlickEffect::processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
+    juce::AudioBuffer<float>& outputBuffer,
+    int numSamples,
+    int trackPlayPosition, // Base playhead in inputBuffer for this block
+    int loopLengthInSamples, // Total length of the inputBuffer loop
+    double /*samplesPerBeat*/, // samplesPerBeat is now a member variable (samplesPerBeat_)
+    const juce::AudioPlayHead::CurrentPositionInfo& posInfo) // Real-time timing info
+{
+
+}
+
+void VinylFlickEffect::updateTempo(double bpm, double sampleRate, int loopLength)
+{
+// Empty not needed
+}

@@ -866,6 +866,12 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& buffer
         inputLevelVisualizer->pushBuffer(inputChannels, numCh, bufferToFill.numSamples);
     }
 
+    // // Create an empty MIDI buffer
+    // juce::MidiBuffer emptyMidiBuffer;
+
+    // // Call the AudioEngine's processBlock directly
+    // audioEngine.processBlock(*bufferToFill.buffer, emptyMidiBuffer);
+
     // Process audio normally
     audioEngine.getNextAudioBlock(bufferToFill);
 
