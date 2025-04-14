@@ -1833,17 +1833,16 @@
           "type": "enum",
           "values": [
             "Thru",
-            "1/4",
-            "1/8",
-            "1/16",
             "1/32",
-            "1/8T",
-            "1/16T",
-            "1/32T"
+            "1/16",
+            "1/8",
+            "1/4",
+            "1/2"
           ],
           "unit": "beat divisions",
           "default": "Thru",
-          "description": "Sets the rhythmic amount by which the playback position is shifted. 'Thru' disables the effect. Other values represent note durations (quarter, eighth, sixteenth, thirty-second notes, and their triplet variations)."
+          "description": "Sets the rhythmic amount by which the playback position is shifted. 'Thru' disables the effect. Other values represent note durations (quarter, eighth, sixteenth, thirty-second notes, and their triplet variations).",
+          "main": true
         }
       ]
     }

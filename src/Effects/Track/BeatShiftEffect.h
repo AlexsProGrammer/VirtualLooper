@@ -33,7 +33,6 @@ public:
     float getParameterValue(int paramIndex) const override;
     
     // BeatShift-specific methods
-    void processTrack();
     void setTempo(double bpm);
     void setAssociatedTrack(LoopTrack* track, int index) { 
         associatedTrack = track; 
@@ -54,6 +53,10 @@ private:
     void updateBeatDivision();
     void updateSamplesPerBeat();
     double getBeatPosition() const;
+
+    // --- Add these for buffer-based shifting ---
+    int shiftInSamples = 0;           // How many samples to shift
+    bool needsToApplyShift = false;   // Set true when enabling or changing params
     
     // Parameter pointers
     std::atomic<float>* typeParam = nullptr;
@@ -65,8 +68,17 @@ private:
     juce::String currentDivision = "Thru";
     
     // Beat division mappings
-    std::map<juce::String, double> beatDivisionValues;
-    std::vector<juce::String> shiftAmountValues;
+    std::map<juce::String, double> beatDivisionValues{
+        {"Thru", 0.0},
+        {"1/32", 1.0 / 32.0},
+        {"1/16", 1.0 / 16.0},
+        {"1/8",  1.0 / 8.0},
+        {"1/4",  1.0 / 4.0},
+        {"1/2",  1.0 / 2.0}
+    };
+    std::vector<juce::String> shiftAmountValues{
+        "Thru", "1/32", "1/16", "1/8", "1/4", "1/2"
+    };
     
     // DSP state
     double sampleRate = 44100.0;

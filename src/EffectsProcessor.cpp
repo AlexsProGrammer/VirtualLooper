@@ -583,15 +583,13 @@ void EffectsProcessor::processTrackEffects(int trackIndex,
     // BeatShift (Apply similarly if implemented)
     if (isNamedEffectEnabled("BeatShift") && beatShiftEffect)
     {
-        // BeatShift would also read from fullLoopBuffer and write to outputBuffer
-        // (or potentially just modify read pointers conceptually)
-        // beatShiftEffect->processTrackBlock(fullLoopBuffer, // Read from full
-        //                                    outputBuffer,   // Write to segment
-        //                                    numSamples,
-        //                                    trackPlayPosition,
-        //                                    loopLengthInSamples,
-        //                                    samplesPerBeat,
-        //                                    posInfo);
+        beatShiftEffect->processTrackBlock(fullLoopBuffer,
+                                           outputBuffer,
+                                           numSamples,
+                                           trackPlayPosition,
+                                           loopLengthInSamples,
+                                           samplesPerBeat,
+                                           posInfo);
     }
 
     // ... Add other track effects here in the desired processing order ...
@@ -614,7 +612,7 @@ void EffectsProcessor::updateTrackTempo(int trackIndex, double bpm, double sampl
     }
     if (beatShiftEffect)
     {
-        // beatShiftEffect->updateTempo(bpm, sampleRate, loopLength);
+        beatShiftEffect->updateTempo(bpm, sampleRate, loopLength);
     }
     // Update other track effects...
 
