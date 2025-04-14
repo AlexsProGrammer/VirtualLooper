@@ -1739,6 +1739,9 @@ void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
 
     // Copy microphone input from the host buffer
     inputBuffer.makeCopyOf(buffer);
+    // for (int ch = 0; ch < numChannels; ++ch) {
+    //     inputBuffer.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+    // }
 
     // Apply input gain to the microphone input
     inputBuffer.applyGain(inputGain);
@@ -1746,12 +1749,12 @@ void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
     // Mix in oscillator if enabled (add, not overwrite)
     if (oscillatorEnabled && oscillatorBuffer.getNumSamples() > 0)
     {
-        const float oscGain = 0.5f; // Adjust oscillator volume if needed
-        int samplesToCopy = juce::jmin(numSamples, oscillatorBuffer.getNumSamples());
+        // const float oscGain = 0.5f; // Adjust oscillator volume if needed
+        // int samplesToCopy = juce::jmin(numSamples, oscillatorBuffer.getNumSamples());
         for (int ch = 0; ch < juce::jmin(inputBuffer.getNumChannels(), oscillatorBuffer.getNumChannels()); ++ch)
         {
             // Add oscillator audio to the input buffer (mixing with mic input)
-            inputBuffer.addFrom(ch, 0, oscillatorBuffer, ch, 0, samplesToCopy, oscGain);
+            inputBuffer.addFrom(ch, 0, oscillatorBuffer, ch, 0, numSamples);
         }
     }
 
@@ -1809,7 +1812,10 @@ void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
                                                     numSamples);
                 }
 
-                // 4. Mix this track's processed segment into the combined track buffer
+                // 4. Process Playback (Non-destructive on trackOutputSegment)
+                loopTracks[i]->processPlayback(trackOutputSegment, numSamples); // Use the processed outputBuffer
+
+                // 5. Mix this track's processed segment into the combined track buffer
                 for (int ch = 0; ch < numChannels; ++ch)
                 {
                     // Ensure channel counts match or handle appropriately
@@ -1832,7 +1838,7 @@ void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
 
             // Advance the track's internal playhead *after* processing for this block
             if (loopTracks[i]->isPlaying()) {
-                 loopTracks[i]->advancePlayhead(numSamples);
+                loopTracks[i]->advancePlayhead(numSamples);
             }
         }
     }

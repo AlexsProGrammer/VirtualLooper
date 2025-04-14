@@ -396,10 +396,6 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
         rmsLevel = std::sqrt(sumSquared / (numSamples * rawSegment.getNumChannels()));
     }
     currentAudioLevel = levelSmoothingFactor * currentAudioLevel + (1.0f - levelSmoothingFactor) * rmsLevel;
-
-    // --- Advance Playhead ---
-    // Advance the play position *after* getting the segment for this block
-    advancePlayhead(numSamples);
 }
 
 void LoopTrack::getPlaybackSegment(juce::AudioBuffer<float>& destBuffer, int numSamplesToFill)
