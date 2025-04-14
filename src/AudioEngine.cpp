@@ -853,38 +853,9 @@ void AudioEngine::generateMetronomeSamples()
 
 void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill)
 {
-    // Clear the buffer initially. This is important as processBlock now assumes
-    // the buffer contains raw input initially, but adds processed audio later.
-    // If bufferToFill.buffer points to the same memory as the input device provides,
-    // clearing it here might be wrong. However, typically bufferToFill is a separate
-    // buffer the host wants filled. Let's clear it to be safe.
-    bufferToFill.clearActiveBufferRegion();
-
     // Create a temporary MidiBuffer (usually empty for audio sources).
     juce::MidiBuffer emptyMidiBuffer;
-
-    // Call the main processBlock method. processBlock will handle copying input
-    // from bufferToFill.buffer if needed (though the current implementation
-    // assumes buffer IS the input initially).
-    // Let's adjust processBlock slightly to handle this delegation better.
-
-    // --- Modification for getNextAudioBlock delegation ---
-    // Instead of processBlock reading directly from 'buffer', let's assume
-    // bufferToFill.buffer contains the input, and bufferToFill.buffer is also
-    // the output buffer to fill.
-
-    // Create a temporary buffer to hold the raw input from bufferToFill
-    juce::AudioBuffer<float> rawInputSnapshot(bufferToFill.buffer->getNumChannels(), bufferToFill.numSamples);
-    rawInputSnapshot.copyFrom(0, 0, *bufferToFill.buffer, 0, bufferToFill.startSample, bufferToFill.numSamples);
-    if (rawInputSnapshot.getNumChannels() > 1) {
-        rawInputSnapshot.copyFrom(1, 0, *bufferToFill.buffer, 1, bufferToFill.startSample, bufferToFill.numSamples);
-        // Add more channels if needed...
-    }
-
-
-    // Now call processBlock, passing the buffer to be filled (which processBlock will clear and refill)
-    // and potentially the rawInputSnapshot if processBlock needs it separately (it doesn't with the current logic).
-    // The current processBlock copies from the buffer passed to it, so this should work.
+    
     processBlock(*bufferToFill.buffer, emptyMidiBuffer);
     return;
 
@@ -1763,34 +1734,33 @@ void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
     // Ensure samplesPerBeat is updated if BPM or sampleRate changes (handled in setBPM)
     double currentSamplesPerBeat = (samplesPerBeat > 0) ? static_cast<double>(samplesPerBeat) : 0.0;
 
-
-    // --- 1. Prepare Input Buffer (Capture Raw Input + Oscillator) ---
+    // --- 1. Prepare Input Buffer (Mix Microphone + Oscillator) ---
     juce::AudioBuffer<float> inputBuffer(numChannels, numSamples);
-    // Copy raw input from the host buffer *before* clearing it
-    inputBuffer.makeCopyOf(buffer); // Simple copy of the whole buffer content
 
-    // Apply input gain to the separate input buffer
+    // Copy microphone input from the host buffer
+    inputBuffer.makeCopyOf(buffer);
+
+    // Apply input gain to the microphone input
     inputBuffer.applyGain(inputGain);
 
-    // Add oscillator if enabled (using the logic from your old function)
-    // NOTE: Ensure oscillatorBuffer is generated/updated elsewhere (e.g., in a timer or separate thread)
-    if (oscillatorEnabled && oscillatorBuffer.getNumSamples() > 0) {
+    // Mix in oscillator if enabled (add, not overwrite)
+    if (oscillatorEnabled && oscillatorBuffer.getNumSamples() > 0)
+    {
         const float oscGain = 0.5f; // Adjust oscillator volume if needed
         int samplesToCopy = juce::jmin(numSamples, oscillatorBuffer.getNumSamples());
-        for (int ch = 0; ch < juce::jmin(inputBuffer.getNumChannels(), oscillatorBuffer.getNumChannels()); ++ch) {
-            // Add oscillator audio to the input buffer
+        for (int ch = 0; ch < juce::jmin(inputBuffer.getNumChannels(), oscillatorBuffer.getNumChannels()); ++ch)
+        {
+            // Add oscillator audio to the input buffer (mixing with mic input)
             inputBuffer.addFrom(ch, 0, oscillatorBuffer, ch, 0, samplesToCopy, oscGain);
         }
     }
 
     // --- 2. Process Input Effects ---
-    // Apply input effects to the prepared inputBuffer
     if (inputEffects != nullptr) {
-        inputEffects->process(inputBuffer); // Process the separate input buffer
+        inputEffects->process(inputBuffer);
     }
 
     // --- 3. Clear the Main Output Buffer ---
-    // Now it's safe to clear the host buffer, as raw input is captured in inputBuffer
     buffer.clear();
 
     // --- 4. Track Processing (Playback & Effects) ---
