@@ -1755,26 +1755,6 @@
   ],
   "track_effects": [
     {
-      "name": "VinylFlick",
-      "description": "Simulates the sound of manipulating a vinyl record on a turntable by dynamically adjusting the playback speed. This effect creates a scratching, slowing down, and speeding up sensation, reminiscent of manually 'flicking' or touching a vinyl record while it's playing. It adds a unique rhythmic and textural element to loops.",
-      "parameters": [
-        {
-          "label": "Flick",
-          "parameterID": "FlickAmount",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.5,
-          "description": "Controls the intensity of the vinyl flick effect. At 0, there is no effect. Increasing the value introduces more pronounced speed variations, simulating more aggressive turntable manipulation. A value of 0.5 (default) provides a moderate flick effect, while 1.0 creates a very dramatic and noticeable effect. This parameter essentially modulates the playback speed around the normal speed, creating the characteristic vinyl flick sound.",
-          "main": true
-        }
-      ]
-    },
-    {
       "name": "BeatRepeat",
       "description": "Creates rhythmic stuttering or glitching effects by repeating short segments of the audio signal in time with the beat. Inspired by the Roland RC-505 Beat Repeat effect, this plugin offers forward, reverse, and mixed repeat modes and adjustable repeat lengths synchronized to musical note values.  This effect is excellent for adding dynamic rhythmic variations, fills, and glitch textures to loops.",
       "parameters": [
@@ -1842,6 +1822,26 @@
           "unit": "beat divisions",
           "default": "Thru",
           "description": "Sets the rhythmic amount by which the playback position is shifted. 'Thru' disables the effect. Other values represent note durations (quarter, eighth, sixteenth, thirty-second notes, and their triplet variations).",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "VinylFlick",
+      "description": "Simulates the sound of manipulating a vinyl record on a turntable by dynamically adjusting the playback speed. This effect creates a scratching, slowing down, and speeding up sensation, reminiscent of manually 'flicking' or touching a vinyl record while it's playing. It adds a unique rhythmic and textural element to loops.",
+      "parameters": [
+        {
+          "label": "Flick",
+          "parameterID": "FlickAmount",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Controls the intensity of the vinyl flick effect. At 0.5 neutral position, the effect is bypassed. Values below 0.5 create a slowing down effect, while values above 0.5 create a speeding up effect. The range is from 0.0 (full stop) to 1.0 (maximum speed).",
           "main": true
         }
       ]

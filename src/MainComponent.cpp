@@ -4355,6 +4355,11 @@ void MainComponent::handleTapTempo()
             
             currentBPM = standardBPM;
             audioEngine.setBPM(currentBPM);
+            // set BPM in menumanager            
+            int bpm = audioEngine.getBPM();
+            // Assuming BPM range is 60-300 in menu.json
+            float normalizedBPM = (float)(bpm - 60) / (300.0f - 60.0f);
+            menuState.setSettingValue("tempo", normalizedBPM);
                         
             // Don't clear tap history - allow continuous refinement
             // Only clear if we've reached a high number of taps to prevent overflow
@@ -5014,8 +5019,8 @@ void MainComponent::syncAudioEngineSettingsToMenu()
 
     // Sync BPM/Tempo
     int bpm = audioEngine.getBPM();
-    // Assuming BPM range is 60-200 in menu.json
-    float normalizedBPM = (float)(bpm - 60) / (200.0f - 60.0f);
+    // Assuming BPM range is 60-300 in menu.json
+    float normalizedBPM = (float)(bpm - 60) / (300.0f - 60.0f);
     menuState.setSettingValue("tempo", normalizedBPM);
     
     // Sync volume settings
