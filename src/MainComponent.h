@@ -487,6 +487,11 @@ private:
     void handleMetronomeButtonHold();
     void updateMetronomeButtonColor();
     
+    // Add these variables for exitButton hold tracking (put near other button hold vars)
+    bool isExitButtonBeingHeld = false;
+    juce::int64 exitButtonMouseDownTime = 0;
+    void handleExitButtonHold();
+
     // Static storage for diagonal split button look and feels
     std::map<juce::Button*, std::unique_ptr<DiagonalSplitButtonLookAndFeel>> splitLookAndFeels;
     // Helper to maintain button colors

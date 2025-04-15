@@ -108,6 +108,7 @@ MainComponent::MainComponent()
     // Add mouse listeners for buttons
     inputEditButton.addMouseListener(this, false);
     trackEditButton.addMouseListener(this, false);
+    exitButton.addMouseListener(this, false);
     allStartStopButton.addMouseListener(this, false);
     tapTempoButton.addMouseListener(this, false);
     metronomeStartStopButton.addMouseListener(this, false);
@@ -635,6 +636,7 @@ void MainComponent::paint (juce::Graphics& g)
         }
     };
     
+    // Special hold effect for FXButtons A B C D
     // Apply hold animations for Input FX buttons
     drawFXButtonHoldHighlight(inputFxButtonA, isInputFxButtonABeingHeld, inputFxButtonAMouseDownTime);
     drawFXButtonHoldHighlight(inputFxButtonB, isInputFxButtonBBeingHeld, inputFxButtonBMouseDownTime);
@@ -647,6 +649,7 @@ void MainComponent::paint (juce::Graphics& g)
     drawFXButtonHoldHighlight(trackFxButtonC, isTrackFxButtonCBeingHeld, trackFxButtonCMouseDownTime);
     drawFXButtonHoldHighlight(trackFxButtonD, isTrackFxButtonDBeingHeld, trackFxButtonDMouseDownTime);
     
+    // General hold effect for all buttons
     // Draw highlights for buttons being held
     drawButtonHoldEffect(inputEditButton, isInputEditButtonBeingHeld, inputEditButtonMouseDownTime);
     drawButtonHoldEffect(trackEditButton, isTrackEditButtonBeingHeld, trackEditButtonMouseDownTime);
@@ -658,6 +661,10 @@ void MainComponent::paint (juce::Graphics& g)
     drawButtonHoldEffect(tapTempoButton, isTapTempoButtonBeingHeld, tapTempoButtonMouseDownTime);
     // Draw highlighting effect for metronomeStartStopButton when being held
     drawButtonHoldEffect(metronomeStartStopButton, isMetronomeButtonBeingHeld, metronomeButtonMouseDownTime);
+
+    // Draw highlighting effect for exitButton when being held
+    drawButtonHoldEffect(exitButton, isExitButtonBeingHeld, exitButtonMouseDownTime);
+
 }
 
 void MainComponent::resized()
@@ -939,6 +946,19 @@ void MainComponent::timerCallback()
         auto currentTime = juce::Time::currentTimeMillis();
         auto holdTime = currentTime - metronomeButtonMouseDownTime;
         
+        if (holdTime > getHoldTime() * 1000)
+        {
+            // Visual feedback - will trigger repaint to show the hold effect
+            repaint();
+        }
+    }
+
+    // Handle exit button hold detection
+    if (isExitButtonBeingHeld)
+    {
+        auto currentTime = juce::Time::currentTimeMillis();
+        auto holdTime = currentTime - exitButtonMouseDownTime;
+
         if (holdTime > getHoldTime() * 1000)
         {
             // Visual feedback - will trigger repaint to show the hold effect
@@ -1539,6 +1559,10 @@ void MainComponent::updateEffectControls()
     } else {
         trackButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     }
+
+    // Set always exitButton back to default color
+    exitButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+
 }
 
 // Update ValueTreePropertyChanged to detect effect selection changes
@@ -2517,6 +2541,16 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
         isMetronomeButtonBeingHeld = true;
         repaint();
     }
+    else if (event.eventComponent == &exitButton)
+    {
+        // Only show hold if not already in None mode
+        if (menuState.currentMode != MenuStateManager::MenuMode::None)
+        {
+            exitButtonMouseDownTime = juce::Time::currentTimeMillis();
+            isExitButtonBeingHeld = true;
+            repaint();
+        }
+    }
 }
 
 void MainComponent::mouseUp(const juce::MouseEvent& event)
@@ -2766,6 +2800,22 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
             handleMetronomeButtonHold();
         }
     }
+    else if (event.eventComponent == &exitButton)
+    {
+        auto holdDuration = juce::Time::currentTimeMillis() - exitButtonMouseDownTime;
+        isExitButtonBeingHeld = false;
+        
+        // Reset color to appropriate state based on menu state
+        updateEffectControls();
+        repaint();
+
+        if (holdDuration >= holdMs)
+        {
+            // Handle long press - exit all menus
+            handleExitButtonHold();
+        }
+        // Short clicks are already handled in buttonClicked
+    }
     
     // Update all button colors to reflect the current state
     updateButtonAppearanceFromState();
@@ -2879,6 +2929,12 @@ void MainComponent::mouseExit(const juce::MouseEvent& event)
         isMetronomeButtonBeingHeld = false;
         
         // Reset color to appropriate state based on track states
+        repaint();
+    }
+    else if (event.eventComponent == &exitButton && isExitButtonBeingHeld)
+    {
+        // Cancel the long-press if mouse leaves the button
+        isExitButtonBeingHeld = false;
         repaint();
     }
 }
@@ -5230,6 +5286,15 @@ void MainComponent::updateMetronomeButtonColor()
         // Inactive - use default
         metronomeStartStopButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
     }
+}
+
+// Add the hold handler for exitButton
+void MainComponent::handleExitButtonHold()
+{
+    // Set menu mode to None to exit all menus
+    menuState.currentMode = MenuStateManager::MenuMode::None;
+    displayBox.setText(getDisplayText());
+    updateEffectControls();
 }
 
 
