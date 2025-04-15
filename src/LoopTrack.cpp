@@ -95,6 +95,9 @@ void LoopTrack::stopRecording()
     // When reaching the end of the loop during recording, mark as finished
     if (recordPosition >= loopLengthInSamples) {
         loopFinished = true;
+
+        // --- Apply crossfade at loop boundary ---
+        applyLoopCrossfade(loopBuffer, currentSampleRate, 0.01f); // 10ms crossfade
     }
 }
 
@@ -115,6 +118,32 @@ void LoopTrack::fillRemainingWithSilence()
     
     // Ensure we mark as having content even with partial recording
     hasRecordedContent = true;
+
+    // --- Crossfade between last recorded sample and silence at the boundary ---
+    int bufferSize = loopBuffer.getNumSamples();
+    int crossfadeSamples = static_cast<int>(currentSampleRate * 0.01f);
+    crossfadeSamples = std::min(crossfadeSamples, bufferSize / 2);
+    if (crossfadeSamples > 0 && recordPosition > crossfadeSamples)
+    {
+        for (int chan = 0; chan < loopBuffer.getNumChannels(); ++chan)
+        {
+            for (int i = 0; i < crossfadeSamples; ++i)
+            {
+                float gainOut = 1.0f - (float)i / (crossfadeSamples - 1);
+                float gainIn  = (float)i / (crossfadeSamples - 1);
+
+                float recordedSample = loopBuffer.getSample(chan, recordPosition - crossfadeSamples + i);
+                float silenceSample = 0.0f;
+
+                float mixedSample = (recordedSample * gainOut) + (silenceSample * gainIn);
+
+                // Crossfade at the boundary between recorded and silence
+                loopBuffer.setSample(chan, recordPosition - crossfadeSamples + i, mixedSample);
+            }
+        }
+    }
+    // Optionally, also crossfade the start and end for seamless looping
+    applyLoopCrossfade(loopBuffer, currentSampleRate, 0.01f);
 }
 
 void LoopTrack::stopRecordingButMaintainPosition()
@@ -214,13 +243,8 @@ void LoopTrack::completeLoopCycle()
     {
         loopFinished = true;
         
-        // IMPORTANT: Do NOT modify loopLengthInSamples here
-        // We want to preserve the full loop length as set by the beats
-        // This removed code was causing early-stopped recordings to create shorter loops:
-        //if (recordPosition < loopLengthInSamples)
-        //{
-        //    loopLengthInSamples = recordPosition > 0 ? recordPosition : loopLengthInSamples;
-        //}
+        // --- Apply crossfade at loop boundary after overdub ---
+        applyLoopCrossfade(loopBuffer, currentSampleRate, 0.01f);
     }
 }
 
@@ -450,143 +474,6 @@ void LoopTrack::getPlaybackSegment(juce::AudioBuffer<float>& destBuffer, int num
         }
     }
 }
-
-// void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numSamples)
-// {
-//     // Safety checks
-//     if (!playing || !hasRecordedContent || loopBuffer.getNumSamples() == 0)
-//     {
-//         if (playing) {
-//             juce::Logger::writeToLog("WARNING: Track is playing but has no content");
-//         }
-        
-//         // Set level to 0 when not playing
-//         currentPlaybackLevel = 0.0f;
-//         return;
-//     }
-
-//     // Create a temporary buffer for processing
-//     juce::AudioBuffer<float> tempBuffer(loopBuffer.getNumChannels(), numSamples);
-//     tempBuffer.clear();
-    
-//     // Get the current playback position (store for processing callback)
-//     int currentPlayPosition = playPosition;
-    
-//     // Fill the temporary buffer with data from the loop buffer
-//     for (int channel = 0; channel < juce::jmin(loopBuffer.getNumChannels(), tempBuffer.getNumChannels()); ++channel)
-//     {
-//         float* outData = tempBuffer.getWritePointer(channel);
-//         const float* loopData = loopBuffer.getReadPointer(channel);
-        
-//         // Handle playback direction
-//         if (playForward)
-//         {
-//             for (int i = 0; i < numSamples; ++i)
-//             {
-//                 // Safety check to avoid out of bounds
-//                 int readPosition = (playPosition + i) % loopLengthInSamples;
-//                 if (readPosition >= 0 && readPosition < loopLengthInSamples)
-//                     outData[i] = loopData[readPosition];
-//                 else
-//                     outData[i] = 0.0f;
-//             }
-//         }
-//         else
-//         {
-//             // Backwards playback
-//             for (int i = 0; i < numSamples; ++i)
-//             {
-//                 // Safety check to avoid out of bounds
-//                 int readPosition = loopLengthInSamples - 1 - ((playPosition + i) % loopLengthInSamples);
-//                 if (readPosition >= 0 && readPosition < loopLengthInSamples)
-//                     outData[i] = loopData[readPosition];
-//                 else
-//                     outData[i] = 0.0f;
-//             }
-//         }
-//     }
-    
-//     // Update play position based on direction
-//     playPosition = (playPosition + numSamples) % loopLengthInSamples;
-    
-//     // Create a full-sized buffer for processing if an effect is active
-//     juce::AudioBuffer<float> fullLoopBuffer;
-    
-//     // If we have an active processing callback, create a full loop buffer
-//     if (processingCallback)
-//     {
-//         // We need to work on the entire loop buffer for beat effects
-//         fullLoopBuffer.setSize(loopBuffer.getNumChannels(), loopLengthInSamples);
-//         fullLoopBuffer.clear();
-        
-//         // Copy the full original loop buffer into our processing buffer
-//         for (int channel = 0; channel < fullLoopBuffer.getNumChannels(); ++channel)
-//         {
-//             float* processBuf = fullLoopBuffer.getWritePointer(channel);
-//             const float* origBuf = loopBuffer.getReadPointer(channel);
-            
-//             // Direct memory copy is faster than sample-by-sample
-//             std::memcpy(processBuf, origBuf, sizeof(float) * loopLengthInSamples);
-//         }
-        
-//         // Call the processing callback, giving it the full buffer to work with
-//         juce::Logger::writeToLog("Applying track effect at position: " + juce::String(currentPlayPosition));
-//         processingCallback(fullLoopBuffer, currentPlayPosition, loopLengthInSamples);
-        
-//         // Now extract the portion we need for this audio block from the processed buffer
-//         for (int channel = 0; channel < juce::jmin(fullLoopBuffer.getNumChannels(), outputBuffer.getNumChannels()); ++channel)
-//         {
-//             const float* processedData = fullLoopBuffer.getReadPointer(channel);
-//             for (int i = 0; i < numSamples; ++i)
-//             {
-//                 int readPosition = (currentPlayPosition + i) % loopLengthInSamples;
-//                 if (readPosition >= 0 && readPosition < loopLengthInSamples)
-//                     outputBuffer.addSample(channel, i, processedData[readPosition] * volume);
-//             }
-//         }
-//     }
-//     else
-//     {
-//         // No effect - just copy temp buffer to output and apply volume
-//         for (int channel = 0; channel < juce::jmin(tempBuffer.getNumChannels(), outputBuffer.getNumChannels()); ++channel)
-//         {
-//             outputBuffer.addFrom(channel, 0, tempBuffer, channel, 0, numSamples, volume);
-//         }
-//     }
-    
-//     // Apply panning if stereo
-//     if (outputBuffer.getNumChannels() >= 2)
-//     {
-//         applyPanToBuffer(outputBuffer.getWritePointer(0),
-//                          outputBuffer.getWritePointer(1),
-//                          numSamples);
-//     }
-    
-//     // Calculate and update the current audio level after all processing
-//     float sumSquared = 0.0f;
-    
-//     // Sum the squares of all samples across all channels
-//     for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
-//     {
-//         const float* channelData = outputBuffer.getReadPointer(channel);
-        
-//         for (int sample = 0; sample < numSamples; ++sample)
-//         {
-//             sumSquared += channelData[sample] * channelData[sample];
-//         }
-//     }
-    
-//     // Calculate RMS level
-//     float rmsLevel = 0.0f;
-//     if (numSamples > 0 && outputBuffer.getNumChannels() > 0)
-//     {
-//         rmsLevel = std::sqrt(sumSquared / (numSamples * outputBuffer.getNumChannels()));
-//     }
-    
-//     // Apply smoothing to the level for more natural visualization
-//     currentAudioLevel = levelSmoothingFactor * currentAudioLevel + 
-//                       (1.0f - levelSmoothingFactor) * rmsLevel;
-// }
 
 void LoopTrack::processBlock(const juce::AudioBuffer<float>& inputBuffer,
                            juce::AudioBuffer<float>& outputBuffer,
@@ -1070,5 +957,33 @@ void LoopTrack::advancePlayhead(int samplesToAdvance)
     else
     {
         playPosition = 0;
+    }
+}
+
+// Crossfade the end and start of the buffer for seamless looping
+void LoopTrack::applyLoopCrossfade(juce::AudioBuffer<float>& buffer, double sampleRate, float crossfadeDurationSecs)
+{
+    int bufferSize = buffer.getNumSamples();
+    if (bufferSize <= 0) return;
+
+    int crossfadeSamples = static_cast<int>(sampleRate * crossfadeDurationSecs);
+    crossfadeSamples = std::min(crossfadeSamples, bufferSize / 2);
+    if (crossfadeSamples <= 0) return;
+
+    for (int chan = 0; chan < buffer.getNumChannels(); ++chan)
+    {
+        for (int i = 0; i < crossfadeSamples; ++i)
+        {
+            float gainOut = 1.0f - (float)i / (crossfadeSamples - 1);
+            float gainIn  = (float)i / (crossfadeSamples - 1);
+
+            float endSample = buffer.getSample(chan, bufferSize - crossfadeSamples + i);
+            float startSample = buffer.getSample(chan, i);
+
+            float mixedSample = (endSample * gainOut) + (startSample * gainIn);
+
+            buffer.setSample(chan, i, mixedSample);
+            buffer.setSample(chan, bufferSize - crossfadeSamples + i, mixedSample);
+        }
     }
 }

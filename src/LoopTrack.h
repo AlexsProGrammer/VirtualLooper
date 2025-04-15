@@ -173,7 +173,8 @@ public:
 private:
     void calculateLoopLengthInSamples(int bpm, double sampleRate);
     void resizeLoopBufferIfNeeded(int requiredLength);
-    
+    void applyLoopCrossfade(juce::AudioBuffer<float>& buffer, double sampleRate, float crossfadeDurationSecs);
+
     // Audio data and settings
     juce::AudioBuffer<float> loopBuffer;
     juce::AudioBuffer<float> lastOverdubBuffer; // For undo functionality

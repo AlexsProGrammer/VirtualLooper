@@ -1801,8 +1801,12 @@ void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
                                                          loopLengthInSamples,
                                                          currentSamplesPerBeat, // Use engine's samplesPerBeat
                                                          posInfo);
-                }
 
+                    
+                    // Apply Track Input Effects
+                    trackEffects[i]->process(trackOutputSegment);
+                }
+                
                 // 3. Apply Track Volume and Pan to the processed segment
                 trackOutputSegment.applyGain(loopTracks[i]->getVolume());
                 if (numChannels >= 2)
