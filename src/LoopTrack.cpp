@@ -402,7 +402,10 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
     {
         outputBuffer.addFrom(channel, 0, rawSegment, channel, 0, numSamples);
     }
+}
 
+void LoopTrack::setCurrentRMSLevel(juce::AudioBuffer<float>& rawSegment, int numSamples)
+{
     // --- Update Level Meter ---
     // Calculate RMS level *after* volume/pan for accurate metering
     float sumSquared = 0.0f;
@@ -424,52 +427,29 @@ void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numS
 
 void LoopTrack::getPlaybackSegment(juce::AudioBuffer<float>& destBuffer, int numSamplesToFill)
 {
-    // Safety checks
-    if (!hasRecordedContent || loopBuffer.getNumSamples() == 0 || loopLengthInSamples <= 0)
-    {
-        destBuffer.clear();
+    destBuffer.clear();
+    if (!hasRecordedContent || loopLengthInSamples == 0)
         return;
-    }
 
-    const int numDestChannels = destBuffer.getNumChannels();
-    const int numLoopChannels = loopBuffer.getNumChannels();
+    int channels = juce::jmin(destBuffer.getNumChannels(), loopBuffer.getNumChannels());
+    int start = playPosition;
 
-    // Ensure playPosition is valid before reading
-    int currentPlayPos = getCurrentPlayPosition(); // Gets wrapped position
-
-    for (int channel = 0; channel < numDestChannels; ++channel)
+    for (int ch = 0; ch < channels; ++ch)
     {
-        // Handle mono loop -> stereo dest if necessary
-        const int loopChannel = (channel < numLoopChannels) ? channel : 0;
-        float* destData = destBuffer.getWritePointer(channel);
-        const float* loopData = loopBuffer.getReadPointer(loopChannel);
+        float* dest = destBuffer.getWritePointer(ch);
+        const float* src = loopBuffer.getReadPointer(ch);
 
-        // Handle playback direction
         if (playForward)
         {
             for (int i = 0; i < numSamplesToFill; ++i)
-            {
-                int readPosition = (currentPlayPos + i) % loopLengthInSamples;
-                // Basic safety check (should be redundant due to modulo)
-                if (readPosition >= 0 && readPosition < loopLengthInSamples)
-                    destData[i] = loopData[readPosition];
-                else
-                    destData[i] = 0.0f; // Should not happen
-            }
+                dest[i] = src[(start + i) % loopLengthInSamples];
         }
-        else // Backwards playback
+        else // reverse
         {
             for (int i = 0; i < numSamplesToFill; ++i)
             {
-                // Calculate reverse read position
-                int reverseReadPos = (currentPlayPos - i);
-                // Wrap negative indices correctly
-                reverseReadPos = (reverseReadPos % loopLengthInSamples + loopLengthInSamples) % loopLengthInSamples;
-
-                if (reverseReadPos >= 0 && reverseReadPos < loopLengthInSamples)
-                    destData[i] = loopData[reverseReadPos];
-                else
-                    destData[i] = 0.0f; // Should not happen
+                int idx = (start - i + loopLengthInSamples) % loopLengthInSamples;
+                dest[i] = src[idx];
             }
         }
     }

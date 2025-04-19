@@ -1817,7 +1817,7 @@ void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
                 }
 
                 // 4. Process Playback (Non-destructive on trackOutputSegment)
-                loopTracks[i]->processPlayback(trackOutputSegment, numSamples); // Use the processed outputBuffer
+                loopTracks[i]->setCurrentRMSLevel(trackOutputSegment, numSamples); // Use the processed outputBuffer
 
                 // 5. Mix this track's processed segment into the combined track buffer
                 for (int ch = 0; ch < numChannels; ++ch)

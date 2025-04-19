@@ -168,7 +168,8 @@ public:
     
     // NEW: Method to get the raw playback segment for the current block
     void getPlaybackSegment(juce::AudioBuffer<float>& destBuffer, int numSamplesToFill);
-
+    
+    void setCurrentRMSLevel(juce::AudioBuffer<float>& rawSegment, int numSamples);
     
 private:
     void calculateLoopLengthInSamples(int bpm, double sampleRate);
