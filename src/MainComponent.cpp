@@ -684,6 +684,43 @@ void MainComponent::resized()
     int displayWidth = 200;
     int displayHeight = 80;
 
+    // Responsive scaling
+    int windowWidth = getParentWidth();
+    int windowHeight = getParentHeight();
+    DBG("MainComponent resized: " + juce::String(windowWidth) + " x " + juce::String(windowHeight));
+
+    // --- Responsive scaling for small screens (e.g., smartphones) ---
+    // You can tweak these breakpoints as needed
+    if (windowHeight < 600 || windowWidth < 900)
+    {
+        // Small device (smartphone) - reduce all sizes
+        topSectionHeight = 100;
+        middleSectionHeight = 36;
+        margin = 5;
+        knobSizeLarge = 60;
+        knobSizeSmall = 44;
+        buttonSizeSmall = 26;
+        buttonSizeMediumWidth = 54;
+        buttonSizeMediumHeight = 26;
+        displayWidth = 150;
+        displayHeight = 40;
+    }
+    else if (windowHeight > 1000 || windowWidth > 1600)
+    {
+        // Large device (big tablet/desktop) - increase all sizes
+        topSectionHeight = 200;
+        middleSectionHeight = 70;
+        margin = 18;
+        knobSizeLarge = 140;
+        knobSizeSmall = 80;
+        buttonSizeSmall = 60;
+        buttonSizeMediumWidth = 120;
+        buttonSizeMediumHeight = 60;
+        displayWidth = 320;
+        displayHeight = 120;
+    }
+    // else: use default sizes
+    
     // --- Top Section Layout ---
     juce::Rectangle<int> topSectionBounds = totalArea.removeFromTop(topSectionHeight).reduced(margin);
     
@@ -811,7 +848,7 @@ void MainComponent::resized()
                                          outputLevelKnob.getHeight());
 
     // Add loop tracks in a bottom section with enhanced error checking
-    auto loopTrackArea = totalArea.reduced(10);
+    auto loopTrackArea = totalArea.reduced(margin);
     int loopTrackWidth = loopTrackArea.getWidth() / NUM_LOOP_TRACKS;
     int loopTrackHeight = jmax(150, loopTrackArea.getHeight()); // Ensure minimum height
 

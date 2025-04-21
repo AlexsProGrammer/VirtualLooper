@@ -138,18 +138,22 @@ public:
 
         auto bounds = getLocalBounds().toFloat();
         const int totalBars = juce::jmax(1, numBars);  // Ensure at least 1 bar
-        
+
         // Compute bar width based on total available width and spacing.
         float totalSpacing = barSpacing * (totalBars - 1);
         float barWidth = (bounds.getWidth() - totalSpacing) / static_cast<float>(totalBars);
         float componentHeight = bounds.getHeight() - (showDbLabel ? 15.0f : 0.0f);
 
+        // --- GUARD: skip painting if too small ---
+        if (componentHeight <= 2.0f || barWidth <= 1.0f)
+            return;
+
         // Compute fill height for the current level
         float fillHeight = juce::jlimit(0.0f, componentHeight, currentLevel * componentHeight * 2.0f); // *2 for better visibility with typical audio levels
 
         // Calculate thresholds in terms of pixels
-        float blueHeight = juce::jlimit(0.0f, componentHeight, blueThreshold * componentHeight);
-        float yellowHeight = juce::jlimit(0.0f, componentHeight, yellowThreshold * componentHeight);
+        float blueHeight = juce::jlimit(0.0f, jmax(0.0f, componentHeight), blueThreshold * componentHeight);
+        float yellowHeight = juce::jlimit(0.0f, jmax(0.0f, componentHeight), yellowThreshold * componentHeight);
 
         // For each bar, draw the outline and the filled segments
         for (int i = 0; i < totalBars; ++i)

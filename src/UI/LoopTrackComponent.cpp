@@ -886,6 +886,18 @@ juce::Colour LoopTrackComponent::getStateColour() const
 
 void LoopTrackComponent::resized()
 {
+
+    // Responsive scaling
+    int windowWidth = getParentWidth();
+    int windowHeight = getParentHeight();
+
+    // Responsive tweaks
+    if (windowHeight < 600 || windowWidth < 900)
+    {
+        resizedMobile();
+        return;
+    }
+
     // Get the available area, with slight padding
     auto area = getLocalBounds().reduced(5);
     
@@ -1008,6 +1020,102 @@ void LoopTrackComponent::resized()
     int loopButtonY = bottomSection.getY() + 5; // Less padding at top
     int loopButtonX = bottomSection.getCentreX() - mainButtonSize / 2;
     loopButton.setBounds(loopButtonX, loopButtonY, mainButtonSize, mainButtonSize);
+}
+
+void LoopTrackComponent::resizedMobile()
+{
+    int w = getWidth();
+    int h = getHeight();
+
+    // Responsive scaling
+    int windowWidth = getParentWidth();
+    int windowHeight = getParentHeight();
+
+    // Default sizes
+    int margin = 8;
+    int buttonHeight = 32;
+    int buttonWidth = 54;
+    int stopButtonSize = 48;
+    int undoButtonSize = 32;
+    int sliderWidth = 18;
+    int visualizerWidth = 38;
+    int loopButtonSize = 80;
+    int trackNumberSize = 24;
+    int labelHeight = 18;
+    int lengthLabelWidth = 70;
+
+    // Responsive tweaks
+    if (windowHeight < 600 || windowWidth < 900)
+    {
+        margin = 3;
+        buttonHeight = 20;
+        buttonWidth = 36;
+        stopButtonSize = 28;
+        undoButtonSize = 18;
+        sliderWidth = 10;
+        visualizerWidth = 28;
+        loopButtonSize = 44;
+        trackNumberSize = 12;
+        labelHeight = 12;
+        lengthLabelWidth = 38;
+    }
+    else if (windowHeight > 1000 || windowWidth > 1600)
+    {
+        margin = 14;
+        buttonHeight = 48;
+        buttonWidth = 80;
+        stopButtonSize = 70;
+        undoButtonSize = 48;
+        sliderWidth = 28;
+        visualizerWidth = 60;
+        loopButtonSize = 120;
+        trackNumberSize = 36;
+        labelHeight = 28;
+        lengthLabelWidth = 110;
+    }
+
+    // --- Layout ---
+    // Top area height
+    int topAreaHeight = buttonHeight * 4 + margin * 5;
+    int rightColWidth = sliderWidth + visualizerWidth + margin * 3;
+    int leftColWidth = w - rightColWidth - margin * 2;
+
+    // --- Top Left Column ---
+    int x = margin;
+    int y = margin;
+    trackLabel.setBounds(x, y, leftColWidth - margin, labelHeight);
+    y += labelHeight + margin;
+
+    editButton.setBounds(x, y, buttonWidth, buttonHeight);
+    fxButton.setBounds(x + buttonWidth + margin, y, buttonWidth, buttonHeight);
+    y += buttonHeight + margin;
+
+    undoButton.setBounds(x, y, undoButtonSize, buttonHeight);
+    stopButton.setBounds(x + undoButtonSize + margin, y, stopButtonSize, buttonHeight);
+    y += buttonHeight + margin;
+
+    // --- Top Right Column: vertical slider + visualizer side by side, full height ---
+    int rightX = w - rightColWidth + margin;
+    int rightY = margin;
+    int rightColHeight = topAreaHeight - margin * 2;
+
+    // Volume slider (vertical, full height of right column)
+    volumeSlider.setBounds(rightX, rightY, sliderWidth, rightColHeight);
+    volumeSlider.setSliderStyle(juce::Slider::LinearVertical);
+
+    // Audio visualizer (beside slider, full height)
+    if (audioVisualizer)
+        audioVisualizer->setBounds(rightX + sliderWidth + margin, rightY, visualizerWidth, rightColHeight);
+
+    // --- Loop Button (centered below top area) ---
+    int loopY = topAreaHeight + margin;
+    int loopX = (w - loopButtonSize) / 2;
+    loopButton.setBounds(loopX, loopY, loopButtonSize, loopButtonSize);
+
+    // --- Bottom Row ---
+    int bottomY = h - margin - labelHeight;
+    trackNumberLabel.setBounds(margin, bottomY, trackNumberSize, labelHeight);
+    lengthLabel.setBounds(w - lengthLabelWidth - margin, bottomY, lengthLabelWidth, labelHeight);
 }
 
 //==============================================================================

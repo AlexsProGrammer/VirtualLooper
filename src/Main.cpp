@@ -167,7 +167,7 @@ public:
                 setUsingNativeTitleBar (true);
                 setContentOwned (new MainComponent(), true);
                 setResizable(true, true);
-                setResizeLimits(1000, 650, 10000, 10000);
+                setResizeLimits(700, 500, 10000, 10000); // 1000; 650
                 centreWithSize (1024, 700);
             #endif
 
