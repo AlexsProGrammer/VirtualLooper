@@ -3578,71 +3578,72 @@ juce::ApplicationCommandTarget* MainComponent::getNextCommandTarget()
 void MainComponent::getAllCommands(juce::Array<juce::CommandID>& commands)
 {
     // Add main component commands
-    commands.add(KeybindingManager::inputEdit);
-    commands.add(KeybindingManager::trackEdit);
-    commands.add(KeybindingManager::menuButton);
+    // commands.add(KeybindingManager::inputEdit);
+    // commands.add(KeybindingManager::trackEdit);
+    // commands.add(KeybindingManager::menuButton);
     // Add more commands as needed
 }
 
 void MainComponent::getCommandInfo(juce::CommandID commandID, juce::ApplicationCommandInfo& result)
 {
-    switch (commandID)
-    {
-        case KeybindingManager::inputEdit:
-            result.setInfo("Input Edit", "Toggle input edit mode", "Global", 0);
-            // result.addDefaultKeypress(KeybindingManager::inputEdit, juce::ModifierKeys::noModifiers);
-            result.addDefaultKeypress('1', juce::ModifierKeys::noModifiers);
-            break;
+    // switch (commandID)
+    // {
+    //     case KeybindingManager::inputEdit:
+    //         result.setInfo("Input Edit", "Toggle input edit mode", "Global", 0);
+    //         // result.addDefaultKeypress(KeybindingManager::inputEdit, juce::ModifierKeys::noModifiers);
+    //         result.addDefaultKeypress('1', juce::ModifierKeys::noModifiers);
+    //         break;
             
-        case KeybindingManager::trackEdit:
-            result.setInfo("Track Edit", "Toggle track edit mode", "Global", 0);
-            result.addDefaultKeypress(KeybindingManager::trackEdit, juce::ModifierKeys::noModifiers);
-            result.addDefaultKeypress('ß', juce::ModifierKeys::noModifiers);
-            break;
+    //     case KeybindingManager::trackEdit:
+    //         result.setInfo("Track Edit", "Toggle track edit mode", "Global", 0);
+    //         result.addDefaultKeypress(KeybindingManager::trackEdit, juce::ModifierKeys::noModifiers);
+    //         result.addDefaultKeypress('ß', juce::ModifierKeys::noModifiers);
+    //         break;
             
-        case KeybindingManager::menuButton:
-            result.setInfo("Menu", "Open menu", "Global", 0);
-            result.addDefaultKeypress(KeybindingManager::menuButton, juce::ModifierKeys::noModifiers);
-            result.addDefaultKeypress('p', juce::ModifierKeys::noModifiers);
-            break;
+    //     case KeybindingManager::menuButton:
+    //         result.setInfo("Menu", "Open menu", "Global", 0);
+    //         result.addDefaultKeypress(KeybindingManager::menuButton, juce::ModifierKeys::noModifiers);
+    //         result.addDefaultKeypress('p', juce::ModifierKeys::noModifiers);
+    //         break;
             
-        default:
-            break;
-    }
+    //     default:
+    //         break;
+    // }
 }
 
 bool MainComponent::perform(const juce::ApplicationCommandTarget::InvocationInfo& info)
 {
-    DBG("Perform MainComponent");
-    switch (info.commandID)
-    {
-        case KeybindingManager::inputEdit:
-            handleInputEditAction(info.isKeyDown);
-            return true;
+    // DBG("Perform MainComponent");
+    // switch (info.commandID)
+    // {
+    //     case KeybindingManager::inputEdit:
+    //         handleInputEditAction(info.isKeyDown);
+    //         return true;
             
-        case KeybindingManager::trackEdit:
-            handleTrackEditAction(info.isKeyDown);
-            return true;
+    //     case KeybindingManager::trackEdit:
+    //         handleTrackEditAction(info.isKeyDown);
+    //         return true;
             
-        case KeybindingManager::menuButton:
-            handleMenuAction(info.isKeyDown);
-            return true;
+    //     case KeybindingManager::menuButton:
+    //         handleMenuAction(info.isKeyDown);
+    //         return true;
             
-        case KeybindingManager::loopMenuButton:
-            handleLoopMenuAction(info.isKeyDown);
-            return true;
+    //     case KeybindingManager::loopMenuButton:
+    //         handleLoopMenuAction(info.isKeyDown);
+    //         return true;
             
-        case KeybindingManager::enterMenuButton:
-            handleEnterAction(info.isKeyDown);
-            return true;
+    //     case KeybindingManager::enterMenuButton:
+    //         handleEnterAction(info.isKeyDown);
+    //         return true;
             
-        case KeybindingManager::exitMenuButton:
-            handleExitAction(info.isKeyDown);
-            return true;
+    //     case KeybindingManager::exitMenuButton:
+    //         handleExitAction(info.isKeyDown);
+    //         return true;
             
-        default:
-            return false;
-    }
+    //     default:
+    //         return false;
+    // }
+    return false;
 }
 
 

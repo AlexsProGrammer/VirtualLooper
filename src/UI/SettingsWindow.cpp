@@ -70,7 +70,7 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
                     KeybindingManager& keyManager, MenuStateManager& menuStateManagerToUse)
     : settingsManager(settingsManagerToUse),
     audioEngine(audioEngineToUse),
-    menuStateManager(&menuStateManagerToUse)  // Fix: Pass the address to initialize the pointer
+    menuStateManager(&menuStateManagerToUse)
 {
     // Initialize the tabbed component
     tabs = std::make_unique<juce::TabbedComponent>(juce::TabbedButtonBar::TabsAtTop);
@@ -107,10 +107,14 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     // Update UI with current settings
     updateUIFromSettings();
 
-    // Create the close button
-    closeButton = std::make_unique<juce::TextButton>("Close");
-    closeButton->addListener(this);
-    addAndMakeVisible(closeButton.get());
+    // Create the close button (only on mobile)
+    #if JUCE_IOS || JUCE_ANDROID
+        closeButton = std::make_unique<juce::TextButton>("Close");
+        closeButton->addListener(this);
+        closeButton->setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        closeButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+        addAndMakeVisible(closeButton.get());
+    #endif
     
     // Set window size
     setSize(1000, 700);
@@ -142,29 +146,20 @@ void SettingsWindow::paint(juce::Graphics& g)
 void SettingsWindow::resized()
 {
     tabs->setBounds(getLocalBounds().reduced(4));
-
-    // Position close button at the bottom right
-    const int closeButtonWidth = 80;
-    const int closeButtonHeight = 30;
-    const int closeButtonMargin = 10;
-
+    
     #if JUCE_IOS || JUCE_ANDROID
-        // On mobile, make close button larger and more centered
-        const int mobileCloseButtonWidth = 120;
-        const int mobileCloseButtonHeight = 40;
-        
-        closeButton->setBounds(
-            (getWidth() - mobileCloseButtonWidth) / 2, 
-            getHeight() - mobileCloseButtonHeight - closeButtonMargin * 2,
-            mobileCloseButtonWidth, 
-            mobileCloseButtonHeight);
-    #else
-        // On desktop, position at bottom right
-        closeButton->setBounds(
-            getWidth() - closeButtonWidth - closeButtonMargin, 
-            getHeight() - closeButtonHeight - closeButtonMargin,
-            closeButtonWidth, 
-            closeButtonHeight);
+        if (closeButton)
+        {
+            const int mobileCloseButtonWidth = 100;
+            const int mobileCloseButtonHeight = 36;
+            const int closeButtonMargin = 12;
+            closeButton->setBounds(
+                getWidth() - mobileCloseButtonWidth - closeButtonMargin,
+                getHeight() - mobileCloseButtonHeight - closeButtonMargin,
+                mobileCloseButtonWidth,
+                mobileCloseButtonHeight
+            );
+        }
     #endif
 
     // Resize viewports to match their tabs
@@ -920,34 +915,23 @@ void SettingsWindow::buttonClicked(juce::Button* button)
         // Apply settings before closing
         applySettings();
         
-        // Find the DialogWindow that contains this component and close it
+        // Try to find the parent DialogWindow and close it
         if (auto* dw = findParentComponentOfClass<juce::DialogWindow>())
         {
-            // On desktop platforms, use exitModalState to properly close the dialog
             dw->exitModalState(0);
+            return;
         }
-        else
+        DBG("SettingsWindow: closeButton clicked, closing the window. 1");
+        // Fallback: try to close the top-level modal component
+        if (auto* modal = juce::Component::getCurrentlyModalComponent())
         {
-            // On mobile or in case the dialog window isn't found directly,
-            // use a different approach to close the window
-            juce::Component* parent = getParentComponent();
-            while (parent != nullptr)
-            {
-                if (auto* dialogWindow = dynamic_cast<juce::DialogWindow*>(parent))
-                {
-                    dialogWindow->exitModalState(0);
-                    break;
-                }
-                parent = parent->getParentComponent();
-            }
-            
-            // If still not found, try to close any modal component that might be active
-            if (juce::Component::getCurrentlyModalComponent() != nullptr)
-                juce::Component::getCurrentlyModalComponent()->exitModalState(0);
+            modal->exitModalState(0);
+            return;
         }
-        
-        // Log that close was attempted
-        DBG("SettingsWindow: Close button pressed, attempting to close window");
+        DBG("SettingsWindow: closeButton clicked, closing the window. 2");
+
+        // As a last resort, try to delete this component (not recommended, but safe if you own it)
+        delete this;
     }
     else if (button == audioSettingsButton.get())
     {
@@ -1224,124 +1208,148 @@ void SettingsWindow::resetDefaultSettings()
 void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine, 
     KeybindingManager& keyManager, MenuStateManager& menuStateManager)
 {
-    class SettingsDialogWindow : public juce::DialogWindow
-    {
-    public:
-        SettingsDialogWindow(const juce::String& title, juce::Component* content, 
-                             std::function<void()> closeCallback)
-            : juce::DialogWindow(title, juce::Colours::darkgrey, true, true),
-              onCloseCallback(closeCallback)
-        {
-            setContentOwned(content, true);
-            setResizable(true, false);
-            
-            // Ensure proper platform-specific behavior
-            setUsingNativeTitleBar(true);
-            
-            #if JUCE_IOS || JUCE_ANDROID
-                // On mobile, we might want different behavior
-                setResizable(false, false);
-                
-                // Create mobile-friendly close button if needed
-                if (content != nullptr && dynamic_cast<SettingsWindow*>(content) != nullptr)
-                {
-                    auto* settingsWindow = dynamic_cast<SettingsWindow*>(content);
-                    if (settingsWindow->closeButton != nullptr)
-                    {
-                        // Make the button more prominent on mobile
-                        settingsWindow->closeButton->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
-                        settingsWindow->closeButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-                    }
-                }
-            #endif
-        }
-        
-        void closeButtonPressed() override
-        {
-            // Call the callback to apply settings
-            if (onCloseCallback)
-            {
-                onCloseCallback();
-                DBG("SettingsDialogWindow: closeButtonPressed - callback executed");
-            }
-                
-            setVisible(false);
-            exitModalState(0);
-            
-            // Use MessageManager to safely delete this on the message thread
-            juce::MessageManager::callAsync([this]() { delete this; });
-        }
-        
-    private:
-        std::function<void()> onCloseCallback;
-    };
-    
     auto* settingsWindow = new SettingsWindow(settingsManager, audioEngine, keyManager, menuStateManager);
-    
-    // Create a callback function that will apply settings when window closes
-    std::function<void()> applySettingsCallback = [settingsWindow]() {
-        settingsWindow->applySettings();
-    };
-    
-    auto* dialogWindow = new SettingsDialogWindow("Settings", settingsWindow, applySettingsCallback);
-    
-    // Calculate dialog size
-    auto screenArea = juce::Desktop::getInstance().getDisplays().getMainDisplay().userArea;
-    
-    #if JUCE_IOS || JUCE_ANDROID
-        // On mobile devices, use most of the screen
-        int width = screenArea.getWidth() * 0.95;
-        int height = screenArea.getHeight() * 0.95;
-    #else
-        // On desktop, use a reasonable size
-        int width = juce::jmin(screenArea.getWidth() * 0.8, 600.0);
-        int height = juce::jmin(screenArea.getHeight() * 0.8, 500.0);
-    #endif
-    
-    // Set size first
-    dialogWindow->setSize(width, height);
-    
-    // For mobile devices, center the dialog on the screen
-    #if JUCE_IOS || JUCE_ANDROID
-        dialogWindow->centreWithSize(width, height);
-    #else
-        // Find the parent component (the main window) to center relative to it
-        juce::Component* mainComponent = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
-        if (mainComponent == nullptr)
-            mainComponent = juce::TopLevelWindow::getActiveTopLevelWindow();
-    #endif
-    
-    if (mainComponent != nullptr)
-    {
-        // Center the dialog within the main window
-        juce::Rectangle<int> parentBounds;
-        
-        // Get the main window bounds
-        juce::TopLevelWindow* parentWindow = mainComponent->findParentComponentOfClass<juce::TopLevelWindow>();
-        if (parentWindow != nullptr)
-            parentBounds = parentWindow->getBounds();
-        else
-            parentBounds = mainComponent->getScreenBounds();
-        
-        // Calculate center position
-        int x = parentBounds.getCentreX() - (width / 2);
-        int y = parentBounds.getCentreY() - (height / 2);
-        
-        // Ensure the dialog stays within the screen bounds
-        x = juce::jmax(0, juce::jmin(x, screenArea.getRight() - width));
-        y = juce::jmax(0, juce::jmin(y, screenArea.getBottom() - height));
-        
-        dialogWindow->setBounds(x, y, width, height);
-    }
-    else
-    {
-        // No parent found, center on screen
-        dialogWindow->centreWithSize(width, height);
-    }
-    
-    // Make it visible after positioning
-    dialogWindow->setVisible(true);
+
+    // Set initial size
+    settingsWindow->setSize(670, 550);
+
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned(settingsWindow);
+    options.dialogTitle = "Settings";
+    options.dialogBackgroundColour = juce::Colours::darkgrey;
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = true;
+    options.useBottomRightCornerResizer = true;
+
+   #if JUCE_IOS || JUCE_ANDROID
+        options.launchAsync();
+   #else
+        options.launchAsync();
+   #endif
 }
+
+// void SettingsWindow::showSettingsDialog(SettingsManager& settingsManager, AudioEngine& audioEngine, 
+//     KeybindingManager& keyManager, MenuStateManager& menuStateManager)
+// {
+//     class SettingsDialogWindow : public juce::DialogWindow
+//     {
+//     public:
+//         SettingsDialogWindow(const juce::String& title, juce::Component* content, 
+//                              std::function<void()> closeCallback)
+//             : juce::DialogWindow(title, juce::Colours::darkgrey, true, true),
+//               onCloseCallback(closeCallback)
+//         {
+//             setContentOwned(content, true);
+//             setResizable(true, false);
+            
+//             // Ensure proper platform-specific behavior
+//             setUsingNativeTitleBar(true);
+            
+//             #if JUCE_IOS || JUCE_ANDROID
+//                 // On mobile, we might want different behavior
+//                 setResizable(false, false);
+                
+//                 // Create mobile-friendly close button if needed
+//                 if (content != nullptr && dynamic_cast<SettingsWindow*>(content) != nullptr)
+//                 {
+//                     auto* settingsWindow = dynamic_cast<SettingsWindow*>(content);
+//                     if (settingsWindow->closeButton != nullptr)
+//                     {
+//                         // Make the button more prominent on mobile
+//                         settingsWindow->closeButton->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+//                         settingsWindow->closeButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+//                     }
+//                 }
+//             #endif
+//         }
+        
+//         void closeButtonPressed() override
+//         {
+//             // Call the callback to apply settings
+//             if (onCloseCallback)
+//             {
+//                 onCloseCallback();
+//                 DBG("SettingsDialogWindow: closeButtonPressed - callback executed");
+//             }
+                
+//             setVisible(false);
+//             exitModalState(0);
+            
+//             // Use MessageManager to safely delete this on the message thread
+//             juce::MessageManager::callAsync([this]() { delete this; });
+//         }
+        
+//     private:
+//         std::function<void()> onCloseCallback;
+//     };
+    
+//     auto* settingsWindow = new SettingsWindow(settingsManager, audioEngine, keyManager, menuStateManager);
+    
+//     // Create a callback function that will apply settings when window closes
+//     std::function<void()> applySettingsCallback = [settingsWindow]() {
+//         settingsWindow->applySettings();
+//     };
+    
+//     auto* dialogWindow = new SettingsDialogWindow("Settings", settingsWindow, applySettingsCallback);
+    
+//     // Calculate dialog size
+//     auto screenArea = juce::Desktop::getInstance().getDisplays().getMainDisplay().userArea;
+    
+//     #if JUCE_IOS || JUCE_ANDROID
+//         // On mobile devices, use most of the screen
+//         int width = screenArea.getWidth() * 0.95;
+//         int height = screenArea.getHeight() * 0.95;
+//     #else
+//         // On desktop, use a reasonable size
+//         int width = juce::jmin(screenArea.getWidth() * 0.8, 600.0);
+//         int height = juce::jmin(screenArea.getHeight() * 0.8, 500.0);
+//     #endif
+    
+//     // Set size first
+//     dialogWindow->setSize(width, height);
+    
+//     // For mobile devices, center the dialog on the screen
+//     #if JUCE_IOS || JUCE_ANDROID
+//         dialogWindow->centreWithSize(width, height);
+//     #else
+//         // Use a separate variable to ensure mainComponent is initialized properly
+//         juce::Component* mainComponent = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+//         if (mainComponent == nullptr)
+//             mainComponent = juce::TopLevelWindow::getActiveTopLevelWindow();
+
+//         if (mainComponent != nullptr)
+//         {
+//             // Center the dialog within the main window
+//             juce::Rectangle<int> parentBounds;
+
+//             // Get the main window bounds
+//             juce::TopLevelWindow* parentWindow = mainComponent->findParentComponentOfClass<juce::TopLevelWindow>();
+//             if (parentWindow != nullptr)
+//                 parentBounds = parentWindow->getBounds();
+//             else
+//                 parentBounds = mainComponent->getScreenBounds();
+
+//             // Calculate center position
+//             int x = parentBounds.getCentreX() - (width / 2);
+//             int y = parentBounds.getCentreY() - (height / 2);
+
+//             // Ensure the dialog stays within the screen bounds
+//             x = juce::jmax(0, juce::jmin(x, screenArea.getRight() - width));
+//             y = juce::jmax(0, juce::jmin(y, screenArea.getBottom() - height));
+
+//             dialogWindow->setBounds(x, y, width, height);
+//         }
+//         else
+//         {
+//             // No parent found, center on screen
+//             dialogWindow->centreWithSize(width, height);
+//         }
+//     #endif
+    
+//     // Make it visible after positioning
+//     dialogWindow->setVisible(true);
+// }
     
 void SettingsWindow::timerCallback()
 {
