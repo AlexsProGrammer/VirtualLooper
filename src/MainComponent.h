@@ -172,6 +172,9 @@ public:
     // Update audioengine settings based on the current settings in menu
     void handleSettingValueChanged(const juce::String& settingID, float normalizedValue);
 
+    // Helper to specify which looptrack button clicked
+    void handleTrackEditButtonClick(int trackIndex);
+
 private:
     // Custom LookAndFeel for diagonal split buttons with rounded corners
     class DiagonalSplitButtonLookAndFeel : public juce::LookAndFeel_V4
@@ -506,6 +509,11 @@ private:
     std::unique_ptr<OscillatorWindow> oscillatorWindow;
     void createOscillatorWindow();
     void updateOscillatorAudio();
+
+    // Helper check if in track settings
+    bool isTrackSettingsMenuActive() const;
+    void handleSettingKnobStepping(float currentValue, bool isTrackSetting);
+
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

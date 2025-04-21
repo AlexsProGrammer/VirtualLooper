@@ -41,11 +41,8 @@ class LoopTrackComponent  : public juce::Component,
 {
 public:
     //==============================================================================
-    // Constructor called where only trackIndex & audioEngine are known:
-    LoopTrackComponent(int trackIndex, AudioEngine& audioEngineToUse);
-
     // Constructor used when we have a SettingsManager available:
-    LoopTrackComponent(int trackIndex, AudioEngine& audioEngineToUse, SettingsManager& settingsMgr);
+    LoopTrackComponent(int trackIndex, AudioEngine& audioEngineToUse, SettingsManager& settingsMgr, MenuStateManager& menuMgr);
 
     ~LoopTrackComponent() override;
 
@@ -90,7 +87,7 @@ public:
 
     // New methods for blinking edit button
     void setBlinkingFX(bool shouldBlink);
-    bool isBlinkingEditActive() const { return isBlinkingFX; }
+    bool isBlinkingFXActive() const { return isBlinkingFX; }
     
     // New method to indicate custom parameters
     void setHasCustomParams(bool hasCustom);
@@ -99,6 +96,13 @@ public:
     // Method to display a reset flash effect
     void flashReset();
     
+    // Track settings blinking/selection
+    void setBlinkingEdit(bool shouldBlink);
+    void setEditButtonSelected(bool selected);
+    bool isEditButtonSelected() const { return editButtonSelected; }
+    bool isBlinkingEditActive() const { return blinkingEdit; }
+    juce::TextButton& getEditButton() { return editButton; }
+
     //==============================================================================
     // Enum for the track state
     enum class TrackState
@@ -132,6 +136,10 @@ public:
     // For tracking whether the effect is enabled on this track
     void setEffectActive(bool active);
     bool isEffectEnabled() const { return isEffectActive; }
+    
+    void setHasCustomSettings(bool hasCustom);
+    void setVolumeSliderValue(float value, bool sendNotification = false);
+    void setBeatsLength(int beats);
 
     //==============================================================================
     // Add methods to handle key commands
@@ -251,6 +259,15 @@ private:
     bool flashResetEffect = false;
     int flashResetCounter = 0;
     bool isEffectActive = false;  // Whether the current effect is active on this track
+
+    // edit button blick
+    bool blinkingEdit = false;
+    bool editButtonSelected = false;
+    bool hasCustomSettings = false; // Track has custom settings
+    
+    bool flashEditEffect = false;
+    int flashEditCounter = 0;
+    void resetTrackSettingsToMaster();
 
     //==============================================================================
     // Button state tracking

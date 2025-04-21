@@ -609,7 +609,7 @@ void SettingsWindow::setupDefaultsTab()
     defaultBPMSlider->addListener(this);
     
     // Setup Track sliders
-    trackLoopLengthSlider->setRange(1, 64, 1);
+    trackLoopLengthSlider->setRange(1, 32, 1);
     trackLoopLengthSlider->setTextValueSuffix(" beats");
     trackLoopLengthSlider->addListener(this);
     
@@ -720,10 +720,10 @@ void SettingsWindow::setupDefaultsTab()
     trackLoopLengthSlider->setBounds(labelWidth, trackSectionStartY + 40, 200, controlHeight);
     trackVolumeSlider->setBounds(labelWidth, trackSectionStartY + 80, 200, controlHeight);
     trackPanSlider->setBounds(labelWidth, trackSectionStartY + 120, 200, controlHeight);
+    // Pan labels positioning - aligned precisely with the slider
+    panLabelsArea->setBounds(labelWidth, trackSectionStartY + 137, 120, 20);
     trackSyncToggle->setBounds(labelWidth, trackSectionStartY + 160, 24, controlHeight);
             
-    // Pan labels positioning - aligned precisely with the slider
-    panLabelsArea->setBounds(labelWidth, trackSectionStartY + 137, 200, 20);
     // Position L at left edge, C in center, R at right edge of slider
     leftLabel->setBounds(5, 0, 20, 20);
     centerLabel->setBounds(90, 0, 20, 20);

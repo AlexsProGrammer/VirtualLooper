@@ -16,12 +16,11 @@
 #include <array>
 #include <memory>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "LoopTrack.h"
 #include "EffectsProcessor.h" // Include EffectsProcessor.h before using it
 #include "UI/MenuStateManager.h"
 #include "UI/OscillatorComponent.h"
 
-// Forward declarations
-class LoopTrack;
 
 // Simple AudioProcessor implementation for APVTS
 class AudioEngine : public juce::AudioProcessor
@@ -81,6 +80,9 @@ public:
     // Track settings methods
     void setTrackVolume(int trackIndex, float volume);
     float getTrackVolume(int trackIndex) const;
+    void setTrackMute(int trackIndex, bool mute);
+    bool isTrackMute(int trackIndex) const;
+    // void setTrackSolo(int trackIndex, bool solo); // TODO: impl solo
     
     void setTrackLoopLength(int trackIndex, int beats);
     int getTrackLoopLength(int trackIndex) const;
@@ -159,7 +161,12 @@ public:
     // Track playback direction control
     void setTrackPlaybackDirection(int trackIndex, bool isForward);
     bool isTrackPlayingForward(int trackIndex) const;
-    
+
+    // Manipulate Looptrack playback
+    void setTrackPlaybackStretch(int trackIndex, int stretch);
+    int getTrackPlaybackStretch(int trackIndex) const;
+
+    //==============================================================================
     // Position manipulation for track effects
     void setTrackPlayPosition(int trackIndex, int newPosition);
     int getTrackPlayPosition(int trackIndex) const;

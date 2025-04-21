@@ -65,8 +65,8 @@ MenuStateManager::MenuStateManager()
         juce::Logger::writeToLog("Using fallback menu and track settings");
     }
     
-    // Initialize track-specific parameters for 5 tracks
-    trackSpecificParams.resize(5);
+    // Initialize track-specific parameters for tracks
+    trackSpecificParams.resize(numTracks);
 
     // Initialize track parameter copies for input effects
     initializeTrackParamsForInputEffects();
@@ -622,7 +622,7 @@ void MenuStateManager::cancelParameterValue()
         currentMode = MenuMode::TrackSettings;
 }
 
-float MenuStateManager::normalizedToActualValue(float normalizedValue, const ParameterInfo& paramInfo) const
+float MenuStateManager::normalizedToActualValue(float normalizedValue, const SettingInfo& paramInfo) const
 {
     switch (paramInfo.type)
     {
@@ -653,7 +653,7 @@ float MenuStateManager::normalizedToActualValue(float normalizedValue, const Par
     }
 }
 
-float MenuStateManager::actualToNormalizedValue(float actualValue, const ParameterInfo& paramInfo) const
+float MenuStateManager::actualToNormalizedValue(float actualValue, const SettingInfo& paramInfo) const
 {
     switch (paramInfo.type)
     {
@@ -973,6 +973,8 @@ MenuStateManager::EffectParams& MenuStateManager::getEffectParamsMutable(const j
 
 void MenuStateManager::setCurrentEditingTrack(int trackIndex)
 {
+    if (currentEditingTrackIndex == trackIndex)
+        trackIndex = -1;
     currentEditingTrackIndex = trackIndex;
     juce::Logger::writeToLog("Setting current editing track to: " + juce::String(trackIndex));
 }
@@ -1010,8 +1012,8 @@ void MenuStateManager::initializeTrackParamsForInputEffects()
     // This function creates copies of input effect parameters for use in track context
     for (auto& effectName : inputEffects)
     {
-        // Copy to master track parameters, and all 5 looptracks
-        for (int i = -1; i < 5; ++i) {
+        // Copy to master track parameters, and all looptracks
+        for (int i = -1; i < numTracks; ++i) {
             copyInputEffectParamsToTrack(effectName, i);
         }
     }
@@ -1176,6 +1178,8 @@ bool MenuStateManager::loadSettingsFromJSON(const juce::String& jsonData)
     trackSettings.clear();
     settingsValues.clear();
     masterTrackSettings.clear();
+    trackSpecificSettings.clear();
+    trackSpecificSettings.resize(numTracks);
     
     // Parse settings categories and options
     auto menuObj = jsonVar["menu"];
@@ -1212,11 +1216,11 @@ bool MenuStateManager::loadSettingsFromJSON(const juce::String& jsonData)
         auto settingJson = trackSettingsArray[i];
         SettingInfo settingInfo = parseSettingFromJSON(settingJson);
         trackSettings.push_back(settingInfo);
-        
+
         // Initialize master track settings with defaults
         float normalizedDefault = actualToNormalizedValue(settingInfo.defaultValue, settingInfo);
         masterTrackSettings[settingInfo.parameterID] = normalizedDefault;
-        
+
         // Initialize all tracks with the same defaults
         for (auto& trackSetting : trackSpecificSettings) {
             trackSetting[settingInfo.parameterID] = normalizedDefault;
@@ -1414,12 +1418,17 @@ void MenuStateManager::adjustTrackSettingValue(float newNormalizedValue)
     if (currentTrackSettingIndex >= 0 && currentTrackSettingIndex < trackSettings.size())
     {
         const auto& setting = trackSettings[currentTrackSettingIndex];
-        
+        DBG("Track" + juce::String(currentEditingTrackIndex) + "Adjusting track setting: " + setting.parameterID + " to " + juce::String(newNormalizedValue));
+        DBG("Track" + juce::String(currentEditingTrackIndex) + (currentEditingTrackIndex >= 0 ? " is editing a track" : " is not editing a track") + (currentEditingTrackIndex < trackSpecificSettings.size() ? " and has track-specific settings" : " and has no track-specific settings") + "length: " + juce::String(trackSpecificSettings.size()));
         // Check if we're editing a specific track or master
         if (currentEditingTrackIndex >= 0 && currentEditingTrackIndex < trackSpecificSettings.size())
         {
             // Update track-specific setting
             trackSpecificSettings[currentEditingTrackIndex][setting.parameterID] = newNormalizedValue;
+            
+            // Call callback if set to notify MainComponent about the change
+            if (settingValueChangedCallback)
+                settingValueChangedCallback(setting.parameterID, newNormalizedValue);
             
             juce::Logger::writeToLog("Updated track " + juce::String(currentEditingTrackIndex) + 
                                     " setting " + setting.parameterID + " to " + 
@@ -1427,17 +1436,23 @@ void MenuStateManager::adjustTrackSettingValue(float newNormalizedValue)
         }
         else
         {
-            // Update master track setting
-            masterTrackSettings[setting.parameterID] = newNormalizedValue;
-            
-            // Update all tracks that don't have custom settings
+            // Update all tracks that don't have custom settings (or whose value matches master)
             for (int i = 0; i < trackSpecificSettings.size(); ++i)
             {
-                if (!hasTrackSpecificSetting(i, setting.parameterID))
-                {
-                    trackSpecificSettings[i][setting.parameterID] = newNormalizedValue;
-                }
+                // Only skip tracks that actually differ from master (i.e., truly customized)
+                if (settingActuallyDiffersFromMaster(i, setting.parameterID))
+                    continue;
+
+                // Update tracks that are not customized or whose value matches master
+                trackSpecificSettings[i][setting.parameterID] = newNormalizedValue;
             }
+            
+            // Update master track setting
+            masterTrackSettings[setting.parameterID] = newNormalizedValue;
+    
+            // Call callback if set to notify MainComponent about the change
+            if (settingValueChangedCallback)
+                settingValueChangedCallback(setting.parameterID, newNormalizedValue);
             
             juce::Logger::writeToLog("Updated master track setting " + setting.parameterID + 
                                     " to " + juce::String(newNormalizedValue));
@@ -1466,31 +1481,112 @@ void MenuStateManager::setSettingValue(const juce::String& parameterID, float no
     settingsValues[parameterID] = normalizedValue;
 }
 
+MenuStateManager::SettingInfo MenuStateManager::getCurrentSettingInfo() const
+{
+    // If in track settings menu, use the selected track setting
+    if (currentMode == MenuMode::TrackSettings || currentMode == MenuMode::TrackSettingsValue)
+    {
+        if (currentTrackSettingIndex >= 0 && currentTrackSettingIndex < (int)trackSettings.size())
+            return trackSettings[currentTrackSettingIndex];
+    }
+    // Otherwise, use the selected general setting from settingsCategories
+    if (currentSettingsCategoryIndex >= 0 && currentSettingsCategoryIndex < (int)settingsCategories.size())
+    {
+        const auto& cat = settingsCategories[currentSettingsCategoryIndex];
+        if (currentSettingsIndex >= 0 && currentSettingsIndex < (int)cat.settings.size())
+            return cat.settings[currentSettingsIndex];
+    }
+    // Fallback
+    return SettingInfo{};
+}
+
+float MenuStateManager::getCurrentSettingValue() const
+{
+    // Get the current setting info
+    const auto& settingInfo = getCurrentSettingInfo();
+    const juce::String& paramID = settingInfo.parameterID;
+
+    // If in track settings menu, check for per-track override
+    if (currentMode == MenuMode::TrackSettings || currentMode == MenuMode::TrackSettingsValue)
+    {
+        int trackIdx = getCurrentEditingTrackForSettings();
+        if (trackIdx >= 0 && trackIdx < (int)trackSpecificSettings.size())
+        {
+            auto it = trackSpecificSettings[trackIdx].find(paramID);
+            if (it != trackSpecificSettings[trackIdx].end())
+                return it->second;
+        }
+        // Fallback to master
+        auto mit = masterTrackSettings.find(paramID);
+        if (mit != masterTrackSettings.end())
+            return mit->second;
+    }
+    else
+    {
+        // General/global settings: use settingsValues map
+        auto it = settingsValues.find(paramID);
+        if (it != settingsValues.end())
+            return it->second;
+    }
+    // Default fallback
+    return 0.5f;
+}
+
 float MenuStateManager::getTrackSettingValue(int trackIndex, const juce::String& parameterID) const
 {
-    // If specific track requested and it has custom setting, return that
+    // If in track settings menu and a specific track is selected, use that
+    // int idx = (currentMode == MenuMode::TrackSettings || currentMode == MenuMode::TrackSettingsValue)
+    //             ? currentEditingTrackIndex : trackIndex;
     if (trackIndex >= 0 && trackIndex < trackSpecificSettings.size() &&
         hasTrackSpecificSetting(trackIndex, parameterID))
     {
-        return trackSpecificSettings[trackIndex].at(parameterID);
+        auto it = trackSpecificSettings[trackIndex].find(parameterID);
+        if (it != trackSpecificSettings[trackIndex].end())
+            return it->second;
+        return 0.5f; // Default value if parameterID is not found
     }
-    
     // Otherwise return master setting
     if (masterTrackSettings.find(parameterID) != masterTrackSettings.end())
         return masterTrackSettings.at(parameterID);
-        
-    return 0.5f; // Default if not found
+    return 0.5f;
 }
 
 void MenuStateManager::setTrackSettingValue(int trackIndex, const juce::String& parameterID, float normalizedValue)
 {
-    if (trackIndex >= 0 && trackIndex < trackSpecificSettings.size())
-    {
-        trackSpecificSettings[trackIndex][parameterID] = normalizedValue;
-    }
-    else
-    {
+    DBG("test 1 s " + juce::String(trackSpecificSettings.size()) + " trackIndex: " + juce::String(trackIndex) + " parameterID: " + parameterID + "b "+ (trackIndex >= trackSpecificSettings.size() ? "true" : "false"));
+    if (trackIndex != -1 && trackIndex >= trackSpecificSettings.size())
+        return;
+    DBG("test 2 v " + juce::String(normalizedValue) + " trackIndex: " + juce::String(trackIndex) + " parameterID: " + parameterID);
+        
+    if (trackIndex >= 0) {
+        // If this track doesn't have specific settings for this parameter yet,
+        // copy the master settings first
+        if (trackSpecificSettings[trackIndex].find(parameterID) == 
+            trackSpecificSettings[trackIndex].end()) {
+            
+            if (masterTrackSettings.find(parameterID) != masterTrackSettings.end()) {
+                trackSpecificSettings[trackIndex][parameterID] = masterTrackSettings[parameterID];
+            } else {
+                // Initialize with default value if no master settings exist
+                trackSpecificSettings[trackIndex][parameterID] = 0.5f;  // Middle position default
+            }
+        }
+        
+        // Now set the specific setting
+        if (trackIndex >= 0 && trackIndex < numTracks) 
+        {
+            trackSpecificSettings[trackIndex][parameterID] = normalizedValue;
+        }
+        juce::Logger::writeToLog("Set track " + juce::String(trackIndex) + " specific setting for " + 
+                                parameterID + " to " + juce::String(normalizedValue));
+    } else {
         masterTrackSettings[parameterID] = normalizedValue;
+        DBG("Test master" + juce::String(normalizedValue));
+        // Now set the specific setting
+        for (int i = 0; i < numTracks; ++i) 
+        {
+            trackSpecificSettings[i][parameterID] = normalizedValue;
+        }
     }
 }
 
@@ -1524,68 +1620,41 @@ void MenuStateManager::resetTrackSettingToMaster(int trackIndex, const juce::Str
     }
 }
 
-float MenuStateManager::normalizedToActualValue(float normalizedValue, const SettingInfo& paramInfo) const
+void MenuStateManager::setCurrentEditingTrackForSettings(int trackIndex)
 {
-    switch (paramInfo.type)
-    {
-        case ParamType::Float:
-            return paramInfo.minValue + normalizedValue * (paramInfo.maxValue - paramInfo.minValue);
-            
-        case ParamType::Int:
-        {
-            int steps = static_cast<int>((paramInfo.maxValue - paramInfo.minValue) / paramInfo.stepValue + 0.5f);
-            int step = static_cast<int>(normalizedValue * steps + 0.5f);
-            return paramInfo.minValue + step * paramInfo.stepValue;
-        }
-        
-        case ParamType::Enum:
-        {
-            // For enums, return the normalized index directly
-            if (paramInfo.enumValues.isEmpty())
-                return 0.0f;
-            return normalizedValue;
-        }
-        
-        case ParamType::Boolean:
-            return normalizedValue >= 0.5f ? 1.0f : 0.0f;
-            
-        default:
-            return normalizedValue;
-    }
+    // Use a separate variable if you want to distinguish from FX editing
+    if(currentEditingTrackIndex == trackIndex)
+        trackIndex = -1;
+    currentEditingTrackIndex = trackIndex;
+    juce::Logger::writeToLog("Track settings: editing track set to " + juce::String(currentEditingTrackIndex));
 }
 
-float MenuStateManager::actualToNormalizedValue(float actualValue, const SettingInfo& paramInfo) const
+int MenuStateManager::getCurrentEditingTrackForSettings() const
 {
-    switch (paramInfo.type)
+    return currentEditingTrackIndex;
+}
+
+bool MenuStateManager::settingActuallyDiffersFromMaster(int trackIndex, const juce::String& parameterID) const
+{
+    if (!hasTrackSpecificSetting(trackIndex, parameterID))
+        return false;
+
+    if (masterTrackSettings.find(parameterID) == masterTrackSettings.end())
+        return false;
+
+    float masterValue = masterTrackSettings.at(parameterID);
+    float trackValue = trackSpecificSettings[trackIndex].at(parameterID);
+
+    return std::abs(trackValue - masterValue) > 0.001f;
+}
+
+juce::String MenuStateManager::getCurrentSettingName() const
+{
+    if (currentMode == MenuMode::TrackSettings || 
+        currentMode == MenuMode::TrackSettingsValue)
     {
-        case ParamType::Float:
-        {
-            if (std::abs(paramInfo.maxValue - paramInfo.minValue) < 0.00001f)
-                return 0.5f;
-            return (actualValue - paramInfo.minValue) / (paramInfo.maxValue - paramInfo.minValue);
-        }
-        
-        case ParamType::Int:
-        {
-            int steps = static_cast<int>((paramInfo.maxValue - paramInfo.minValue) / paramInfo.stepValue + 0.5f);
-            if (steps <= 0)
-                return 0.5f;
-            int step = static_cast<int>((actualValue - paramInfo.minValue) / paramInfo.stepValue + 0.5f);
-            return static_cast<float>(step) / static_cast<float>(steps);
-        }
-        
-        case ParamType::Enum:
-        {
-            // For enums, return the normalized index directly
-            if (paramInfo.enumValues.isEmpty())
-                return 0.0f;
-            return actualValue;
-        }
-        
-        case ParamType::Boolean:
-            return actualValue >= 0.5f ? 1.0f : 0.0f;
-            
-        default:
-            return actualValue;
+        if (currentTrackSettingIndex >= 0 && currentTrackSettingIndex < trackSettings.size())
+            return trackSettings[currentTrackSettingIndex].parameterID;
     }
+    return "";
 }

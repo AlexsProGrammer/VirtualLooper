@@ -144,8 +144,8 @@ public:
     void cancelParameterValue();
 
     // Convert between normalized (0-1) and actual parameter values
-    float normalizedToActualValue(float normalizedValue, const ParameterInfo& paramInfo) const;
-    float actualToNormalizedValue(float actualValue, const ParameterInfo& paramInfo) const;
+    float normalizedToActualValue(float normalizedValue, const SettingInfo& paramInfo) const;
+    float actualToNormalizedValue(float actualValue, const SettingInfo& paramInfo) const;
     
     // Get formatted value string including units if applicable
     juce::String getFormattedParamValue(const ParameterInfo& paramInfo, float normalizedValue) const;
@@ -257,13 +257,23 @@ public:
     void setTrackSettingValue(int trackIndex, const juce::String& variable, float normalizedValue);
     bool hasTrackSpecificSetting(int trackIndex, const juce::String& variable) const;
     void resetTrackSettingToMaster(int trackIndex, const juce::String& variable);
+    // Returns the normalized value for the current setting (general or track)
+    float getCurrentSettingValue() const;
+    // Returns the SettingInfo for the current setting (general or track)
+    SettingInfo getCurrentSettingInfo() const;
+    // Add public accessor/mutator for track settings editing
+    void setCurrentEditingTrackForSettings(int trackIndex);
+    int getCurrentEditingTrackForSettings() const;
+    // Check if track setting actually differs from master
+    bool settingActuallyDiffersFromMaster(int trackIndex, const juce::String& parameterID) const;
+    juce::String getCurrentSettingName() const;
 
     // Helper
     juce::String getFormattedSettingValue(const SettingInfo& paramInfo, float normalizedValue) const;
-    float normalizedToActualValue(float normalizedValue, const SettingInfo& paramInfo) const;
-    float actualToNormalizedValue(float actualValue, const SettingInfo& paramInfo) const;
 
 private:
+    const int numTracks = 5; // Number of tracks in the system
+
     // Helper method to parse parameter info from JSON
     ParameterInfo parseParameterFromJSON(const juce::var& paramJson);
     SettingInfo parseSettingFromJSON(const juce::var& settingJson);
@@ -277,6 +287,7 @@ private:
 
     // Also add missing variables to store track selections
     std::vector<int> selectedTrackIndices;
+    std::vector<int> currentEditingTrackIndexs; // For track settings
     
     // Track whose parameters we're currently editing (-1 means "master" track parameters)
     int currentEditingTrackIndex = -1;

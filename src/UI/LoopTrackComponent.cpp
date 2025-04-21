@@ -50,10 +50,11 @@ juce::LookAndFeel_V4& getRoundLookAndFeel()
 }
 
 //==============================================================================
-LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToUse, SettingsManager& settingsMgr)
+LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToUse, SettingsManager& settingsMgr, MenuStateManager& menuMgr)
     : trackIndex(trackIdx),
       audioEngine(audioEngineToUse),
       settingsManager(&settingsMgr),
+      menuManager(&menuMgr),
       currentState(TrackState::Empty),
       currentProgress(0.0f),
       loopLengthInBeats(audioEngine.getTrackLoopLength(trackIdx)),  // Get value from AudioEngine
@@ -69,7 +70,6 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx, AudioEngine& audioEngineToU
       isUndoButtonBeingHeld(false),
       isSelected(false),
       isCompatible(true),  // Start all tracks as compatible
-      menuManager(nullptr),
       lastLoopButtonClickTime(0),
       isManualStateChange(false),
       stateChangeProtectionCount(0)
@@ -730,6 +730,79 @@ void LoopTrackComponent::paint(juce::Graphics& g)
         // Force repaint to update the animation
         repaint();
     }
+
+    
+    juce::String currentSetting = "";
+    // Add safety checks for any string operations
+    // Before setting colors based on effect states:
+    try {
+        currentSetting = menuManager != nullptr ? menuManager->getCurrentSettingName() : "";
+    }
+    catch (std::exception& e) {
+        // Log the exception but don't crash
+        juce::Logger::writeToLog("Exception in LoopTrackComponent::paint: " + juce::String(e.what()));
+    }
+    
+    // Edit button color logic for track settings menu
+    bool customSetting = hasCustomSettings; // false;
+    // if (hasCustomSettings && menuManager != nullptr && !currentSetting.isEmpty()) {
+    //     customSetting = menuManager->settingActuallyDiffersFromMaster(trackIndex, currentSetting);
+    // }
+
+    if (blinkingEdit)
+    {
+        if (editButtonSelected)
+        {
+            // Selected: solid lime green or custom red
+            if (!customSetting)
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::limegreen);
+            else
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+        }
+        else if (customSetting)
+        {
+            // Custom setting: blink red
+            if ((juce::Time::getMillisecondCounter() / 300) % 2 == 0)
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.darker(0.3f));
+            else
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.darker(0.7f));
+        }
+        else
+        {
+            // Not selected: blink lime green
+            if ((juce::Time::getMillisecondCounter() / 300) % 2 == 0)
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::limegreen.darker(0.3f));
+            else
+                editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::limegreen.darker(0.7f));
+        }
+    }
+    else
+    {
+        if (customSetting)
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red.darker(0.7f));
+        else
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+    }
+    
+    // Flash reset effect for edit button
+    if (flashEditEffect)
+    {
+        flashEditCounter = (flashEditCounter + 1) % 30;
+        if (flashEditCounter < 15)
+        {
+            float alpha = 0.6f - (flashEditCounter / 30.0f);
+            auto bounds = editButton.getBounds().expanded(3).toFloat();
+            g.setColour(juce::Colours::white.withAlpha(alpha));
+            g.fillRoundedRectangle(bounds, 10.0f);
+            g.setColour(juce::Colours::white.withAlpha(alpha * 0.7f));
+            g.drawRoundedRectangle(bounds, 10.0f, 2.0f);
+        }
+        else if (flashEditCounter == 29)
+        {
+            flashEditEffect = false;
+        }
+        repaint();
+    }
 }
 
 void LoopTrackComponent::drawLoopButton(juce::Graphics& g)
@@ -1180,21 +1253,25 @@ void LoopTrackComponent::buttonClicked(juce::Button* button)
 {
     if (button == &editButton)
     {
-        // Handle edit button click
-        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Edit button clicked");
-        
-        // Get main component
-        Component* parent = getParentComponent();
-        while (parent != nullptr && parent->getName() != "MainComponent")
+        // Only perform normal stop action if this is a short click (not a long hold)
+        float holdMs = (float)(getHoldTime() * 1000.0f);
+        if (!isEditButtonBeingHeld || (juce::Time::currentTimeMillis() - editButtonMouseDownTime < holdMs))
         {
-            parent = parent->getParentComponent();
-        }
+            // Handle edit button click
+            DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Edit button clicked");
+            
+            // Get main component
+            Component* parent = getParentComponent();
+            while (parent != nullptr && parent->getName() != "MainComponent")
+            {
+                parent = parent->getParentComponent();
+            }
 
-        MainComponent* mainComponent = dynamic_cast<MainComponent*>(parent);
-        if (mainComponent != nullptr)
-        {
-            // Insert your edit button action here
-            // For example: mainComponent->showEditMenuForTrack(trackIndex);
+            MainComponent* mainComponent = dynamic_cast<MainComponent*>(parent);
+            if (mainComponent != nullptr)
+            {
+                mainComponent->handleTrackEditButtonClick(trackIndex);
+            }
         }
     }
     else if (button == &fxButton)
@@ -1402,7 +1479,15 @@ void LoopTrackComponent::sliderValueChanged(juce::Slider* slider)
 {
     if (slider == &volumeSlider)
     {
-        audioEngine.setTrackVolume(trackIndex, static_cast<float>(volumeSlider.getValue()));
+        float newVolume = static_cast<float>(volumeSlider.getValue());
+        audioEngine.setTrackVolume(trackIndex, newVolume);
+        DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Volume changed to " + juce::String(newVolume));
+        // Update MenuStateManager if available
+        if (menuManager != nullptr)
+        {
+            DBG("LoopTrackComponent " + juce::String(trackIndex) + ": Updating track volume in menu manager to " + juce::String(newVolume));
+            menuManager->setTrackSettingValue(trackIndex, "track_volume", newVolume);
+        }
     }
 }
 
@@ -1433,54 +1518,53 @@ void LoopTrackComponent::updatePlaybackPosition()
 juce::String LoopTrackComponent::getTrackLengthText() const
 {
     int engineTrackIndex = trackIndex;
-    
-    // Get the track properties
     int beatsLength = audioEngine.getTrackLoopLength(engineTrackIndex);
     double bpm = audioEngine.getBPM();
-    
-    // Format beats length which should always be visible
-    juce::String lengthText = juce::String(beatsLength) + " beats";
-    
+
+    // --- NEW: Get stretch and reverse state ---
+    auto stretch = static_cast<LoopTrack::PlaybackStretch>(audioEngine.getTrackPlaybackStretch(engineTrackIndex));
+    bool isReversed = !audioEngine.isTrackPlayingForward(engineTrackIndex);
+    bool isMute = audioEngine.isTrackMute(engineTrackIndex);
+
+    static const char* stretchLabels[] = { "x1/8", "x1/4", "x1/2", "", "x2", "x4", "x8" };
+    juce::String stretchText;
+    if (stretch != LoopTrack::PlaybackStretch::Normal)
+        stretchText = juce::String(" (") + stretchLabels[static_cast<int>(stretch)] + ")";
+
+    juce::String reverseText = isReversed ? "(R)" : "";
+    juce::String muteText = isMute ? "(M)" : "";
+
+    juce::String lengthText = juce::String(beatsLength) + stretchText + reverseText + muteText + " beats";
+
     // Check if track has actual recorded content (not just pre-allocated space)
     // Use currentState as the source of truth rather than lengthInSamples
     if (currentState != TrackState::Empty)
     {
-        // For tracks with actual content (recorded, playing, etc.)
         int lengthInSamples = audioEngine.getTrackLengthInSamples(engineTrackIndex);
-        
-        // Calculate time in seconds with milliseconds
         double seconds = lengthInSamples / static_cast<double>(audioEngine.getCurrentSampleRate());
         int wholeSeconds = static_cast<int>(seconds);
         int minutes = wholeSeconds / 60;
         int remainingSeconds = wholeSeconds % 60;
-        
-        // Calculate milliseconds (keep 3 digits)
         int milliseconds = static_cast<int>((seconds - wholeSeconds) * 1000);
-        
-        // Format the string with beats and time including milliseconds
-        juce::String timeStr = juce::String(minutes) + ":" + 
-                              juce::String(remainingSeconds).paddedLeft('0', 2) + "." + 
+
+        juce::String timeStr = juce::String(minutes) + ":" +
+                              juce::String(remainingSeconds).paddedLeft('0', 2) + "." +
                               juce::String(milliseconds).paddedLeft('0', 3);
-        
+
         return lengthText + "\n" + timeStr;
     }
     else
     {
-        // For empty tracks, calculate based on beats and BPM
-        // Calculate expected time in seconds based on bpm and beats
         double seconds = (60.0 / bpm) * beatsLength;
         int wholeSeconds = static_cast<int>(seconds);
         int minutes = wholeSeconds / 60;
         int remainingSeconds = wholeSeconds % 60;
-        
-        // Calculate milliseconds (keep 3 digits)
         int milliseconds = static_cast<int>((seconds - wholeSeconds) * 1000);
-        
-        // Format the string with beats and time including milliseconds
-        juce::String timeStr = juce::String(minutes) + ":" + 
-                              juce::String(remainingSeconds).paddedLeft('0', 2) + "." + 
+
+        juce::String timeStr = juce::String(minutes) + ":" +
+                              juce::String(remainingSeconds).paddedLeft('0', 2) + "." +
                               juce::String(milliseconds).paddedLeft('0', 3);
-        
+
         return lengthText + "\n" + timeStr;
     }
 }
@@ -1776,8 +1860,24 @@ void LoopTrackComponent::handleFXButtonLongPress()
 // Add this method implementation anywhere in the implementation file, perhaps near handleFXButtonLongPress
 void LoopTrackComponent::handleEditButtonLongPress()
 {
+    // Only reset if differs from master
+    bool differs = false;
+    if (menuManager)
+    {
+        for (const auto& setting : menuManager->trackSettings)
+        {
+            if (menuManager->settingActuallyDiffersFromMaster(trackIndex, setting.parameterID))
+            {
+                differs = true;
+                break;
+            }
+        }
+    }
+    if (differs)
+        resetTrackSettingsToMaster();
+
     // Show the track settings dialog - using the existing method
-    showTrackSettingsDialog();
+    // showTrackSettingsDialog();
 
     // Log the action
     // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) + ": Edit button long-press detected");
@@ -2589,5 +2689,73 @@ void LoopTrackComponent::handleEditAction(bool isKeyDown)
         // editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
         
         repaint(); // To update the button appearance
+    }
+}
+
+void LoopTrackComponent::setBlinkingEdit(bool shouldBlink)
+{
+    blinkingEdit = shouldBlink;
+    repaint();
+}
+
+void LoopTrackComponent::setEditButtonSelected(bool selected)
+{
+    editButtonSelected = selected;
+    repaint();
+}
+
+void LoopTrackComponent::setHasCustomSettings(bool hasCustom)
+{
+    // Store the raw flag value from MenuStateManager
+    hasCustomSettings = hasCustom;
+    
+    // We'll do the actual comparison in paint() for more flexibility
+    repaint();
+}
+
+void LoopTrackComponent::setVolumeSliderValue(float value, bool sendNotification)
+{
+    volumeSlider.setValue(value, sendNotification ? juce::sendNotification : juce::dontSendNotification);
+}
+
+void LoopTrackComponent::setBeatsLength(int beats)
+{
+    // Only allow changing if track is empty
+    if (currentState == TrackState::Empty)
+    {
+        audioEngine.setTrackLoopLength(trackIndex, beats);
+        loopLengthInBeats = beats;
+        updatePlaybackPosition();
+    }
+}
+
+void LoopTrackComponent::resetTrackSettingsToMaster()
+{
+    if (!menuManager) return;
+
+    // Only reset if this track differs from master for any setting
+    bool differs = false;
+    for (const auto& setting : menuManager->trackSettings)
+    {
+        if (menuManager->settingActuallyDiffersFromMaster(trackIndex, setting.parameterID))
+        {
+            differs = true;
+            menuManager->resetTrackSettingToMaster(trackIndex, setting.parameterID);
+        }
+    }
+
+    if (differs)
+    {
+        // Flash effect for edit button
+        flashEditEffect = true;
+        flashEditCounter = 0;
+        hasCustomSettings = false; // Reset the custom settings flag
+        editButton.setColour(juce::TextButton::buttonColourId, juce::Colours::white);
+        repaint();
+        juce::Timer::callAfterDelay(200, [this]() {
+            editButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+            flashEditEffect = false;
+            repaint();
+        });
     }
 }

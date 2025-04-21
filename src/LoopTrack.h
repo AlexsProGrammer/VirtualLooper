@@ -15,9 +15,9 @@
 #include <JuceHeader.h>
 #include <map>           // Needed for std::map
 #include <memory>        // If using std::unique_ptr
-#include "AudioEngine.h" // Include this for AudioEngine types
 
 // Forward declarations
+class AudioEngine;
 class EffectsProcessor;
 
 /**
@@ -27,9 +27,19 @@ class EffectsProcessor;
 class LoopTrack
 {
 public:
-    LoopTrack();
+    enum class PlaybackStretch
+    {
+        x1_8 = 0, // 1/8 speed (8x faster)
+        x1_4,
+        x1_2,
+        Normal,    // 1x
+        x2,
+        x4,
+        x8
+    };
+
+    LoopTrack(int trackIdx);
     ~LoopTrack();
-    
     //==============================================================================
     void prepareToPlay(int samplesPerBlockExpected, double sampleRate);
     void releaseResources();
@@ -114,6 +124,10 @@ public:
     // Method to set playhead (for seeking, beat shift reset etc.)
     void setPlayPosition(int newPosition);
 
+    // Setter geter for mute
+    void setMute(bool shouldMute) { isMuted = shouldMute; }
+    bool getMute() const { return isMuted; }
+
     //==============================================================================
     void saveToXml(juce::XmlElement* xml) const;
     void loadFromXml(const juce::XmlElement* xml);
@@ -168,6 +182,8 @@ public:
     
     // NEW: Method to get the raw playback segment for the current block
     void getPlaybackSegment(juce::AudioBuffer<float>& destBuffer, int numSamplesToFill);
+    void setPlaybackStretch(PlaybackStretch stretch) { playbackStretch = stretch; }
+    PlaybackStretch getPlaybackStretch() const { return playbackStretch; }
     
     void setCurrentRMSLevel(juce::AudioBuffer<float>& rawSegment, int numSamples);
     
@@ -175,6 +191,8 @@ private:
     void calculateLoopLengthInSamples(int bpm, double sampleRate);
     void resizeLoopBufferIfNeeded(int requiredLength);
     void applyLoopCrossfade(juce::AudioBuffer<float>& buffer, double sampleRate, float crossfadeDurationSecs);
+
+    int trackIndex = -1; // Track index for this loop track
 
     // Audio data and settings
     juce::AudioBuffer<float> loopBuffer;
@@ -201,6 +219,7 @@ private:
     float pan = 0.0f;
     bool inputMonitoring = false;
     bool synchronizedToTempo = true;
+    bool isMuted = false; // Track mute state
     
     // Audio processing helpers
     float currentPlaybackLevel = 0.0f;
@@ -212,6 +231,7 @@ private:
 
     // Playback control
     bool playForward = true;  // Controls playback direction
+    PlaybackStretch playbackStretch = PlaybackStretch::Normal;
     
     // For effects that manipulate playback
     bool positionOverride = false;

@@ -14,7 +14,8 @@
 
 //==============================================================================
 
-LoopTrack::LoopTrack()
+LoopTrack::LoopTrack(int trackIdx)
+    : trackIndex(trackIdx)
 {
 }
 
@@ -365,6 +366,7 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer, in
     }
 }
 
+// TODO: Remove this method and use the new getPlaybackSegment and setCurrentRMSLevel instead
 // Now only mixes the raw loop segment into the provided output buffer, applying volume/pan.
 // Effects are handled externally.
 void LoopTrack::processPlayback(juce::AudioBuffer<float>& outputBuffer, int numSamples)
@@ -432,29 +434,48 @@ void LoopTrack::getPlaybackSegment(juce::AudioBuffer<float>& destBuffer, int num
         return;
 
     int channels = juce::jmin(destBuffer.getNumChannels(), loopBuffer.getNumChannels());
-    int start = playPosition;
+
+    // Calculate stretch ratio
+    static const double stretchTable[] = { 1.0/8.0, 1.0/4.0, 1.0/2.0, 1.0, 2.0, 4.0, 8.0 };
+    int stretchIdx = static_cast<int>(playbackStretch);
+    double stretch = (stretchIdx >= 0 && stretchIdx < 7) ? stretchTable[stretchIdx] : 1.0;
+
+    // The increment per output sample in the source buffer
+    double readIncrement = stretch;
+
+    // Use a floating-point read position for interpolation
+    double readPos = static_cast<double>(playPosition);
 
     for (int ch = 0; ch < channels; ++ch)
     {
         float* dest = destBuffer.getWritePointer(ch);
         const float* src = loopBuffer.getReadPointer(ch);
 
-        if (playForward)
+        for (int i = 0; i < numSamplesToFill; ++i)
         {
-            for (int i = 0; i < numSamplesToFill; ++i)
-                dest[i] = src[(start + i) % loopLengthInSamples];
-        }
-        else // reverse
-        {
-            for (int i = 0; i < numSamplesToFill; ++i)
-            {
-                int idx = (start - i + loopLengthInSamples) % loopLengthInSamples;
-                dest[i] = src[idx];
-            }
+            // Wrap readPos to buffer length
+            double wrappedReadPos = readPos;
+            while (wrappedReadPos < 0) wrappedReadPos += loopLengthInSamples;
+            while (wrappedReadPos >= loopLengthInSamples) wrappedReadPos -= loopLengthInSamples;
+
+            // Linear interpolation
+            int idx0 = static_cast<int>(wrappedReadPos);
+            int idx1 = (idx0 + 1) % loopLengthInSamples;
+            float frac = static_cast<float>(wrappedReadPos - idx0);
+            float sample = src[idx0] * (1.0f - frac) + src[idx1] * frac;
+
+            dest[i] = sample;
+
+            // Advance or decrement read position depending on direction
+            if (playForward)
+                readPos += readIncrement;
+            else
+                readPos -= readIncrement;
         }
     }
 }
 
+// TODO: Remove gets handled now through audioengine directly
 void LoopTrack::processBlock(const juce::AudioBuffer<float>& inputBuffer,
                            juce::AudioBuffer<float>& outputBuffer,
                            int numSamples)
@@ -918,26 +939,29 @@ double LoopTrack::getCurrentSampleRate() const
 
 void LoopTrack::advancePlayhead(int samplesToAdvance)
 {
-    if (loopLengthInSamples > 0)
-    {
-        if (playForward)
-        {
-            playPosition = (playPosition + samplesToAdvance) % loopLengthInSamples;
-        }
-        else // Backwards playback
-        {
-            playPosition = (playPosition - samplesToAdvance);
-            // Wrap around correctly for negative values
-            while (playPosition < 0)
-                playPosition += loopLengthInSamples;
-            playPosition %= loopLengthInSamples;
-        }
-         if (playPosition < 0) playPosition += loopLengthInSamples; // Ensure positive index
-    }
-    else
-    {
-        playPosition = 0;
-    }
+    if (loopLengthInSamples == 0)
+        return;
+
+    // Stretch table must match getPlaybackSegment
+    static const double stretchTable[] = { 1.0/8.0, 1.0/4.0, 1.0/2.0, 1.0, 2.0, 4.0, 8.0 };
+    int stretchIdx = static_cast<int>(playbackStretch);
+    double stretch = (stretchIdx >= 0 && stretchIdx < 7) ? stretchTable[stretchIdx] : 1.0;
+
+    // The increment per output sample in the source buffer
+    double readIncrement = stretch;
+
+    double delta = samplesToAdvance * readIncrement;
+    if (!playForward)
+        delta = -delta;
+
+    // Advance playPosition and wrap
+    playPosition = static_cast<int>(playPosition + delta);
+
+    // Wrap playPosition to buffer length
+    while (playPosition < 0)
+        playPosition += loopLengthInSamples;
+    while (playPosition >= loopLengthInSamples)
+        playPosition -= loopLengthInSamples;
 }
 
 // Crossfade the end and start of the buffer for seamless looping

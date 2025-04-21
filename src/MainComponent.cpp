@@ -515,7 +515,7 @@ void MainComponent::initializeLoopTracks()
         }
         
         // Create track
-        loopTracks[i].reset(new LoopTrackComponent(i, audioEngine, settingsManager));
+        loopTracks[i].reset(new LoopTrackComponent(i, audioEngine, settingsManager, menuState));
         
         if (loopTracks[i] == nullptr) {
             juce::Logger::writeToLog("ERROR: Failed to create LoopTrackComponent " + juce::String(i));
@@ -1551,13 +1551,35 @@ void MainComponent::updateEffectControls()
     }
     
     // Handle track settings button state
-    bool isInTrackSettingsMenu = (menu.currentMode == MenuStateManager::MenuMode::TrackSettings ||
-                                 menu.currentMode == MenuStateManager::MenuMode::TrackSettingsValue);
-    
+    bool isInTrackSettingsMenu = isTrackSettingsMenuActive();
+
     if (isInTrackSettingsMenu) {
         trackButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colours::orange.darker());
     } else {
         trackButtonLeft.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+    }
+    // Handle track settings edit button for each looptrack
+    for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+    {
+        auto* track = loopTracks[i].get();
+        if (!track) continue;
+
+        if (isInTrackSettingsMenu)
+        {
+            // Blink all edit buttons lime green
+            track->setBlinkingEdit(true);
+
+            // If this track is selected for editing, set edit button to red
+            if (menuState.getCurrentEditingTrackForSettings() == i)
+                track->setEditButtonSelected(true);
+            else
+                track->setEditButtonSelected(false);
+        }
+        else
+        {
+            track->setBlinkingEdit(false);
+            track->setEditButtonSelected(false);
+        }
     }
 
     // Set always exitButton back to default color
@@ -2204,9 +2226,8 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                 
             case MM::SettingsValue:
                 {
-                    // Direct value adjustment
                     float currentValue = slider->getValue();
-                    menu.adjustSettingValue(currentValue);
+                    handleSettingKnobStepping(currentValue, false);
                 }
                 break;
                 
@@ -2224,9 +2245,8 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
                 
             case MM::TrackSettingsValue:
                 {
-                    // Direct value adjustment
                     float currentValue = slider->getValue();
-                    menu.adjustTrackSettingValue(currentValue);
+                    handleSettingKnobStepping(currentValue, true);
                 }
                 break;
             
@@ -2240,6 +2260,76 @@ void MainComponent::sliderValueChanged(juce::Slider* slider)
     }
 }
 
+void MainComponent::handleSettingKnobStepping(float currentValue, bool isTrackSetting)
+{
+    auto& menu = menuState;
+    auto settingInfo = menu.getCurrentSettingInfo();
+    int trackIndex = isTrackSetting ? menu.getCurrentEditingTrackForSettings() : -1;
+
+    // Only handle in value edit mode
+    using MM = MenuStateManager::MenuMode;
+    if ((isTrackSetting && menu.currentMode != MM::TrackSettingsValue) ||
+        (!isTrackSetting && menu.currentMode != MM::SettingsValue))
+        return;
+
+    if (settingInfo.type == MenuStateManager::ParamType::Enum || 
+        settingInfo.type == MenuStateManager::ParamType::Boolean)
+    {
+        float delta = currentValue - prevValueKnob;
+        if (std::abs(delta) > 0.02f)
+        {
+            int direction = (delta > 0.0f) ? +1 : -1;
+
+            if (settingInfo.type == MenuStateManager::ParamType::Enum)
+            {
+                int numEnumValues = settingInfo.enumValues.size();
+                if (numEnumValues > 0)
+                {
+                    int currentIndex = 0;
+                    if (isTrackSetting)
+                        currentIndex = static_cast<int>(menu.getTrackSettingValue(trackIndex, settingInfo.parameterID));
+                    else
+                        currentIndex = static_cast<int>(menu.getSettingValue(settingInfo.parameterID));
+                    int newIndex = (currentIndex + direction + numEnumValues) % numEnumValues;
+
+                    float newValue = static_cast<float>(newIndex);
+                    if (isTrackSetting)
+                        menu.adjustTrackSettingValue(newValue);
+                    else
+                        menu.adjustSettingValue(newValue);
+
+                }
+            }
+            else // Boolean
+            {
+                float currentBool = isTrackSetting
+                    ? menu.getTrackSettingValue(trackIndex, settingInfo.parameterID)
+                    : menu.getSettingValue(settingInfo.parameterID);
+                float newValue = (currentBool >= 0.5f) ? 0.0f : 1.0f;
+
+                if (isTrackSetting)
+                    menu.adjustTrackSettingValue(newValue);
+                else
+                    menu.adjustSettingValue(newValue);
+            }
+
+            prevValueKnob = currentValue;
+        }
+        else
+        {
+            prevValueKnob = currentValue;
+        }
+    }
+    else
+    {
+        // Float/Int: direct mapping
+        if (isTrackSetting)
+            menu.adjustTrackSettingValue(currentValue);
+        else
+            menu.adjustSettingValue(currentValue);
+    }
+}
+
 // Update the getDisplayText method to use the JSON parameter information
 juce::String MainComponent::getDisplayText()
 {
@@ -2249,9 +2339,14 @@ juce::String MainComponent::getDisplayText()
     
     // Add indicator for track-specific parameters
     juce::String customMarker = "";
-    int currentTrack = menu.getCurrentEditingTrack();
-    if (currentTrack >= 0 && menu.hasTrackSpecificParams(currentTrack, effectName)) {
-        customMarker = " [Custom]";
+    int currentTrack = -1;
+    bool specificParams = false;
+
+    currentTrack = menu.getCurrentEditingTrack();
+    specificParams = menu.hasTrackSpecificParams(currentTrack, effectName);
+
+    if (currentTrack >= 0 && specificParams) {
+        customMarker = " [Track"+ juce::String(currentTrack) + "]";
     }
 
     // Return early if the effect name is empty to avoid crashes
@@ -5084,16 +5179,27 @@ void MainComponent::syncAudioEngineSettingsToMenu()
     menuState.setSettingValue("main_volume", audioEngine.getMainVolume());
     menuState.setSettingValue("input_route", audioEngine.getInputRouteVolume());
     
-    // If you have other basic settings, sync them here
+    // Master + All specific track settings (overwrite all tracks with defaults)
+    menuState.setTrackSettingValue(-1, "track_volume", settingsManager.getDefaultTrackVolume());
+    menuState.setTrackSettingValue(-1, "track_pan", settingsManager.getDefaultTrackPan());
+    float normalizedBeats = static_cast<float>(settingsManager.getDefaultTrackLoopLengthInBeats()) / 32.0f;
+    menuState.setTrackSettingValue(-1, "track_beats", normalizedBeats);
     
-    juce::Logger::writeToLog("Synchronized AudioEngine settings to MenuStateManager");
+    
+    juce::Logger::writeToLog("Synchronized AudioEngine settings to MenuStateManager" + juce::String(settingsManager.getDefaultTrackLoopLengthInBeats()));
 }
 
 void MainComponent::handleSettingValueChanged(const juce::String& settingID, float normalizedValue)
 {
+    auto& menu = menuState;
     juce::Logger::writeToLog("Updating AudioEngine setting: " + settingID + " = " + juce::String(normalizedValue));
-    
-    // Update AudioEngine based on the setting ID
+
+    // Get info for the current setting (works for both general and track settings)
+    auto settingInfo = menu.getCurrentSettingInfo();
+    float actualValue = menu.normalizedToActualValue(normalizedValue, settingInfo);
+    int trackIndex = menu.getCurrentEditingTrackForSettings(); // -1 for master, 0-4 for specific
+
+    // General Settings
     if (settingID == "metronome_active")
     {
         bool active = normalizedValue >= 0.5f;
@@ -5105,29 +5211,9 @@ void MainComponent::handleSettingValueChanged(const juce::String& settingID, flo
     }
     else if (settingID == "tempo")
     {
-        // Find the tempo setting in the settings categories
-        int bpm = 120; // Default fallback
-
-        // Look through settings categories to find the tempo setting
-        for (const auto& category : menuState.settingsCategories) 
-        {
-            for (const auto& setting : category.settings) 
-            {
-                if (setting.parameterID == "tempo") 
-                {
-                    // Get the actual BPM value directly from the normalized value
-                    float actualValue = menuState.normalizedToActualValue(normalizedValue, setting);
-                    bpm = static_cast<int>(actualValue);
-                    break;
-                }
-            }
-        }
-
-        juce::Logger::writeToLog("Setting BPM to: " + juce::String(bpm));
-        audioEngine.setBPM(bpm);
-        
-        // Update the displayed BPM
-        bpmLabel.setText(juce::String(bpm), juce::dontSendNotification);
+        juce::Logger::writeToLog("Setting BPM to: " + juce::String(normalizedValue));
+        audioEngine.setBPM(normalizedValue);
+        bpmLabel.setText(juce::String(normalizedValue), juce::dontSendNotification);
     }
     else if (settingID == "input_gain")
     {
@@ -5144,9 +5230,99 @@ void MainComponent::handleSettingValueChanged(const juce::String& settingID, flo
         audioEngine.setInputRouteVolume(normalizedValue);
         inputRouteKnob.setValue(normalizedValue, juce::dontSendNotification);
     }
-    // Add any other settings here
 
-    // Update the display to show the current value
+    // Track Settings
+    else if (settingID == "track_volume")
+    {
+        if (trackIndex >= 0 && trackIndex < NUM_LOOP_TRACKS) {
+            audioEngine.setTrackVolume(trackIndex, normalizedValue);
+            loopTracks[trackIndex]->setVolumeSliderValue(normalizedValue, false);
+        }
+        else
+            for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+                if (!menu.settingActuallyDiffersFromMaster(i, "track_volume")) {
+                    audioEngine.setTrackVolume(i, normalizedValue);
+                    loopTracks[i]->setVolumeSliderValue(normalizedValue, false);
+                }
+    }
+    else if (settingID == "track_mute")
+    {
+        bool mute = normalizedValue >= 0.5f;
+        if (trackIndex >= 0 && trackIndex < NUM_LOOP_TRACKS)
+            audioEngine.setTrackMute(trackIndex, mute);
+        else
+            for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+                if (!menu.settingActuallyDiffersFromMaster(i, "track_mute"))
+                    audioEngine.setTrackMute(i, mute);
+    }
+    else if (settingID == "track_pan")
+    {
+        if (trackIndex >= 0 && trackIndex < NUM_LOOP_TRACKS) {
+            audioEngine.setTrackPan(trackIndex, normalizedValue);
+            loopTracks[trackIndex]->setHasCustomSettings(menu.settingActuallyDiffersFromMaster(trackIndex, "track_pan"));
+        } else
+            for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+                if (!menu.settingActuallyDiffersFromMaster(i, "track_pan")) {
+                    audioEngine.setTrackPan(i, normalizedValue);
+                    loopTracks[i]->setHasCustomSettings(menu.settingActuallyDiffersFromMaster(i, "track_pan"));
+                }
+    }
+    else if (settingID == "track_playback_speed")
+    {
+        int speed = static_cast<int>(normalizedValue);
+        if (trackIndex >= 0 && trackIndex < NUM_LOOP_TRACKS) {
+            audioEngine.setTrackPlaybackStretch(trackIndex, speed);
+            loopTracks[trackIndex]->setHasCustomSettings(menu.settingActuallyDiffersFromMaster(trackIndex, "track_playback_speed"));
+        } else
+            for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+                if (!menu.settingActuallyDiffersFromMaster(i, "track_playback_speed")) {
+                    audioEngine.setTrackPlaybackStretch(i, speed);
+                    loopTracks[i]->setHasCustomSettings(menu.settingActuallyDiffersFromMaster(i, "track_playback_speed"));
+                }
+    }
+    else if (settingID == "track_reverse")
+    {
+        bool isForward = normalizedValue <= 0.5f;
+        if (trackIndex >= 0 && trackIndex < NUM_LOOP_TRACKS) {
+            audioEngine.setTrackPlaybackDirection(trackIndex, isForward);
+            loopTracks[trackIndex]->setHasCustomSettings(menu.settingActuallyDiffersFromMaster(trackIndex, "track_reverse"));
+        } else {
+            for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+                DBG("track " + juce::String(i) + " reverse: " + (isForward ? "forward" : "reverse"));
+                if (!menu.settingActuallyDiffersFromMaster(i, "track_reverse")) {
+                    audioEngine.setTrackPlaybackDirection(i, isForward);
+                    loopTracks[i]->setHasCustomSettings(menu.settingActuallyDiffersFromMaster(i, "track_reverse"));
+                }
+            }
+        }
+    }
+    else if (settingID == "track_beats")
+    {
+        int beats = static_cast<int>(actualValue);
+        if (trackIndex >= 0 && trackIndex < NUM_LOOP_TRACKS) {
+            // Only update if empty
+            if (audioEngine.hasContent(trackIndex) == false)
+            {
+                audioEngine.setTrackLoopLength(trackIndex, beats);
+                loopTracks[trackIndex]->setBeatsLength(beats);
+            }
+        } else {
+            for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+                DBG("track " + juce::String(i) + " beats len: " + juce::String(beats));
+                if (!menu.settingActuallyDiffersFromMaster(i, "track_beats")) {
+                    // Only update if track is empty and not overridden
+                    if (loopTracks[i] && audioEngine.hasContent(i) == false)
+                    {
+                        audioEngine.setTrackLoopLength(i, beats);
+                        loopTracks[i]->setBeatsLength(beats);
+                    }
+                }
+            }
+        }
+    }
+
+    // Add any other settings here...
+
     displayBox.setText(getDisplayText());
 }
 
@@ -5379,4 +5555,31 @@ void MainComponent::createOscillatorWindow()
     
     // Bring to front
     oscillatorWindow->toFront(true);
+}
+
+// Add a helper to check if we're in track settings menu
+bool MainComponent::isTrackSettingsMenuActive() const
+{
+    return menuState.currentMode == MenuStateManager::MenuMode::TrackSettings ||
+           menuState.currentMode == MenuStateManager::MenuMode::TrackSettingsValue;
+}
+
+// When clicking an edit button in track settings menu, select that track for editing
+void MainComponent::handleTrackEditButtonClick(int trackIndex)
+{
+    if (isTrackSettingsMenuActive())
+    {
+        // Select this track for per-track settings
+        menuState.setCurrentEditingTrackForSettings(trackIndex);
+        updateEffectControls();
+        displayBox.setText(getDisplayText());
+    }
+    else
+    {
+        // If not in track settings menu, open it and select this track
+        menuState.currentMode = MenuStateManager::MenuMode::TrackSettings;
+        menuState.setCurrentEditingTrackForSettings(trackIndex);
+        updateEffectControls();
+        displayBox.setText(getDisplayText());
+    }
 }

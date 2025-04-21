@@ -148,6 +148,45 @@
     },
     "track": [
       {
+        "label": "Track Speed",
+        "parameterID": "track_playback_speed",
+        "type": "enum",
+        "values": [
+          "1/8",
+          "1/4",
+          "1/2",
+          "Normal",
+          "2",
+          "4",
+          "8"
+        ],
+        "default": "Normal",
+        "description": "Sets the playback speed of the track."
+      },
+      {
+        "label": "Track Reverse",
+        "parameterID": "track_reverse",
+        "type": "bool",
+        "values": [
+          true,
+          false
+        ],
+        "default": false,
+        "description": "Turns reverse playback on or off for the track."
+      },
+      {
+        "label": "Track Beats",
+        "parameterID": "track_beats",
+        "type": "int",
+        "range": {
+          "min": 1,
+          "max": 32,
+          "step": 1
+        },
+        "default": 4,
+        "description": "Adjusts the volume level of the track."
+      },
+      {
         "label": "Track Volume",
         "parameterID": "track_volume",
         "type": "float",
@@ -171,27 +210,16 @@
         "description": "Mutes or unmutes the track."
       },
       {
-        "label": "Playback Speed",
-        "parameterID": "track_playback_speed",
-        "type": "enum",
-        "values": [
-          "Normal",
-          "1/2",
-          "2x"
-        ],
-        "default": "Normal",
-        "description": "Sets the playback speed of the track."
-      },
-      {
-        "label": "Reverse Playback",
-        "parameterID": "track_reverse",
-        "type": "bool",
-        "values": [
-          true,
-          false
-        ],
-        "default": false,
-        "description": "Turns reverse playback on or off for the track."
+        "label": "Track Pan",
+        "parameterID": "track_pan",
+        "type": "float",
+        "range": {
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.01
+        },
+        "default": 0.5,
+        "description": "Adjusts the pan level of the track."
       }
     ]
   }
