@@ -716,13 +716,13 @@ void SettingsWindow::setupDefaultsTab()
     trackVolumeSlider->setBounds(labelWidth, trackSectionStartY + 80, 200, controlHeight);
     trackPanSlider->setBounds(labelWidth, trackSectionStartY + 120, 200, controlHeight);
     // Pan labels positioning - aligned precisely with the slider
-    panLabelsArea->setBounds(labelWidth, trackSectionStartY + 137, 120, 20);
+    panLabelsArea->setBounds(labelWidth, trackSectionStartY + 97, 120, 20);
     trackSyncToggle->setBounds(labelWidth, trackSectionStartY + 160, 24, controlHeight);
             
     // Position L at left edge, C in center, R at right edge of slider
     leftLabel->setBounds(5, 0, 20, 20);
-    centerLabel->setBounds(90, 0, 20, 20);
-    rightLabel->setBounds(175, 0, 20, 20);
+    centerLabel->setBounds(50, 0, 20, 20);
+    rightLabel->setBounds(95, 0, 20, 20);
 
     // Create button hold duration slider with proper formatting
     buttonHoldDurationSlider = std::make_unique<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);

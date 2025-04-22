@@ -2383,7 +2383,7 @@ juce::String MainComponent::getDisplayText()
     specificParams = menu.hasTrackSpecificParams(currentTrack, effectName);
 
     if (currentTrack >= 0 && specificParams) {
-        customMarker = " [Track"+ juce::String(currentTrack) + "]";
+        customMarker = " [Track"+ juce::String(currentTrack + 1) + "]";
     }
 
     // Return early if the effect name is empty to avoid crashes
