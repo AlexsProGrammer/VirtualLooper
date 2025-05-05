@@ -1,0 +1,1850 @@
+{
+  "input_effects": [
+    {
+      "name": "GranDelay",
+      "description": "Repeats short portions of the input sound, giving it a buzzy character or producing the effect of playing a roll. This effect emulates the granular delay found in the RC-505 Loop Station, known for its unique textural and rhythmic capabilities.",
+      "parameters": [
+        {
+          "label": "Time",
+          "parameterID": "GranularDelayTime",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "",
+          "default": 50,
+          "description": "Sets the spacing or interval between the start of each grain repetition. Lower values result in faster, more frequent repetitions, creating a denser, roll-like effect. Higher values increase the spacing, leading to more distinct, spaced-out grains and a less dense texture. This parameter effectively controls the rhythm and density of the granular delay.",
+          "main": true
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "GranularDelayFeedback",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "",
+          "default": 70,
+          "description": "Determines the length or duration of each individual grain that is repeated.  Higher values result in longer grains, which can create a smoother, more sustained repetition or a more pronounced 'roll' effect if the time parameter is also low. Lower values produce shorter grains, leading to a more choppy, percussive, and 'buzzy' texture. This parameter influences the sonic character of the grains themselves and contributes to the overall texture of the effect.",
+          "main": false
+        },
+        {
+          "label": "E.Level",
+          "parameterID": "GranularDelayEffectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Controls the output volume or mix level of the granular delay effect. At 0, no effect signal is heard (dry signal only). At 1, only the effect signal is heard (wet signal only). Values in between blend the original input signal with the granular delay effect, allowing you to adjust the intensity of the effect within the overall mix. This is essentially a dry/wet control for the granular delay.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "LoFi",
+      "description": "Intentionally degrades the sound to create a distinctive lo-fidelity character, reminiscent of vintage samplers and lo-fi recordings. This effect introduces bit depth reduction and sample rate reduction, along with a balance control to blend the degraded signal with the original.",
+      "parameters": [
+        {
+          "label": "Bit Depth",
+          "parameterID": "LoFiBitDepth",
+          "type": "enum",
+          "values": [
+            "OFF",
+            "8",
+            "3",
+            "1"
+          ],
+          "unit": "bits",
+          "default": "OFF",
+          "description": "Sets the bit depth of the processed audio. Lower bit depths introduce more quantization noise and distortion, resulting in a crunchy, lo-fi sound. 'OFF' disables bit depth reduction, preserving the original bit depth."
+        },
+        {
+          "label": "Sample Rate",
+          "parameterID": "LoFiSampleRate",
+          "type": "enum",
+          "values": [
+            "OFF",
+            "1/2",
+            "1/4",
+            "1/8",
+            "1/16",
+            "1/32"
+          ],
+          "unit": "fraction of original",
+          "default": "OFF",
+          "description": "Reduces the sample rate of the processed audio. Lower sample rates reduce the high-frequency content and can introduce aliasing, contributing to a lo-fi, muffled, or gritty sound. 'OFF' disables sample rate reduction, maintaining the original sample rate."
+        },
+        {
+          "label": "Balance",
+          "parameterID": "LoFiBalance",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "%",
+          "default": 50,
+          "description": "Adjusts the balance between the original (direct) sound and the processed (effect) sound. 0 is fully direct, 100 is fully effect, and 50 is an equal blend of both.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "Reverb",
+      "description": "Simulates room acoustics using JUCE's Reverb class.",
+      "parameters": [
+        {
+          "label": "Room Size",
+          "parameterID": "ReverbRoomSize",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Simulated room size.",
+          "main": false
+        },
+        {
+          "label": "Decay Time",
+          "parameterID": "ReverbDecayTime",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 5.0,
+            "step": 0.1
+          },
+          "unit": "s",
+          "default": 1.5,
+          "description": "Reverb decay duration."
+        },
+        {
+          "label": "Damping",
+          "parameterID": "ReverbDamping",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "High-frequency damping."
+        },
+        {
+          "label": "Pre-Delay",
+          "parameterID": "ReverbPreDelay",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "unit": "ms",
+          "default": 20.0,
+          "description": "Delay before reverb onset."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "ReverbDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and reverb signal.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "Filter",
+      "description": "Basic filter effect with Low-pass, High-pass, Band-pass, and Notch types.",
+      "parameters": [
+        {
+          "label": "Filter Type",
+          "parameterID": "FilterType",
+          "type": "enum",
+          "values": [
+            "Low-pass",
+            "High-pass",
+            "Band-pass",
+            "Notch"
+          ],
+          "unit": "",
+          "default": "Low-pass",
+          "description": "Type of filter to apply."
+        },
+        {
+          "label": "Cutoff Freq",
+          "parameterID": "FilterCutoffFreq",
+          "type": "float",
+          "range": {
+            "min": 20.0,
+            "max": 20000.0,
+            "step": 1.0
+          },
+          "unit": "Hz",
+          "default": 1000.0,
+          "description": "Cutoff frequency for LP/HP, center frequency for BP/Notch."
+        },
+        {
+          "label": "Resonance",
+          "parameterID": "FilterResonance",
+          "type": "float",
+          "range": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Resonance/Q factor of the filter."
+        },
+        {
+          "label": "Gain (Band/Notch)",
+          "parameterID": "FilterGain",
+          "type": "float",
+          "range": {
+            "min": -24.0,
+            "max": 24.0,
+            "step": 0.1
+          },
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Gain for Band-pass and Notch filters."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "FilterDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Blend between original and filtered signal.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "G2B",
+      "description": "Transforms a guitar sound into a bass sound. Simulates a bass guitar sound from an input guitar signal, allowing guitarists to create bass lines or thicken their sound. This effect is inspired by the 'G2B' effect found in loop stations like the RC-505.",
+      "parameters": [
+        {
+          "label": "Balance",
+          "parameterID": "G2BBalance",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Adjusts the volume balance between the direct guitar sound and the processed bass sound. At 0, only the direct guitar sound is heard. At 1, only the G2B processed bass sound is heard. Values in between create a mix of both.",
+          "main": true
+        },
+        {
+          "label": "Mode",
+          "parameterID": "G2BMode",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 2,
+            "step": 1
+          },
+          "unit": "",
+          "default": 2,
+          "description": "Specifies the operating mode (algorithm) for the G2B effect. Mode 1 uses an algorithm similar to previous RC series loop stations, which may offer a more classic or basic bass sound. Mode 2 uses a newer algorithm, potentially providing a more refined, deeper, and harmonically rich bass sound.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "SlowGear",
+      "description": "Produces a volume-swell effect, creating a 'violin-like' sound by gradually increasing the volume after a note is played.",
+      "parameters": [
+        {
+          "label": "Sensitivity",
+          "parameterID": "SlowGearSensitivity",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "",
+          "default": 50,
+          "description": "Sets the effect's sensitivity to the input signal, determining how easily the volume-swell is triggered by picking or other sound events."
+        },
+        {
+          "label": "Rise Time",
+          "parameterID": "SlowGearRiseTime",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "",
+          "default": 50,
+          "description": "Sets the time (in arbitrary units) it takes for the volume to reach its maximum level after the effect is triggered. Higher values result in a slower, more gradual swell.",
+          "main": true
+        },
+        {
+          "label": "Level",
+          "parameterID": "SlowGearLevel",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "",
+          "default": 50,
+          "description": "Sets the overall output volume of the effect."
+        },
+        {
+          "label": "Mode",
+          "parameterID": "SlowGearMode",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 2,
+            "step": 1
+          },
+          "unit": "",
+          "default": 2,
+          "description": "Specifies the operating mode for the effect. Mode 1 uses an algorithm similar to previous RC series, while Mode 2 uses a newer algorithm."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "SlowGearDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Controls the blend between the original (dry) signal and the processed (wet) signal. 0.0 is fully dry, 1.0 is fully wet.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Transpose",
+      "description": "Transposes the pitch of the audio signal. Offers two modes: Mode 1 emulates the classic RC series transposition algorithm, while Mode 2 provides a new, potentially more advanced algorithm.",
+      "parameters": [
+        {
+          "label": "Transpose",
+          "parameterID": "TransposeSemitones",
+          "type": "int",
+          "range": {
+            "min": -12,
+            "max": 12,
+            "step": 1
+          },
+          "unit": "semitones",
+          "default": 0,
+          "description": "Sets the amount of transposition in semitone units. Positive values raise the pitch, negative values lower it. 0 is no transposition.",
+          "main": true
+        },
+        {
+          "label": "Mode",
+          "parameterID": "TransposeMode",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 2,
+            "step": 1
+          },
+          "unit": "",
+          "default": 1,
+          "description": "Specifies the operating mode for the transposition effect. Choose between Mode 1 for a classic RC series sound and Mode 2 for a newer algorithm."
+        },
+        {
+          "label": "Formant Correction",
+          "parameterID": "TransposeFormantCorrection",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Adjusts formant correction during transposition. Formant correction helps to maintain the natural timbre of sounds, especially voices, when pitch is shifted. A value of 0.0 means no formant correction, while 1.0 represents full formant correction. Experiment to find the best setting for your desired sound."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "TransposeDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Controls the blend between the original (dry) audio signal and the transposed (wet) audio signal. 0.0 outputs only the original signal, 1.0 outputs only the transposed signal, and values in between mix the two."
+        }
+      ]
+    },
+    {
+      "name": "PitchBend",
+      "description": "Creates a pitch bend effect, allowing for octave-based pitch shifting with adjustable bend range and different algorithm modes to emulate the RC-505 and RC-505mk2 styles.",
+      "parameters": [
+        {
+          "label": "Pitch",
+          "parameterID": "PitchBendPitch",
+          "type": "int",
+          "range": {
+            "min": -3,
+            "max": 4,
+            "step": 1
+          },
+          "unit": "oct",
+          "default": 0,
+          "description": "Sets the amount of pitch shift in octave steps. Values range from -3 octaves down to +4 octaves up. 0 is no pitch shift."
+        },
+        {
+          "label": "Bend",
+          "parameterID": "PitchBendBend",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Sets the range of the pitch bend effect as a percentage of the 'Pitch' parameter. At 100%, the full octave range set by 'Pitch' is used. At 0%, no pitch bending occurs regardless of the 'Pitch' setting. This effectively scales the pitch shift.",
+          "main": true
+        },
+        {
+          "label": "Mode",
+          "parameterID": "PitchBendMode",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 4,
+            "step": 1
+          },
+          "unit": "",
+          "default": 1,
+          "description": "Specifies the operating mode for the pitch bend effect, influencing the algorithm used for pitch shifting. Mode 1 emulates the algorithm from the previous RC series (RC-505 style). Mode 2 uses a new algorithm (RC-505mk2 style).",
+          "options": [
+            {
+              "value": 1,
+              "description": "RC-505 Mode: Emulates the pitch shifting algorithm from the original RC-505. May have a more characteristic, potentially less clean, sound."
+            },
+            {
+              "value": 2,
+              "description": "Rubberband Library"
+            },
+            {
+              "value": 3,
+              "description": "Overlap Add (OLA)"
+            },
+            {
+              "value": 4,
+              "description": "Phase Vcoder"
+            }
+          ]
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "PitchBendDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Controls the blend between the original (dry) signal and the pitch-bent (wet) signal. 0% is fully dry (no effect), 100% is fully wet (only pitch-bent signal).",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "VocalDist",
+      "description": "Vocal distortion with formant filtering",
+      "parameters": [
+        {
+          "label": "Drive",
+          "parameterID": "VocalDist_Drive",
+          "type": "float",
+          "range": {
+            "min": 1.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 2.0,
+          "main": false
+        },
+        {
+          "label": "Tone",
+          "parameterID": "VocalDist_Tone",
+          "type": "float",
+          "range": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "label": "Formant",
+          "parameterID": "VocalDist_Formant",
+          "type": "float",
+          "range": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "label": "FM Amount",
+          "parameterID": "VocalDist_FM",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "VocalDist_DryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5,
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "Distortion",
+      "description": "Simulates various types of distortion effects, ranging from subtle overdrive to heavy metal and fuzz, inspired by effects found in loop stations like the RC-505.",
+      "parameters": [
+        {
+          "label": "Type",
+          "parameterID": "DistortionType",
+          "type": "enum",
+          "values": [
+            "VOCAL",
+            "BOOST",
+            "OD",
+            "DS",
+            "METAL",
+            "FUZZ"
+          ],
+          "unit": "",
+          "default": "OD",
+          "description": "Selects the type of distortion algorithm to be used. Each type offers a distinct tonal character and distortion style.",
+          "main": false
+        },
+        {
+          "label": "Tone",
+          "parameterID": "DistortionTone",
+          "type": "int",
+          "range": {
+            "min": -50,
+            "max": 50,
+            "step": 1
+          },
+          "unit": "",
+          "default": 0,
+          "description": "Adjusts the tonal character of the distortion. Negative values may darken or roll off high frequencies, while positive values may brighten or emphasize higher frequencies.  This parameter can be implemented as a filter within the distortion effect.",
+          "main": false
+        },
+        {
+          "label": "Distortion",
+          "parameterID": "DistortionAmount",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Controls the amount or degree of distortion applied to the signal. Higher values result in more intense distortion. This parameter typically adjusts the gain or drive stage within the distortion algorithm.",
+          "main": true
+        },
+        {
+          "label": "Direct Level",
+          "parameterID": "DistortionDirectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Sets the volume level of the unprocessed (dry) signal that is blended with the distorted signal.  This allows for maintaining some clarity from the original sound while adding distortion.",
+          "main": false
+        },
+        {
+          "label": "Effect Level",
+          "parameterID": "DistortionEffectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Sets the volume level of the distorted (wet) signal. This controls the overall output level of the distortion effect and allows for balancing with the direct signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Dynamics",
+      "description": "Makes the volume more consistent and produces a more evenly balanced low-frequency range. Offers various dynamic processing types to shape the sound, inspired by the BOSS RC-505's Dynamics effect.",
+      "parameters": [
+        {
+          "label": "Type",
+          "parameterID": "DynamicsType",
+          "type": "enum",
+          "values": [
+            "NATURALCOMP",
+            "MIXERCOMP",
+            "LIVECOMP",
+            "NATURAL LIM",
+            "HARD LIM",
+            "JINGL COMP",
+            "HARD COMP",
+            "SOFT COMP",
+            "CLEAN COMP",
+            "DANCE COMP",
+            "ORCH COMP",
+            "VOCAL COMP",
+            "ACOUSTIC",
+            "ROCK",
+            "BAND",
+            "ORCHESTRA",
+            "LOW BOOST",
+            "BRIGHTEN",
+            "DJS VOICE",
+            "PHONE VOX"
+          ],
+          "default": "NATURALCOMP",
+          "description": "Selects the type of dynamics effect. Each type offers a different flavor of compression and dynamic processing suitable for various audio sources and musical styles. Experiment with different types to find the best setting for your audio material.",
+          "main": false
+        },
+        {
+          "label": "Dynamics",
+          "parameterID": "DynamicsAmount",
+          "type": "int",
+          "range": {
+            "min": -20,
+            "max": 20,
+            "step": 1
+          },
+          "unit": "",
+          "default": 0,
+          "description": "Adjusts the amount of dynamics processing applied. Positive values generally increase the intensity of the effect, making the dynamics more pronounced or compressed. Negative values may reduce the effect or alter its character depending on the selected Type. Use this knob to fine-tune the overall dynamic response to your liking.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "EQ",
+      "description": "Adjusts the tone as an equalizer, similar to the RC-505 Loopstation EQ. This effect allows for precise shaping of the audio spectrum across low, low-mid, high-mid, and high frequency bands.",
+      "parameters": [
+        {
+          "label": "LO",
+          "parameterID": "EQ_LO",
+          "type": "float",
+          "range": {
+            "min": -20.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Adjusts the gain of the low frequency range. Emphasizes or attenuates bass frequencies.",
+          "main": false
+        },
+        {
+          "label": "LO-MID",
+          "parameterID": "EQ_LO_MID",
+          "type": "float",
+          "range": {
+            "min": -20.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Adjusts the gain of the low-middle frequency range. Affects the body and warmth of the sound.",
+          "main": false
+        },
+        {
+          "label": "LO-MID FREQ",
+          "parameterID": "EQ_LO_MID_FREQ",
+          "type": "float",
+          "range": {
+            "min": 20.0,
+            "max": 10000.0,
+            "step": 1.0
+          },
+          "unit": "Hz",
+          "default": 800.0,
+          "description": "Specifies the center frequency of the low-middle band. This frequency is the focus point for the LO-MID gain adjustment.",
+          "main": false
+        },
+        {
+          "label": "LO-MID Q",
+          "parameterID": "EQ_LO_MID_Q",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 5,
+            "step": 1,
+            "options": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "optionLabels": [
+              "0.5",
+              "1",
+              "2",
+              "4",
+              "8",
+              "16"
+            ]
+          },
+          "unit": "",
+          "default": 1,
+          "description": "Adjusts the Q factor (bandwidth) of the low-middle band. Higher values narrow the affected frequency area around LO-MID FREQ, creating a more focused adjustment.",
+          "main": false
+        },
+        {
+          "label": "HI-MID",
+          "parameterID": "EQ_HI_MID",
+          "type": "float",
+          "range": {
+            "min": -20.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Adjusts the gain of the high-middle frequency range. Controls the clarity and presence of the sound.",
+          "main": false
+        },
+        {
+          "label": "HI-MID FREQ",
+          "parameterID": "EQ_HI_MID_FREQ",
+          "type": "float",
+          "range": {
+            "min": 20.0,
+            "max": 10000.0,
+            "step": 1.0
+          },
+          "unit": "Hz",
+          "default": 3150.0,
+          "description": "Specifies the center frequency of the high-middle band. This frequency is the focus point for the HI-MID gain adjustment.",
+          "main": false
+        },
+        {
+          "label": "HI-MID Q",
+          "parameterID": "EQ_HI_MID_Q",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 5,
+            "step": 1,
+            "options": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "optionLabels": [
+              "0.5",
+              "1",
+              "2",
+              "4",
+              "8",
+              "16"
+            ]
+          },
+          "unit": "",
+          "default": 1,
+          "description": "Adjusts the Q factor (bandwidth) of the high-middle band. Higher values narrow the affected frequency area around HI-MID FREQ, creating a more focused adjustment.",
+          "main": false
+        },
+        {
+          "label": "HIGH",
+          "parameterID": "EQ_HIGH",
+          "type": "float",
+          "range": {
+            "min": -20.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Adjusts the gain of the high frequency range. Controls the brightness and airiness of the sound.",
+          "main": false
+        },
+        {
+          "label": "LEVEL",
+          "parameterID": "EQ_LEVEL",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "unit": "%",
+          "default": 50.0,
+          "description": "Sets the overall output volume level of the equalizer. This acts as a master gain control for the entire EQ effect.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "Tremolo",
+      "description": "Creates a cyclic change in volume, adding rhythmic pulsing or chopping effects to the audio signal. Inspired by the Roland RC-505 Tremolo, this effect aims to replicate its distinctive character, particularly the 'abrupt' waveform shaping.",
+      "parameters": [
+        {
+          "label": "Rate",
+          "parameterID": "TremoloRate",
+          "type": "string",
+          "values": [
+            "4MEAS",
+            "2MEAS",
+            "1MEAS",
+            "DOTTED_QUARTER_NOTE",
+            "0-100"
+          ],
+          "default": "4MEAS",
+          "description": "Sets the frequency (speed) of the tremolo effect. Can be set to musical measures (4MEAS, 2MEAS, 1MEAS), a dotted quarter note rhythm (DOTTED_QUARTER_NOTE), or a percentage value (0-100) for finer rate control. When set to musical measures or dotted quarter note, the rate is synchronized to the host tempo. Percentage values provide a continuous range of rates, independent of tempo.  'DOTTED_QUARTER_NOTE' represents a rhythm where the tremolo pulse occurs at every dotted quarter note interval. '0-100' provides a normalized range, where 0 is the slowest rate and 100 is the fastest. The actual frequency range for 0-100 is implementation-dependent but typically spans from very slow to audio-rate modulations.",
+          "units": ""
+        },
+        {
+          "label": "Depth",
+          "parameterID": "TremoloDepth",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Sets the depth of the tremolo effect, controlling the amount of volume modulation. A value of 0 means no tremolo effect (volume remains constant), while 1 means full tremolo (volume oscillates between silence and the original level). Values in between create varying degrees of volume pulsing.",
+          "main": true
+        },
+        {
+          "label": "Waveform",
+          "parameterID": "TremoloWaveform",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Adjusts how the volume level changes over time, influencing the shape of the tremolo wave. Lower values (closer to 0) create a smoother, more gradual volume change, resembling a sine or triangle wave. Higher values (closer to 1) create a more abrupt and sharper volume change, moving towards a square or pulse wave shape. This parameter is crucial for achieving the RC-505's characteristic tremolo sound, allowing for everything from subtle pulsations to hard, choppy gating effects. Experiment with higher values to get a more pronounced and rhythmic 'cut' in the audio signal.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Slicer",
+      "description": "Rhythmically slices the input audio signal based on a selectable pattern, creating rhythmic gating and stuttering effects. Inspired by the RC-505's Pattern Slicer, this effect allows for dynamic and expressive rhythmic manipulation of sound.",
+      "parameters": [
+        {
+          "label": "Rate",
+          "parameterID": "SlicerRate",
+          "type": "enum",
+          "values": [
+            "4 MEAS",
+            "2 MEAS",
+            "1 MEAS",
+            "1/2",
+            "1/4",
+            "1/8",
+            "1/16",
+            "1/32",
+            "1/3",
+            "1/6",
+            "1/12",
+            "1/24",
+            "1/48",
+            "1/96",
+            "0-100 (ms)"
+          ],
+          "unit": "",
+          "default": "1/4",
+          "description": "Sets the rate at which the sound will be sliced. Options include musical measures (tempo-synced if possible), standard rhythmic subdivisions, and millisecond-based timing for tempo-independent operation.  '0-100 (ms)' allows for fine-grained control over the slice duration in milliseconds, where 0 is the fastest rate and 100 is the slowest (inversely proportional to slice frequency).",
+          "main": false
+        },
+        {
+          "label": "Duty",
+          "parameterID": "SlicerDuty",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 99,
+            "step": 1
+          },
+          "unit": "%",
+          "default": 50,
+          "description": "Adjusts the duty cycle of the slice pattern, determining the length of the 'on' portion of each slice. A higher duty cycle results in longer segments of sound and shorter silences, while a lower duty cycle creates shorter sounds and longer silences. Expressed as a percentage (1-99%).",
+          "main": false
+        },
+        {
+          "label": "Attack",
+          "parameterID": "SlicerAttack",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "%",
+          "default": 35,
+          "description": "Sets the attack volume of the slice pattern. Controls the fade-in time at the beginning of each 'on' slice. A higher value creates a smoother, more gradual onset of the sound within each slice, while a lower value results in a sharper, more immediate start.",
+          "main": false
+        },
+        {
+          "label": "Pattern",
+          "parameterID": "SlicerPattern",
+          "type": "enum",
+          "values": [
+            "P01",
+            "P02",
+            "P03",
+            "P04",
+            "P05",
+            "P06",
+            "P07",
+            "P08",
+            "P09",
+            "P10",
+            "P11",
+            "P12",
+            "P13",
+            "P14",
+            "P15",
+            "P16",
+            "P17",
+            "P18",
+            "P19",
+            "P20"
+          ],
+          "unit": "",
+          "default": "P01",
+          "description": "Selects the slice pattern to be used for cutting the sound. Each pattern (P01-P20) represents a different rhythmic sequence of on/off states.  These patterns should be pre-designed to offer a variety of rhythmic textures, from simple gates to complex syncopations. Refer to RC-505 pattern slicer patterns for inspiration.",
+          "main": false
+        },
+        {
+          "label": "Depth",
+          "parameterID": "SlicerDepth",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "%",
+          "default": 0,
+          "description": "Adjusts the depth to which the slice pattern is applied. Controls the intensity of the slicing effect. At 0%, the effect is bypassed, and the original signal passes through unaffected.  At 100%, the slicing effect is fully applied, completely muting the 'off' portions of the pattern. Intermediate values blend the sliced signal with the original, creating a subtler effect.",
+          "main": true
+        },
+        {
+          "label": "Comp Threshold",
+          "parameterID": "SlicerCompThreshold",
+          "type": "int",
+          "range": {
+            "min": -30,
+            "max": 0,
+            "step": 1
+          },
+          "unit": "dB",
+          "default": -30,
+          "description": "Sets the threshold for the built-in compressor. When the input signal level exceeds this threshold, compression is applied to even out the dynamics of the sliced signal.  A lower threshold will trigger compression more frequently, resulting in a more consistent output level.",
+          "main": false
+        },
+        {
+          "label": "Comp Gain",
+          "parameterID": "SlicerCompGain",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 20,
+            "step": 1
+          },
+          "unit": "dB",
+          "default": 2,
+          "description": "Sets the makeup gain for the built-in compressor. This allows you to compensate for any reduction in volume caused by the compression. Increasing the gain will boost the overall output level, particularly useful after compression reduces the dynamic range.",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Delay",
+      "description": "Adds a delayed sound to the direct sound, giving the sound greater depth or creating special effects, similar to the RC-505 Delay effect.",
+      "parameters": [
+        {
+          "label": "Time",
+          "parameterID": "DelayTime",
+          "type": "float",
+          "range": {
+            "min": 1.0,
+            "max": 2000.0,
+            "step": 1.0
+          },
+          "unit": "ms",
+          "default": 200.0,
+          "description": "Sets the delay time in milliseconds. Can also be synced to tempo using beat divisions (not explicitly shown but common in loop stations)."
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "DelayFeedback",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 16,
+            "step": 1
+          },
+          "unit": "",
+          "default": 8,
+          "description": "Sets the number of delay repeats. Higher values create longer and more intense delay tails."
+        },
+        {
+          "label": "Direct Level (D.LEVEL)",
+          "parameterID": "DelayDirectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "unit": "%",
+          "default": 100.0,
+          "description": "Sets the volume of the original, undelayed (direct) sound.  This controls the dry signal level in the effect mix."
+        },
+        {
+          "label": "Low Cut Frequency",
+          "parameterID": "DelayLowCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20.0 Hz",
+            "25.0 Hz",
+            "31.5 Hz",
+            "40.0 Hz",
+            "50.0 Hz",
+            "63.0 Hz",
+            "80.0 Hz",
+            "100 Hz",
+            "125 Hz",
+            "160 Hz",
+            "200 Hz",
+            "250 Hz",
+            "315 Hz",
+            "400 Hz",
+            "500 Hz",
+            "630 Hz",
+            "800 Hz",
+            "1.0 kHz",
+            "1.25 kHz",
+            "1.6 kHz",
+            "2.0 kHz",
+            "2.5 kHz",
+            "3.15 kHz",
+            "4.0 kHz",
+            "5.0 kHz",
+            "6.3 kHz",
+            "8.0 kHz",
+            "10.0 kHz",
+            "12.5 kHz"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the cutoff frequency for a low-cut filter applied to the delayed signal. When 'FLAT' is selected, the low-cut filter is bypassed, allowing all frequencies to pass. This can be used to clean up muddy low frequencies in the delay repeats."
+        },
+        {
+          "label": "High Cut Frequency",
+          "parameterID": "DelayHighCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20.0 Hz",
+            "25.0 Hz",
+            "31.5 Hz",
+            "40.0 Hz",
+            "50.0 Hz",
+            "63.0 Hz",
+            "80.0 Hz",
+            "100 Hz",
+            "125 Hz",
+            "160 Hz",
+            "200 Hz",
+            "250 Hz",
+            "315 Hz",
+            "400 Hz",
+            "500 Hz",
+            "630 Hz",
+            "800 Hz",
+            "1.0 kHz",
+            "1.25 kHz",
+            "1.6 kHz",
+            "2.0 kHz",
+            "2.5 kHz",
+            "3.15 kHz",
+            "4.0 kHz",
+            "5.0 kHz",
+            "6.3 kHz",
+            "8.0 kHz",
+            "10.0 kHz",
+            "12.5 kHz",
+            "FLAT"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the cutoff frequency for a high-cut filter applied to the delayed signal. When 'FLAT' is selected, the high-cut filter is bypassed, allowing all frequencies to pass. This can be used to tame harsh high frequencies in the delay repeats and create a warmer, more vintage delay sound."
+        },
+        {
+          "label": "Effect Level (E.LEVEL)",
+          "parameterID": "DelayEffectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "unit": "%",
+          "default": 50.0,
+          "description": "Sets the volume of the delayed sound. This controls the wet signal level in the effect mix. Note: The range extends to 120%, potentially allowing for a slight boost in the delayed signal volume compared to the direct signal.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "PanningDelay",
+      "description": "Creates a stereo delay effect with panning between left and right channels for each delay tap. This effect rhythmically shifts the delayed signal across the stereo field, adding spatial interest and movement to the sound. Inspired by the RC-505's Panning Delay, it aims for a distinct, rhythmic panning effect.",
+      "parameters": [
+        {
+          "label": "Time",
+          "parameterID": "PanningDelayTime",
+          "type": "float",
+          "range": {
+            "min": 1.0,
+            "max": 2000.0,
+            "step": 1.0
+          },
+          "unit": "ms",
+          "default": 200.0,
+          "description": "Sets the base delay time in milliseconds. This value determines the duration between delay taps. Can be synced to tempo (using note values like ♩, ♫).",
+          "main": false
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "PanningDelayFeedback",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 16,
+            "step": 1
+          },
+          "unit": "repeats",
+          "default": 4,
+          "description": "Determines the number of delay repeats. Higher values create longer and more pronounced delay tails.",
+          "main": false
+        },
+        {
+          "label": "Direct Level",
+          "parameterID": "PanningDelayDirectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "unit": "%",
+          "default": 100.0,
+          "description": "Controls the volume of the original, unprocessed (dry) signal. At 100%, only the dry signal is fully present in terms of its original level before any potential gain staging within the effect.",
+          "main": false
+        },
+        {
+          "label": "Low Cut",
+          "parameterID": "PanningDelayLowCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20Hz",
+            "40Hz",
+            "80Hz",
+            "160Hz",
+            "320Hz",
+            "640Hz",
+            "1.25kHz",
+            "2.5kHz",
+            "5kHz",
+            "10kHz",
+            "12.5kHz"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the frequency at which the low cut filter begins to take effect on the delayed signal. 'FLAT' disables the low cut filter, passing all frequencies. Lower frequency values attenuate the low-end frequencies of the delay repeats, useful for cleaning up muddy delays.",
+          "main": false
+        },
+        {
+          "label": "High Cut",
+          "parameterID": "PanningDelayHighCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20Hz",
+            "40Hz",
+            "80Hz",
+            "160Hz",
+            "320Hz",
+            "640Hz",
+            "1.25kHz",
+            "2.5kHz",
+            "5kHz",
+            "10kHz",
+            "12.5kHz"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the frequency at which the high cut filter begins to take effect on the delayed signal. 'FLAT' disables the high cut filter, passing all frequencies. Higher frequency values attenuate the high-end frequencies of the delay repeats, useful for softening harsh delays.",
+          "main": false
+        },
+        {
+          "label": "Effect Level",
+          "parameterID": "PanningDelayEffectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "unit": "%",
+          "default": 100.0,
+          "description": "Controls the volume of the delayed (wet) signal. This allows you to balance the level of the delay effect against the direct signal. Values above 100% can boost the delay level.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "Chorus",
+      "description": "Adds a slightly detuned sound to the original signal to create depth and breadth, emulating the classic chorus effect found in the Boss RC-505 Loop Station.",
+      "parameters": [
+        {
+          "label": "Rate",
+          "parameterID": "ChorusRate",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "unit": "%",
+          "default": 50.0,
+          "description": "Sets the rate of the chorus modulation. Higher values increase the speed of the detuning effect."
+        },
+        {
+          "label": "Depth",
+          "parameterID": "ChorusDepth",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "unit": "%",
+          "default": 50.0,
+          "description": "Sets the depth of the chorus effect. Higher values increase the amount of pitch variation and perceived thickness."
+        },
+        {
+          "label": "Direct Level",
+          "parameterID": "ChorusDirectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "unit": "%",
+          "default": 100.0,
+          "description": "Controls the volume of the original, unprocessed (dry) sound. At 100%, only the dry signal is heard in terms of direct level (the wet signal level is controlled by E.LEVEL)."
+        },
+        {
+          "label": "Low Cut",
+          "parameterID": "ChorusLowCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20.0 Hz",
+            "25.0 Hz",
+            "31.5 Hz",
+            "40.0 Hz",
+            "50.0 Hz",
+            "63.0 Hz",
+            "80.0 Hz",
+            "100 Hz",
+            "125 Hz",
+            "160 Hz",
+            "200 Hz",
+            "250 Hz",
+            "315 Hz",
+            "400 Hz",
+            "500 Hz",
+            "630 Hz",
+            "800 Hz",
+            "1.0 kHz",
+            "1.25 kHz",
+            "1.6 kHz",
+            "2.0 kHz",
+            "2.5 kHz",
+            "3.15 kHz",
+            "4.0 kHz",
+            "5.0 kHz",
+            "6.3 kHz",
+            "8.0 kHz",
+            "10.0 kHz",
+            "12.5 kHz"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the cutoff frequency for a high-pass filter applied to the chorus effect's output. 'FLAT' disables the low cut filter, allowing all frequencies to pass. Lower frequencies are attenuated as the cutoff frequency increases."
+        },
+        {
+          "label": "High Cut",
+          "parameterID": "ChorusHighCutFreq",
+          "type": "enum",
+          "values": [
+            "FLAT",
+            "20.0 Hz",
+            "25.0 Hz",
+            "31.5 Hz",
+            "40.0 Hz",
+            "50.0 Hz",
+            "63.0 Hz",
+            "80.0 Hz",
+            "100 Hz",
+            "125 Hz",
+            "160 Hz",
+            "200 Hz",
+            "250 Hz",
+            "315 Hz",
+            "400 Hz",
+            "500 Hz",
+            "630 Hz",
+            "800 Hz",
+            "1.0 kHz",
+            "1.25 kHz",
+            "1.6 kHz",
+            "2.0 kHz",
+            "2.5 kHz",
+            "3.15 kHz",
+            "4.0 kHz",
+            "5.0 kHz",
+            "6.3 kHz",
+            "8.0 kHz",
+            "10.0 kHz",
+            "12.5 kHz"
+          ],
+          "unit": "",
+          "default": "FLAT",
+          "description": "Sets the cutoff frequency for a low-pass filter applied to the chorus effect's output. 'FLAT' disables the high cut filter, allowing all frequencies to pass. Higher frequencies are attenuated as the cutoff frequency decreases."
+        },
+        {
+          "label": "Effect Level",
+          "parameterID": "ChorusEffectLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "unit": "%",
+          "default": 50.0,
+          "description": "Controls the volume of the processed chorus effect signal. This parameter, combined with 'Direct Level', allows you to balance the wet/dry mix of the chorus.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "Radio",
+      "description": "Simulates the lo-fi, compressed sound of a radio broadcast. This effect adds blurring and reduces the dynamic range, creating a vintage radio voice effect. Use it to give vocals, instruments, or loops a retro, nostalgic feel, reminiscent of old radio transmissions or walkie-talkies.",
+      "parameters": [
+        {
+          "label": "LO-FI",
+          "parameterID": "RadioLoFi",
+          "type": "int",
+          "range": {
+            "min": 1,
+            "max": 10,
+            "step": 1
+          },
+          "unit": "",
+          "default": 5,
+          "description": "Sets the amount of blurring applied to the signal. Higher values increase the blurring effect, reducing clarity and simulating a more distant or low-quality radio signal. This parameter primarily controls a low-pass filter cutoff frequency, with 1 being the least blurred (highest cutoff) and 10 being the most blurred (lowest cutoff).",
+          "main": true
+        },
+        {
+          "label": "LEVEL",
+          "parameterID": "RadioLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Sets the output volume of the radio effect. This controls the overall level of the processed signal, allowing you to balance the effect with the dry signal or other elements in your mix. 0 is silence, and 1 is the maximum volume. This is a post-effect gain control."
+        }
+      ]
+    },
+    {
+      "name": "Electric",
+      "description": "Creates a 'mechanical' voice effect by adjusting the pitch in steps, mimicking the RC-505 Electric effect. This effect introduces stepped pitch changes, formant manipulation for gender-like voice alteration, and adjustable speed and stability for the pitch modulation. It can operate chromatically or within a specified musical key.",
+      "parameters": [
+        {
+          "label": "Shift",
+          "parameterID": "ElectricShift",
+          "type": "int",
+          "range": {
+            "min": -12,
+            "max": 12,
+            "step": 1
+          },
+          "unit": "semitones",
+          "default": 0,
+          "description": "Sets the base pitch shift amount in semitones. Positive values raise the pitch, negative values lower it. This is the general transposition around which the stepped effect is built.",
+          "main": true
+        },
+        {
+          "label": "Formant",
+          "parameterID": "ElectricFormant",
+          "type": "int",
+          "range": {
+            "min": -50,
+            "max": 50,
+            "step": 1
+          },
+          "unit": "",
+          "default": 0,
+          "description": "Adjusts the formant frequencies. Negative values give the voice a more masculine character by lowering formants, while positive values make it more feminine by raising formants. This parameter alters the vocal timbre independently of pitch.",
+          "main": false
+        },
+        {
+          "label": "Speed",
+          "parameterID": "ElectricSpeed",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "unit": "",
+          "default": 5.0,
+          "description": "Controls the rate at which the pitch changes occur. Higher values mean faster, more frequent pitch steps, creating a more rapidly changing 'mechanical' sound. Lower values result in slower, more gradual pitch steps.",
+          "main": false
+        },
+        {
+          "label": "Stability",
+          "parameterID": "ElectricStability",
+          "type": "float",
+          "range": {
+            "min": -10.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Adjusts the stability of the pitch changes. Larger positive values make the pitch steps more defined and 'stable' in terms of step size consistency and rhythm. Negative values can introduce more randomness or less predictable pitch fluctuations, making the effect sound less rigid.",
+          "main": false
+        },
+        {
+          "label": "Scale",
+          "parameterID": "ElectricScale",
+          "type": "enum",
+          "values": [
+            "Chromatic",
+            "Key"
+          ],
+          "unit": "",
+          "default": "Chromatic",
+          "description": "Determines the scale to which the pitch is adjusted. 'Chromatic' means pitch steps are in semitones across the chromatic scale. 'Key' restricts the pitch steps to notes within the selected musical key.",
+          "main": true
+        },
+        {
+          "label": "Key",
+          "parameterID": "ElectricKey",
+          "type": "enum",
+          "values": [
+            "C",
+            "C#",
+            "D",
+            "D#",
+            "E",
+            "F",
+            "F#",
+            "G",
+            "G#",
+            "A",
+            "A#",
+            "B"
+          ],
+          "unit": "",
+          "default": "C",
+          "description": "Sets the musical key when 'Scale' is set to 'Key'. Pitch adjustments will be constrained to the notes within this key's scale (major scale assumed).",
+          "main": false,
+          "visibilityDependency": {
+            "parameterID": "ElectricScale",
+            "value": "Key"
+          }
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "ElectricDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Controls the blend between the original (dry) signal and the processed (wet) 'Electric' effect signal. 0.0 is fully dry (no effect), 1.0 is fully wet (only effect).",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Robot",
+      "description": "Cyber-robot voice effect inspired by the Roland RC-505. Transforms the input voice to sound like a robot, offering control over pitch, formant, and algorithm mode.",
+      "parameters": [
+        {
+          "label": "Note",
+          "parameterID": "RobotNote",
+          "type": "enum",
+          "values": [
+            "C",
+            "C#",
+            "D",
+            "D#",
+            "E",
+            "F",
+            "F#",
+            "G",
+            "G#",
+            "A",
+            "A#",
+            "B"
+          ],
+          "unit": "",
+          "default": "C",
+          "description": "Sets the fixed pitch for the robot voice. Choose from musical notes C to B.",
+          "main": true
+        },
+        {
+          "label": "Formant",
+          "parameterID": "RobotFormant",
+          "type": "float",
+          "range": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Adjusts the formant characteristics of the robot voice. Negative values give a more masculine character, while positive values make the voice more feminine. Range from -1.0 (most masculine) to +1.0 (most feminine).",
+          "main": false
+        },
+        {
+          "label": "Mode",
+          "parameterID": "RobotMode",
+          "type": "enum",
+          "values": [
+            "Mode 1",
+            "Mode 2"
+          ],
+          "unit": "",
+          "default": "Mode 1",
+          "description": "Specifies the operating mode for the effect algorithm. Mode 1: Operates using an algorithm similar to previous RC series, providing a classic robot voice sound. Mode 2: Operates using a new algorithm, potentially offering a different or more modern robot voice character."
+        },
+        {
+          "label": "Dry/Wet",
+          "parameterID": "RobotDryWet",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Controls the blend between the original (dry) audio signal and the robot voice effect (wet) signal. 0.0 is fully dry (no effect), 1.0 is fully wet (only robot voice).",
+          "main": false
+        }
+      ]
+    },
+    {
+      "name": "Warp",
+      "description": "Produces a dream-like sound by subtly manipulating pitch, time, and spectral characteristics of the audio. It creates an ethereal, slightly unstable, and evolving texture, often described as 'warped' or 'dreamy'.  The effect is designed to add a unique character to loops, transforming them into something more atmospheric and less static.",
+      "parameters": [
+        {
+          "label": "Level",
+          "parameterID": "WarpLevel",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Adjusts the intensity of the warp effect. At 0, the effect is bypassed. Higher values increase the depth and prominence of the warping, making the sound more dream-like and distorted.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "VoCoder",
+      "description": "Vocoder effect that modulates the sound of a specified carrier track with the input audio signal, creating a robotic or synthesized voice-like sound.",
+      "parameters": [
+        {
+          "label": "Carrier Source",
+          "parameterID": "CarrierSource",
+          "type": "enum",
+          "values": [
+            "MIC1",
+            "TRACK1",
+            "TRACK2",
+            "TRACK3",
+            "TRACK4",
+            "TRACK5"
+          ],
+          "unit": "",
+          "default": "TRACK1",
+          "description": "Specifies the audio source to be used as the carrier signal. If a track is selected and it is empty, no vocoder effect will be heard as there is no carrier to modulate."
+        },
+        {
+          "label": "Tone",
+          "parameterID": "Tone",
+          "type": "int",
+          "range": {
+            "min": -50,
+            "max": 50,
+            "step": 1
+          },
+          "unit": "",
+          "default": 0,
+          "description": "Adjusts the tonal character of the vocoder sound. Positive values might brighten the sound, while negative values might darken it. This could be implemented as a simple EQ or filter applied to the carrier or the modulated signal."
+        },
+        {
+          "label": "Attack",
+          "parameterID": "Attack",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "",
+          "default": 50,
+          "description": "Sets the attack time of the vocoder effect. Higher values create a slower, smoother onset of the vocoder sound, while lower values result in a faster, more immediate response to the input audio."
+        },
+        {
+          "label": "Modulation Sensitivity",
+          "parameterID": "ModSensitivity",
+          "type": "int",
+          "range": {
+            "min": -50,
+            "max": 50,
+            "step": 1
+          },
+          "unit": "",
+          "default": 0,
+          "description": "Controls the sensitivity of the vocoder to the input audio signal. Higher values increase the effect of the input on the carrier modulation, potentially leading to a more pronounced and dynamic vocoder effect. Lower values reduce the modulation depth."
+        },
+        {
+          "label": "Balance",
+          "parameterID": "Balance",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "%",
+          "default": 50,
+          "description": "Adjusts the balance between the direct (unprocessed input audio) and the vocoder sound. At 0, only the direct sound is heard. At 100, only the vocoder effect is heard. Values in between blend the two signals.",
+          "main": true
+        },
+        {
+          "label": "Carrier Thru",
+          "parameterID": "CarrierThru",
+          "type": "bool",
+          "values": [
+            "OFF",
+            "ON"
+          ],
+          "default": "OFF",
+          "description": "When 'ON', the original carrier signal (selected from 'Carrier Source') is passed through to the output even while the vocoder effect is active. When 'OFF', the carrier output is muted while the effect is on. This option is only available when the 'Carrier Source' is set to an input (MIC1-INST2-R).",
+          "conditionalParameters": [
+            {
+              "parameterID": "CarrierSource",
+              "condition": {
+                "values": [
+                  "MIC1",
+                  "MIC2",
+                  "INST1-L",
+                  "INST1-R",
+                  "INST2-L",
+                  "INST2-R"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "track_effects": [
+    {
+      "name": "BeatRepeat",
+      "description": "Creates rhythmic stuttering or glitching effects by repeating short segments of the audio signal in time with the beat. Inspired by the Roland RC-505 Beat Repeat effect, this plugin offers forward, reverse, and mixed repeat modes and adjustable repeat lengths synchronized to musical note values.  This effect is excellent for adding dynamic rhythmic variations, fills, and glitch textures to loops.",
+      "parameters": [
+        {
+          "label": "Type",
+          "parameterID": "BeatRepeatType",
+          "type": "enum",
+          "values": [
+            "Forward",
+            "Reverse",
+            "Mix",
+            "Saw"
+          ],
+          "unit": "",
+          "default": "Forward",
+          "description": "Sets the direction of the beat repeat playback. 'Forward' repeats the audio segment in the original direction. 'Reverse' repeats it in reverse. 'Mix' alternates between forward and reverse repeats for a more complex rhythmic texture. Saw like Mix but more curvy shape."
+        },
+        {
+          "label": "Length",
+          "parameterID": "BeatRepeatLength",
+          "type": "enum",
+          "values": [
+            "Thru",
+            "1/2",
+            "1/4",
+            "1/8",
+            "1/16",
+            "1/32"
+          ],
+          "unit": "notes",
+          "default": "Thru",
+          "description": "Determines the length of the audio segment to be repeated. 'Thru' disables the repeat effect, passing the audio signal through unchanged. '1/4', '1/8', and '1/16' correspond to quarter note, eighth note, and sixteenth note repeat lengths respectively, synchronized to the current tempo of the loop station.  These lengths are based on beat subdivisions, creating rhythmically accurate repeats.",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "BeatShift",
+      "description": "Shifts the playback of the track forward or backward by a rhythmic division of the beat.",
+      "parameters": [
+        {
+          "label": "Type",
+          "parameterID": "BeatShiftType",
+          "type": "enum",
+          "values": [
+            "Future",
+            "Past"
+          ],
+          "unit": "",
+          "default": "Future",
+          "description": "Sets the direction of the shift. 'Future' jumps forward in time, 'Past' jumps backward."
+        },
+        {
+          "label": "Shift",
+          "parameterID": "BeatShiftAmount",
+          "type": "enum",
+          "values": [
+            "Thru",
+            "1/32",
+            "1/16",
+            "1/8",
+            "1/4",
+            "1/2"
+          ],
+          "unit": "beat divisions",
+          "default": "Thru",
+          "description": "Sets the rhythmic amount by which the playback position is shifted. 'Thru' disables the effect. Other values represent note durations (quarter, eighth, sixteenth, thirty-second notes, and their triplet variations).",
+          "main": true
+        }
+      ]
+    },
+    {
+      "name": "VinylFlick",
+      "description": "Simulates the sound of manipulating a vinyl record on a turntable by dynamically adjusting the playback speed. This effect creates a scratching, slowing down, and speeding up sensation, reminiscent of manually 'flicking' or touching a vinyl record while it's playing. It adds a unique rhythmic and textural element to loops.",
+      "parameters": [
+        {
+          "label": "Flick",
+          "parameterID": "FlickAmount",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.5,
+          "description": "Controls the intensity of the vinyl flick effect. At 0.5 neutral position, the effect is bypassed. Values below 0.5 create a slowing down effect, while values above 0.5 create a speeding up effect. The range is from 0.0 (full stop) to 1.0 (maximum speed).",
+          "main": true
+        }
+      ]
+    }
+  ]
+}

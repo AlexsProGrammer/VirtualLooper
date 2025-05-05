@@ -56,23 +56,46 @@ void SettingsManager::createDefaultSettings()
     
     // UI settings
     properties->setValue("darkMode", true);
-    properties->setValue("primaryColour", juce::Colour(0xFF0099FF).toString());
-    properties->setValue("secondaryColour", juce::Colour(0xFFFF5500).toString());
+    properties->setValue("primaryColour", juce::Colour(0x000c1f).toString()); // 0, 12, 31
+    properties->setValue("secondaryColour", juce::Colour(0x111111).toString()); // 17, 17, 17
     properties->setValue("fontSize", 14);
     
     // Default project settings
-    properties->setValue("defaultBPM", 120);
-    properties->setValue("defaultLoopLengthInBeats", 16);
-    properties->setValue("defaultMetronomeEnabled", true);
-    properties->setValue("defaultMetronomeVolume", 0.7f);
-    properties->setValue("defaultInputGain", 0.75f);
-    properties->setValue("defaultMainVolume", 0.75f);
+    properties->setValue("defaultBPM", 104);
+    properties->setValue("defaultLoopLengthInBeats", 4);
+    properties->setValue("defaultMetronomeEnabled", false);
+    properties->setValue("defaultMetronomeVolume", 0.4f);
+    properties->setValue("defaultInputGain", 0.8f);
+    properties->setValue("defaultMainVolume", 0.8f);
+    properties->setValue("defaultInputRouteVolume", 0.8f);
     
     // Default track settings
-    properties->setValue("defaultTrackLoopLengthInBeats", 16);
+    properties->setValue("defaultTrackLoopLengthInBeats", 4);
     properties->setValue("defaultTrackSyncToTempo", true);
     properties->setValue("defaultTrackVolume", 0.8f);
     properties->setValue("defaultTrackPan", 0.0f);
+    
+    properties->setValue("buttonHoldDuration", 0.5f);
+    
+    // Default effect bindings for input buttons
+    properties->setValue("inputFxA_click", DEFAULT_INPUT_FX_A_CLICK);
+    properties->setValue("inputFxB_click", DEFAULT_INPUT_FX_B_CLICK);
+    properties->setValue("inputFxC_click", DEFAULT_INPUT_FX_C_CLICK);
+    properties->setValue("inputFxD_click", DEFAULT_INPUT_FX_D_CLICK);
+    properties->setValue("inputFxA_hold", DEFAULT_INPUT_FX_A_HOLD);
+    properties->setValue("inputFxB_hold", DEFAULT_INPUT_FX_B_HOLD);
+    properties->setValue("inputFxC_hold", DEFAULT_INPUT_FX_C_HOLD);
+    properties->setValue("inputFxD_hold", DEFAULT_INPUT_FX_D_HOLD);
+    
+    // Default effect bindings for track buttons
+    properties->setValue("trackFxA_click", DEFAULT_TRACK_FX_A_CLICK);
+    properties->setValue("trackFxB_click", DEFAULT_TRACK_FX_B_CLICK);
+    properties->setValue("trackFxC_click", DEFAULT_TRACK_FX_C_CLICK);
+    properties->setValue("trackFxD_click", DEFAULT_TRACK_FX_D_CLICK);
+    properties->setValue("trackFxA_hold", DEFAULT_TRACK_FX_A_HOLD);
+    properties->setValue("trackFxB_hold", DEFAULT_TRACK_FX_B_HOLD);
+    properties->setValue("trackFxC_hold", DEFAULT_TRACK_FX_C_HOLD);
+    properties->setValue("trackFxD_hold", DEFAULT_TRACK_FX_D_HOLD);
     
     saveSettings();
 }
@@ -157,17 +180,19 @@ void SettingsManager::setOutputDeviceName(const juce::String& deviceName)
 
 bool SettingsManager::isDarkModeEnabled() const
 {
-    return properties->getBoolValue("darkMode", true);
+    // Always return true to force dark mode
+    return true;
 }
 
 void SettingsManager::setDarkModeEnabled(bool enabled)
 {
-    properties->setValue("darkMode", enabled);
+    // Always set to true to force dark mode regardless of parameter
+    properties->setValue("darkMode", true);
 }
 
 juce::Colour SettingsManager::getPrimaryColour() const
 {
-    return juce::Colour::fromString(properties->getValue("primaryColour", juce::Colour(0xFF0099FF).toString()));
+    return juce::Colour::fromString(properties->getValue("primaryColour", juce::Colour(0x000c1f).toString()));
 }
 
 void SettingsManager::setPrimaryColour(const juce::Colour& colour)
@@ -177,7 +202,7 @@ void SettingsManager::setPrimaryColour(const juce::Colour& colour)
 
 juce::Colour SettingsManager::getSecondaryColour() const
 {
-    return juce::Colour::fromString(properties->getValue("secondaryColour", juce::Colour(0xFFFF5500).toString()));
+    return juce::Colour::fromString(properties->getValue("secondaryColour", juce::Colour(0x111111).toString()));
 }
 
 void SettingsManager::setSecondaryColour(const juce::Colour& colour)
@@ -208,19 +233,9 @@ void SettingsManager::setDefaultBPM(int bpm)
     properties->setValue("defaultBPM", bpm);
 }
 
-int SettingsManager::getDefaultLoopLengthInBeats() const
-{
-    return properties->getIntValue("defaultLoopLengthInBeats", 16);
-}
-
-void SettingsManager::setDefaultLoopLengthInBeats(int beats)
-{
-    properties->setValue("defaultLoopLengthInBeats", beats);
-}
-
 bool SettingsManager::getDefaultMetronomeEnabled() const
 {
-    return properties->getBoolValue("defaultMetronomeEnabled", true);
+    return properties->getBoolValue("defaultMetronomeEnabled", false);
 }
 
 void SettingsManager::setDefaultMetronomeEnabled(bool enabled)
@@ -256,6 +271,19 @@ float SettingsManager::getDefaultMainVolume() const
 void SettingsManager::setDefaultMainVolume(float volume)
 {
     properties->setValue("defaultMainVolume", volume);
+}
+
+// Add these implementations after the getDefaultInputGain/setDefaultInputGain methods:
+float SettingsManager::getDefaultInputRouteVolume() const
+{
+    DBG("TTest: SM Default Input Route Volume: " + juce::String(properties->getDoubleValue("defaultInputRouteVolume", 0.75)));
+    return (float)properties->getDoubleValue("defaultInputRouteVolume", 0.75);
+}
+
+void SettingsManager::setDefaultInputRouteVolume(float volume)
+{
+    properties->setValue("defaultInputRouteVolume", volume);
+    DBG("TTest: SM Set Default Input Route Volume: " + juce::String(volume));
 }
 
 //==============================================================================
@@ -348,4 +376,75 @@ void SettingsManager::applyAudioSettings(juce::AudioDeviceManager& deviceManager
         // No saved setup, initialize with standard settings
         deviceManager.initialise(2, 2, nullptr, true);
     }
+}
+
+void SettingsManager::setButtonHoldDuration(float newDuration)
+{
+    properties->setValue("buttonHoldDuration", newDuration);
+}
+
+float SettingsManager::getButtonHoldDuration() const
+{
+    return (float)properties->getDoubleValue("buttonHoldDuration", 2.0);
+}
+
+
+// Add these implementations at the end of the file:
+juce::String SettingsManager::getBindingPropertyName(bool isInput, int buttonIndex, bool isHold) const
+{
+    // Convert buttonIndex (0-3) to letter (A-D)
+    char buttonLetter = 'A' + buttonIndex;
+    
+    juce::String prefix = isInput ? "inputFx" : "trackFx";
+    juce::String action = isHold ? "_hold" : "_click";
+    
+    return prefix + juce::String(buttonLetter) + action;
+}
+
+int SettingsManager::getInputFxButtonBinding(int buttonIndex, bool isHold) const
+{
+    juce::String propName = getBindingPropertyName(true, buttonIndex, isHold);
+    
+    // Get default value based on button index and action
+    int defaultValue = isHold ? 
+        (buttonIndex == 0 ? DEFAULT_INPUT_FX_A_HOLD :
+         buttonIndex == 1 ? DEFAULT_INPUT_FX_B_HOLD :
+         buttonIndex == 2 ? DEFAULT_INPUT_FX_C_HOLD :
+                          DEFAULT_INPUT_FX_D_HOLD) :
+        (buttonIndex == 0 ? DEFAULT_INPUT_FX_A_CLICK :
+         buttonIndex == 1 ? DEFAULT_INPUT_FX_B_CLICK :
+         buttonIndex == 2 ? DEFAULT_INPUT_FX_C_CLICK :
+                          DEFAULT_INPUT_FX_D_CLICK);
+                          
+    return properties->getIntValue(propName, defaultValue);
+}
+
+void SettingsManager::setInputFxButtonBinding(int buttonIndex, bool isHold, int effectIndex)
+{
+    juce::String propName = getBindingPropertyName(true, buttonIndex, isHold);
+    properties->setValue(propName, effectIndex);
+}
+
+int SettingsManager::getTrackFxButtonBinding(int buttonIndex, bool isHold) const
+{
+    juce::String propName = getBindingPropertyName(false, buttonIndex, isHold);
+    
+    // Get default value based on button index and action
+    int defaultValue = isHold ? 
+        (buttonIndex == 0 ? DEFAULT_TRACK_FX_A_HOLD :
+         buttonIndex == 1 ? DEFAULT_TRACK_FX_B_HOLD :
+         buttonIndex == 2 ? DEFAULT_TRACK_FX_C_HOLD :
+                          DEFAULT_TRACK_FX_D_HOLD) :
+        (buttonIndex == 0 ? DEFAULT_TRACK_FX_A_CLICK :
+         buttonIndex == 1 ? DEFAULT_TRACK_FX_B_CLICK :
+         buttonIndex == 2 ? DEFAULT_TRACK_FX_C_CLICK :
+                          DEFAULT_TRACK_FX_D_CLICK);
+                          
+    return properties->getIntValue(propName, defaultValue);
+}
+
+void SettingsManager::setTrackFxButtonBinding(int buttonIndex, bool isHold, int effectIndex)
+{
+    juce::String propName = getBindingPropertyName(false, buttonIndex, isHold);
+    properties->setValue(propName, effectIndex);
 }

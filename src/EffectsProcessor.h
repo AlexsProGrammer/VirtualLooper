@@ -13,148 +13,152 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <array>
+#include <map>
+#include <string>
+#include <memory>
+#include "UI/MenuStateManager.h"
 
-// Effect types available in the loop station
-enum class EffectType
+// Forward declare the LoopTrack class
+class LoopTrack;
+
+// Forward declare the effect classes
+class BaseEffect;
+namespace VirtualLoopStationEffects
 {
-    Reverb,
-    Delay,
-    PitchShift,
-    Filter,
-    Distortion,
-    Chorus
-};
+    class GranularDelayEffect;
+    class LoFiEffect;
+    class ReverbEffect;
+    class FilterEffect;
+    class DynamicsEffect;
+    class EQEffect;
+    class VocalDistortionEffect;
+    class DistortionEffect; 
+    class G2BEffect;
+    class SlowGearEffect;
+    class TransposeEffect;
+    class PitchBendEffect;
+    class TremoloEffect; 
+    class SlicerEffect; 
+    class DelayEffect; 
+    class PanningDelayEffect;  
+    class ChorusEffect; 
+    class RadioEffect; 
+    class ElectricEffect; 
+    class RobotEffect;
+    class WarpEffect;
+    class VoCoderEffect;
+}
 
-//==============================================================================
+namespace VirtualLoopStationTrackEffects
+{
+    class BeatRepeatEffect;
+    class BeatShiftEffect;
+}
+
 /**
-    EffectsProcessor handles a chain of audio effects that can be applied
-    to either input or track signals.
-*/
+ * @brief Processor class that handles audio effects in a processing chain
+ */
 class EffectsProcessor
 {
 public:
-    //==============================================================================
-    EffectsProcessor();
+    EffectsProcessor(juce::AudioProcessorValueTreeState& apvts);
     ~EffectsProcessor();
 
+    // Add static member for distortion
+    static float currentDriveAmount;
+    
+    // Add static distortion function
+    static float staticDistortionFunction(float input);
+    
+    // Add instance method for distortion
+    float distortionFunction(float input, float driveAmount);
+
     //==============================================================================
-    // Audio processing
+    // Main processing methods
     void prepareToPlay(int samplesPerBlockExpected, double sampleRate);
     void process(juce::AudioBuffer<float>& buffer);
     void releaseResources();
 
     //==============================================================================
-    // Effects management
-    void enableEffect(EffectType effect, bool enable);
-    bool isEffectEnabled(EffectType effect) const;
-    void setEffectParameter(EffectType effect, int paramIndex, float value);
-    float getEffectParameter(EffectType effect, int paramIndex) const;
+    // Effect control methods    
+    void enableNamedEffect(const juce::String& effectName, bool enable);
+    bool isNamedEffectEnabled(const juce::String& effectName) const;
+    
+    // Add methods for handling named effect parameters
+    void setNamedEffectParameter(const juce::String& effectName, int paramIndex, float value);
+    float getNamedEffectParameter(const juce::String& effectName, int paramIndex) const;
+
+    // Initialize parameters from MenuStateManager defaults
+    void initializeDefaultParameters(MenuStateManager* menuManager);
+    
+    // This method will now orchestrate track effect processing
+    void processTrackEffects(int trackIndex,
+      const juce::AudioBuffer<float>& fullLoopBuffer, // The full original audio
+      juce::AudioBuffer<float>& outputBuffer, // Buffer to write processed audio to
+      int numSamples,
+      int trackPlayPosition, // Current position in the full loop
+      int loopLengthInSamples,
+      double samplesPerBeat,
+      const juce::AudioPlayHead::CurrentPositionInfo& posInfo); // Real-time timing info
+
+    // Method to notify effects of tempo/loop changes
+    void updateTrackTempo(int trackIndex, double bpm, double sampleRate, int loopLength);
 
     //==============================================================================
-    // XML serialization
+    // XML state saving/loading
     void saveToXml(juce::XmlElement* xml) const;
     void loadFromXml(const juce::XmlElement* xml);
 
+    // Get a list of available effect names
+    juce::StringArray getAvailableEffectNames() const;
+
+    // Method to set track audio buffers
+    void setTrackAudioBuffers(std::array<juce::AudioBuffer<float>*, 5> buffers);
+
 private:
-    //==============================================================================
-    // Helper methods
-    juce::String getEffectName(EffectType effect) const;
-    EffectType getEffectTypeFromName(const juce::String& name) const;
+    juce::AudioProcessorValueTreeState& apvts;
+    double currentSampleRate;
+    int currentBlockSize;
+    int numChannels;
 
-    //==============================================================================
-    // Effect processors
+    // Map of named effects
+    std::map<juce::String, bool> effectEnabled;
     
-    // Reverb effect
-    struct ReverbEffect
-    {
-        bool enabled = false;
-        juce::Reverb processor;
-        juce::Reverb::Parameters params;
-    };
+    // Modern effects
+    std::unique_ptr<VirtualLoopStationEffects::GranularDelayEffect> granularDelayEffect;
+    std::unique_ptr<VirtualLoopStationEffects::LoFiEffect> loFiEffect;
+    std::unique_ptr<VirtualLoopStationEffects::ReverbEffect> reverbEffect;
+    std::unique_ptr<VirtualLoopStationEffects::DynamicsEffect> dynamicsEffect;
+    std::unique_ptr<VirtualLoopStationEffects::EQEffect> eqEffect;
+    std::unique_ptr<VirtualLoopStationEffects::VocalDistortionEffect> vocalDistortionEffect;
+    std::unique_ptr<VirtualLoopStationEffects::DistortionEffect> distortionEffect;
+    std::unique_ptr<VirtualLoopStationEffects::FilterEffect> filterEffect;
+    std::unique_ptr<VirtualLoopStationEffects::G2BEffect> g2bEffect;
+    std::unique_ptr<VirtualLoopStationEffects::SlowGearEffect> slowGearEffect;
+    std::unique_ptr<VirtualLoopStationEffects::TransposeEffect> transposeEffect;
+    std::unique_ptr<VirtualLoopStationEffects::PitchBendEffect> pitchBendEffect;
+    std::unique_ptr<VirtualLoopStationEffects::SlicerEffect> slicerEffect;
+    std::unique_ptr<VirtualLoopStationEffects::TremoloEffect> tremoloEffect;
+    std::unique_ptr<VirtualLoopStationEffects::DelayEffect> delayEffect;
+    std::unique_ptr<VirtualLoopStationEffects::PanningDelayEffect> panningDelayEffect;
+    std::unique_ptr<VirtualLoopStationEffects::ChorusEffect> chorusEffect;
+    std::unique_ptr<VirtualLoopStationEffects::RadioEffect> radioEffect;
+    std::unique_ptr<VirtualLoopStationEffects::ElectricEffect> electricEffect; 
+    std::unique_ptr<VirtualLoopStationEffects::RobotEffect> robotEffect;
+    std::unique_ptr<VirtualLoopStationEffects::WarpEffect> warpEffect;
+    std::unique_ptr<VirtualLoopStationEffects::VoCoderEffect> vocoderEffect;
     
-    // Delay effect
-    struct DelayEffect
-    {
-        bool enabled = false;
-        float delayTime = 0.5f;       // in seconds
-        float feedback = 0.4f;        // 0-1
-        float mix = 0.5f;             // 0-1 (dry/wet)
-        
-        juce::AudioBuffer<float> delayBuffer;
-        int delayBufferLength = 0;
-        int delayWritePosition = 0;
-        double sampleRate = 44100.0;
-    };
-    
-    // Pitch shift effect
-    struct PitchShiftEffect
-    {
-        bool enabled = false;
-        float semitones = 0.0f;       // -12 to +12 semitones
-        
-        // JUCE doesn't have a built-in pitch shifter, so using a simple implementation
-        juce::dsp::ProcessorChain<juce::dsp::WaveShaper<float>> processor;
-        double sampleRate = 44100.0;
-    };
-    
-    // Filter effect
-    struct FilterEffect
-    {
-        bool enabled = false;
-        juce::dsp::StateVariableTPTFilter<float> filter;
-        float frequency = 1000.0f;    // 20-20000 Hz
-        float resonance = 0.7f;       // 0.1-8.0
-        int type = 0;                 // 0=lowpass, 1=highpass, 2=bandpass
-    };
-    
-    // Distortion effect
-    struct DistortionEffect
-    {
-        bool enabled = false;
-        float drive = 0.5f;           // 0-1
-        float mix = 0.5f;             // 0-1 (dry/wet)
-        
-        float processSample(float sample) const
-        {
-            // Simple waveshaping distortion
-            float processedSample = std::tanh(sample * (1.0f + 10.0f * drive));
-            return sample * (1.0f - mix) + processedSample * mix;
-        }
-    };
-    
-    // Chorus effect
-    struct ChorusEffect
-    {
-        bool enabled = false;
-        juce::dsp::Chorus<float> processor;
-        float rate = 1.0f;            // 0.1-10 Hz
-        float depth = 0.25f;          // 0-1
-        float centreDelay = 7.0f;     // 1-100 ms
-        float feedback = 0.0f;        // 0-0.9
-        float mix = 0.5f;             // 0-1
-    };
+    // Track-specific effects
+    std::unique_ptr<VirtualLoopStationTrackEffects::BeatRepeatEffect> trackBeatRepeatEffect;
+    std::unique_ptr<VirtualLoopStationTrackEffects::BeatShiftEffect> beatShiftEffect;
 
-    ReverbEffect reverb;
-    DelayEffect delay;
-    PitchShiftEffect pitchShifter;
-    FilterEffect filter;
-    DistortionEffect distortion;
-    ChorusEffect chorus;
-    
-    // Processing context for DSP module effects
-    juce::dsp::ProcessSpec processSpec;
+    // Track audio buffers for vocoder effect
+    std::array<juce::AudioBuffer<float>*, 5> trackAudioBuffers{nullptr};
 
-    // For a simple resampling-based pitch shifter:
-    // juce::ResamplingAudioSource resampler { nullptr, false };
-    float pitchRatio = 1.0f; // 1.0 means no pitch shift
-    
-    // Audio processing helpers
-    void applyReverb(juce::AudioBuffer<float>& buffer);
-    void applyDelay(juce::AudioBuffer<float>& buffer);
-    void applyPitchShift(juce::AudioBuffer<float>& buffer);
-    void applyFilter(juce::AudioBuffer<float>& buffer);
-    void applyDistortion(juce::AudioBuffer<float>& buffer);
-    void applyChorus(juce::AudioBuffer<float>& buffer);
+    // Associated track
+    // LoopTrack* associatedTrack = nullptr;
+    // int trackIndex = -1;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectsProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsProcessor)
 };

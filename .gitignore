@@ -1,2 +1,9 @@
 build
+build_ios
+build_android
+build_web
+build_mac
+build_macos
+build_windows
+build_linux
 .cache

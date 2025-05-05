@@ -13,115 +13,229 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <map>           // Needed for std::map
+#include <memory>        // If using std::unique_ptr
 
-//==============================================================================
+// Forward declarations
+class AudioEngine;
+class EffectsProcessor;
+
 /**
-    LoopTrack handles the audio processing for a single track in the loop station,
-    including recording, playback, and overdubbing functionality.
-*/
+ * A class for recording and playing back audio loops.
+ * Each track handles recording, playback, overdubbing and track settings.
+ */
 class LoopTrack
 {
 public:
-    //==============================================================================
-    LoopTrack();
+    enum class PlaybackStretch
+    {
+        x1_8 = 0, // 1/8 speed (8x faster)
+        x1_4,
+        x1_2,
+        Normal,    // 1x
+        x2,
+        x4,
+        x8
+    };
+
+    LoopTrack(int trackIdx);
     ~LoopTrack();
-    
     //==============================================================================
-    // Audio setup
     void prepareToPlay(int samplesPerBlockExpected, double sampleRate);
     void releaseResources();
     
     //==============================================================================
-    // Recording and playback
     bool startRecording(int bpm, double sampleRate);
     void stopRecording();
+    void fillRemainingWithSilence();
+    void stopRecordingButMaintainPosition();
     void startPlayback();
+    void startPlaybackFromCurrentPosition();
     void stopPlayback();
+    void startOverdubbing();
+    void stopOverdubbing();
+    void completeLoopCycle();
     void clear();
     
     //==============================================================================
-    // Audio processing
-    void processRecording(const juce::AudioBuffer<float>& inputBuffer);
-    void processPlayback(juce::AudioBuffer<float>& outputBuffer);
-    void mixToBuffer(juce::AudioBuffer<float>& targetBuffer, int startSample, int numSamples);
+    void processRecording(const juce::AudioBuffer<float>& inputBuffer, int numSamples);
+    void processPlayback(juce::AudioBuffer<float>& outputBuffer, int numSamples);
+    void processBlock(const juce::AudioBuffer<float>& inputBuffer, 
+                     juce::AudioBuffer<float>& outputBuffer,
+                     int numSamples);
+    void mixToBuffer(juce::AudioBuffer<float>& destBuffer, int startSample, int numSamples);
     
     //==============================================================================
-    // State queries
-    bool isRecording() const;
-    bool isPlaying() const;
-    float getPlaybackProgress() const;
-    int getLengthInSamples() const;
-    
-    //==============================================================================
-    // Settings
+    // Track settings methods
     void setVolume(float newVolume);
     float getVolume() const;
-    void updateBPM(int newBpm, double sampleRate);
     
-    // Panning controls
-    void setPan(float newPan); // -1.0 (left) to 1.0 (right), 0.0 is center
+    void setPan(float newPan);
     float getPan() const;
     
-    // Input monitoring
     void setInputMonitoring(bool enabled);
     bool isInputMonitoringEnabled() const;
     
-    // NEW: Track settings methods
-    void setLoopLengthInBeats(int beats);
+    void setLoopLengthInBeats(int numBeats);
     int getLoopLengthInBeats() const;
-    void setSynchronizedToTempo(bool syncEnabled);
+    
+    void setSynchronizedToTempo(bool shouldSync);
     bool isSynchronizedToTempo() const;
     
+    void updateBPM(int newBpm, double sampleRate);
+    
     //==============================================================================
-    // Serialization
+    // State query methods
+    bool isRecording() const;
+    bool isPlaying() const;
+    bool isOverdubbing() const;
+    float getPlaybackProgress() const;
+    float getRecordingProgress() const;
+    bool isLoopFinished() const;
+    bool hasContent() const;
+    
+    //==============================================================================
+    // Playback direction control
+    void setPlaybackDirection(bool isForward);
+    bool isPlaybackForward() const;
+        
+    // Additional access for track effects
+    juce::AudioBuffer<float>* getAudioBufferPtr() { return &loopBuffer; }
+
+    //==============================================================================
+    // Read-only access to the loop buffer
+    const juce::AudioBuffer<float>& getLoopBuffer() const;
+
+    // Get current playback position (intended position before effects)
+    int getCurrentPlayPosition() const;
+
+    // Get loop length
+    int getLengthInSamples() const;
+
+    // Get sample rate (needed by effects)
+    double getCurrentSampleRate() const;
+
+    // Get BPM (needed by effects)
+    int getCurrentBPM() const;
+
+    /** Advances the internal playhead by the specified number of samples. */
+    void advancePlayhead(int samplesToAdvance);
+
+    // Method to set playhead (for seeking, beat shift reset etc.)
+    void setPlayPosition(int newPosition);
+
+    // Setter geter for mute
+    void setMute(bool shouldMute) { isMuted = shouldMute; }
+    bool getMute() const { return isMuted; }
+
+    //==============================================================================
     void saveToXml(juce::XmlElement* xml) const;
     void loadFromXml(const juce::XmlElement* xml);
     
-    //==============================================================================
-    // NEW: Functions for loop recording status and early termination
-    bool isLoopFinished() const;
-    void fillRemainingWithSilence();
+    // Undo functionality
+    bool undoLastOverdub();
+    bool canUndo() const;
     
-    // NEW: Get recording progress for visualization
-    float getRecordingProgress() const;
-
-    // NEW: Enhanced playback/recording control
-    void stopRecordingButMaintainPosition();
-    void startPlaybackFromCurrentPosition();
-    void completeLoopCycle();
-    void startOverdubbing();
-
-private:
     //==============================================================================
-    // Helper methods
+    // Add debug method to check buffer levels
+    void printBufferLevels()
+    {
+        if (loopBuffer.getNumSamples() > 0)
+        {
+            float peakLevel = 0.0f;
+            for (int ch = 0; ch < loopBuffer.getNumChannels(); ++ch)
+            {
+                peakLevel = std::max(peakLevel, loopBuffer.getMagnitude(ch, 0, loopBuffer.getNumSamples()));
+            }
+            
+            juce::Logger::writeToLog("Loop buffer peak level: " + juce::String(peakLevel) +
+                               ", Samples: " + juce::String(loopBuffer.getNumSamples()) +
+                               ", Has content: " + juce::String(hasRecordedContent ? "yes" : "no"));
+        }
+        else
+        {
+            juce::Logger::writeToLog("Loop buffer is empty (0 samples)");
+        }
+    }
+    
+    // Add a new method to get the actual playback level
+    float getCurrentPlaybackLevel() const 
+    { 
+        // Return the last measured playback level
+        return currentPlaybackLevel;
+    }
+    
+    // Get the current audio level (for visualization)
+    float getCurrentLevel() const { return currentAudioLevel; }
+    
+    /** Applies panning to stereo audio data. */
+    void applyPanToBuffer(float* leftChannel, float* rightChannel, int numSamples);
+
+    /** Gets the current smoothed audio level for metering. */
+    float getCurrentAudioLevel() const { return currentAudioLevel; }
+
+    //===============================================================================
+    // Set the effects processor for this track
+    
+    // Add this new type definition
+    // using ProcessingCallback = std::function<void(juce::AudioBuffer<float>&, int, int)>;
+    
+    // NEW: Method to get the raw playback segment for the current block
+    void getPlaybackSegment(juce::AudioBuffer<float>& destBuffer, int numSamplesToFill);
+    void setPlaybackStretch(PlaybackStretch stretch) { playbackStretch = stretch; }
+    PlaybackStretch getPlaybackStretch() const { return playbackStretch; }
+    
+    void setCurrentRMSLevel(juce::AudioBuffer<float>& rawSegment, int numSamples);
+    
+private:
     void calculateLoopLengthInSamples(int bpm, double sampleRate);
     void resizeLoopBufferIfNeeded(int requiredLength);
-    void applyPanToBuffer(float* leftChannel, float* rightChannel, int numSamples);
-    
-    //==============================================================================
-    // Audio data
+    void applyLoopCrossfade(juce::AudioBuffer<float>& buffer, double sampleRate, float crossfadeDurationSecs);
+
+    int trackIndex = -1; // Track index for this loop track
+
+    // Audio data and settings
     juce::AudioBuffer<float> loopBuffer;
+    juce::AudioBuffer<float> lastOverdubBuffer; // For undo functionality
     
-    //==============================================================================
-    // Track state
-    bool recording;
-    bool playing;
-    int recordPosition;
-    int playPosition;
-    int loopLengthInSamples;
-    int initialLoopLengthInBeats;
-    float volume;
-    float pan;          // -1.0 (left) to 1.0 (right), 0.0 is center
-    bool inputMonitoring; // Whether input should be monitored directly
+    bool hasLastOverdub = false;
+    int loopLengthInSamples = 0;
+    int initialLoopLengthInBeats = 16;
+    int recordPosition = 0;
+    int playPosition = 0;
+    double currentSampleRate = 44100.0;
+    int blockSize = 512;
     
-    //==============================================================================
-    // Settings
-    double currentSampleRate;
-    int blockSize;
-    bool firstRecording;
-    bool synchronizedToTempo;
-    // NEW: Flag to indicate that the loop has been fully recorded
+    // Loop state
+    bool recording = false;
+    bool playing = false;
+    bool overdubbing = false;
+    bool firstRecording = true;
+    bool hasRecordedContent = false;
     bool loopFinished = false;
     
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LoopTrack)
+    // Track settings
+    float volume = 0.8f;
+    float pan = 0.0f;
+    bool inputMonitoring = false;
+    bool synchronizedToTempo = true;
+    bool isMuted = false; // Track mute state
+    
+    // Audio processing helpers
+    float currentPlaybackLevel = 0.0f;
+    int currentBpm = 120; // Add this to store the current BPM for debugging
+    
+    // Add member variable to track current audio level
+    float currentAudioLevel = 0.0f;
+    const float levelSmoothingFactor = 0.8f; // For smoothing level changes
+
+    // Playback control
+    bool playForward = true;  // Controls playback direction
+    PlaybackStretch playbackStretch = PlaybackStretch::Normal;
+    
+    // For effects that manipulate playback
+    bool positionOverride = false;
+    int requestedPlayPosition = 0;
+    
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LoopTrack)
 };
