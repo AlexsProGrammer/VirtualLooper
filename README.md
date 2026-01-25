@@ -77,10 +77,10 @@ VirtualLooper/
 
 #### Cmake
 - Download .sh from website
-- Make it executable
-- Run it in Download directory
 
 ```bash
+chmod +x ~/Downloads/cmake-4.xx.x-linux-x86_64.sh
+sudo ./cmake-4.xx.x-linux-x86_64.sh
 sudo mv ~/Downloads/cmake-4.xx.x-linux-x86_64 /opt/cmake
 
 sudo ln -sf /opt/cmake/bin/cmake /usr/local/bin/cmake
@@ -89,7 +89,6 @@ sudo ln -sf /opt/cmake/bin/cmake-gui /usr/local/bin/cmake-gui
 ```
 
 #### Ninja
-
 - Download ninja-linux.zip from website
 - Extract it
 
@@ -169,7 +168,8 @@ sudo apt install -y dotnet-sdk-9.0
 
    Open the cloned repository with VSCode
    - Select CMakeLists.txt in src/ folder
-   - Click Build/Run/Debug in VSCode 
+   - Click Build/Run/Debug in VSCode
+   - If any errors occur (eg linking) delete the build folder and try again
 
 ## Contributing
 
