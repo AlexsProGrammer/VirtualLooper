@@ -67,6 +67,7 @@ target_sources(JUCELoopStation PRIVATE
     UI/SettingsWindow.cpp
     UI/MenuStateManager.cpp
     UI/KeybindingsTab.cpp
+    UI/InputController.cpp
     UI/OscillatorComponent.cpp
     
     # Tests
