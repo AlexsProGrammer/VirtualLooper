@@ -39,7 +39,7 @@ elseif(APPLE)
     include_directories("/usr/local/include/asiosdk")
 elseif(UNIX)
     include_directories("/usr/include/jack")
-    include_directories("/usr/local/include/asiosdk")
+    include_directories("/usr/include/asiosdk")
 endif()
 
 # Enable JUCE. Do not use find_package to prevent mixing up with one globally installed.
