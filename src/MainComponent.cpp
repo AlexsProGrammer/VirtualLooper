@@ -1,6 +1,7 @@
 #include "AudioSessionManager.h"
 #include "MainComponent.h"
 #include "UI/MenuStateManager.h"
+#include "Tests/TestRunner.h"
 
 enum MenuIDs
 {
@@ -9,7 +10,8 @@ enum MenuIDs
     ExportWAV,
     ExportMP3,
     Settings,
-    DebugOscillator = 1100 
+    DebugOscillator = 1100,
+    RunTests
 };
 
 MainComponent::MainComponent()
@@ -3102,6 +3104,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex, const juce::String
     else if (menuIndex == 2)  // Debug menu
     {
         menu.addItem(DebugOscillator, "Oscillator");
+        menu.addItem(RunTests, "Run System Tests");
     }
     
     return menu;
@@ -3138,6 +3141,10 @@ void MainComponent::handleMenuAction(int menuItemID)
             
         case DebugOscillator:
             createOscillatorWindow();
+            break;
+            
+        case RunTests:
+            TestRunner::getInstance().runAllTests();
             break;
             
         default:

@@ -605,6 +605,12 @@ void EffectsProcessor::updateTrackTempo(int trackIndex, double bpm, double sampl
                              ", Rate: " + juce::String(sampleRate) +
                              ", LoopLen: " + juce::String(loopLength));
 
+    // Guard against invalid loop length or Input FX (Track -1) which shouldn't have track effects
+    if (loopLength <= 0 || trackIndex < 0)
+    {
+        return;
+    }
+
     // Pass the update to relevant effects
     if (trackBeatRepeatEffect)
     {

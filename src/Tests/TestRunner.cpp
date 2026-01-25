@@ -1,0 +1,62 @@
+/*
+  ==============================================================================
+
+    TestRunner.cpp
+    Created: 25 Jan 2026
+    Author:  VirtualLooper Agent
+
+  ==============================================================================
+*/
+
+#include "TestRunner.h"
+#include "CoreTests/LoopTrackTests.h"
+#include "CoreTests/AudioEngineTests.h"
+
+TestRunner& TestRunner::getInstance()
+{
+    static TestRunner instance;
+    static bool initialized = false;
+    if (!initialized)
+    {
+        instance.registerSuite(std::make_shared<LoopTrackTests>());
+        instance.registerSuite(std::make_shared<AudioEngineTests>());
+        initialized = true;
+    }
+    return instance;
+}
+
+void TestRunner::registerSuite(std::shared_ptr<TestSuite> suite)
+{
+    suites.push_back(suite);
+}
+
+void TestRunner::runAllTests()
+{
+    juce::Logger::writeToLog("==========================================");
+    juce::Logger::writeToLog("      STARTING SYSTEM TESTS");
+    juce::Logger::writeToLog("==========================================");
+
+    int totalPass = 0;
+    int totalFail = 0;
+
+    for (auto& suite : suites)
+    {
+        suite->resetMetrics();
+        suite->runTests();
+        totalPass += suite->getPassCount();
+        totalFail += suite->getFailCount();
+    }
+
+    juce::Logger::writeToLog("==========================================");
+    juce::Logger::writeToLog("      TEST RESULTS SUMMARY");
+    juce::Logger::writeToLog("==========================================");
+    juce::Logger::writeToLog("Total Passed: " + juce::String(totalPass));
+    juce::Logger::writeToLog("Total Failed: " + juce::String(totalFail));
+    
+    if (totalFail == 0)
+        juce::Logger::writeToLog("RESULT: ALL TESTS PASSED");
+    else
+        juce::Logger::writeToLog("RESULT: THERE WERE FAILURES");
+        
+    juce::Logger::writeToLog("==========================================");
+}

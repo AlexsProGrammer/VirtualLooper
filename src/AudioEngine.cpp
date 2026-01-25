@@ -1165,9 +1165,12 @@ void AudioEngine::setBPM(int newBpm)
         }
     }
      // Update input effects processor tempo (if any effects need it)
+     // NOTE: Temporarily disabled to prevent crash. Input FX tempo sync is not yet fully implemented.
+     /*
      if (inputEffects) {
          inputEffects->updateTrackTempo(-1, bpm, currentSampleRate, 0); // Use -1 for input chain
      }
+     */
 }
 
 int AudioEngine::getBPM() const

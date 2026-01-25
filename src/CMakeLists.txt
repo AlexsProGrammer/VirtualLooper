@@ -68,6 +68,10 @@ target_sources(JUCELoopStation PRIVATE
     UI/MenuStateManager.cpp
     UI/KeybindingsTab.cpp
     UI/OscillatorComponent.cpp
+    
+    # Tests
+    Tests/TestRunner.cpp
+    # Tests/TestSuite.h (header only)
 
     Effects/Extra/OLAPitchShifter.cpp
     Effects/Extra/PhaseVocoderPitchShifter.cpp
