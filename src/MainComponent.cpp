@@ -979,7 +979,7 @@ float prevValueKnob = 0.5f;
 void MainComponent::buttonClicked(juce::Button* button)
 {
     auto& menu = menuState;
-    if (button == &inputEditButton)
+    if (button == &headerComponent->getInputEditButton())
     {
         // Only toggle effect when in the appropriate menu modes
         if (menu.currentMode == MenuStateManager::MenuMode::InputFxList || 
@@ -994,21 +994,21 @@ void MainComponent::buttonClicked(juce::Button* button)
                 audioEngine.enableNamedEffect(effectName, !isCurrentlyEnabled);
                 
                 // Update UI to reflect the change
-                inputFxKnob.setEnabled(!isCurrentlyEnabled); // Enable/disable the knob based on effect state
+                headerComponent->getInputFxKnob().setEnabled(!isCurrentlyEnabled); // Enable/disable the knob based on effect state
                 
                 // Visual feedback - green when active, light grey when inactive but in menu
                 if (!isCurrentlyEnabled) {
                     // Activating - turn lime
-                    inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime.darker());
+                    headerComponent->getInputEditButton().setColour(juce::TextButton::buttonColourId, juce::Colours::lime.darker());
                 } else {
                     // Deactivating - turn light grey since we're still in menu
-                    inputEditButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey.darker());
+                    headerComponent->getInputEditButton().setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey.darker());
                 }
             }
         }
         // No else case needed - button clicks outside of menu states are ignored
     }
-    else if (button == &trackEditButton)
+    else if (button == &headerComponent->getTrackEditButton())
     {
         // Only toggle track effect when in the appropriate menu modes
         if (menu.currentMode == MenuStateManager::MenuMode::TrackFxList || 
@@ -1028,12 +1028,12 @@ void MainComponent::buttonClicked(juce::Button* button)
             }
         }
     }
-    else if (button == &menuButtonLeft)
+    else if (button == &headerComponent->getMenuButtonLeft())
     {
         // Open the general settings menu
         menu.currentMode = MenuStateManager::MenuMode::SettingsCategories;
         menu.currentSettingsCategoryIndex = 0;
-        displayBox.setText(getDisplayText());
+        headerComponent->getDisplayBox().setText(getDisplayText());
 
         // Restore the last selected menu category
         menuState.currentSettingsCategoryIndex = menuState.lastCurrentSettingsCategoryIndex;
@@ -1044,13 +1044,13 @@ void MainComponent::buttonClicked(juce::Button* button)
         //     updateEffectControls();
         // });
     }
-    else if (button == &trackButtonLeft)
+    else if (button == &headerComponent->getTrackButtonLeft())
     {
         // Open the track settings menu
         menu.currentMode = MenuStateManager::MenuMode::TrackSettings;
         menu.currentTrackSettingIndex = 0;
         menu.setCurrentEditingTrack(-1); // Start with master track settings
-        displayBox.setText(getDisplayText());
+        headerComponent->getDisplayBox().setText(getDisplayText());
         
         // Restore the last selected menu category
         menuState.currentTrackSettingIndex = menuState.lastCurrentTrackSettingIndex;
@@ -1061,7 +1061,7 @@ void MainComponent::buttonClicked(juce::Button* button)
         //     updateEffectControls();
         // });
     }
-    else if (button == &enterButton)
+    else if (button == &headerComponent->getEnterButton())
     {
         using MM = MenuStateManager::MenuMode;
         if (menu.currentMode == MM::InputFxList || menu.currentMode == MM::TrackFxList)
@@ -1110,7 +1110,7 @@ void MainComponent::buttonClicked(juce::Button* button)
             menu.enterSettingsCategory();
         }
     }
-    else if (button == &exitButton)
+    else if (button == &headerComponent->getExitButton())
     {
         // Save the current menu mode to check if we're exiting FX menus
         auto prevMode = menu.currentMode;
@@ -1135,7 +1135,7 @@ void MainComponent::buttonClicked(juce::Button* button)
         
         // Update buttons and display
         updateEffectControls();
-        displayBox.setText(getDisplayText());
+        headerComponent->getDisplayBox().setText(getDisplayText());
     }
     // Handle Input FX buttons click
     else if (button == &inputFxButtonA)
@@ -2475,7 +2475,7 @@ float MainComponent::getHoldTime() const
 
 void MainComponent::mouseDown(const juce::MouseEvent& event)
 {
-    if (event.eventComponent == &inputEditButton)
+    if (event.eventComponent == &headerComponent->getInputEditButton())
     {
         // Only Show hold if not in inputfx menu
         if (menuState.currentMode != MenuStateManager::MenuMode::InputFxList &&
@@ -2487,7 +2487,7 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
             repaint(); // Start the visual feedback
         }
     }
-    else if (event.eventComponent == &trackEditButton)
+    else if (event.eventComponent == &headerComponent->getTrackEditButton())
     {
         // Only Show hold if not in trackfx menu
         if (menuState.currentMode != MenuStateManager::MenuMode::TrackFxList &&
@@ -2576,7 +2576,7 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
         isMetronomeButtonBeingHeld = true;
         repaint();
     }
-    else if (event.eventComponent == &exitButton)
+    else if (event.eventComponent == &headerComponent->getExitButton())
     {
         // Only show hold if not already in None mode
         if (menuState.currentMode != MenuStateManager::MenuMode::None)
@@ -2592,10 +2592,10 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
 {
     float holdMs = (float)(getHoldTime() * 1000.0f);
 
-    if (event.eventComponent == &inputEditButton)
+    if (event.eventComponent == &headerComponent->getInputEditButton())
     {
         auto holdDuration = juce::Time::currentTimeMillis() - inputEditButtonMouseDownTime;
-        isInputEditButtonBeingHeld = false;
+        headerComponent->setIsInputEditButtonBeingHeld(false);
         
         // Don't reset the color here - updateEffectControls will handle it
         repaint();
@@ -2607,13 +2607,13 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
         }
         // Short clicks are already handled in buttonClicked
     }
-    else if (event.eventComponent == &trackEditButton)
+    else if (event.eventComponent == &headerComponent->getTrackEditButton())
     {
         auto holdDuration = juce::Time::currentTimeMillis() - trackEditButtonMouseDownTime;
-        isTrackEditButtonBeingHeld = false;
+        headerComponent->setIsTrackEditButtonBeingHeld(false);
         
         // Reset the button color right away to avoid the orange effect staying visible
-        trackEditButton.setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
+        headerComponent->getTrackEditButton().setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
         repaint();
         
         if (holdDuration >= holdMs)
@@ -2835,10 +2835,10 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
             handleMetronomeButtonHold();
         }
     }
-    else if (event.eventComponent == &exitButton)
+    else if (event.eventComponent == &headerComponent->getExitButton())
     {
         auto holdDuration = juce::Time::currentTimeMillis() - exitButtonMouseDownTime;
-        isExitButtonBeingHeld = false;
+        headerComponent->setIsExitButtonBeingHeld(false);
         
         // Reset color to appropriate state based on menu state
         updateEffectControls();
@@ -2859,19 +2859,19 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
 
 void MainComponent::mouseExit(const juce::MouseEvent& event)
 {
-    if (event.eventComponent == &inputEditButton && isInputEditButtonBeingHeld)
+    if (event.eventComponent == &headerComponent->getInputEditButton() && isInputEditButtonBeingHeld)
     {
         // Cancel the long-press if mouse leaves the button
-        isInputEditButtonBeingHeld = false;
+        headerComponent->setIsInputEditButtonBeingHeld(false);
         
         // Don't directly set color - call updateEffectControls to set appropriate color
         updateEffectControls();
         repaint();
     }
-    else if (event.eventComponent == &trackEditButton && isTrackEditButtonBeingHeld)
+    else if (event.eventComponent == &headerComponent->getTrackEditButton() && isTrackEditButtonBeingHeld)
     {
         // Cancel the long-press if mouse leaves the button
-        isTrackEditButtonBeingHeld = false;
+        headerComponent->setIsTrackEditButtonBeingHeld(false);
         
         // Don't directly set color - call updateEffectControls to set appropriate color
         updateEffectControls();
@@ -2966,10 +2966,10 @@ void MainComponent::mouseExit(const juce::MouseEvent& event)
         // Reset color to appropriate state based on track states
         repaint();
     }
-    else if (event.eventComponent == &exitButton && isExitButtonBeingHeld)
+    else if (event.eventComponent == &headerComponent->getExitButton() && isExitButtonBeingHeld)
     {
         // Cancel the long-press if mouse leaves the button
-        isExitButtonBeingHeld = false;
+        headerComponent->setIsExitButtonBeingHeld(false);
         repaint();
     }
 }
