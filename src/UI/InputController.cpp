@@ -23,27 +23,28 @@ InputController::InputController(MainComponent& mainComp)
 
     switch (keyCode) {
       case KeybindingManager::inputEdit:
-        mainComponent.buttonClicked(&mainComponent.inputEditButton);
+        mainComponent.headerComponent->buttonClicked(
+            &mainComponent.headerComponent->getInputEditButton());
         break;
 
       case KeybindingManager::trackEdit:
-        mainComponent.buttonClicked(&mainComponent.trackEditButton);
+        mainComponent.buttonClicked(&mainComponent.headerComponent->getTrackEditButton());
         break;
 
       case KeybindingManager::menuButton:
-        mainComponent.buttonClicked(&mainComponent.menuButtonLeft);
+        mainComponent.buttonClicked(&mainComponent.headerComponent->getMenuButtonLeft());
         break;
 
       case KeybindingManager::loopMenuButton:
-        mainComponent.buttonClicked(&mainComponent.trackButtonLeft);
+        mainComponent.buttonClicked(&mainComponent.headerComponent->getTrackButtonLeft());
         break;
 
       case KeybindingManager::enterMenuButton:
-        mainComponent.buttonClicked(&mainComponent.enterButton);
+        mainComponent.buttonClicked(&mainComponent.headerComponent->getEnterButton());
         break;
 
       case KeybindingManager::exitMenuButton:
-        mainComponent.buttonClicked(&mainComponent.exitButton);
+        mainComponent.buttonClicked(&mainComponent.headerComponent->getExitButton());
         break;
     }
   };
@@ -64,19 +65,19 @@ InputController::InputController(MainComponent& mainComp)
         break;
 
       case KeybindingManager::menuButton:
-        mainComponent.buttonClicked(&mainComponent.menuButtonLeft);
+        mainComponent.buttonClicked(&mainComponent.headerComponent->getMenuButtonLeft());
         break;
 
       case KeybindingManager::loopMenuButton:
-        mainComponent.buttonClicked(&mainComponent.trackButtonLeft);
+        mainComponent.buttonClicked(&mainComponent.headerComponent->getTrackButtonLeft());
         break;
 
       case KeybindingManager::enterMenuButton:
-        mainComponent.buttonClicked(&mainComponent.enterButton);
+        mainComponent.buttonClicked(&mainComponent.headerComponent->getEnterButton());
         break;
 
       case KeybindingManager::exitMenuButton:
-        mainComponent.buttonClicked(&mainComponent.exitButton);
+        mainComponent.buttonClicked(&mainComponent.headerComponent->getExitButton());
         break;
     }
   };
@@ -120,8 +121,8 @@ bool InputController::keyPressed(const juce::KeyPress& key,
   return false;
 }
 
-bool InputController::keyStateChanged(bool isKeyDown,
-                                      juce::Component* originatingComponent) {
+bool InputController::keyStateChanged(
+    bool isKeyDown, juce::Component* /*originatingComponent*/) {
   // When keys are released, check if they were any of our tracked keys
   if (!isKeyDown) {
     auto* kb = mainComponent.getKeybindingManager();
@@ -211,48 +212,48 @@ bool InputController::keyStateChanged(bool isKeyDown,
 // Handlers moved from MainComponent
 void InputController::handleInputEditAction(bool isKeyDown) {
   if (isKeyDown) {
-    mainComponent.isInputEditButtonBeingHeld = true;
-    mainComponent.inputEditButtonMouseDownTime =
+    mainComponent.headerComponent->getIsInputEditButtonBeingHeld() = true;
+    mainComponent.headerComponent->getInputEditButtonMouseDownTime() =
         juce::Time::getMillisecondCounterHiRes();
     shortHoldDetector.handleKeyDown(
         juce::KeyPress(KeybindingManager::inputEdit));
     mainComponent.repaint();
   } else {
     shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::inputEdit));
-    mainComponent.isInputEditButtonBeingHeld = false;
+    mainComponent.headerComponent->getIsInputEditButtonBeingHeld() = false;
     mainComponent.repaint();
   }
 }
 
 void InputController::handleTrackEditAction(bool isKeyDown) {
   if (isKeyDown) {
-    mainComponent.isTrackEditButtonBeingHeld = true;
-    mainComponent.trackEditButtonMouseDownTime =
-        juce::Time::getMillisecondCounterHiRes();
+    mainComponent.headerComponent->setIsTrackEditButtonBeingHeld(true);
+    mainComponent.headerComponent->setTrackEditButtonMouseDownTime(
+        juce::Time::getMillisecondCounterHiRes());
     shortHoldDetector.handleKeyDown(
         juce::KeyPress(KeybindingManager::trackEdit));
     mainComponent.repaint();
   } else {
     shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::trackEdit));
-    mainComponent.isTrackEditButtonBeingHeld = false;
+    mainComponent.headerComponent->setIsTrackEditButtonBeingHeld(false);
     mainComponent.repaint();
   }
 }
 
 void InputController::handleMenuAction(bool isKeyDown) {
-  if (isKeyDown) mainComponent.buttonClicked(&mainComponent.menuButtonLeft);
+  if (isKeyDown) mainComponent.buttonClicked(&mainComponent.headerComponent->getMenuButtonLeft());
 }
 
 void InputController::handleLoopMenuAction(bool isKeyDown) {
-  if (isKeyDown) mainComponent.buttonClicked(&mainComponent.trackButtonLeft);
+  if (isKeyDown) mainComponent.buttonClicked(&mainComponent.headerComponent->getTrackButtonLeft());
 }
 
 void InputController::handleEnterAction(bool isKeyDown) {
-  if (isKeyDown) mainComponent.buttonClicked(&mainComponent.enterButton);
+  if (isKeyDown) mainComponent.buttonClicked(&mainComponent.headerComponent->getEnterButton());
 }
 
 void InputController::handleExitAction(bool isKeyDown) {
-  if (isKeyDown) mainComponent.buttonClicked(&mainComponent.exitButton);
+  if (isKeyDown) mainComponent.buttonClicked(&mainComponent.headerComponent->getExitButton());
 }
 
 // FX Inc/Dec handlers
@@ -328,20 +329,21 @@ void InputController::adjustEffectParameterValue(bool isInputFX,
   int mainParamIndex = menu.getMainParameterIndex(effectName, isInputFX);
   if (mainParamIndex < 0) return;
 
-  auto paramInfo = menu.getEffectInfo(effectName).parameters[mainParamIndex];
+  auto paramInfo = menu.getEffectInfo(effectName)
+                       .parameters[static_cast<size_t>(mainParamIndex)];
   float currentValue;
 
   if (isInputFX) {
-    currentValue =
-        menu.getEffectParams(effectName, true).params[mainParamIndex];
+    currentValue = menu.getEffectParams(effectName, true)
+                       .params[static_cast<size_t>(mainParamIndex)];
   } else {
     int currentEditingTrack = menu.getCurrentEditingTrack();
     if (currentEditingTrack >= 0) {
-      currentValue =
-          menu.getEffectParams(effectName, false).params[mainParamIndex];
+      currentValue = menu.getEffectParams(effectName, false)
+                         .params[static_cast<size_t>(mainParamIndex)];
     } else {
-      currentValue =
-          menu.getEffectParams(effectName, false).params[mainParamIndex];
+      currentValue = menu.getEffectParams(effectName, false)
+                         .params[static_cast<size_t>(mainParamIndex)];
     }
   }
 
@@ -394,11 +396,12 @@ void InputController::adjustEffectParameterValue(bool isInputFX,
   }
 
   if (isInputFX) {
-    mainComponent.inputFxKnob.setValue(newValue, juce::sendNotificationAsync);
+    mainComponent.headerComponent->getInputFxKnob().setValue(
+        newValue, juce::sendNotificationAsync);
     menu.setEffectMainParamValue(effectName, true, newValue);
     audioEngine.setNamedEffectParameter(effectName, mainParamIndex, newValue);
   } else {
-    mainComponent.trackFxKnob.setValue(newValue, juce::sendNotificationAsync);
+    mainComponent.headerComponent->getTrackFxKnob().setValue(newValue, juce::sendNotificationAsync);
     int currentEditingTrack = menu.getCurrentEditingTrack();
 
     if (mainComponent.isCurrentTrackEffectInEditMode() &&
@@ -419,55 +422,50 @@ void InputController::adjustEffectParameterValue(bool isInputFX,
     }
   }
 
-  mainComponent.displayBox.setText(mainComponent.getDisplayText());
+  mainComponent.headerComponent->getDisplayBox().setText(mainComponent.getDisplayText());
 }
 
 // Volume Controls
 void InputController::handleInputVolumeIncAction(bool isKeyDown) {
-  // These were declared but potentially not implemented or implemented vaguely
-  // in MainComponent. Assuming standard knob control simulation: Actually,
-  // KeybindingManager has these commands. MainComponent usually implements
-  // them. If they were empty/missing in MainComponent extract, I will implement
-  // basic logic here. Assuming 5% increments.
   if (!isKeyDown) return;
-  double val = mainComponent.inputVolumeKnob.getValue();
-  mainComponent.inputVolumeKnob.setValue(val + 0.05,
-                                         juce::sendNotificationAsync);
+  double val = mainComponent.headerComponent->getInputVolumeKnob().getValue();
+  mainComponent.headerComponent->getInputVolumeKnob().setValue(
+      val + 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleInputVolumeDecAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val = mainComponent.inputVolumeKnob.getValue();
-  mainComponent.inputVolumeKnob.setValue(val - 0.05,
-                                         juce::sendNotificationAsync);
+  double val = mainComponent.headerComponent->getInputVolumeKnob().getValue();
+  mainComponent.headerComponent->getInputVolumeKnob().setValue(
+      val - 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleRouteVolumeIncAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val = mainComponent.inputRouteKnob.getValue();
-  mainComponent.inputRouteKnob.setValue(val + 0.05,
+  double val = mainComponent.headerComponent->getInputRouteKnob().getValue();
+  mainComponent.headerComponent->getInputRouteKnob().setValue(val + 0.05,
                                         juce::sendNotificationAsync);
 }
 
 void InputController::handleRouteVolumeDecAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val = mainComponent.inputRouteKnob.getValue();
-  mainComponent.inputRouteKnob.setValue(val - 0.05,
+  double val = mainComponent.headerComponent->getInputRouteKnob().getValue();
+  mainComponent.headerComponent->getInputRouteKnob().setValue(val - 0.05,
                                         juce::sendNotificationAsync);
 }
 
 void InputController::handleOutputVolumeIncAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val = mainComponent.outputLevelKnob.getValue();
-  mainComponent.outputLevelKnob.setValue(val + 0.05,
-                                         juce::sendNotificationAsync);
+  double val = mainComponent.headerComponent->getOutputLevelKnob().getValue();
+  mainComponent.headerComponent->getOutputLevelKnob().setValue(
+      val + 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleOutputVolumeDecAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val = mainComponent.outputLevelKnob.getValue();
-  mainComponent.outputLevelKnob.setValue(val - 0.05,
-                                         juce::sendNotificationAsync);
+  double val = mainComponent.headerComponent->getOutputLevelKnob().getValue();
+  mainComponent.headerComponent->getOutputLevelKnob().setValue(
+      val - 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleValueIncAction(bool isKeyDown) {
@@ -546,8 +544,8 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
         bool isCurrentInputFx = (menu.currentMode == MM::InputFxEdit);
         if (!effectName.isEmpty()) {
           float val = menu.getEffectParams(effectName, isCurrentInputFx)
-                          .params[menu.currentParamIndex];
-          mainComponent.valueKnob.setValue(val, juce::dontSendNotification);
+                          .params[static_cast<size_t>(menu.currentParamIndex)];
+          mainComponent.headerComponent->getValueKnob().setValue(val, juce::dontSendNotification);
           mainComponent.updateMainParameterKnob(effectName, isCurrentInputFx,
                                                 val);
         }
@@ -562,7 +560,8 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
 
       bool isCurrentInputFx = (menu.currentMode == MM::InputFxParamValue);
       auto& params = menu.getEffectParamsMutable(effectName, isCurrentInputFx);
-      float currentValue = params.params[menu.currentParamIndex];
+      float currentValue =
+          params.params[static_cast<size_t>(menu.currentParamIndex)];
       float newValue = currentValue;
 
       if (paramInfo.type == MenuStateManager::ParamType::Enum) {
@@ -605,10 +604,10 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
       }
 
       // Update local menu state
-      params.params[menu.currentParamIndex] = newValue;
+      params.params[static_cast<size_t>(menu.currentParamIndex)] = newValue;
 
       // Visual updates
-      mainComponent.valueKnob.setValue(newValue, juce::dontSendNotification);
+      mainComponent.headerComponent->getValueKnob().setValue(newValue, juce::dontSendNotification);
       mainComponent.updateMainParameterKnob(effectName, isCurrentInputFx,
                                             newValue);
       break;
@@ -621,10 +620,13 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
       // Settings menu value adjustment logic if relevant?
       // For now, break.
       break;
+    case MM::None:
+      // No menu active, no action needed
+      break;
     default:
       break;
   }
-  mainComponent.displayBox.setText(mainComponent.getDisplayText());
+  mainComponent.headerComponent->getDisplayBox().setText(mainComponent.getDisplayText());
 }
 
 void InputController::handleSettingsMenuAction(bool isKeyDown) {

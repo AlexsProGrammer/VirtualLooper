@@ -56,6 +56,7 @@ class MainComponent : public juce::AudioAppComponent,
                       public juce::Slider::Listener,
                       public juce::MenuBarModel,
                       public juce::ApplicationCommandTarget,
+                      public HeaderComponent::Listener,
                       private juce::Timer {
  public:
   friend class InputController;  // Allow InputController to access private UI
@@ -84,6 +85,14 @@ class MainComponent : public juce::AudioAppComponent,
   //==============================================================================
   // Mouse handlers
   void mouseDown(const juce::MouseEvent& event) override;
+
+  //==============================================================================
+  // HeaderComponent::Listener callbacks
+  void headerButtonClicked(juce::Button* button) override;
+  void headerSliderValueChanged(juce::Slider* slider) override;
+  void headerMouseDown(juce::Component* source, const juce::MouseEvent& event) override;
+  void headerMouseUp(juce::Component* source, const juce::MouseEvent& event) override;
+  void headerMouseExit(juce::Component* source, const juce::MouseEvent& event) override;
 
   //==============================================================================
   // Public getters/setters
@@ -253,23 +262,6 @@ class MainComponent : public juce::AudioAppComponent,
   std::unique_ptr<HeaderComponent> headerComponent;
 
   //==============================================================================
-  // --- Top Section Components ---
-
-  juce::TextEditor displayBox;
-  juce::TextButton menuButtonLeft;
-  juce::TextButton trackButtonLeft;
-  juce::Slider inputRouteKnob;
-  juce::Label inputRouteLabel;
-  juce::TextButton enterButton;
-  juce::TextButton exitButton;
-  juce::Slider valueKnob;
-
-  juce::Slider trackFxKnob;
-  juce::Label trackFxLabel;
-  juce::TextButton trackEditButton;
-  juce::Label trackEditLabel;
-
-  //==============================================================================
   // --- Middle Section Components ---
 
   juce::TextButton allStartStopButton;
@@ -336,13 +328,12 @@ class MainComponent : public juce::AudioAppComponent,
   // Retrieves the text to display, based on the MenuStateManager
   juce::String getDisplayText();
 
-  // Button hold tracking variables
-  juce::int64 trackEditButtonMouseDownTime = 0;
-  bool isTrackEditButtonBeingHeld = false;
+  // Button hold tracking variables (only for non-HeaderComponent buttons)
   bool isAllStartStopButtonBeingHeld = false;
   juce::int64 allStartStopButtonMouseDownTime = 0;
 
   // Private methods for button holds
+  void handleInputEditButtonHold();
   void handleTrackEditButtonHold();
   void handleAllStartStopButtonHold();
 
@@ -405,11 +396,26 @@ class MainComponent : public juce::AudioAppComponent,
   // Helper methods for handling button holds and clicks
   void handleTrackFxButtonHold(juce::Button* button, int effectIndex);
   void handleTrackFxButtonClick(juce::Button* button, int effectIndex);
+  
+  // Input FX button hold handling
+  void handleInputFxButtonHold(juce::Button* button, int effectIndex);
+  void handleInputFxButtonClick(juce::Button* button, int effectIndex);
+  
+  // Tap tempo and metronome button hold handling
+  void handleTapTempoButtonHold();
+  void handleMetronomeButtonHold();
+  void handleTapTempo();
+  int roundToStandardBPM(int calculatedBPM);
+  std::vector<juce::int64> tapTimes;
+  juce::int64 lastTapTime = 0;
+  const juce::int64 tapTempoTimeoutMs = 2000;
+  const int minTapsRequired = 3;
+  const std::vector<int> standardBPMs = {
+      60,  70,  72,  75,  80,  84,  88,  90,  92,  96,  100, 104, 108,
+      112, 116, 120, 124, 126, 128, 132, 136, 138, 140, 144, 148, 152,
+      156, 160, 164, 168, 172, 174, 176, 180, 184, 188, 192};
 
-  // Add these variables for exitButton hold tracking (put near other button
-  // hold vars)
-  bool isExitButtonBeingHeld = false;
-  juce::int64 exitButtonMouseDownTime = 0;
+  // Exit button hold handling
   void handleExitButtonHold();
 
   // Static storage for diagonal split button look and feels
