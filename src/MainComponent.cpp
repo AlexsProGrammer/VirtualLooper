@@ -2859,7 +2859,7 @@ void MainComponent::mouseUp(const juce::MouseEvent& event)
 
 void MainComponent::mouseExit(const juce::MouseEvent& event)
 {
-    if (event.eventComponent == &headerComponent->getInputEditButton() && isInputEditButtonBeingHeld)
+    if (event.eventComponent == &headerComponent->getInputEditButton() && headerComponent->getIsInputEditButtonBeingHeld())
     {
         // Cancel the long-press if mouse leaves the button
         headerComponent->setIsInputEditButtonBeingHeld(false);
@@ -2868,7 +2868,7 @@ void MainComponent::mouseExit(const juce::MouseEvent& event)
         updateEffectControls();
         repaint();
     }
-    else if (event.eventComponent == &headerComponent->getTrackEditButton() && isTrackEditButtonBeingHeld)
+    else if (event.eventComponent == &headerComponent->getTrackEditButton() && headerComponent->getIsTrackEditButtonBeingHeld())
     {
         // Cancel the long-press if mouse leaves the button
         headerComponent->setIsTrackEditButtonBeingHeld(false);
@@ -2966,7 +2966,7 @@ void MainComponent::mouseExit(const juce::MouseEvent& event)
         // Reset color to appropriate state based on track states
         repaint();
     }
-    else if (event.eventComponent == &headerComponent->getExitButton() && isExitButtonBeingHeld)
+    else if (event.eventComponent == &headerComponent->getExitButton() && headerComponent->getIsExitButtonBeingHeld())
     {
         // Cancel the long-press if mouse leaves the button
         headerComponent->setIsExitButtonBeingHeld(false);
