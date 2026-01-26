@@ -539,7 +539,8 @@ void MainComponent::paint(juce::Graphics& g) {
       float holdMs = (float)(getHoldTime() * 1000.0f);
       float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
 
-      auto bounds = button.getBounds();
+      auto bounds =
+          getLocalArea(button.getParentComponent(), button.getBounds());
 
       // Change color based on hold progress
       juce::Colour flashColor;
