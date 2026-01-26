@@ -280,6 +280,8 @@ private:
     //==============================================================================
     // --- Top Section Components (now in HeaderComponent) ---
     std::unique_ptr<HeaderComponent> headerComponent;
+    // NOTE: Access to header UI components is redirected via macros in MainComponent.cpp
+    // This maintains backward compatibility with existing code
     
     //==============================================================================
     // --- Middle Section Components ---

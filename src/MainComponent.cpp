@@ -2,6 +2,30 @@
 #include "MainComponent.h"
 #include "UI/MenuStateManager.h"
 
+// Macros to redirect header component member access to HeaderComponent getters
+// This allows existing code to continue working without 186 manual replacements
+#define inputFxKnob headerComponent->getInputFxKnob()
+#define inputVolumeKnob headerComponent->getInputVolumeKnob()
+#define outputLevelKnob headerComponent->getOutputLevelKnob()
+#define trackFxKnob headerComponent->getTrackFxKnob()
+#define inputRouteKnob headerComponent->getInputRouteKnob()
+#define valueKnob headerComponent->getValueKnob()
+#define inputEditButton headerComponent->getInputEditButton()
+#define trackEditButton headerComponent->getTrackEditButton()
+#define menuButtonLeft headerComponent->getMenuButtonLeft()
+#define trackButtonLeft headerComponent->getTrackButtonLeft()
+#define enterButton headerComponent->getEnterButton()
+#define exitButton headerComponent->getExitButton()
+#define displayBox headerComponent->getDisplayBox()
+#define inputLevelVisualizer headerComponent->getInputLevelVisualizer()
+#define outputLevelVisualizer headerComponent->getOutputLevelVisualizer()
+#define isInputEditButtonBeingHeld headerComponent->getIsInputEditButtonBeingHeld()
+#define isTrackEditButtonBeingHeld headerComponent->getIsTrackEditButtonBeingHeld()
+#define isExitButtonBeingHeld headerComponent->getIsExitButtonBeingHeld()
+#define inputEditButtonMouseDownTime headerComponent->getInputEditButtonMouseDownTime()
+#define trackEditButtonMouseDownTime headerComponent->getTrackEditButtonMouseDownTime()
+#define exitButtonMouseDownTime headerComponent->getExitButtonMouseDownTime()
+
 enum MenuIDs
 {
     SaveProject = 1001,
@@ -2458,8 +2482,8 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
             menuState.currentMode != MenuStateManager::MenuMode::InputFxEdit &&
             menuState.currentMode != MenuStateManager::MenuMode::InputFxParamValue)
         {
-            inputEditButtonMouseDownTime = juce::Time::currentTimeMillis();
-            isInputEditButtonBeingHeld = true;
+            headerComponent->setInputEditButtonMouseDownTime(juce::Time::currentTimeMillis());
+            headerComponent->setIsInputEditButtonBeingHeld(true);
             repaint(); // Start the visual feedback
         }
     }
@@ -2470,8 +2494,8 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
             menuState.currentMode != MenuStateManager::MenuMode::TrackFxEdit &&
             menuState.currentMode != MenuStateManager::MenuMode::TrackFxParamValue)
         {
-            trackEditButtonMouseDownTime = juce::Time::currentTimeMillis();
-            isTrackEditButtonBeingHeld = true;
+            headerComponent->setTrackEditButtonMouseDownTime(juce::Time::currentTimeMillis());
+            headerComponent->setIsTrackEditButtonBeingHeld(true);
             repaint(); // Start the visual feedback
         }
     }
@@ -2557,8 +2581,8 @@ void MainComponent::mouseDown(const juce::MouseEvent& event)
         // Only show hold if not already in None mode
         if (menuState.currentMode != MenuStateManager::MenuMode::None)
         {
-            exitButtonMouseDownTime = juce::Time::currentTimeMillis();
-            isExitButtonBeingHeld = true;
+            headerComponent->setExitButtonMouseDownTime(juce::Time::currentTimeMillis());
+            headerComponent->setIsExitButtonBeingHeld(true);
             repaint();
         }
     }
@@ -3667,8 +3691,8 @@ void MainComponent::handleInputEditAction(bool isKeyDown)
     if (isKeyDown)
     {
         // Start hold detection
-        isInputEditButtonBeingHeld = true;
-        inputEditButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
+        headerComponent->setIsInputEditButtonBeingHeld(true);
+        headerComponent->setInputEditButtonMouseDownTime(juce::Time::getMillisecondCounterHiRes());
         
         // Replace keyPressed with handleKeyDown
         shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::inputEdit));
@@ -3688,8 +3712,8 @@ void MainComponent::handleTrackEditAction(bool isKeyDown)
     if (isKeyDown)
     {
         // Start hold detection
-        isTrackEditButtonBeingHeld = true;
-        trackEditButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
+        headerComponent->setIsTrackEditButtonBeingHeld(true);
+        headerComponent->setTrackEditButtonMouseDownTime(juce::Time::getMillisecondCounterHiRes());
         
         // Replace keyPressed with handleKeyDown
         shortHoldDetector.handleKeyDown(juce::KeyPress(KeybindingManager::trackEdit));

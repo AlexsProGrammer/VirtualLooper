@@ -87,12 +87,18 @@ public:
     // Button hold state accessors
     bool getIsInputEditButtonBeingHeld() const { return isInputEditButtonBeingHeld; }
     void setIsInputEditButtonBeingHeld(bool held) { isInputEditButtonBeingHeld = held; }
+    juce::int64 getInputEditButtonMouseDownTime() const { return inputEditButtonMouseDownTime; }
+    void setInputEditButtonMouseDownTime(juce::int64 time) { inputEditButtonMouseDownTime = time; }
     
     bool getIsTrackEditButtonBeingHeld() const { return isTrackEditButtonBeingHeld; }
     void setIsTrackEditButtonBeingHeld(bool held) { isTrackEditButtonBeingHeld = held; }
+    juce::int64 getTrackEditButtonMouseDownTime() const { return trackEditButtonMouseDownTime; }
+    void setTrackEditButtonMouseDownTime(juce::int64 time) { trackEditButtonMouseDownTime = time; }
     
     bool getIsExitButtonBeingHeld() const { return isExitButtonBeingHeld; }
     void setIsExitButtonBeingHeld(bool held) { isExitButtonBeingHeld = held; }
+    juce::int64 getExitButtonMouseDownTime() const { return exitButtonMouseDownTime; }
+    void setExitButtonMouseDownTime(juce::int64 time) { exitButtonMouseDownTime = time; }
     
 private:
     //==============================================================================
