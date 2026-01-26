@@ -1595,10 +1595,10 @@ bool MenuStateManager::hasTrackSpecificSetting(int trackIndex, const juce::Strin
     if (trackIndex < 0 || trackIndex >= trackSpecificSettings.size())
         return false;
         
-    auto& trackSettings = trackSpecificSettings[trackIndex];
-    return trackSettings.find(parameterID) != trackSettings.end() &&
+    auto& trackSettingsMap = trackSpecificSettings[trackIndex];
+    return trackSettingsMap.find(parameterID) != trackSettingsMap.end() &&
            (masterTrackSettings.find(parameterID) == masterTrackSettings.end() ||
-            std::abs(trackSettings.at(parameterID) - masterTrackSettings.at(parameterID)) > 0.001f);
+            std::abs(trackSettingsMap.at(parameterID) - masterTrackSettings.at(parameterID)) > 0.001f);
 }
 
 void MenuStateManager::resetTrackSettingToMaster(int trackIndex, const juce::String& parameterID)

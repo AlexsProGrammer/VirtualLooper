@@ -6,6 +6,7 @@
 #include "KeybindingManager.h"
 #include "SettingsManager.h"
 #include "UI/AdvancedAudioVisualizerComponent.h"
+#include "UI/HeaderComponent.h"
 #include "UI/InputController.h"
 #include "UI/LoopTrackComponent.h"
 #include "UI/MenuStateManager.h"
@@ -249,16 +250,10 @@ class MainComponent : public juce::AudioAppComponent,
 
   // UI Components
   juce::MenuBarComponent menuBar;
+  std::unique_ptr<HeaderComponent> headerComponent;
 
   //==============================================================================
   // --- Top Section Components ---
-  juce::Slider inputFxKnob;
-  juce::Label inputFxLabel;
-  juce::TextButton inputEditButton;
-  juce::Label inputEditLabel;
-  juce::Slider inputVolumeKnob;
-  juce::Label inputVolumeLabel;
-  std::unique_ptr<AdvancedAudioVisualizerComponent> inputLevelVisualizer;
 
   juce::TextEditor displayBox;
   juce::TextButton menuButtonLeft;
@@ -269,20 +264,13 @@ class MainComponent : public juce::AudioAppComponent,
   juce::TextButton exitButton;
   juce::Slider valueKnob;
 
-  juce::Slider outputLevelKnob;
-  juce::Label outputLevelLabel;
   juce::Slider trackFxKnob;
   juce::Label trackFxLabel;
   juce::TextButton trackEditButton;
   juce::Label trackEditLabel;
-  std::unique_ptr<AdvancedAudioVisualizerComponent> outputLevelVisualizer;
 
   //==============================================================================
   // --- Middle Section Components ---
-  juce::TextButton inputFxButtonA;
-  juce::TextButton inputFxButtonB;
-  juce::TextButton inputFxButtonC;
-  juce::TextButton inputFxButtonD;
 
   juce::TextButton allStartStopButton;
   juce::TextButton undoRedoButton;
@@ -291,11 +279,6 @@ class MainComponent : public juce::AudioAppComponent,
   juce::Slider menuKnob2;
   juce::Slider menuKnob3;
   juce::Slider menuKnob4;
-
-  juce::TextButton tapTempoButton;
-  juce::TextButton metronomeStartStopButton;
-  juce::Label bpmLabel;
-  juce::ToggleButton metronomeButton;
 
   juce::TextButton trackFxButtonA;
   juce::TextButton trackFxButtonB;
@@ -326,11 +309,6 @@ class MainComponent : public juce::AudioAppComponent,
   // Custom look and feel for the application
   LoopStationLookAndFeel lookAndFeel;
 
-  // Application state variables
-  int currentBPM;
-  bool metronomeActive;
-  float metronomeVolume;
-
   // Effect selection and menu state
   bool isInputFxMode;
   int currentTrackIndex;
@@ -359,15 +337,12 @@ class MainComponent : public juce::AudioAppComponent,
   juce::String getDisplayText();
 
   // Button hold tracking variables
-  juce::int64 inputEditButtonMouseDownTime = 0;
-  bool isInputEditButtonBeingHeld = false;
   juce::int64 trackEditButtonMouseDownTime = 0;
   bool isTrackEditButtonBeingHeld = false;
   bool isAllStartStopButtonBeingHeld = false;
   juce::int64 allStartStopButtonMouseDownTime = 0;
 
   // Private methods for button holds
-  void handleInputEditButtonHold();
   void handleTrackEditButtonHold();
   void handleAllStartStopButtonHold();
 
@@ -397,44 +372,6 @@ class MainComponent : public juce::AudioAppComponent,
   void valueTreePropertyChanged(juce::ValueTree& tree,
                                 const juce::Identifier& property);
 
-  // Add these variables for tap tempo functionality
-  std::vector<juce::int64> tapTimes;
-  juce::int64 lastTapTime;
-  const juce::int64 tapTempoTimeoutMs = 2000;  // 2 seconds timeout
-  const int minTapsRequired = 3;
-
-  // Method to handle tap tempo calculations
-  void handleTapTempo();
-
-  // Method to round BPM to standard values
-  int roundToStandardBPM(int calculatedBPM);
-
-  // Standard BPM values
-  const std::vector<int> standardBPMs = {
-      60,  70,  72,  75,  80,  84,  88,  90,  92,  96,  100, 104, 108,
-      112, 116, 120, 124, 126, 128, 132, 136, 138, 140, 144, 148, 152,
-      156, 160, 164, 168, 172, 174, 176, 180, 184, 188, 192};
-
-  // Effect indices for Input FX buttons (A, B, C, D)
-  static const int inputFxButtonAIndex =
-      0;  // Effect index for Input FX button A (click)
-  static const int inputFxButtonBIndex =
-      1;  // Effect index for Input FX button B (click)
-  static const int inputFxButtonCIndex =
-      2;  // Effect index for Input FX button C (click)
-  static const int inputFxButtonDIndex =
-      3;  // Effect index for Input FX button D (click)
-
-  // Effect indices for Input FX buttons when held
-  static const int inputFxButtonAHoldIndex =
-      4;  // Effect index for Input FX button A (hold)
-  static const int inputFxButtonBHoldIndex =
-      5;  // Effect index for Input FX button B (hold)
-  static const int inputFxButtonCHoldIndex =
-      6;  // Effect index for Input FX button C (hold)
-  static const int inputFxButtonDHoldIndex =
-      7;  // Effect index for Input FX button D (hold)
-
   // Effect indices for Track FX buttons (A, B, C, D)
   static const int trackFxButtonAIndex =
       0;  // Effect index for Track FX button A (click)
@@ -455,16 +392,6 @@ class MainComponent : public juce::AudioAppComponent,
   static const int trackFxButtonDHoldIndex =
       7;  // Effect index for Track FX button D (hold)
 
-  // Variables to track button hold states for Input FX buttons
-  bool isInputFxButtonABeingHeld = false;
-  bool isInputFxButtonBBeingHeld = false;
-  bool isInputFxButtonCBeingHeld = false;
-  bool isInputFxButtonDBeingHeld = false;
-  juce::int64 inputFxButtonAMouseDownTime = 0;
-  juce::int64 inputFxButtonBMouseDownTime = 0;
-  juce::int64 inputFxButtonCMouseDownTime = 0;
-  juce::int64 inputFxButtonDMouseDownTime = 0;
-
   // Variables to track button hold states for Track FX buttons
   bool isTrackFxButtonABeingHeld = false;
   bool isTrackFxButtonBBeingHeld = false;
@@ -476,19 +403,8 @@ class MainComponent : public juce::AudioAppComponent,
   juce::int64 trackFxButtonDMouseDownTime = 0;
 
   // Helper methods for handling button holds and clicks
-  void handleInputFxButtonHold(juce::Button* button, int effectIndex);
   void handleTrackFxButtonHold(juce::Button* button, int effectIndex);
-  void handleInputFxButtonClick(juce::Button* button, int effectIndex);
   void handleTrackFxButtonClick(juce::Button* button, int effectIndex);
-
-  // Button hold vars for taptempo and metronomestartstop
-  bool isTapTempoButtonBeingHeld = false;
-  juce::int64 tapTempoButtonMouseDownTime = 0;
-  void handleTapTempoButtonHold();
-  bool isMetronomeButtonBeingHeld = false;
-  juce::int64 metronomeButtonMouseDownTime = 0;
-  void handleMetronomeButtonHold();
-  void updateMetronomeButtonColor();
 
   // Add these variables for exitButton hold tracking (put near other button
   // hold vars)
@@ -502,7 +418,6 @@ class MainComponent : public juce::AudioAppComponent,
   // Helper to maintain button colors
   void updateButtonAppearanceFromState();
   // Helper methods for effect status visualization
-  juce::String getInputEffectNameForIndex(int index) const;
   juce::String getTrackEffectNameForIndex(int index) const;
   bool isEffectActive(const juce::String& effectName, bool isInputEffect) const;
   void syncAudioEngineSettingsToMenu();

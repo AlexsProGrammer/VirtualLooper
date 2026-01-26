@@ -3,6 +3,7 @@
 #include "AudioSessionManager.h"
 #include "Tests/TestRunner.h"
 #include "UI/MenuStateManager.h"
+#include "UI/HeaderComponent.h"
 
 enum MenuIDs {
   SaveProject = 1001,
@@ -15,10 +16,8 @@ enum MenuIDs {
 };
 
 MainComponent::MainComponent()
-    : lookAndFeel(settingsManager),  // Pass settingsManager to LookAndFeel
-      currentBPM(settingsManager.getDefaultBPM()),
-      metronomeActive(settingsManager.getDefaultMetronomeEnabled()),
-      metronomeVolume(settingsManager.getDefaultMetronomeVolume()) {
+    : lookAndFeel(settingsManager)  // Pass settingsManager to LookAndFeel
+{
   setSize(1000, 700);  // Adjust size as needed
 
   // Log initialization info
@@ -34,6 +33,10 @@ MainComponent::MainComponent()
 
   // Set up all UI components first
   setupUIComponents();
+
+  // Create and add HeaderComponent
+  headerComponent = std::make_unique<HeaderComponent>(audioEngine, settingsManager, menuState);
+  addAndMakeVisible(*headerComponent);
 
   // Request audio permissions and initialize audio system
   AudioSessionManager::requestAudioPermissions([this](bool granted) {
@@ -88,9 +91,9 @@ MainComponent::MainComponent()
   // Start UI timer
   startTimer(50);
 
-  // Initialize engine parameters
-  audioEngine.setBPM(currentBPM);
-  audioEngine.setMetronomeActive(metronomeActive);
+  // Initialize engine parameters from settings
+  audioEngine.setBPM(settingsManager.getDefaultBPM());
+  audioEngine.setMetronomeActive(settingsManager.getDefaultMetronomeEnabled());
 
   // Initialize effect parameter maps with default values (0.5f instead of
   // default 0.0f)
@@ -109,49 +112,28 @@ MainComponent::MainComponent()
   }
 
   // Make sure buttons use buttonClicked(...)
-  inputEditButton.addListener(this);
   trackEditButton.addListener(this);
   enterButton.addListener(this);
   exitButton.addListener(this);
   allStartStopButton.addListener(this);
-  tapTempoButton.addListener(this);
-  metronomeStartStopButton.addListener(this);
   menuButtonLeft.addListener(this);
   trackButtonLeft.addListener(this);
 
   // Add mouse listeners for buttons
-  inputEditButton.addMouseListener(this, false);
   trackEditButton.addMouseListener(this, false);
   exitButton.addMouseListener(this, false);
   allStartStopButton.addMouseListener(this, false);
-  tapTempoButton.addMouseListener(this, false);
-  metronomeStartStopButton.addMouseListener(this, false);
 
-  // Add listeners for all knobs - ensure inputFxKnob has a listener
-  inputFxKnob.addListener(this);
+  // Add listeners for all knobs
   trackFxKnob.addListener(this);
   valueKnob.addListener(this);
-  inputVolumeKnob.addListener(this);
   inputRouteKnob.addListener(this);
-  outputLevelKnob.addListener(this);
-
-  // Add listeners for Input FX buttons
-  inputFxButtonA.addListener(this);
-  inputFxButtonB.addListener(this);
-  inputFxButtonC.addListener(this);
-  inputFxButtonD.addListener(this);
 
   // Add listeners for Track FX buttons
   trackFxButtonA.addListener(this);
   trackFxButtonB.addListener(this);
   trackFxButtonC.addListener(this);
   trackFxButtonD.addListener(this);
-
-  // Add mouse listeners for Input FX buttons
-  inputFxButtonA.addMouseListener(this, false);
-  inputFxButtonB.addMouseListener(this, false);
-  inputFxButtonC.addMouseListener(this, false);
-  inputFxButtonD.addMouseListener(this, false);
 
   // Add mouse listeners for Track FX buttons
   trackFxButtonA.addMouseListener(this, false);
@@ -160,9 +142,6 @@ MainComponent::MainComponent()
   trackFxButtonD.addMouseListener(this, false);
 
   updateAllStartStopButtonColor();  // Initialize allstartstop button color
-
-  // Initialize button color
-  updateMetronomeButtonColor();
 
   // Verify that effect infos are properly populated
   for (auto& effectName : menuState.inputEffects) {
@@ -220,37 +199,7 @@ MainComponent::~MainComponent() {
 
 // Add these two helper methods to MainComponent.cpp
 void MainComponent::setupUIComponents() {
-  // --- Top Section ---
-  inputFxKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  inputFxKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  inputFxKnob.setRange(0.0, 1.0, 0.01);
-  inputFxKnob.setValue(0.5);
-  inputFxKnob.setEnabled(false);
-  addAndMakeVisible(inputFxKnob);
-  inputFxLabel.setText("INPUT FX", juce::dontSendNotification);
-  inputFxLabel.setJustificationType(juce::Justification::centred);
-  addAndMakeVisible(inputFxLabel);
-
-  inputEditButton.setButtonText("EDIT");
-  addAndMakeVisible(inputEditButton);
-  inputEditLabel.setText("(FX BANK: HOLD)", juce::dontSendNotification);
-  inputEditLabel.setJustificationType(juce::Justification::centred);
-  inputEditLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(),
-                                    10.0f, juce::Font::plain));
-  addAndMakeVisible(inputEditLabel);
-
-  inputVolumeKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  inputVolumeKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  inputVolumeKnob.setRange(0.0, 1.0, 0.01);
-  inputVolumeKnob.setValue(settingsManager.getDefaultInputGain(),
-                           juce::dontSendNotification);
-  audioEngine.setInputGain(settingsManager.getDefaultInputGain());
-  addAndMakeVisible(inputVolumeKnob);
-  inputVolumeLabel.setText(" INPUT\nVOLUME", juce::dontSendNotification);
-  inputVolumeLabel.setJustificationType(juce::Justification::centred);
-  inputVolumeLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(),
-                                      10.0f, juce::Font::plain));
-  addAndMakeVisible(inputVolumeLabel);
+  // --- Top Section (header components now in HeaderComponent) ---
 
   displayBox.setMultiLine(true);
   displayBox.setReadOnly(true);
@@ -299,19 +248,6 @@ void MainComponent::setupUIComponents() {
   // valueKnob.setScrollWheelEnabled(true); // allow mouse-wheel changes
   addAndMakeVisible(valueKnob);
 
-  outputLevelKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  outputLevelKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  outputLevelKnob.setRange(0.0, 1.0, 0.01);
-  outputLevelKnob.setValue(settingsManager.getDefaultMainVolume(),
-                           juce::dontSendNotification);
-  audioEngine.setMainVolume(settingsManager.getDefaultMainVolume());
-  addAndMakeVisible(outputLevelKnob);
-  outputLevelLabel.setText(" OUTPUT\nVOLUME", juce::dontSendNotification);
-  outputLevelLabel.setJustificationType(juce::Justification::centred);
-  outputLevelLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(),
-                                      10.0f, juce::Font::plain));
-  addAndMakeVisible(outputLevelLabel);
-
   trackFxKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
   trackFxKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
   trackFxKnob.setRange(0.0, 1.0, 0.01);
@@ -331,15 +267,6 @@ void MainComponent::setupUIComponents() {
   addAndMakeVisible(trackEditLabel);
 
   // --- Middle Section ---
-  inputFxButtonA.setButtonText("A");
-  addAndMakeVisible(inputFxButtonA);
-  inputFxButtonB.setButtonText("B");
-  addAndMakeVisible(inputFxButtonB);
-  inputFxButtonC.setButtonText("C");
-  addAndMakeVisible(inputFxButtonC);
-  inputFxButtonD.setButtonText("D");
-  addAndMakeVisible(inputFxButtonD);
-
   allStartStopButton.setButtonText("START/\nSTOP");
   addAndMakeVisible(allStartStopButton);
   undoRedoButton.setButtonText("UNDO/\nREDO");
@@ -366,11 +293,6 @@ void MainComponent::setupUIComponents() {
   menuKnob4.setValue(0.5);
   addAndMakeVisible(menuKnob4);
 
-  tapTempoButton.setButtonText("TAP\nTEMPO");
-  addAndMakeVisible(tapTempoButton);
-  metronomeStartStopButton.setButtonText("Metr.\nON/OFF");
-  addAndMakeVisible(metronomeStartStopButton);
-
   trackFxButtonA.setButtonText("A");
   addAndMakeVisible(trackFxButtonA);
   trackFxButtonB.setButtonText("B");
@@ -386,17 +308,6 @@ void MainComponent::setupUIComponents() {
   // Create menu bar
   createMenuBar();
   addAndMakeVisible(menuBar);
-
-  // Create input/output visualizers
-  inputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
-  inputLevelVisualizer->setNumBars(6);
-  inputLevelVisualizer->setThresholds(0.65f, 0.85f);
-  addAndMakeVisible(*inputLevelVisualizer);
-
-  outputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
-  outputLevelVisualizer->setNumBars(6);
-  outputLevelVisualizer->setThresholds(0.65f, 0.85f);
-  addAndMakeVisible(*outputLevelVisualizer);
 }
 
 void MainComponent::initializeAudio() {
@@ -578,16 +489,6 @@ void MainComponent::paint(juce::Graphics& g) {
   };
 
   // Special hold effect for FXButtons A B C D
-  // Apply hold animations for Input FX buttons
-  drawFXButtonHoldHighlight(inputFxButtonA, isInputFxButtonABeingHeld,
-                            inputFxButtonAMouseDownTime);
-  drawFXButtonHoldHighlight(inputFxButtonB, isInputFxButtonBBeingHeld,
-                            inputFxButtonBMouseDownTime);
-  drawFXButtonHoldHighlight(inputFxButtonC, isInputFxButtonCBeingHeld,
-                            inputFxButtonCMouseDownTime);
-  drawFXButtonHoldHighlight(inputFxButtonD, isInputFxButtonDBeingHeld,
-                            inputFxButtonDMouseDownTime);
-
   // Apply hold animations for Track FX buttons
   drawFXButtonHoldHighlight(trackFxButtonA, isTrackFxButtonABeingHeld,
                             trackFxButtonAMouseDownTime);
@@ -600,21 +501,12 @@ void MainComponent::paint(juce::Graphics& g) {
 
   // General hold effect for all buttons
   // Draw highlights for buttons being held
-  drawButtonHoldEffect(inputEditButton, isInputEditButtonBeingHeld,
-                       inputEditButtonMouseDownTime);
   drawButtonHoldEffect(trackEditButton, isTrackEditButtonBeingHeld,
                        trackEditButtonMouseDownTime);
 
   // Draw highlighting effect for allStartStopButton when being held
   drawButtonHoldEffect(allStartStopButton, isAllStartStopButtonBeingHeld,
                        allStartStopButtonMouseDownTime);
-
-  // Draw highlighting effect for tapTempoButton when being held
-  drawButtonHoldEffect(tapTempoButton, isTapTempoButtonBeingHeld,
-                       tapTempoButtonMouseDownTime);
-  // Draw highlighting effect for metronomeStartStopButton when being held
-  drawButtonHoldEffect(metronomeStartStopButton, isMetronomeButtonBeingHeld,
-                       metronomeButtonMouseDownTime);
 
   // Draw highlighting effect for exitButton when being held
   drawButtonHoldEffect(exitButton, isExitButtonBeingHeld,
@@ -673,53 +565,20 @@ void MainComponent::resized() {
   // else: use default sizes
 
   // --- Top Section Layout ---
-  juce::Rectangle<int> topSectionBounds =
-      totalArea.removeFromTop(topSectionHeight).reduced(margin);
+  // Layout HeaderComponent to occupy the top section
+  if (headerComponent != nullptr) {
+    headerComponent->setBounds(totalArea.removeFromTop(topSectionHeight).reduced(margin));
+  }
 
-  // Left side components
-  inputFxKnob.setBounds(topSectionBounds.removeFromLeft(knobSizeLarge));
-  // Move label closer to the knob
-  inputFxLabel.setBounds(inputFxKnob.getX(), inputFxKnob.getBottom() - 20,
-                         inputFxKnob.getWidth(), 20);
-
-  juce::Rectangle<int> inputAreaRight =
-      topSectionBounds.removeFromLeft(buttonSizeSmall + knobSizeSmall + margin);
-  inputEditButton.setBounds(
-      inputAreaRight.removeFromTop(buttonSizeSmall).reduced(0, 5));
-  inputEditLabel.setBounds(inputEditButton.getX(), inputEditButton.getBottom(),
-                           inputEditButton.getWidth(), 15);
-  inputVolumeKnob.setBounds(inputAreaRight.reduced(0, 20));
-  inputVolumeLabel.setBounds(inputVolumeKnob.getX(),
-                             inputVolumeKnob.getBottom(),
-                             inputVolumeKnob.getWidth(), 20);
-
-  // Right side components
-  juce::Rectangle<int> rightArea = topSectionBounds.removeFromRight(
-      knobSizeLarge + buttonSizeSmall + knobSizeSmall + margin * 2);
-
-  // Swap output and track FX positions to match the input side layout
-  trackFxKnob.setBounds(rightArea.removeFromRight(knobSizeLarge));
-  // Move label closer to the knob
-  trackFxLabel.setBounds(trackFxKnob.getX(), trackFxKnob.getBottom() - 20,
-                         trackFxKnob.getWidth(), 20);
-
-  juce::Rectangle<int> trackAreaLeft =
-      rightArea.removeFromRight(buttonSizeSmall + knobSizeSmall + margin);
-  trackEditButton.setBounds(
-      trackAreaLeft.removeFromTop(buttonSizeSmall).reduced(0, 5));
-  trackEditLabel.setBounds(trackEditButton.getX(), trackEditButton.getBottom(),
-                           trackEditButton.getWidth(), 15);
-  outputLevelKnob.setBounds(trackAreaLeft.reduced(0, 20));
-  outputLevelLabel.setBounds(outputLevelKnob.getX(),
-                             outputLevelKnob.getBottom(),
-                             outputLevelKnob.getWidth(), 20);
-
-  // Center components
+  // Center components for display and middle section
   int centerX = getWidth() / 2;
+
+  // Create a narrow section for center controls (display, buttons, knobs)
+  juce::Rectangle<int> centerSectionBounds = totalArea.removeFromTop(displayHeight + margin * 2);
 
   // Display area in the center
   displayBox.setBounds(centerX - displayWidth / 2,
-                       topSectionBounds.getCentreY() - displayHeight / 2 - 20,
+                       centerSectionBounds.getY(),
                        displayWidth, displayHeight);
 
   // Buttons around the display
@@ -751,6 +610,17 @@ void MainComponent::resized() {
                       displayBox.getY() + button_spacing - 10, knobSizeSmall,
                       displayHeight);
 
+  // Track FX components on the right side
+  int trackFxStartX = getWidth() - knobSizeLarge - buttonSizeSmall - margin * 2;
+  trackFxKnob.setBounds(trackFxStartX + buttonSizeSmall + margin, centerSectionBounds.getY(), 
+                        knobSizeLarge, knobSizeLarge);
+  trackFxLabel.setBounds(trackFxKnob.getX(), trackFxKnob.getBottom() - 20,
+                         trackFxKnob.getWidth(), 20);
+  trackEditButton.setBounds(trackFxStartX, centerSectionBounds.getY(),
+                           buttonSizeSmall, buttonSizeSmall);
+  trackEditLabel.setBounds(trackEditButton.getX(), trackEditButton.getBottom(),
+                           trackEditButton.getWidth(), 15);
+
   // --- Middle Section Layout ---
   juce::Rectangle<int> middleSectionBounds =
       totalArea.removeFromTop(middleSectionHeight).reduced(margin);
@@ -758,19 +628,8 @@ void MainComponent::resized() {
   int buttonRowY = middleSectionBounds.getY();
   int knobRowY = buttonRowY + margin - 60;
 
-  // Left side buttons - A B C D
-  inputFxButtonA.setBounds(middleSectionBounds.getX(), buttonRowY,
-                           buttonSizeSmall, buttonSizeSmall);
-  inputFxButtonB.setBounds(inputFxButtonA.getRight() + margin, buttonRowY,
-                           buttonSizeSmall, buttonSizeSmall);
-  inputFxButtonC.setBounds(inputFxButtonB.getRight() + margin, buttonRowY,
-                           buttonSizeSmall, buttonSizeSmall);
-  inputFxButtonD.setBounds(inputFxButtonC.getRight() + margin, buttonRowY,
-                           buttonSizeSmall, buttonSizeSmall);
-
-  // Position buttons after input A B C D buttons with increased spacing
-  allStartStopButton.setBounds(inputFxButtonD.getRight() + margin * 3,
-                               buttonRowY, buttonSizeMediumWidth,
+  // Position buttons with spacing
+  allStartStopButton.setBounds(margin, buttonRowY, buttonSizeMediumWidth,
                                buttonSizeMediumHeight);
   undoRedoButton.setBounds(allStartStopButton.getRight() + margin, buttonRowY,
                            buttonSizeMediumWidth, buttonSizeMediumHeight);
@@ -778,19 +637,6 @@ void MainComponent::resized() {
   // Calculate a fixed area for track buttons on the right
   int totalTrackWidth = (buttonSizeSmall * 4) + (margin * 3);  // A/B/C/D
   int trackButtonsStartX = middleSectionBounds.getRight() - totalTrackWidth;
-
-  // Calculate a block for the two tempo buttons to the left of the track
-  // buttons
-  int tempoBlockWidth = (buttonSizeMediumWidth * 2) + margin;
-  int tempoBlockStartX = trackButtonsStartX - margin * 3 - tempoBlockWidth;
-
-  metronomeStartStopButton.setBounds(tempoBlockStartX, buttonRowY,
-                                     buttonSizeMediumWidth,
-                                     buttonSizeMediumHeight);
-
-  tapTempoButton.setBounds(metronomeStartStopButton.getRight() + margin,
-                           buttonRowY, buttonSizeMediumWidth,
-                           buttonSizeMediumHeight);
 
   // Now place track A/B/C/D to the right
   trackFxButtonA.setBounds(trackButtonsStartX, buttonRowY, buttonSizeSmall,
@@ -814,18 +660,6 @@ void MainComponent::resized() {
                       knobSizeSmall, knobSizeSmall);
   menuKnob4.setBounds(centerX + knobSpacing * 1.5 - knobSizeSmall / 2, knobRowY,
                       knobSizeSmall, knobSizeSmall);
-
-  // Example placement of the input visualizer near inputVolumeKnob
-  if (inputLevelVisualizer != nullptr)
-    inputLevelVisualizer->setBounds(inputVolumeKnob.getRight() - 15,
-                                    inputVolumeKnob.getY() + 10, 40,
-                                    inputVolumeKnob.getHeight());
-
-  // Example placement of the output visualizer near outputLevelKnob
-  if (outputLevelVisualizer != nullptr)
-    outputLevelVisualizer->setBounds(outputLevelKnob.getX() - 25,
-                                     outputLevelKnob.getY() + 10, 40,
-                                     outputLevelKnob.getHeight());
 
   // Add loop tracks in a bottom section with enhanced error checking
   auto loopTrackArea = totalArea.reduced(margin);
@@ -871,39 +705,28 @@ void MainComponent::getNextAudioBlock(
   juce::AudioBuffer<float> inputVisualizationBuffer(
       bufferToFill.buffer->getNumChannels(), bufferToFill.numSamples);
 
-  // Copy input data and apply input gain
+  // Copy input data
   for (int ch = 0; ch < bufferToFill.buffer->getNumChannels(); ++ch) {
     inputVisualizationBuffer.copyFrom(ch, 0, *bufferToFill.buffer, ch,
                                       bufferToFill.startSample,
                                       bufferToFill.numSamples);
   }
 
-  // Apply input volume to the visualization buffer
-  float inputVolume = static_cast<float>(inputVolumeKnob.getValue());
-  inputVisualizationBuffer.applyGain(inputVolume);
-
-  // Push input buffer with volume applied to input visualizer
-  if (inputLevelVisualizer != nullptr) {
+  // Push input buffer to HeaderComponent's visualizer
+  if (headerComponent != nullptr) {
     const float* inputChannels[8];
     int numCh = inputVisualizationBuffer.getNumChannels();
     for (int c = 0; c < numCh; ++c)
       inputChannels[c] = inputVisualizationBuffer.getReadPointer(c);
 
-    inputLevelVisualizer->pushBuffer(inputChannels, numCh,
-                                     bufferToFill.numSamples);
+    headerComponent->pushInputAudioToVisualizer(inputChannels, numCh,
+                                                bufferToFill.numSamples);
   }
-
-  // // Create an empty MIDI buffer
-  // juce::MidiBuffer emptyMidiBuffer;
-
-  // // Call the AudioEngine's processBlock directly
-  // audioEngine.processBlock(*bufferToFill.buffer, emptyMidiBuffer);
 
   // Process audio normally
   audioEngine.getNextAudioBlock(bufferToFill);
 
-  // Create a temporary copy of output for visualization with main volume
-  // applied
+  // Create a temporary copy of output for visualization
   juce::AudioBuffer<float> outputVisualizationBuffer(
       bufferToFill.buffer->getNumChannels(), bufferToFill.numSamples);
 
@@ -914,19 +737,15 @@ void MainComponent::getNextAudioBlock(
                                        bufferToFill.numSamples);
   }
 
-  // Apply output volume to the visualization buffer
-  float outputVolume = static_cast<float>(outputLevelKnob.getValue());
-  outputVisualizationBuffer.applyGain(outputVolume);
-
-  // Push processed output buffer with volume applied to output visualizer
-  if (outputLevelVisualizer != nullptr) {
+  // Push processed output buffer to HeaderComponent's visualizer
+  if (headerComponent != nullptr) {
     const float* outputChannels[8];
     int numCh = outputVisualizationBuffer.getNumChannels();
     for (int c = 0; c < numCh; ++c)
       outputChannels[c] = outputVisualizationBuffer.getReadPointer(c);
 
-    outputLevelVisualizer->pushBuffer(outputChannels, numCh,
-                                      bufferToFill.numSamples);
+    headerComponent->pushOutputAudioToVisualizer(outputChannels, numCh,
+                                                 bufferToFill.numSamples);
   }
 }
 
@@ -946,28 +765,6 @@ void MainComponent::timerCallback() {
   // Update the AllStartStop button color based on track states
   updateAllStartStopButtonColor();
 
-  // Handle tap tempo button hold detection
-  if (isTapTempoButtonBeingHeld) {
-    auto currentTime = juce::Time::currentTimeMillis();
-    auto holdTime = currentTime - tapTempoButtonMouseDownTime;
-
-    if (holdTime > getHoldTime() * 1000) {
-      // Visual feedback - will trigger repaint to show the hold effect
-      repaint();
-    }
-  }
-
-  // Handle metronome button hold detection
-  if (isMetronomeButtonBeingHeld) {
-    auto currentTime = juce::Time::currentTimeMillis();
-    auto holdTime = currentTime - metronomeButtonMouseDownTime;
-
-    if (holdTime > getHoldTime() * 1000) {
-      // Visual feedback - will trigger repaint to show the hold effect
-      repaint();
-    }
-  }
-
   // Handle exit button hold detection
   if (isExitButtonBeingHeld) {
     auto currentTime = juce::Time::currentTimeMillis();
@@ -976,18 +773,6 @@ void MainComponent::timerCallback() {
     if (holdTime > getHoldTime() * 1000) {
       // Visual feedback - will trigger repaint to show the hold effect
       repaint();
-    }
-  }
-
-  // Check for tap tempo timeout
-  if (!tapTimes.empty()) {
-    juce::int64 currentTime = juce::Time::currentTimeMillis();
-    if ((currentTime - lastTapTime) > tapTempoTimeoutMs) {
-      // Timeout occurred, reset tap history
-      tapTimes.clear();
-      // Only log if we had started a sequence
-      if (tapTimes.size() >= 2)
-        juce::Logger::writeToLog("Tap tempo sequence abandoned due to timeout");
     }
   }
 
@@ -1046,37 +831,7 @@ float prevValueKnob = 0.5f;
 
 void MainComponent::buttonClicked(juce::Button* button) {
   auto& menu = menuState;
-  if (button == &inputEditButton) {
-    // Only toggle effect when in the appropriate menu modes
-    if (menu.currentMode == MenuStateManager::MenuMode::InputFxList ||
-        menu.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
-        menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue) {
-      if (!menu.inputEffects.isEmpty()) {
-        auto effectName = menu.inputEffects[menu.currentEffectIndex];
-        bool isCurrentlyEnabled = audioEngine.isNamedEffectEnabled(effectName);
-
-        // Toggle the effect
-        audioEngine.enableNamedEffect(effectName, !isCurrentlyEnabled);
-
-        // Update UI to reflect the change
-        inputFxKnob.setEnabled(!isCurrentlyEnabled);  // Enable/disable the knob
-                                                      // based on effect state
-
-        // Visual feedback - green when active, light grey when inactive but in
-        // menu
-        if (!isCurrentlyEnabled) {
-          // Activating - turn lime
-          inputEditButton.setColour(juce::TextButton::buttonColourId,
-                                    juce::Colours::lime.darker());
-        } else {
-          // Deactivating - turn light grey since we're still in menu
-          inputEditButton.setColour(juce::TextButton::buttonColourId,
-                                    juce::Colours::lightgrey.darker());
-        }
-      }
-    }
-    // No else case needed - button clicks outside of menu states are ignored
-  } else if (button == &trackEditButton) {
+  if (button == &trackEditButton) {
     // Only toggle track effect when in the appropriate menu modes
     if (menu.currentMode == MenuStateManager::MenuMode::TrackFxList ||
         menu.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
@@ -1194,16 +949,6 @@ void MainComponent::buttonClicked(juce::Button* button) {
     updateEffectControls();
     displayBox.setText(getDisplayText());
   }
-  // Handle Input FX buttons click
-  else if (button == &inputFxButtonA) {
-    handleInputFxButtonClick(button, inputFxButtonAIndex);
-  } else if (button == &inputFxButtonB) {
-    handleInputFxButtonClick(button, inputFxButtonBIndex);
-  } else if (button == &inputFxButtonC) {
-    handleInputFxButtonClick(button, inputFxButtonCIndex);
-  } else if (button == &inputFxButtonD) {
-    handleInputFxButtonClick(button, inputFxButtonDIndex);
-  }
   // Handle Track FX buttons click
   else if (button == &trackFxButtonA) {
     handleTrackFxButtonClick(button, trackFxButtonAIndex);
@@ -1222,31 +967,6 @@ void MainComponent::buttonClicked(juce::Button* button) {
          holdMs)) {
       // Handle all start/stop button
       handleAllStartStopButton();
-    }
-  } else if (button == &tapTempoButton) {
-    // Add the same check for tap button to prevent both hold and click actions
-    float holdMs = (float)(getHoldTime() * 1000.0f);
-    if (!isTapTempoButtonBeingHeld ||
-        (juce::Time::currentTimeMillis() - tapTempoButtonMouseDownTime <
-         holdMs)) {
-      handleTapTempo();
-    }
-  } else if (button == &metronomeStartStopButton) {
-    // Add the same check for metronome button to prevent both hold and click
-    // actions
-    float holdMs = (float)(getHoldTime() * 1000.0f);
-    if (!isMetronomeButtonBeingHeld ||
-        (juce::Time::currentTimeMillis() - metronomeButtonMouseDownTime <
-         holdMs)) {
-      // Toggle metronome active state
-      bool currentState = audioEngine.isMetronomeActive();
-      audioEngine.setMetronomeActive(!currentState);
-
-      // Update button color based on new state
-      updateMetronomeButtonColor();
-
-      juce::Logger::writeToLog(
-          "Metronome " + juce::String(currentState ? "disabled" : "enabled"));
     }
   }
 
@@ -1311,53 +1031,8 @@ void MainComponent::updateEffectControls() {
        menu.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
        menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue);
 
-  // Handle input edit button state
-  if (isInInputFxMenu) {
-    // In input FX menu - check current effect state
-    if (!menu.inputEffects.isEmpty()) {
-      auto effectName = menu.inputEffects[menu.currentEffectIndex];
-      bool isEnabled = audioEngine.isNamedEffectEnabled(effectName);
-
-      // Update edit button color - green if active, darker grey if inactive but
-      // in menu
-      inputEditButton.setColour(
-          juce::TextButton::buttonColourId,
-          isEnabled ? juce::Colours::lime.darker() : juce::Colours::darkblue);
-
-      // UPDATED: Always enable the knob when in input FX menu, regardless of
-      // effect enabled state
-      inputFxKnob.setEnabled(true);
-
-      // Set knob to main parameter value if available
-      if (menu.effectHasMainParameter(effectName, true)) {
-        int mainParamIndex = menu.getMainParameterIndex(effectName, true);
-        float mainValue = menu.getEffectMainParamValue(effectName, true);
-
-        // Check if the main param is an enum or boolean for proper display
-        auto mainParamInfo =
-            menu.getEffectInfo(effectName).parameters[mainParamIndex];
-
-        // For all parameter types, handle consistently
-        if (mainParamInfo.type == MenuStateManager::ParamType::Enum) {
-          // For enums, we don't update the knob position here
-          // This prevents snapping when navigating between enum values
-          // Let sliderValueChanged handle it with delta-based navigation
-        } else if (mainParamInfo.type == MenuStateManager::ParamType::Boolean) {
-          // For boolean, just show 0 or 1 position
-          inputFxKnob.setValue(mainValue >= 0.5f ? 1.0f : 0.0f,
-                               juce::dontSendNotification);
-        } else {
-          // For numeric parameters, use direct value
-          inputFxKnob.setValue(mainValue, juce::dontSendNotification);
-        }
-      }
-    }
-  } else {
-    // Not in input FX menu - use default dark bluish color and disable the knob
-    inputEditButton.setColour(juce::TextButton::buttonColourId,
-                              juce::Colour(16, 16, 23));
-    inputFxKnob.setEnabled(false);
-  }
+  // Input edit button and knob state handled by HeaderComponent
+  // (removed legacy MainComponent code)
 
   // Handle track edit button state
   bool isInTrackFxMenu =
@@ -1393,8 +1068,7 @@ void MainComponent::updateEffectControls() {
           auto mainParamInfo =
               menu.getEffectInfo(currentEffect).parameters[mainParamIndex];
 
-          // Handle all parameter types consistently (matching inputFxKnob
-          // behavior)
+          // Handle all parameter types consistently
           if (mainParamInfo.type == MenuStateManager::ParamType::Enum &&
               !mainParamInfo.enumValues.isEmpty()) {
             // Only update if track selection changed or effect changed
@@ -1623,47 +1297,6 @@ void MainComponent::updateTrackCompatibilityForCurrentEffect() {
   }
 }
 
-void MainComponent::handleInputEditButtonHold() {
-  // Dont do anthing if already in inputfx menu
-  if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue) {
-    return;
-  }
-
-  // Safe the index if you where in trackfx menu to lasttrackmenuindex
-  if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
-      menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
-      menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
-    menuState.lastTrackEffectIndex = menuState.currentEffectIndex;
-  }
-
-  // Show the input FX bank menu
-  menuState.currentMode = MenuStateManager::MenuMode::InputFxList;
-
-  // Restore the last selected input effect
-  menuState.currentEffectIndex = menuState.lastInputEffectIndex;
-
-  // Set up callback in MenuStateManager to notify when scrolling effects
-  menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
-
-  // Update UI for initial effect
-  updateEffectControls();
-
-  displayBox.setText(getDisplayText());
-
-  // Visual feedback - briefly flash orange, then set to the proper state via
-  // updateEffectControls
-  inputEditButton.setColour(juce::TextButton::buttonColourId,
-                            juce::Colours::orange.darker());
-  juce::Timer::callAfterDelay(300, [this]() {
-    // Don't reset to darkgrey - use updateEffectControls to set the proper
-    // color
-    updateEffectControls();
-    repaint();
-  });
-}
-
 // Similarly update handleTrackEditButtonHold to match the same pattern (keeping
 // consistent UX)
 void MainComponent::handleTrackEditButtonHold() {
@@ -1734,13 +1367,6 @@ void MainComponent::handleTrackEditButtonHold() {
 // Modify the sliderValueChanged method to handle input/track FX knobs while
 // menu is open
 void MainComponent::sliderValueChanged(juce::Slider* slider) {
-  // Input/output volume handling
-  if (slider == &inputVolumeKnob) {
-    audioEngine.setInputGain((float)slider->getValue());
-  }
-  if (slider == &outputLevelKnob) {
-    audioEngine.setMainVolume((float)slider->getValue());
-  }
   // Input route volume handling
   if (slider == &inputRouteKnob) {
     audioEngine.setInputRouteVolume((float)slider->getValue());
@@ -1841,38 +1467,6 @@ void MainComponent::sliderValueChanged(juce::Slider* slider) {
       slider->setValue(visualPosition, juce::dontSendNotification);
     }
   };
-
-  // Handle inputFxKnob
-  if (slider == &inputFxKnob) {
-    // Get the current effect to check if it's enabled
-    if (!menuState.inputEffects.isEmpty()) {
-      auto effectName = menuState.inputEffects[menuState.currentEffectIndex];
-
-      // Get the main parameter's info
-      int mainParamIndex = menuState.getMainParameterIndex(effectName, true);
-      if (mainParamIndex >= 0) {
-        auto mainParamInfo =
-            menuState.getEffectInfo(effectName).parameters[mainParamIndex];
-
-        if (mainParamInfo.type == MenuStateManager::ParamType::Enum) {
-          handleEnumParameter(slider, true);
-        } else if (mainParamInfo.type == MenuStateManager::ParamType::Boolean) {
-          // Boolean handling (similar to existing code)
-          float newValue = (slider->getValue() >= 0.5f) ? 1.0f : 0.0f;
-          menuState.setEffectMainParamValue(effectName, true, newValue);
-          audioEngine.setNamedEffectParameter(effectName, mainParamIndex,
-                                              newValue);
-          slider->setValue(newValue, juce::dontSendNotification);
-        } else {
-          // Numeric parameter - direct mapping
-          float normalizedValue = static_cast<float>(slider->getValue());
-          menuState.setEffectMainParamValue(effectName, true, normalizedValue);
-          audioEngine.setNamedEffectParameter(effectName, mainParamIndex,
-                                              normalizedValue);
-        }
-      }
-    }
-  }
 
   // Handle trackFxKnob
   if (slider == &trackFxKnob) {
@@ -1993,9 +1587,7 @@ void MainComponent::sliderValueChanged(juce::Slider* slider) {
                 menu.effectHasMainParameter(effectName, isInputFx)) {
               float mainValue =
                   menu.getEffectMainParamValue(effectName, isInputFx);
-              if (isInputFx)
-                inputFxKnob.setValue(mainValue, juce::dontSendNotification);
-              else
+              if (!isInputFx)
                 trackFxKnob.setValue(mainValue, juce::dontSendNotification);
             }
           } else  // MM::InputFxEdit or MM::TrackFxEdit
@@ -2567,17 +2159,7 @@ float MainComponent::getHoldTime() const {
 }
 
 void MainComponent::mouseDown(const juce::MouseEvent& event) {
-  if (event.eventComponent == &inputEditButton) {
-    // Only Show hold if not in inputfx menu
-    if (menuState.currentMode != MenuStateManager::MenuMode::InputFxList &&
-        menuState.currentMode != MenuStateManager::MenuMode::InputFxEdit &&
-        menuState.currentMode !=
-            MenuStateManager::MenuMode::InputFxParamValue) {
-      inputEditButtonMouseDownTime = juce::Time::currentTimeMillis();
-      isInputEditButtonBeingHeld = true;
-      repaint();  // Start the visual feedback
-    }
-  } else if (event.eventComponent == &trackEditButton) {
+  if (event.eventComponent == &trackEditButton) {
     // Only Show hold if not in trackfx menu
     if (menuState.currentMode != MenuStateManager::MenuMode::TrackFxList &&
         menuState.currentMode != MenuStateManager::MenuMode::TrackFxEdit &&
@@ -2587,24 +2169,6 @@ void MainComponent::mouseDown(const juce::MouseEvent& event) {
       isTrackEditButtonBeingHeld = true;
       repaint();  // Start the visual feedback
     }
-  }
-  // Handle Input FX buttons mouseDown
-  else if (event.eventComponent == &inputFxButtonA) {
-    isInputFxButtonABeingHeld = true;
-    inputFxButtonAMouseDownTime = juce::Time::currentTimeMillis();
-    repaint();
-  } else if (event.eventComponent == &inputFxButtonB) {
-    isInputFxButtonBBeingHeld = true;
-    inputFxButtonBMouseDownTime = juce::Time::currentTimeMillis();
-    repaint();
-  } else if (event.eventComponent == &inputFxButtonC) {
-    isInputFxButtonCBeingHeld = true;
-    inputFxButtonCMouseDownTime = juce::Time::currentTimeMillis();
-    repaint();
-  } else if (event.eventComponent == &inputFxButtonD) {
-    isInputFxButtonDBeingHeld = true;
-    inputFxButtonDMouseDownTime = juce::Time::currentTimeMillis();
-    repaint();
   }
   // Handle Track FX buttons mouseDown
   else if (event.eventComponent == &trackFxButtonA) {
@@ -2632,18 +2196,6 @@ void MainComponent::mouseDown(const juce::MouseEvent& event) {
     allStartStopButtonMouseDownTime = juce::Time::currentTimeMillis();
     isAllStartStopButtonBeingHeld = true;
     repaint();
-  }
-  // Handle tap tempo button
-  else if (event.eventComponent == &tapTempoButton) {
-    tapTempoButtonMouseDownTime = juce::Time::currentTimeMillis();
-    isTapTempoButtonBeingHeld = true;
-    repaint();
-  }
-  // Handle metronome button
-  else if (event.eventComponent == &metronomeStartStopButton) {
-    metronomeButtonMouseDownTime = juce::Time::currentTimeMillis();
-    isMetronomeButtonBeingHeld = true;
-    repaint();
   } else if (event.eventComponent == &exitButton) {
     // Only show hold if not already in None mode
     if (menuState.currentMode != MenuStateManager::MenuMode::None) {
@@ -2657,20 +2209,7 @@ void MainComponent::mouseDown(const juce::MouseEvent& event) {
 void MainComponent::mouseUp(const juce::MouseEvent& event) {
   float holdMs = (float)(getHoldTime() * 1000.0f);
 
-  if (event.eventComponent == &inputEditButton) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - inputEditButtonMouseDownTime;
-    isInputEditButtonBeingHeld = false;
-
-    // Don't reset the color here - updateEffectControls will handle it
-    repaint();
-
-    if (holdDuration >= holdMs) {
-      // Handle long press - open input FX menu
-      handleInputEditButtonHold();
-    }
-    // Short clicks are already handled in buttonClicked
-  } else if (event.eventComponent == &trackEditButton) {
+  if (event.eventComponent == &trackEditButton) {
     auto holdDuration =
         juce::Time::currentTimeMillis() - trackEditButtonMouseDownTime;
     isTrackEditButtonBeingHeld = false;
@@ -2686,60 +2225,6 @@ void MainComponent::mouseUp(const juce::MouseEvent& event) {
       handleTrackEditButtonHold();
     }
     // Short clicks are already handled in buttonClicked
-  }
-  // Handle Input FX buttons mouseUp
-  else if (event.eventComponent == &inputFxButtonA) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - inputFxButtonAMouseDownTime;
-    isInputFxButtonABeingHeld = false;
-
-    if (holdDuration >= holdMs) {
-      // Handle hold action for Input FX button A
-      handleInputFxButtonHold(&inputFxButtonA, inputFxButtonAHoldIndex);
-    } else {
-      // Update button colors after release (for short press only)
-      updateButtonAppearanceFromState();
-    }
-  } else if (event.eventComponent == &inputFxButtonB) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - inputFxButtonBMouseDownTime;
-    isInputFxButtonBBeingHeld = false;
-
-    if (holdDuration >= holdMs) {
-      // Handle hold action for Input FX button B
-      handleInputFxButtonHold(&inputFxButtonB, inputFxButtonBHoldIndex);
-    } else {
-      // Update button colors after release (for short press only)
-      updateButtonAppearanceFromState();
-    }
-  } else if (event.eventComponent == &inputFxButtonC) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - inputFxButtonCMouseDownTime;
-    isInputFxButtonCBeingHeld = false;
-    repaint();
-
-    if (holdDuration >= holdMs) {
-      // Handle hold action for Input FX button C
-      handleInputFxButtonHold(&inputFxButtonC, inputFxButtonCHoldIndex);
-    } else {
-      // Update button colors after release (for short press only)
-      updateButtonAppearanceFromState();
-    }
-    // Short clicks are handled in buttonClicked
-  } else if (event.eventComponent == &inputFxButtonD) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - inputFxButtonDMouseDownTime;
-    isInputFxButtonDBeingHeld = false;
-    repaint();
-
-    if (holdDuration >= holdMs) {
-      // Handle hold action for Input FX button D
-      handleInputFxButtonHold(&inputFxButtonD, inputFxButtonDHoldIndex);
-    } else {
-      // Update button colors after release (for short press only)
-      updateButtonAppearanceFromState();
-    }
-    // Short clicks are handled in buttonClicked
   }
   // Handle Track FX buttons mouseUp
   else if (event.eventComponent == &trackFxButtonA) {
@@ -2833,34 +2318,6 @@ void MainComponent::mouseUp(const juce::MouseEvent& event) {
       handleAllStartStopButtonHold();
     }
     // Short clicks are already handled in buttonClicked
-  }
-  // Handle tap tempo button
-  else if (event.eventComponent == &tapTempoButton) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - tapTempoButtonMouseDownTime;
-    isTapTempoButtonBeingHeld = false;
-
-    repaint();
-
-    // If held long enough, trigger the hold action
-    if (holdDuration >= holdMs) {
-      handleTapTempoButtonHold();
-    }
-    // Otherwise it's a regular click (already handled by buttonClicked)
-  }
-  // Handle metronome button
-  else if (event.eventComponent == &metronomeStartStopButton) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - metronomeButtonMouseDownTime;
-    isMetronomeButtonBeingHeld = false;
-
-    // Reset color to appropriate state based on track states
-    repaint();
-
-    // If held long enough, trigger the hold action
-    if (holdDuration >= holdMs) {
-      handleMetronomeButtonHold();
-    }
   } else if (event.eventComponent == &exitButton) {
     auto holdDuration =
         juce::Time::currentTimeMillis() - exitButtonMouseDownTime;
@@ -2883,15 +2340,7 @@ void MainComponent::mouseUp(const juce::MouseEvent& event) {
 }
 
 void MainComponent::mouseExit(const juce::MouseEvent& event) {
-  if (event.eventComponent == &inputEditButton && isInputEditButtonBeingHeld) {
-    // Cancel the long-press if mouse leaves the button
-    isInputEditButtonBeingHeld = false;
-
-    // Don't directly set color - call updateEffectControls to set appropriate
-    // color
-    updateEffectControls();
-    repaint();
-  } else if (event.eventComponent == &trackEditButton &&
+  if (event.eventComponent == &trackEditButton &&
              isTrackEditButtonBeingHeld) {
     // Cancel the long-press if mouse leaves the button
     isTrackEditButtonBeingHeld = false;
@@ -2903,40 +2352,6 @@ void MainComponent::mouseExit(const juce::MouseEvent& event) {
   } else if (event.eventComponent == &undoRedoButton && isUndoButtonBeingHeld) {
     // Cancel the long-press if mouse leaves the button
     isUndoButtonBeingHeld = false;
-    repaint();
-  }
-  // Handle Input FX buttons mouseExit
-  else if (event.eventComponent == &inputFxButtonA &&
-           isInputFxButtonABeingHeld) {
-    isInputFxButtonABeingHeld = false;
-    // Reset button color
-    inputFxButtonA.setColour(
-        juce::TextButton::buttonColourId,
-        getLookAndFeel().findColour(juce::TextButton::buttonColourId));
-    repaint();
-  } else if (event.eventComponent == &inputFxButtonB &&
-             isInputFxButtonBBeingHeld) {
-    isInputFxButtonBBeingHeld = false;
-    // Reset button color
-    inputFxButtonB.setColour(
-        juce::TextButton::buttonColourId,
-        getLookAndFeel().findColour(juce::TextButton::buttonColourId));
-    repaint();
-  } else if (event.eventComponent == &inputFxButtonC &&
-             isInputFxButtonCBeingHeld) {
-    isInputFxButtonCBeingHeld = false;
-    // Reset button color
-    inputFxButtonC.setColour(
-        juce::TextButton::buttonColourId,
-        getLookAndFeel().findColour(juce::TextButton::buttonColourId));
-    repaint();
-  } else if (event.eventComponent == &inputFxButtonD &&
-             isInputFxButtonDBeingHeld) {
-    isInputFxButtonDBeingHeld = false;
-    // Reset button color
-    inputFxButtonD.setColour(
-        juce::TextButton::buttonColourId,
-        getLookAndFeel().findColour(juce::TextButton::buttonColourId));
     repaint();
   }
   // Handle Track FX buttons mouseExit
@@ -2979,20 +2394,6 @@ void MainComponent::mouseExit(const juce::MouseEvent& event) {
 
     // Reset color to appropriate state based on track states
     updateAllStartStopButtonColor();
-    repaint();
-  } else if (event.eventComponent == &tapTempoButton &&
-             isTapTempoButtonBeingHeld) {
-    // Cancel the long-press if mouse leaves the button
-    isTapTempoButtonBeingHeld = false;
-
-    // Reset color to appropriate state based on track states
-    repaint();
-  } else if (event.eventComponent == &metronomeStartStopButton &&
-             isMetronomeButtonBeingHeld) {
-    // Cancel the long-press if mouse leaves the button
-    isMetronomeButtonBeingHeld = false;
-
-    // Reset color to appropriate state based on track states
     repaint();
   } else if (event.eventComponent == &exitButton && isExitButtonBeingHeld) {
     // Cancel the long-press if mouse leaves the button
@@ -3181,40 +2582,23 @@ void MainComponent::applySettings() {
   // Update the look and feel to apply theme changes
   lookAndFeel.updateTheme();
 
-  // Apply BPM from settings if it changed
-  if (currentBPM != settingsManager.getDefaultBPM()) {
-    currentBPM = settingsManager.getDefaultBPM();
-    // bpmSlider.setValue(static_cast<float>(currentBPM),
-    // juce::dontSendNotification); // Corrected type conversion
-    audioEngine.setBPM(currentBPM);
+  // Apply settings to HeaderComponent
+  if (headerComponent != nullptr) {
+    headerComponent->applySettings();
   }
 
-  // Apply metronome state from settings
-  metronomeActive = settingsManager.getDefaultMetronomeEnabled();
-  metronomeButton.setToggleState(metronomeActive, juce::dontSendNotification);
-  audioEngine.setMetronomeActive(metronomeActive);
-
-  // Update knobs with values from settings
-  inputVolumeKnob.setValue(settingsManager.getDefaultInputGain(),
-                           juce::dontSendNotification);
+  // Update knob with value from settings
   inputRouteKnob.setValue(settingsManager.getDefaultInputRouteVolume(),
                           juce::dontSendNotification);
-  outputLevelKnob.setValue(settingsManager.getDefaultMainVolume(),
-                           juce::dontSendNotification);
 
-  // Also update the actual audio engine values
-  audioEngine.setInputGain(settingsManager.getDefaultInputGain());
+  // Update the audio engine value
   audioEngine.setInputRouteVolume(settingsManager.getDefaultInputRouteVolume());
-  audioEngine.setMainVolume(settingsManager.getDefaultMainVolume());
 
   // Log for debugging
   DBG("TTest: MainComponent::applySettings - Updated knob values from "
       "settings");
-  DBG("  Input Volume: " + juce::String(settingsManager.getDefaultInputGain()));
   DBG("  Input Route: " +
       juce::String(settingsManager.getDefaultInputRouteVolume()));
-  DBG("  Output Level: " +
-      juce::String(settingsManager.getDefaultMainVolume()));
 
   // Update font size
   // bpmLabel.setFont(juce::Font({},
@@ -3599,44 +2983,46 @@ void MainComponent::updateMainParameterKnob(const juce::String& effectName,
     if (mainParamIndex < effectInfo.parameters.size()) {
       auto paramInfo = effectInfo.parameters[mainParamIndex];
 
-      // Choose the correct knob based on which effect type we're editing
-      juce::Slider& knobToUpdate = isInputFX ? inputFxKnob : trackFxKnob;
+      // Only update track FX knob (input FX knob is in HeaderComponent)
+      if (!isInputFX) {
+        juce::Slider& knobToUpdate = trackFxKnob;
 
-      // For enum parameters, we need to convert between index and normalized
-      // value
-      if (paramInfo.type == MenuStateManager::ParamType::Enum) {
-        int numOptions = paramInfo.enumValues.size();
-        if (numOptions > 1) {
-          // For enums with multiple values, we need to scale the index to 0-1
-          // range The normalized value for enums is actually the direct index
-          int enumIndex = static_cast<int>(normalizedValue);
-          // Make sure index is valid
-          enumIndex = juce::jlimit(0, numOptions - 1, enumIndex);
-          // Scale to 0-1 range for the knob
-          float scaledValue = static_cast<float>(enumIndex) / (numOptions - 1);
+        // For enum parameters, we need to convert between index and normalized
+        // value
+        if (paramInfo.type == MenuStateManager::ParamType::Enum) {
+          int numOptions = paramInfo.enumValues.size();
+          if (numOptions > 1) {
+            // For enums with multiple values, we need to scale the index to 0-1
+            // range The normalized value for enums is actually the direct index
+            int enumIndex = static_cast<int>(normalizedValue);
+            // Make sure index is valid
+            enumIndex = juce::jlimit(0, numOptions - 1, enumIndex);
+            // Scale to 0-1 range for the knob
+            float scaledValue = static_cast<float>(enumIndex) / (numOptions - 1);
 
-          juce::Logger::writeToLog(
-              juce::String("Updating ") + (isInputFX ? "input" : "track") +
-              juce::String(" FX knob for enum parameter: index=") +
-              juce::String(enumIndex) + juce::String(" scaledValue=") +
-              juce::String(scaledValue));
+            juce::Logger::writeToLog(
+                juce::String("Updating track") +
+                juce::String(" FX knob for enum parameter: index=") +
+                juce::String(enumIndex) + juce::String(" scaledValue=") +
+                juce::String(scaledValue));
 
-          knobToUpdate.setValue(scaledValue, juce::dontSendNotification);
-        } else {
-          // For enums with single value, just use 0
-          knobToUpdate.setValue(0.0f, juce::dontSendNotification);
+            knobToUpdate.setValue(scaledValue, juce::dontSendNotification);
+          } else {
+            // For enums with single value, just use 0
+            knobToUpdate.setValue(0.0f, juce::dontSendNotification);
+          }
         }
-      }
-      // For boolean parameters, simply use 0 or 1
-      else if (paramInfo.type == MenuStateManager::ParamType::Boolean) {
-        // Boolean values are stored as 0.0 or 1.0
-        knobToUpdate.setValue(normalizedValue >= 0.5f ? 1.0f : 0.0f,
-                              juce::dontSendNotification);
-      }
-      // For numeric parameters (Float, Int), use value directly
-      else {
-        // Direct mapping for float/int parameters
-        knobToUpdate.setValue(normalizedValue, juce::dontSendNotification);
+        // For boolean parameters, simply use 0 or 1
+        else if (paramInfo.type == MenuStateManager::ParamType::Boolean) {
+          // Boolean values are stored as 0.0 or 1.0
+          knobToUpdate.setValue(normalizedValue >= 0.5f ? 1.0f : 0.0f,
+                                juce::dontSendNotification);
+        }
+        // For numeric parameters (Float, Int), use value directly
+        else {
+          // Direct mapping for float/int parameters
+          knobToUpdate.setValue(normalizedValue, juce::dontSendNotification);
+        }
       }
     }
   }
@@ -3646,229 +3032,7 @@ void MainComponent::updateMainParameterKnob(const juce::String& effectName,
 // Volume handlers moved to InputController
 
 // Implement the handleTapTempo method
-void MainComponent::handleTapTempo() {
-  juce::int64 currentTime = juce::Time::currentTimeMillis();
-
-  // Check if we've timed out since the last tap
-  if (lastTapTime > 0 && (currentTime - lastTapTime) > tapTempoTimeoutMs) {
-    // Timeout occurred, reset tap history
-    tapTimes.clear();
-    juce::Logger::writeToLog("Tap tempo sequence reset due to timeout");
-  }
-
-  // Store this tap time
-  tapTimes.push_back(currentTime);
-  lastTapTime = currentTime;
-
-  // Provide visual feedback
-  tapTempoButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::orange);
-  juce::Timer::callAfterDelay(100, [this]() {
-    tapTempoButton.setColour(
-        juce::TextButton::buttonColourId,
-        getLookAndFeel().findColour(juce::TextButton::buttonColourId));
-  });
-
-  // We need at least minTapsRequired taps to calculate tempo
-  if (tapTimes.size() >= minTapsRequired) {
-    // Calculate the average interval between taps
-    double totalInterval = 0.0;
-    int intervalCount = 0;
-
-    // Use all taps, starting from the second one
-    // This captures all intervals for a more accurate average
-    for (int i = 1; i < tapTimes.size(); ++i) {
-      totalInterval += (tapTimes[i] - tapTimes[i - 1]);
-      intervalCount++;
-    }
-
-    if (intervalCount > 0) {
-      double averageIntervalMs = totalInterval / intervalCount;
-
-      // Calculate BPM (beats per minute)
-      // BPM = (60 seconds * 1000 milliseconds) / average interval in ms
-      int calculatedBPM =
-          static_cast<int>(std::round(60000.0 / averageIntervalMs));
-
-      // Round to standard BPM value
-      int standardBPM = roundToStandardBPM(calculatedBPM);
-
-      // Update the BPM in the audio engine and UI
-      juce::Logger::writeToLog(
-          "Tap tempo: Raw BPM = " + juce::String(calculatedBPM) +
-          ", Rounded to standard BPM = " + juce::String(standardBPM) +
-          " (using " + juce::String(intervalCount) + " intervals)");
-
-      currentBPM = standardBPM;
-      audioEngine.setBPM(currentBPM);
-      // set BPM in menumanager
-      int bpm = audioEngine.getBPM();
-      // Assuming BPM range is 60-300 in menu.json
-      float normalizedBPM = (float)(bpm - 60) / (300.0f - 60.0f);
-      menuState.setSettingValue("tempo", normalizedBPM);
-
-      // Don't clear tap history - allow continuous refinement
-      // Only clear if we've reached a high number of taps to prevent overflow
-      if (tapTimes.size() > 20) {
-        // Keep only the last 10 taps for efficiency
-        std::vector<juce::int64> recentTaps(tapTimes.end() - 10,
-                                            tapTimes.end());
-        tapTimes = recentTaps;
-        juce::Logger::writeToLog("Limiting tap history to last 10 taps");
-      }
-    }
-  } else {
-    // Not enough taps yet, show how many more are needed
-    int tapsLeft = minTapsRequired - static_cast<int>(tapTimes.size());
-    displayBox.setText("Tap tempo: " + juce::String(tapsLeft) + " more tap" +
-                       (tapsLeft > 1 ? "s" : "") + " needed");
-  }
-}
-
 // Implement the roundToStandardBPM method
-int MainComponent::roundToStandardBPM(int calculatedBPM) {
-  // Constrain BPM to a reasonable range
-  calculatedBPM = juce::jlimit(40, 300, calculatedBPM);
-
-  // Find the closest standard BPM
-  int closestBPM = standardBPMs[0];
-  int minDifference = std::abs(calculatedBPM - standardBPMs[0]);
-
-  for (int stdBPM : standardBPMs) {
-    int difference = std::abs(calculatedBPM - stdBPM);
-    if (difference < minDifference) {
-      minDifference = difference;
-      closestBPM = stdBPM;
-    }
-  }
-
-  // If the calculated BPM is very close to a standard value (within 2 BPM),
-  // use the standard value, otherwise use the calculated value
-  if (minDifference <= 2) {
-    return closestBPM;
-  } else {
-    return calculatedBPM;
-  }
-}
-
-void MainComponent::handleInputFxButtonClick(juce::Button* button,
-                                             int effectIndex) {
-  // Dont do anything if already in inputfx menu and on the same effect
-  if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue) {
-    if (menuState.currentEffectIndex == effectIndex) return;
-  }
-
-  juce::String effectName;
-
-  // Get the actual button index (0-3) based on which button was clicked
-  int buttonIndex = -1;
-  if (button == &inputFxButtonA)
-    buttonIndex = 0;
-  else if (button == &inputFxButtonB)
-    buttonIndex = 1;
-  else if (button == &inputFxButtonC)
-    buttonIndex = 2;
-  else if (button == &inputFxButtonD)
-    buttonIndex = 3;
-
-  if (buttonIndex >= 0) {
-    // Get the configured effect index for this button's click action
-    effectIndex = settingsManager.getInputFxButtonBinding(buttonIndex, false);
-
-    // Ensure the index is valid
-    if (effectIndex >= 0 && effectIndex < menuState.inputEffects.size()) {
-      effectName = menuState.inputEffects[effectIndex];
-    }
-  }
-
-  // Show the input FX bank menu
-  menuState.currentMode = MenuStateManager::MenuMode::InputFxList;
-
-  // Set to the specific effect index for this button
-  menuState.currentEffectIndex = effectIndex;
-
-  // Immediately enter edit mode for the effect
-  menuState.enterEffectEdit();
-
-  // Set up callback in MenuStateManager to notify when scrolling effects
-  menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
-
-  // Update UI for initial effect
-  updateEffectControls();
-
-  displayBox.setText(getDisplayText());
-
-  // Visual feedback - set to red and maintain it
-  button->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
-
-  // Update all buttons to reflect current state
-  juce::Timer::callAfterDelay(10, [this]() {
-    updateButtonAppearanceFromState();
-    repaint();
-  });
-}
-
-void MainComponent::handleInputFxButtonHold(juce::Button* button,
-                                            int effectIndex) {
-  // Dont do anything if already in inputfx menu and on the same effect
-  if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue) {
-    if (menuState.currentEffectIndex == effectIndex) return;
-  }
-
-  juce::String effectName;
-
-  // Get the actual button index (0-3) based on which button was clicked
-  int buttonIndex = -1;
-  if (button == &inputFxButtonA)
-    buttonIndex = 0;
-  else if (button == &inputFxButtonB)
-    buttonIndex = 1;
-  else if (button == &inputFxButtonC)
-    buttonIndex = 2;
-  else if (button == &inputFxButtonD)
-    buttonIndex = 3;
-
-  if (buttonIndex >= 0) {
-    // Get the configured effect index for this button's hold action
-    effectIndex = settingsManager.getInputFxButtonBinding(buttonIndex, true);
-
-    // Ensure the index is valid
-    if (effectIndex >= 0 && effectIndex < menuState.inputEffects.size()) {
-      effectName = menuState.inputEffects[effectIndex];
-    }
-  }
-
-  // Show the input FX bank menu
-  menuState.currentMode = MenuStateManager::MenuMode::InputFxList;
-
-  // Set to the specific effect index for this button's hold action
-  menuState.currentEffectIndex = effectIndex;
-
-  // Immediately enter edit mode for the effect
-  menuState.enterEffectEdit();
-
-  // Set up callback in MenuStateManager to notify when scrolling effects
-  menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
-
-  // Update UI for initial effect
-  updateEffectControls();
-
-  displayBox.setText(getDisplayText());
-
-  // Visual feedback - set to purple and maintain it
-  button->setColour(juce::TextButton::buttonColourId, juce::Colours::purple);
-
-  // Update all buttons to reflect current state
-  juce::Timer::callAfterDelay(10, [this]() {
-    updateButtonAppearanceFromState();
-    repaint();
-  });
-}
-
 void MainComponent::handleTrackFxButtonClick(juce::Button* button,
                                              int effectIndex) {
   // Dont do anything if already in trackfx menu and on the same effect
@@ -4041,13 +3205,6 @@ void MainComponent::handleTrackFxButtonHold(juce::Button* button,
   statusChanged = true;
 }
 
-juce::String MainComponent::getInputEffectNameForIndex(int index) const {
-  if (index >= 0 && index < menuState.inputEffects.size()) {
-    return menuState.inputEffects[index];
-  }
-  return {};
-}
-
 juce::String MainComponent::getTrackEffectNameForIndex(int index) const {
   auto combinedEffects = menuState.getCombinedTrackEffects();
   if (index >= 0 && index < combinedEffects.size()) {
@@ -4170,14 +3327,8 @@ void MainComponent::updateButtonAppearanceFromState() {
     // If button is being held, show purple regardless of other states
     bool isBeingHeld = false;
     if (isInputEffect) {
-      if (&button == &inputFxButtonA)
-        isBeingHeld = isInputFxButtonABeingHeld;
-      else if (&button == &inputFxButtonB)
-        isBeingHeld = isInputFxButtonBBeingHeld;
-      else if (&button == &inputFxButtonC)
-        isBeingHeld = isInputFxButtonCBeingHeld;
-      else if (&button == &inputFxButtonD)
-        isBeingHeld = isInputFxButtonDBeingHeld;
+      // Input FX buttons are now in HeaderComponent
+      isBeingHeld = false;
     } else {
       if (&button == &trackFxButtonA)
         isBeingHeld = isTrackFxButtonABeingHeld;
@@ -4274,16 +3425,7 @@ void MainComponent::updateButtonAppearanceFromState() {
     button.setColour(juce::TextButton::buttonColourId, buttonColor);
   };
 
-  // Apply colors to all buttons
-  setButtonColor(inputFxButtonA, inputFxButtonAIndex, inputFxButtonAHoldIndex,
-                 true);
-  setButtonColor(inputFxButtonB, inputFxButtonBIndex, inputFxButtonBHoldIndex,
-                 true);
-  setButtonColor(inputFxButtonC, inputFxButtonCIndex, inputFxButtonCHoldIndex,
-                 true);
-  setButtonColor(inputFxButtonD, inputFxButtonDIndex, inputFxButtonDHoldIndex,
-                 true);
-
+  // Apply colors to Track FX buttons only (Input FX buttons now in HeaderComponent)
   setButtonColor(trackFxButtonA, trackFxButtonAIndex, trackFxButtonAHoldIndex,
                  false);
   setButtonColor(trackFxButtonB, trackFxButtonBIndex, trackFxButtonBHoldIndex,
@@ -4292,32 +3434,6 @@ void MainComponent::updateButtonAppearanceFromState() {
                  false);
   setButtonColor(trackFxButtonD, trackFxButtonDIndex, trackFxButtonDHoldIndex,
                  false);
-
-  // Update tap tempo button appearance
-  if (menuState.currentMode == MenuStateManager::MenuMode::SettingsValue &&
-      menuState.currentSettingsCategoryIndex >= 0 &&
-      menuState.currentSettingsCategoryIndex <
-          menuState.settingsCategories.size()) {
-    const auto& category =
-        menuState.settingsCategories[menuState.currentSettingsCategoryIndex];
-    if (category.key == "basic" && menuState.currentSettingsIndex >= 0 &&
-        menuState.currentSettingsIndex < category.settings.size() &&
-        category.settings[menuState.currentSettingsIndex].parameterID ==
-            "tempo") {
-      // If we're editing the tempo value, highlight the tap tempo button
-      tapTempoButton.setColour(juce::TextButton::buttonColourId,
-                               juce::Colours::orange.darker());
-    } else {
-      tapTempoButton.setColour(juce::TextButton::buttonColourId,
-                               juce::Colour(16, 16, 23));
-    }
-  } else {
-    tapTempoButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colour(16, 16, 23));
-  }
-
-  // Update metronome button appearance
-  updateMetronomeButtonColor();
 }
 
 // Settings menu button click handler
@@ -4387,10 +3503,10 @@ void MainComponent::handleSettingValueChanged(const juce::String& settingID,
     bpmLabel.setText(juce::String(normalizedValue), juce::dontSendNotification);
   } else if (settingID == "input_gain") {
     audioEngine.setInputGain(normalizedValue);
-    inputVolumeKnob.setValue(normalizedValue, juce::dontSendNotification);
+    // inputVolumeKnob now in HeaderComponent
   } else if (settingID == "main_volume") {
     audioEngine.setMainVolume(normalizedValue);
-    outputLevelKnob.setValue(normalizedValue, juce::dontSendNotification);
+    // outputLevelKnob now in HeaderComponent
   } else if (settingID == "input_route") {
     audioEngine.setInputRouteVolume(normalizedValue);
     inputRouteKnob.setValue(normalizedValue, juce::dontSendNotification);
@@ -4483,133 +3599,6 @@ void MainComponent::handleSettingValueChanged(const juce::String& settingID,
   // Add any other settings here...
 
   displayBox.setText(getDisplayText());
-}
-
-void MainComponent::handleTapTempoButtonHold() {
-  // Navigate to the basic settings category
-  auto& menu = menuState;
-
-  // Set to settings categories mode
-  menu.currentMode = MenuStateManager::MenuMode::SettingsCategories;
-
-  // Find the index of the basic settings category
-  int basicCategoryIndex = -1;
-  for (int i = 0; i < menu.settingsCategories.size(); ++i) {
-    if (menu.settingsCategories[i].key == "basic") {
-      basicCategoryIndex = i;
-      break;
-    }
-  }
-
-  if (basicCategoryIndex >= 0) {
-    // Select the basic category
-    menu.currentSettingsCategoryIndex = basicCategoryIndex;
-
-    // Enter the basic category
-    menu.currentMode = MenuStateManager::MenuMode::SettingsList;
-
-    // Find the index of the tempo setting
-    int tempoSettingIndex = -1;
-    const auto& basicCategory = menu.settingsCategories[basicCategoryIndex];
-
-    for (int i = 0; i < basicCategory.settings.size(); ++i) {
-      if (basicCategory.settings[i].parameterID == "tempo") {
-        tempoSettingIndex = i;
-        break;
-      }
-    }
-
-    if (tempoSettingIndex >= 0) {
-      // Select the tempo setting
-      menu.currentSettingsIndex = tempoSettingIndex;
-
-      // Enter the tempo value edit mode
-      menu.currentMode = MenuStateManager::MenuMode::SettingsValue;
-
-      // Update the display
-      displayBox.setText(getDisplayText());
-
-      // Set button color to orange
-      menuButtonLeft.setColour(juce::TextButton::buttonColourId,
-                               juce::Colours::orange.darker());
-
-      // Update all other UI elements after the navigation
-      updateEffectControls();
-    }
-  }
-
-  juce::Logger::writeToLog("Tap Tempo Button HELD - Direct tempo edit access");
-}
-
-void MainComponent::handleMetronomeButtonHold() {
-  // Navigate to the basic settings category
-  auto& menu = menuState;
-
-  // Set to settings categories mode
-  menu.currentMode = MenuStateManager::MenuMode::SettingsCategories;
-
-  // Find the index of the basic settings category
-  int basicCategoryIndex = -1;
-  for (int i = 0; i < menu.settingsCategories.size(); ++i) {
-    if (menu.settingsCategories[i].key == "basic") {
-      basicCategoryIndex = i;
-      break;
-    }
-  }
-
-  if (basicCategoryIndex >= 0) {
-    // Select the basic category
-    menu.currentSettingsCategoryIndex = basicCategoryIndex;
-
-    // Enter the basic category
-    menu.currentMode = MenuStateManager::MenuMode::SettingsList;
-
-    // Find the index of the metronome_volume setting
-    int volumeSettingIndex = -1;
-    const auto& basicCategory = menu.settingsCategories[basicCategoryIndex];
-
-    for (int i = 0; i < basicCategory.settings.size(); ++i) {
-      if (basicCategory.settings[i].parameterID == "metronome_volume") {
-        volumeSettingIndex = i;
-        break;
-      }
-    }
-
-    if (volumeSettingIndex >= 0) {
-      // Select the metronome_volume setting
-      menu.currentSettingsIndex = volumeSettingIndex;
-
-      // Enter the value edit mode
-      menu.currentMode = MenuStateManager::MenuMode::SettingsValue;
-
-      // Update the display
-      displayBox.setText(getDisplayText());
-
-      // Set button color to orange
-      menuButtonLeft.setColour(juce::TextButton::buttonColourId,
-                               juce::Colours::orange.darker());
-
-      // Update all other UI elements after the navigation
-      updateEffectControls();
-    }
-  }
-
-  juce::Logger::writeToLog(
-      "Metronome Button HELD - Direct metronome volume edit access");
-}
-
-void MainComponent::updateMetronomeButtonColor() {
-  bool isActive = audioEngine.isMetronomeActive();
-
-  if (isActive) {
-    // Active - use lime green
-    metronomeStartStopButton.setColour(juce::TextButton::buttonColourId,
-                                       juce::Colours::lime.darker(0.7f));
-  } else {
-    // Inactive - use default
-    metronomeStartStopButton.setColour(juce::TextButton::buttonColourId,
-                                       juce::Colour(16, 16, 23));
-  }
 }
 
 // Add the hold handler for exitButton
