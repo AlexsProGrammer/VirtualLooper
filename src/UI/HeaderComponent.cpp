@@ -168,23 +168,24 @@ void HeaderComponent::resized()
     // Get the component bounds
     auto totalArea = getLocalBounds();
     
-    // Calculate responsive sizes based on window dimensions
-    int windowWidth = totalArea.getWidth();
-    int windowHeight = totalArea.getHeight();
+    // Calculate responsive sizes based on PARENT window dimensions (not component bounds)
+    // This matches the original MainComponent behavior
+    int windowWidth = getParentWidth();
+    int windowHeight = getParentHeight();
     
-    // Default sizes
+    // Default sizes (matching original MainComponent defaults)
     int margin = 10;
-    int knobSizeLarge = 80;
+    int knobSizeLarge = 100;
     int knobSizeSmall = 50;
-    int buttonSizeSmall = 32;
+    int buttonSizeSmall = 40;
     int displayWidth = 200;
-    int displayHeight = 60;
+    int displayHeight = 80;
     
     // Adjust sizes based on window dimensions (same logic as MainComponent)
-    if (windowHeight < 600 || windowWidth < 800)
+    if (windowHeight < 600 || windowWidth < 900)
     {
         // Small device (phone/small tablet) - reduce all sizes
-        margin = 6;
+        margin = 5;
         knobSizeLarge = 60;
         knobSizeSmall = 44;
         buttonSizeSmall = 26;
