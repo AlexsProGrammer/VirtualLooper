@@ -369,9 +369,10 @@ void HeaderComponent::timerCallback() {
   if (!tapTimes.empty()) {
     juce::int64 currentTime = juce::Time::currentTimeMillis();
     if ((currentTime - lastTapTime) > tapTempoTimeoutMs) {
-      tapTimes.clear();
+      // Log before clearing if we had started a sequence
       if (tapTimes.size() >= 2)
         juce::Logger::writeToLog("Tap tempo sequence abandoned due to timeout");
+      tapTimes.clear();
     }
   }
 
@@ -578,42 +579,42 @@ void HeaderComponent::mouseUp(const juce::MouseEvent& event) {
     auto holdDuration =
         juce::Time::currentTimeMillis() - inputFxButtonCMouseDownTime;
     isInputFxButtonCBeingHeld = false;
-    repaint();
 
     if (holdDuration >= holdMs) {
       handleInputFxButtonHold(&inputFxButtonC, inputFxButtonCHoldIndex);
     } else {
       updateButtonAppearanceFromState();
     }
+    repaint();
   } else if (event.eventComponent == &inputFxButtonD) {
     auto holdDuration =
         juce::Time::currentTimeMillis() - inputFxButtonDMouseDownTime;
     isInputFxButtonDBeingHeld = false;
-    repaint();
 
     if (holdDuration >= holdMs) {
       handleInputFxButtonHold(&inputFxButtonD, inputFxButtonDHoldIndex);
     } else {
       updateButtonAppearanceFromState();
     }
+    repaint();
   } else if (event.eventComponent == &tapTempoButton) {
     auto holdDuration =
         juce::Time::currentTimeMillis() - tapTempoButtonMouseDownTime;
     isTapTempoButtonBeingHeld = false;
-    repaint();
 
     if (holdDuration >= holdMs) {
       handleTapTempoButtonHold();
     }
+    repaint();
   } else if (event.eventComponent == &metronomeStartStopButton) {
     auto holdDuration =
         juce::Time::currentTimeMillis() - metronomeButtonMouseDownTime;
     isMetronomeButtonBeingHeld = false;
-    repaint();
 
     if (holdDuration >= holdMs) {
       handleMetronomeButtonHold();
     }
+    repaint();
   }
 
   // Update all button colors to reflect the current state
