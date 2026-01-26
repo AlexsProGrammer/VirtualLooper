@@ -7,6 +7,7 @@
 #include "UI/AdvancedAudioVisualizerComponent.h"
 #include "UI/MenuStateManager.h"
 #include "UI/SettingsWindow.h"
+#include "UI/HeaderComponent.h"
 #include "KeybindingManager.h"
 #include "utils/ShortHoldKeyDetector.h"
 
@@ -53,6 +54,7 @@ class MainComponent  : public juce::AudioAppComponent,
                       public juce::Slider::Listener,
                       public juce::MenuBarModel,
                       public juce::ApplicationCommandTarget,
+                      public HeaderComponent::Listener,
                       private juce::Timer
 {
 public:
@@ -175,6 +177,14 @@ public:
     // Helper to specify which looptrack button clicked
     void handleTrackEditButtonClick(int trackIndex);
 
+    //==============================================================================
+    // HeaderComponent::Listener implementation
+    void headerButtonClicked(juce::Button* button) override;
+    void headerSliderValueChanged(juce::Slider* slider) override;
+    void headerMouseDown(const juce::MouseEvent& event) override;
+    void headerMouseUp(const juce::MouseEvent& event) override;
+    void headerMouseExit(const juce::MouseEvent& event) override;
+
 private:
     // Custom LookAndFeel for diagonal split buttons with rounded corners
     class DiagonalSplitButtonLookAndFeel : public juce::LookAndFeel_V4
@@ -268,32 +278,9 @@ private:
     juce::MenuBarComponent menuBar;
     
     //==============================================================================
-    // --- Top Section Components ---
-    juce::Slider inputFxKnob;
-    juce::Label inputFxLabel;
-    juce::TextButton inputEditButton;
-    juce::Label inputEditLabel;
-    juce::Slider inputVolumeKnob;
-    juce::Label inputVolumeLabel;
-    std::unique_ptr<AdvancedAudioVisualizerComponent> inputLevelVisualizer;
-
-    juce::TextEditor displayBox;
-    juce::TextButton menuButtonLeft;
-    juce::TextButton trackButtonLeft;
-    juce::Slider inputRouteKnob;
-    juce::Label inputRouteLabel;
-    juce::TextButton enterButton;
-    juce::TextButton exitButton;
-    juce::Slider valueKnob;
-
-    juce::Slider outputLevelKnob;
-    juce::Label outputLevelLabel;
-    juce::Slider trackFxKnob;
-    juce::Label trackFxLabel;
-    juce::TextButton trackEditButton;
-    juce::Label trackEditLabel;
-    std::unique_ptr<AdvancedAudioVisualizerComponent> outputLevelVisualizer;
-
+    // --- Top Section Components (now in HeaderComponent) ---
+    std::unique_ptr<HeaderComponent> headerComponent;
+    
     //==============================================================================
     // --- Middle Section Components ---
     juce::TextButton inputFxButtonA;
@@ -375,10 +362,12 @@ private:
     juce::String getDisplayText();
 
     // Button hold tracking variables
-    juce::int64 inputEditButtonMouseDownTime = 0;
-    bool isInputEditButtonBeingHeld = false;
-    juce::int64 trackEditButtonMouseDownTime = 0;
-    bool isTrackEditButtonBeingHeld = false;
+    // NOTE: inputEditButton, trackEditButton, and exitButton hold tracking
+    // now managed by HeaderComponent
+    // juce::int64 inputEditButtonMouseDownTime = 0;
+    // bool isInputEditButtonBeingHeld = false;
+    // juce::int64 trackEditButtonMouseDownTime = 0;
+    // bool isTrackEditButtonBeingHeld = false;
     bool isAllStartStopButtonBeingHeld = false;
     juce::int64 allStartStopButtonMouseDownTime = 0;
 
@@ -491,8 +480,9 @@ private:
     void updateMetronomeButtonColor();
     
     // Add these variables for exitButton hold tracking (put near other button hold vars)
-    bool isExitButtonBeingHeld = false;
-    juce::int64 exitButtonMouseDownTime = 0;
+    // NOTE: exitButton hold tracking now managed by HeaderComponent
+    // bool isExitButtonBeingHeld = false;
+    // juce::int64 exitButtonMouseDownTime = 0;
     void handleExitButtonHold();
 
     // Static storage for diagonal split button look and feels

@@ -27,7 +27,12 @@ MainComponent::MainComponent()
     juce::Logger::writeToLog("Platform: " + juce::SystemStats::getOperatingSystemName());
     juce::Logger::writeToLog("Device: " + juce::SystemStats::getDeviceDescription());
 
-    // Set up all UI components first
+    // Create and initialize HeaderComponent FIRST
+    headerComponent = std::make_unique<HeaderComponent>(audioEngine, menuState, settingsManager);
+    headerComponent->setListener(this);
+    addAndMakeVisible(headerComponent.get());
+    
+    // Set up all UI components first (middle and bottom sections)
     setupUIComponents();
     
     // Request audio permissions and initialize audio system
@@ -43,7 +48,7 @@ MainComponent::MainComponent()
         {
             // Handle denied permissions
             juce::Logger::writeToLog("Audio permissions denied. Input recording will not be available.");
-            displayBox.setText("ERROR: Audio recording permission denied.\nSome features will be unavailable.");
+            headerComponent->getDisplayBox().setText("ERROR: Audio recording permission denied.\nSome features will be unavailable.");
             
             // Still set up audio output only (no input)
             setAudioChannels(0, 2);
@@ -93,33 +98,36 @@ MainComponent::MainComponent()
         }
     }
 
-    // Make sure buttons use buttonClicked(...)
-    inputEditButton.addListener(this);
-    trackEditButton.addListener(this);
-    enterButton.addListener(this);
-    exitButton.addListener(this);
+    // Make sure buttons use buttonClicked(...) - Header buttons now handled by HeaderComponent
+    // inputEditButton.addListener(this);
+    // trackEditButton.addListener(this);
+    // enterButton.addListener(this);
+    // exitButton.addListener(this);
+    // menuButtonLeft.addListener(this);
+    // trackButtonLeft.addListener(this);
+    
+    // Middle section buttons still in MainComponent
     allStartStopButton.addListener(this);
     tapTempoButton.addListener(this);
     metronomeStartStopButton.addListener(this);
-    menuButtonLeft.addListener(this);
-    trackButtonLeft.addListener(this);
 
-
-    // Add mouse listeners for buttons
-    inputEditButton.addMouseListener(this, false);
-    trackEditButton.addMouseListener(this, false);
-    exitButton.addMouseListener(this, false);
+    // Add mouse listeners for buttons - Header buttons now handled by HeaderComponent
+    // inputEditButton.addMouseListener(this, false);
+    // trackEditButton.addMouseListener(this, false);
+    // exitButton.addMouseListener(this, false);
+    
+    // Middle section buttons still in MainComponent
     allStartStopButton.addMouseListener(this, false);
     tapTempoButton.addMouseListener(this, false);
     metronomeStartStopButton.addMouseListener(this, false);
     
-    // Add listeners for all knobs - ensure inputFxKnob has a listener
-    inputFxKnob.addListener(this);
-    trackFxKnob.addListener(this);
-    valueKnob.addListener(this);
-    inputVolumeKnob.addListener(this);
-    inputRouteKnob.addListener(this);
-    outputLevelKnob.addListener(this);
+    // Add listeners for all knobs - Header knobs now handled by HeaderComponent
+    // inputFxKnob.addListener(this);
+    // trackFxKnob.addListener(this);
+    // valueKnob.addListener(this);
+    // inputVolumeKnob.addListener(this);
+    // inputRouteKnob.addListener(this);
+    // outputLevelKnob.addListener(this);
 
     // Add listeners for Input FX buttons
     inputFxButtonA.addListener(this);
@@ -305,104 +313,10 @@ MainComponent::~MainComponent()
 // Add these two helper methods to MainComponent.cpp
 void MainComponent::setupUIComponents()
 {
-    // --- Top Section ---
-    inputFxKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
-    inputFxKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    inputFxKnob.setRange(0.0, 1.0, 0.01);
-    inputFxKnob.setValue(0.5);
-    inputFxKnob.setEnabled(false);
-    addAndMakeVisible (inputFxKnob);
-    inputFxLabel.setText ("INPUT FX", juce::dontSendNotification);
-    inputFxLabel.setJustificationType (juce::Justification::centred);
-    addAndMakeVisible (inputFxLabel);
-
-    inputEditButton.setButtonText ("EDIT");
-    addAndMakeVisible (inputEditButton);
-    inputEditLabel.setText ("(FX BANK: HOLD)", juce::dontSendNotification);
-    inputEditLabel.setJustificationType (juce::Justification::centred);
-    inputEditLabel.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
-    addAndMakeVisible (inputEditLabel);
-
-    inputVolumeKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
-    inputVolumeKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    inputVolumeKnob.setRange(0.0, 1.0, 0.01);
-    inputVolumeKnob.setValue(settingsManager.getDefaultInputGain(), juce::dontSendNotification);
-    audioEngine.setInputGain(settingsManager.getDefaultInputGain());
-    addAndMakeVisible (inputVolumeKnob);
-    inputVolumeLabel.setText (" INPUT\nVOLUME", juce::dontSendNotification);
-    inputVolumeLabel.setJustificationType (juce::Justification::centred);
-    inputVolumeLabel.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
-    addAndMakeVisible (inputVolumeLabel);
-
-    displayBox.setMultiLine (true);
-    displayBox.setReadOnly (true);
-    displayBox.setColour (juce::TextEditor::backgroundColourId, juce::Colour::fromFloatRGBA(0.1f, 0.1f, 0.3f, 1.0f));
-    displayBox.setColour (juce::TextEditor::textColourId, juce::Colours::white);
-    displayBox.setText ("Memory01\nEffect Settings");
-    displayBox.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 14.0f, juce::Font::plain));
-    displayBox.setJustification (juce::Justification::centred);
-    addAndMakeVisible (displayBox);
-
-    // New input route knob setup
-    inputRouteKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-    inputRouteKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    inputRouteKnob.setRange(0.0, 1.0, 0.01);
-    DBG("TTest: MC Setting input route volume: " + juce::String(settingsManager.getDefaultInputRouteVolume()));
-    inputRouteKnob.setValue(settingsManager.getDefaultInputRouteVolume(), juce::dontSendNotification);
-    audioEngine.setInputRouteVolume(settingsManager.getDefaultInputRouteVolume());
-    addAndMakeVisible(inputRouteKnob);
+    // --- Top Section now handled by HeaderComponent ---
+    // All top section UI components (knobs, buttons, labels, display, visualizers)
+    // are now initialized in HeaderComponent constructor
     
-    inputRouteLabel.setText("INPUT\nROUTE", juce::dontSendNotification);
-    inputRouteLabel.setJustificationType(juce::Justification::centred);
-    inputRouteLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
-    addAndMakeVisible(inputRouteLabel);
-
-    menuButtonLeft.setButtonText ("MENU");
-    addAndMakeVisible (menuButtonLeft);
-    trackButtonLeft.setButtonText ("TRACK");
-    addAndMakeVisible (trackButtonLeft);
-    
-    enterButton.setButtonText ("ENTER");
-    addAndMakeVisible (enterButton);
-    exitButton.setButtonText ("EXIT");
-    addAndMakeVisible (exitButton);
-
-    valueKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
-    valueKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    valueKnob.setRange(0.0, 1.0, 0.01);
-    valueKnob.setRotaryParameters(0.0f, 2.0f * juce::MathConstants<float>::pi, false);
-    valueKnob.setValue(0.8);
-    // valueKnob.setScrollWheelEnabled(true); // allow mouse-wheel changes
-    addAndMakeVisible (valueKnob);
-
-    outputLevelKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
-    outputLevelKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    outputLevelKnob.setRange(0.0, 1.0, 0.01);
-    outputLevelKnob.setValue(settingsManager.getDefaultMainVolume(), juce::dontSendNotification);
-    audioEngine.setMainVolume(settingsManager.getDefaultMainVolume());
-    addAndMakeVisible (outputLevelKnob);
-    outputLevelLabel.setText (" OUTPUT\nVOLUME", juce::dontSendNotification);
-    outputLevelLabel.setJustificationType (juce::Justification::centred);
-    outputLevelLabel.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
-    addAndMakeVisible (outputLevelLabel);
-
-    trackFxKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
-    trackFxKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    trackFxKnob.setRange(0.0, 1.0, 0.01);
-    trackFxKnob.setValue(0.5);
-    trackFxKnob.setEnabled(false);
-    addAndMakeVisible (trackFxKnob);
-    trackFxLabel.setText ("TRACK FX", juce::dontSendNotification);
-    trackFxLabel.setJustificationType (juce::Justification::centred);
-    addAndMakeVisible (trackFxLabel);
-
-    trackEditButton.setButtonText ("EDIT");
-    addAndMakeVisible (trackEditButton);
-    trackEditLabel.setText ("(FX BANK: HOLD)", juce::dontSendNotification);
-    trackEditLabel.setJustificationType (juce::Justification::centred);
-    trackEditLabel.setFont (juce::Font(juce::Font::getDefaultSansSerifFontName(), 10.0f, juce::Font::plain));
-    addAndMakeVisible (trackEditLabel);
-
     // --- Middle Section ---
     inputFxButtonA.setButtonText ("A");
     addAndMakeVisible (inputFxButtonA);
@@ -460,16 +374,35 @@ void MainComponent::setupUIComponents()
     createMenuBar();
     addAndMakeVisible(menuBar);
 
-    // Create input/output visualizers
-    inputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
-    inputLevelVisualizer->setNumBars(6);
-    inputLevelVisualizer->setThresholds(0.65f, 0.85f);
-    addAndMakeVisible(*inputLevelVisualizer);
+    // Create input/output visualizers - now handled by HeaderComponent
+    // inputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
+    // inputLevelVisualizer->setNumBars(6);
+    // inputLevelVisualizer->setThresholds(0.65f, 0.85f);
+    // addAndMakeVisible(*inputLevelVisualizer);
 
-    outputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
-    outputLevelVisualizer->setNumBars(6);
-    outputLevelVisualizer->setThresholds(0.65f, 0.85f);
-    addAndMakeVisible(*outputLevelVisualizer);
+    // outputLevelVisualizer = std::make_unique<AdvancedAudioVisualizerComponent>();
+    // outputLevelVisualizer->setNumBars(6);
+    // outputLevelVisualizer->setThresholds(0.65f, 0.85f);
+    // addAndMakeVisible(*outputLevelVisualizer);
+    
+    // Configure visualizers in HeaderComponent
+    if (headerComponent != nullptr)
+    {
+        auto* inputVis = headerComponent->getInputLevelVisualizer();
+        auto* outputVis = headerComponent->getOutputLevelVisualizer();
+        
+        if (inputVis != nullptr)
+        {
+            inputVis->setNumBars(6);
+            inputVis->setThresholds(0.65f, 0.85f);
+        }
+        
+        if (outputVis != nullptr)
+        {
+            outputVis->setNumBars(6);
+            outputVis->setThresholds(0.65f, 0.85f);
+        }
+    }
 }
 
 void MainComponent::initializeAudio()
@@ -721,65 +654,12 @@ void MainComponent::resized()
     }
     // else: use default sizes
     
-    // --- Top Section Layout ---
-    juce::Rectangle<int> topSectionBounds = totalArea.removeFromTop(topSectionHeight).reduced(margin);
+    // --- Top Section Layout (now handled by HeaderComponent) ---
+    if (headerComponent != nullptr)
+    {
+        headerComponent->setBounds(totalArea.removeFromTop(topSectionHeight));
+    }
     
-    // Left side components
-    inputFxKnob.setBounds(topSectionBounds.removeFromLeft(knobSizeLarge));
-    // Move label closer to the knob
-    inputFxLabel.setBounds(inputFxKnob.getX(), inputFxKnob.getBottom() - 20, inputFxKnob.getWidth(), 20);
-
-    juce::Rectangle<int> inputAreaRight = topSectionBounds.removeFromLeft(buttonSizeSmall + knobSizeSmall + margin);
-    inputEditButton.setBounds(inputAreaRight.removeFromTop(buttonSizeSmall).reduced(0, 5));
-    inputEditLabel.setBounds(inputEditButton.getX(), inputEditButton.getBottom(), inputEditButton.getWidth(), 15);
-    inputVolumeKnob.setBounds(inputAreaRight.reduced(0, 20));
-    inputVolumeLabel.setBounds(inputVolumeKnob.getX(), inputVolumeKnob.getBottom(), inputVolumeKnob.getWidth(), 20);
-
-    // Right side components
-    juce::Rectangle<int> rightArea = topSectionBounds.removeFromRight(knobSizeLarge + buttonSizeSmall + knobSizeSmall + margin * 2);
-    
-    // Swap output and track FX positions to match the input side layout
-    trackFxKnob.setBounds(rightArea.removeFromRight(knobSizeLarge));
-    // Move label closer to the knob
-    trackFxLabel.setBounds(trackFxKnob.getX(), trackFxKnob.getBottom() - 20, trackFxKnob.getWidth(), 20);
-
-    juce::Rectangle<int> trackAreaLeft = rightArea.removeFromRight(buttonSizeSmall + knobSizeSmall + margin);
-    trackEditButton.setBounds(trackAreaLeft.removeFromTop(buttonSizeSmall).reduced(0, 5));
-    trackEditLabel.setBounds(trackEditButton.getX(), trackEditButton.getBottom(), trackEditButton.getWidth(), 15);
-    outputLevelKnob.setBounds(trackAreaLeft.reduced(0, 20));
-    outputLevelLabel.setBounds(outputLevelKnob.getX(), outputLevelKnob.getBottom(), outputLevelKnob.getWidth(), 20);
-
-    // Center components
-    int centerX = getWidth() / 2;
-    
-    // Display area in the center
-    displayBox.setBounds(centerX - displayWidth / 2, 
-                         topSectionBounds.getCentreY() - displayHeight / 2 - 20,
-                         displayWidth, displayHeight);
-    
-    // Buttons around the display
-    int button_spacing = 10;
-    menuButtonLeft.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
-                             displayBox.getY() + button_spacing + 4, buttonSizeSmall, buttonSizeSmall / 2);
-    trackButtonLeft.setBounds(displayBox.getX() - buttonSizeSmall - margin, 
-                             menuButtonLeft.getBottom() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
-
-    // Position input route knob to the left of the menu buttons
-    inputRouteKnob.setBounds(menuButtonLeft.getX() - knobSizeSmall - margin + 5, 
-                        displayBox.getY() + button_spacing - 10, knobSizeSmall, displayHeight);
-    
-    // Position the label beneath the knob
-    inputRouteLabel.setBounds(inputRouteKnob.getX(), 
-                         inputRouteKnob.getBottom() - 10, 
-                         inputRouteKnob.getWidth(), 20);
-
-    enterButton.setBounds(displayBox.getRight() + margin, 
-                         displayBox.getY() + button_spacing + 4, buttonSizeSmall, buttonSizeSmall / 2);
-    exitButton.setBounds(displayBox.getRight() + margin, 
-                        enterButton.getBottom() + button_spacing, buttonSizeSmall, buttonSizeSmall / 2);
-    valueKnob.setBounds(enterButton.getRight() + margin - 5, 
-                       displayBox.getY() + button_spacing - 10, knobSizeSmall, displayHeight);
-
     // --- Middle Section Layout ---
     juce::Rectangle<int> middleSectionBounds = totalArea.removeFromTop(middleSectionHeight).reduced(margin);
 
@@ -833,19 +713,18 @@ void MainComponent::resized()
     menuKnob3.setBounds(centerX + knobSpacing * 0.5 - knobSizeSmall/2, knobRowY, knobSizeSmall, knobSizeSmall);
     menuKnob4.setBounds(centerX + knobSpacing * 1.5 - knobSizeSmall/2, knobRowY, knobSizeSmall, knobSizeSmall);
 
-    // Example placement of the input visualizer near inputVolumeKnob
-    if (inputLevelVisualizer != nullptr)
-        inputLevelVisualizer->setBounds(inputVolumeKnob.getRight() - 15,
-                                        inputVolumeKnob.getY() + 10,
-                                        40,
-                                        inputVolumeKnob.getHeight());
+    // Visualizer placement now handled by HeaderComponent
+    // if (inputLevelVisualizer != nullptr)
+    //     inputLevelVisualizer->setBounds(inputVolumeKnob.getRight() - 15,
+    //                                     inputVolumeKnob.getY() + 10,
+    //                                     40,
+    //                                     inputVolumeKnob.getHeight());
 
-    // Example placement of the output visualizer near outputLevelKnob
-    if (outputLevelVisualizer != nullptr)
-        outputLevelVisualizer->setBounds(outputLevelKnob.getX() - 25,
-                                         outputLevelKnob.getY() + 10,
-                                         40,
-                                         outputLevelKnob.getHeight());
+    // if (outputLevelVisualizer != nullptr)
+    //     outputLevelVisualizer->setBounds(outputLevelKnob.getX() - 25,
+    //                                      outputLevelKnob.getY() + 10,
+    //                                      40,
+    //                                      outputLevelKnob.getHeight());
 
     // Add loop tracks in a bottom section with enhanced error checking
     auto loopTrackArea = totalArea.reduced(margin);
@@ -5610,7 +5489,7 @@ void MainComponent::handleTrackEditButtonClick(int trackIndex)
         // Select this track for per-track settings
         menuState.setCurrentEditingTrackForSettings(trackIndex);
         updateEffectControls();
-        displayBox.setText(getDisplayText());
+        headerComponent->getDisplayBox().setText(getDisplayText());
     }
     else
     {
@@ -5618,6 +5497,43 @@ void MainComponent::handleTrackEditButtonClick(int trackIndex)
         menuState.currentMode = MenuStateManager::MenuMode::TrackSettings;
         menuState.setCurrentEditingTrackForSettings(trackIndex);
         updateEffectControls();
-        displayBox.setText(getDisplayText());
+        headerComponent->getDisplayBox().setText(getDisplayText());
     }
+}
+
+//==============================================================================
+// HeaderComponent::Listener implementations
+void MainComponent::headerButtonClicked(juce::Button* button)
+{
+    // Delegate to the existing buttonClicked method
+    // The existing method already handles all the logic for these buttons
+    buttonClicked(button);
+}
+
+void MainComponent::headerSliderValueChanged(juce::Slider* slider)
+{
+    // Delegate to the existing sliderValueChanged method
+    // The existing method already handles all the logic for these sliders
+    sliderValueChanged(slider);
+}
+
+void MainComponent::headerMouseDown(const juce::MouseEvent& event)
+{
+    // Delegate to the existing mouseDown method
+    // The existing method already handles all the logic for button holds
+    mouseDown(event);
+}
+
+void MainComponent::headerMouseUp(const juce::MouseEvent& event)
+{
+    // Delegate to the existing mouseUp method
+    // The existing method already handles all the logic for button holds
+    mouseUp(event);
+}
+
+void MainComponent::headerMouseExit(const juce::MouseEvent& event)
+{
+    // Delegate to the existing mouseExit method
+    // The existing method already handles all the logic for button holds
+    mouseExit(event);
 }
