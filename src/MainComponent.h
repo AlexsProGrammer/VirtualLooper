@@ -49,6 +49,7 @@ class LoopStationLookAndFeel : public juce::LookAndFeel_V4 {
 
 // Forward declaration for the DisplayManager
 class DisplayManager;
+class HeaderComponent;
 
 class MainComponent : public juce::AudioAppComponent,
                       public juce::Button::Listener,
@@ -57,8 +58,10 @@ class MainComponent : public juce::AudioAppComponent,
                       public juce::ApplicationCommandTarget,
                       private juce::Timer {
  public:
+  friend class HeaderComponent;
   friend class InputController;  // Allow InputController to access private UI
   InputController* getInputController() const { return inputController.get(); }
+  HeaderComponent* getHeaderComponent() const { return headerComponent.get(); }
   // components
   //==============================================================================
   MainComponent();
@@ -251,32 +254,6 @@ class MainComponent : public juce::AudioAppComponent,
   juce::MenuBarComponent menuBar;
 
   //==============================================================================
-  // --- Top Section Components ---
-  juce::Slider inputFxKnob;
-  juce::Label inputFxLabel;
-  juce::TextButton inputEditButton;
-  juce::Label inputEditLabel;
-  juce::Slider inputVolumeKnob;
-  juce::Label inputVolumeLabel;
-  std::unique_ptr<AdvancedAudioVisualizerComponent> inputLevelVisualizer;
-
-  juce::TextEditor displayBox;
-  juce::TextButton menuButtonLeft;
-  juce::TextButton trackButtonLeft;
-  juce::Slider inputRouteKnob;
-  juce::Label inputRouteLabel;
-  juce::TextButton enterButton;
-  juce::TextButton exitButton;
-  juce::Slider valueKnob;
-
-  juce::Slider outputLevelKnob;
-  juce::Label outputLevelLabel;
-  juce::Slider trackFxKnob;
-  juce::Label trackFxLabel;
-  juce::TextButton trackEditButton;
-  juce::Label trackEditLabel;
-  std::unique_ptr<AdvancedAudioVisualizerComponent> outputLevelVisualizer;
-
   //==============================================================================
   // --- Middle Section Components ---
   juce::TextButton inputFxButtonA;
@@ -515,6 +492,15 @@ class MainComponent : public juce::AudioAppComponent,
   // Helper check if in track settings
   bool isTrackSettingsMenuActive() const;
   void handleSettingKnobStepping(float currentValue, bool isTrackSetting);
+
+  // Header Component
+  std::unique_ptr<HeaderComponent> headerComponent;
+
+ public:
+  // Accessors for child components
+  MenuStateManager& getMenuStateManager() { return menuState; }
+  SettingsManager& getSettingsManager() { return settingsManager; }
+  AudioEngine& getAudioEngine() { return audioEngine; }
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

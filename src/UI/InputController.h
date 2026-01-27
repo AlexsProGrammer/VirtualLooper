@@ -41,6 +41,18 @@ class InputController : public juce::KeyListener {
   void handleEnterAction(bool isKeyDown);
   void handleExitAction(bool isKeyDown);
 
+  // Perform actions (triggered by button click or key press)
+  void performInputFxToggle();
+  void performTrackFxToggle();
+  void performMenuAction();
+  void performLoopMenuAction();
+  void performEnterAction();
+  void performExitAction();
+
+  // Perform hold actions (opening menus)
+  void performInputEditMenu();
+  void performTrackEditMenu();
+
   // FX Parameter adjustments
   void handleInputFXIncAction(bool isKeyDown);
   void handleInputFXDecAction(bool isKeyDown);
