@@ -346,68 +346,37 @@
     },
     {
       "name": "PitchBend",
-      "description": "Creates a pitch bend effect, allowing for octave-based pitch shifting with adjustable bend range and different algorithm modes to emulate the RC-505 and RC-505mk2 styles.",
+      "description": "Real-time pitch shifter for dynamic pitch bending via controller or automation. Uses high-quality Lagrange interpolation with dual-grain overlap-add for smooth, click-free pitch sweeps. Perfect for whammy bar effects and expression pedal control.",
       "parameters": [
-        {
-          "label": "Pitch",
-          "parameterID": "PitchBendPitch",
-          "type": "int",
-          "range": {
-            "min": -3,
-            "max": 4,
-            "step": 1
-          },
-          "unit": "oct",
-          "default": 0,
-          "description": "Sets the amount of pitch shift in octave steps. Values range from -3 octaves down to +4 octaves up. 0 is no pitch shift."
-        },
         {
           "label": "Bend",
           "parameterID": "PitchBendBend",
           "type": "float",
           "range": {
-            "min": 0.0,
+            "min": -1.0,
             "max": 1.0,
             "step": 0.01
           },
           "unit": "",
-          "default": 0.5,
-          "description": "Sets the range of the pitch bend effect as a percentage of the 'Pitch' parameter. At 100%, the full octave range set by 'Pitch' is used. At 0%, no pitch bending occurs regardless of the 'Pitch' setting. This effectively scales the pitch shift.",
+          "default": 0.0,
+          "description": "Pitch bend amount. 0 = no shift. Negative = pitch down, Positive = pitch up. The actual semitone shift is Bend × Range.",
           "main": true
         },
         {
-          "label": "Mode",
-          "parameterID": "PitchBendMode",
-          "type": "int",
-          "range": {
-            "min": 1,
-            "max": 4,
-            "step": 1
-          },
+          "label": "Range",
+          "parameterID": "PitchBendRange",
+          "type": "enum",
+          "values": [
+            "2st",
+            "12st",
+            "24st"
+          ],
           "unit": "",
-          "default": 1,
-          "description": "Specifies the operating mode for the pitch bend effect, influencing the algorithm used for pitch shifting. Mode 1 emulates the algorithm from the previous RC series (RC-505 style). Mode 2 uses a new algorithm (RC-505mk2 style).",
-          "options": [
-            {
-              "value": 1,
-              "description": "RC-505 Mode: Emulates the pitch shifting algorithm from the original RC-505. May have a more characteristic, potentially less clean, sound."
-            },
-            {
-              "value": 2,
-              "description": "Rubberband Library"
-            },
-            {
-              "value": 3,
-              "description": "Overlap Add (OLA)"
-            },
-            {
-              "value": 4,
-              "description": "Phase Vcoder"
-            }
-          ]
+          "default": "12st",
+          "description": "Maximum pitch bend range in semitones. 2st = subtle vibrato/detune, 12st = one octave (whammy), 24st = two octaves (extreme)."
         },
         {
-          "label": "Dry/Wet",
+          "label": "Mix",
           "parameterID": "PitchBendDryWet",
           "type": "float",
           "range": {
@@ -417,8 +386,7 @@
           },
           "unit": "",
           "default": 1.0,
-          "description": "Controls the blend between the original (dry) signal and the pitch-bent (wet) signal. 0% is fully dry (no effect), 100% is fully wet (only pitch-bent signal).",
-          "main": false
+          "description": "Dry/wet blend. 0 = original signal, 1 = fully pitch-shifted."
         }
       ]
     },

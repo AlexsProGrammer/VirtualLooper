@@ -1,496 +1,346 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "../BaseEffect.h"
-#include <vector>
-#include "../Extra/OLAPitchShifter.h"
-#include "../Extra/PhaseVocoderPitchShifter.h"
 
-namespace VirtualLoopStationEffects
-{
+#include <cmath>
+#include <vector>
+
+#include "../BaseEffect.h"
+
+namespace VirtualLoopStationEffects {
 
 /**
- * @brief Pitch Bend Effect.
- * Creates a pitch bend effect, allowing for octave-based pitch shifting with adjustable bend range.
+ * @brief Modern Pitch Bend Effect
+ *
+ * Real-time pitch shifter for dynamic pitch bending via controller or
+ * automation. Uses high-quality Lagrange 4-point interpolation with dual-grain
+ * overlap-add for smooth, click-free pitch sweeps.
  *
  * @parameters
- * - Pitch: Amount of pitch shift in octave steps (-3 to +4 octaves).
- * - Bend: Range of pitch bend effect (0.0 - 1.0).
- * - Mode: Operating mode (1-4) for different pitch shifting algorithms.
- * - DryWet: Dry/Wet mix (0 - 1).
+ * - Bend: Amount of pitch shift (-1.0 to +1.0). Multiplied by Range for
+ * semitones.
+ * - Range: Maximum bend range (2st / 12st / 24st enum mapped to 0/1/2).
+ * - DryWet: Dry/Wet mix (0.0 - 1.0).
  *
  * @usage
- * Use for creative pitch shifting effects from subtle modulation to extreme pitch changes.
+ * Perfect for whammy bar effects, expression pedal control, and smooth pitch
+ * glides.
  *
- * @algorithms
- * - Mode 1: Simple time-domain pitch shifting (RC-505 style)
- * - Mode 2: SOLA (Synchronized Overlap-Add) pitch shifting
- * - Mode 3: OLA (Overlap-Add) pitch shifting
- * - Mode 4: Phase Vocoder pitch shifting
+ * @algorithm
+ * Dual-grain overlap-add with phasor-based positioning and triangle window
+ * crossfade. Lagrange 4-point interpolation for high-quality sample retrieval.
  */
-class PitchBendEffect : public BaseEffect
-{
-public:
-    PitchBendEffect(juce::AudioProcessorValueTreeState& apvts)
-        : BaseEffect(apvts)
-    {
-        // Store parameter pointers - don't copy atomic values
-        pitchParam = processorState.getRawParameterValue("PitchBendPitch");
-        bendParam = processorState.getRawParameterValue("PitchBendBend");
-        modeParam = processorState.getRawParameterValue("PitchBendMode");
-        dryWetParam = processorState.getRawParameterValue("PitchBendDryWet");
-        
-        // Initialize cached values with null checks
-        updateLocalValues();
-        
-        // Register parameter listeners
-        processorState.addParameterListener("PitchBendPitch", this);
-        processorState.addParameterListener("PitchBendBend", this);
-        processorState.addParameterListener("PitchBendMode", this);
-        processorState.addParameterListener("PitchBendDryWet", this);
-        
-        // Initialize the OLA and Phase Vocoder pitch shifters
-        olaPitchShifter = std::make_unique<OLAPitchShifter>();
-        phaseVocoderPitchShifter = std::make_unique<PhaseVocoderPitchShifter>();
-        
-        juce::Logger::writeToLog("PitchBendEffect initialized");
-    }
-    
-    ~PitchBendEffect() override = default;
+class PitchBendEffect : public BaseEffect {
+ public:
+  PitchBendEffect(juce::AudioProcessorValueTreeState& apvts)
+      : BaseEffect(apvts) {
+    // Store parameter pointers
+    bendParam = processorState.getRawParameterValue("PitchBendBend");
+    rangeParam = processorState.getRawParameterValue("PitchBendRange");
+    dryWetParam = processorState.getRawParameterValue("PitchBendDryWet");
 
-    void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override
-    {
-        sampleRate = sampleRateIn;
-        numChannels = numChannelsIn;
-        
-        juce::Logger::writeToLog("PitchBendEffect::prepareToPlay - sampleRate: " + 
-                               juce::String(sampleRate) + ", channels: " + 
-                               juce::String(numChannels));
-        
-        // Initialize delay buffer for pitch shifting
-        maxBufferSize = static_cast<int>(sampleRate * 2.0); // 2 seconds max
-        circularBuffer.resize(numChannels, std::vector<float>(maxBufferSize, 0.0f));
-        
-        // Initialize read positions and write head
-        writePos = 0;
-        readPos.resize(numChannels, 0.0);
-        
-        // Initialize crossfade parameters for smoother sound
-        crossfadeLength = static_cast<int>(sampleRate * 0.01); // 10ms crossfade
-        crossfadePos.resize(numChannels, 0);
-        isCrossfading.resize(numChannels, false);
-        crossfadeStartPos.resize(numChannels, 0);
-        
-        // Prepare the advanced pitch shifters
-        if (olaPitchShifter != nullptr)
-            olaPitchShifter->prepareToPlay(sampleRate, samplesPerBlock, numChannels);
-        
-        if (phaseVocoderPitchShifter != nullptr)
-            phaseVocoderPitchShifter->prepareToPlay(sampleRate, samplesPerBlock, numChannels);
-        
-        // Reset state
-        reset();
-    }
-    
-    void processBlock(juce::AudioBuffer<float>& buffer) override
-    {
-        // Create a copy of the input for dry/wet mixing
-        juce::AudioBuffer<float> dryBuffer;
-        dryBuffer.makeCopyOf(buffer);
-        
-        // Calculate actual pitch factor based on parameters
-        float pitchFactor = calculatePitchFactor();
-        
-        // Process based on selected mode
-        switch (mode) {
-            case 1: processMode1(buffer, pitchFactor); break; // RC-505 style (simple)
-            case 2: processMode2(buffer, pitchFactor); break; // SOLA (simplified)
-            case 3: processMode3(buffer, pitchFactor); break; // OLA
-            case 4: processMode4(buffer, pitchFactor); break; // Phase Vocoder
-            default: processMode1(buffer, pitchFactor); break; // Default to mode 1
-        }
-        
-        // Apply dry/wet mix if needed
-        if (dryWetMix < 1.0f)
-        {
-            for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-            {
-                float* wetData = buffer.getWritePointer(channel);
-                const float* dryData = dryBuffer.getReadPointer(channel);
-                
-                for (int i = 0; i < buffer.getNumSamples(); ++i)
-                {
-                    wetData[i] = wetData[i] * dryWetMix + dryData[i] * (1.0f - dryWetMix);
-                }
-            }
-        }
-    }
-    
-    void reset() override
-    {
-        // Clear circular buffer
-        for (auto& channelBuffer : circularBuffer)
-        {
-            std::fill(channelBuffer.begin(), channelBuffer.end(), 0.0f);
-        }
-        
-        // Reset positions
-        writePos = 0;
-        for (auto& pos : readPos)
-        {
-            pos = 0.0;
-        }
-        
-        // Reset crossfade state
-        for (int i = 0; i < crossfadePos.size() && i < isCrossfading.size() && i < crossfadeStartPos.size(); ++i)
-        {
-            crossfadePos[i] = 0;
-            isCrossfading[i] = false;
-            crossfadeStartPos[i] = 0;
-        }
-        
-        // Reset pitch shifters
-        if (olaPitchShifter != nullptr)
-            olaPitchShifter->reset();
-        
-        if (phaseVocoderPitchShifter != nullptr)
-            phaseVocoderPitchShifter->reset();
+    // Register parameter listeners
+    processorState.addParameterListener("PitchBendBend", this);
+    processorState.addParameterListener("PitchBendRange", this);
+    processorState.addParameterListener("PitchBendDryWet", this);
+  }
+
+  ~PitchBendEffect() override {
+    processorState.removeParameterListener("PitchBendBend", this);
+    processorState.removeParameterListener("PitchBendRange", this);
+    processorState.removeParameterListener("PitchBendDryWet", this);
+  }
+
+  void prepareToPlay(double sampleRateIn, int samplesPerBlock,
+                     int numChannelsIn) override {
+    sampleRate = sampleRateIn;
+    numChannels = numChannelsIn;
+
+    // Power-of-2 buffer for efficient bit-masking (65536 samples = ~1.5 sec
+    // at 44.1kHz)
+    bufferSize = 65536;
+    bufferMask = bufferSize - 1;
+
+    // Initialize circular buffer
+    circularBuffer.resize(numChannels);
+    for (int ch = 0; ch < numChannels; ++ch) {
+      circularBuffer[ch].resize(bufferSize, 0.0f);
     }
 
-    void setParameterValue(int paramIndex, float normalizedValue) override
-    {
-        juce::Logger::writeToLog(
-            "PitchBendEffect::setParameterValue - Index: " +
-            juce::String(paramIndex) + ", Value: " + juce::String(normalizedValue));
+    // Initialize write position and phasor
+    writePos = 0;
+    phasor = 0.0f;
 
-        try {
-            if (paramIndex == 0) {
-                // Pitch: -3 to +4 octaves
-                pitchOctaves = static_cast<int>(normalizedValue * 7.0f) - 3;
-                juce::Logger::writeToLog("Pitch set to: " + juce::String(pitchOctaves) + " octaves");
-            } else if (paramIndex == 1) {
-                // Bend: 0.0 to 1.0
-                bendAmount = normalizedValue;
-                juce::Logger::writeToLog("Bend amount set to: " + juce::String(bendAmount));
-            } else if (paramIndex == 2) {
-                // Mode: 1 to 4
-                mode = static_cast<int>(normalizedValue * 3.0f) + 1;
-                juce::Logger::writeToLog("Mode set to: " + juce::String(mode));
-            } else if (paramIndex == 3) {
-                // DryWet: 0.0 to 1.0
-                dryWetMix = normalizedValue;
-                juce::Logger::writeToLog("DryWet mix set to: " + juce::String(dryWetMix));
-            } else {
-                juce::Logger::writeToLog("WARNING: Unknown parameter index: " + juce::String(paramIndex));
-                return;
-            }
+    // Default grain/window size: 40ms (good balance between quality and
+    // latency)
+    windowSizeSamples = static_cast<int>(sampleRate * 0.04);  // 40ms
 
-            juce::Logger::writeToLog(
-                "PitchBendEffect::setParameterValue - END - Successfully set parameter");
-        } catch (std::exception& e) {
-            juce::Logger::writeToLog("ERROR in setParameterValue: " + juce::String(e.what()));
-        }
-    }
+    // Initialize smoothed values with 5ms ramp time
+    float smoothingTime = 0.005f;
+    bendSmoothed.reset(sampleRate, smoothingTime);
+    dryWetSmoothed.reset(sampleRate, smoothingTime);
 
-    float getParameterValue(int paramIndex) const override
-    {
-        switch (paramIndex)
-        {
-            case 0: return static_cast<float>(pitchOctaves + 3) / 7.0f; // Convert from -3 to +4 to 0-1
-            case 1: return bendAmount; // Already in range 0-1
-            case 2: return static_cast<float>(mode - 1) / 3.0f; // Convert from 1-4 to 0-1
-            case 3: return dryWetMix; // Already in range 0-1
-            default: return 0.0f;
-        }
-    }
+    // Set initial values
+    updateLocalValues();
+    bendSmoothed.setCurrentAndTargetValue(bendValue);
+    dryWetSmoothed.setCurrentAndTargetValue(dryWetMix);
 
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
-        juce::AudioBuffer<float>& outputBuffer,
-        int numSamples,
-        int trackPlayPosition,
-        int loopLengthInSamples,
-        double samplesPerBeat,
-        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
-    void updateTempo(double bpm, double sampleRate, int loopLength) override {};
+    // Reset state
+    reset();
+  }
 
-private:
-    void parameterChanged(const juce::String& parameterID, float newValue) override
-    {
-        juce::Logger::writeToLog(
-            "PitchBendEffect::parameterChanged - ID: " + parameterID +
-            ", Value: " + juce::String(newValue));
+  void processBlock(juce::AudioBuffer<float>& buffer) override {
+    const int numSamples = buffer.getNumSamples();
+    const int numBufferChannels =
+        std::min(buffer.getNumChannels(), numChannels);
 
-        if (parameterID == "PitchBendPitch")
-        {
-            pitchOctaves = static_cast<int>(newValue);
-        }
-        else if (parameterID == "PitchBendBend")
-        {
-            bendAmount = newValue;
-        }
-        else if (parameterID == "PitchBendMode")
-        {
-            mode = static_cast<int>(newValue);
-        }
-        else if (parameterID == "PitchBendDryWet")
-        {
-            dryWetMix = newValue;
-        }
-    }
-    
-    void updateLocalValues()
-    {
-        // Safely update local cached values from atomic parameters with null checks
-        if (pitchParam) pitchOctaves = static_cast<int>(*pitchParam);
-        if (bendParam) bendAmount = *bendParam;
-        if (modeParam) mode = static_cast<int>(*modeParam);
-        if (dryWetParam) dryWetMix = *dryWetParam;
-    }
-    
-    // Calculate pitch factor from octaves and bend amount
-    float calculatePitchFactor() const
-    {
-        // Convert octaves to pitch factor (2^octave)
-        // Scale by bend amount (0-1)
-        return std::pow(2.0f, static_cast<float>(pitchOctaves) * bendAmount);
-    }
-    
-    // Basic time-domain pitch shifting (RC-505 style)
-    void processMode1(juce::AudioBuffer<float>& buffer, float pitchFactor)
-    {
-        juce::Logger::writeToLog("Using Mode 1: Simple time-domain pitch shifting");
-        
-        const int numSamples = buffer.getNumSamples();
-        
-        // Process each channel
-        for (int channel = 0; channel < buffer.getNumChannels() && channel < numChannels; ++channel)
-        {
-            auto* channelData = buffer.getWritePointer(channel);
-            double currentReadPos = readPos[channel];
-            
-            // Process each sample
-            for (int sample = 0; sample < numSamples; ++sample)
-            {
-                // Store input sample in circular buffer
-                circularBuffer[channel][writePos] = channelData[sample];
-                
-                // Read position with linear interpolation
-                int readPosInt = static_cast<int>(currentReadPos);
-                float readPosFrac = static_cast<float>(currentReadPos - readPosInt);
-                
-                // Wrap read position to buffer size
-                int readPosWrapped = readPosInt % maxBufferSize;
-                int readPosNextWrapped = (readPosWrapped + 1) % maxBufferSize;
-                
-                // Linear interpolation between samples
-                float output = circularBuffer[channel][readPosWrapped] * (1.0f - readPosFrac) + 
-                               circularBuffer[channel][readPosNextWrapped] * readPosFrac;
-                
-                // Apply crossfading if needed to avoid clicks on buffer wraparound
-                if (isCrossfading[channel])
-                {
-                    float crossfadeRatio = static_cast<float>(crossfadePos[channel]) / crossfadeLength;
-                    output = output * crossfadeRatio + 
-                            circularBuffer[channel][crossfadeStartPos[channel]] * (1.0f - crossfadeRatio);
-                    
-                    // Update crossfade position
-                    crossfadePos[channel]++;
-                    if (crossfadePos[channel] >= crossfadeLength)
-                    {
-                        isCrossfading[channel] = false;
-                    }
-                }
-                
-                // Store output
-                channelData[sample] = output;
-                
-                // Update read position based on pitch factor
-                currentReadPos += pitchFactor;
-                
-                // Check if we need to start crossfading (near buffer end)
-                if (currentReadPos >= maxBufferSize - crossfadeLength)
-                {
-                    // Start crossfade to buffer beginning
-                    isCrossfading[channel] = true;
-                    crossfadePos[channel] = 0;
-                    crossfadeStartPos[channel] = readPosWrapped;
-                    currentReadPos = 0;
-                }
-            }
-            
-            // Store read position for next buffer
-            readPos[channel] = currentReadPos;
-        }
-        
-        // Update write position
-        writePos = (writePos + numSamples) % maxBufferSize;
-    }
-    
-    // SOLA (Synchronized Overlap-Add) pitch shifting - simplified version
-    void processMode2(juce::AudioBuffer<float>& buffer, float pitchFactor)
-    {
-        juce::Logger::writeToLog("Using Mode 2: Simplified SOLA");
-        
-        // Simplified SOLA (a modified version of Mode 1 with smarter crossfading)
-        const int numSamples = buffer.getNumSamples();
-        
-        // Calculate SOLA parameters
-        const int analysisHopSize = static_cast<int>(sampleRate * 0.01); // 10ms fixed analysis hop
-        const int synthesisHopSize = static_cast<int>(analysisHopSize * pitchFactor);
-        
-        // Process each channel
-        for (int channel = 0; channel < buffer.getNumChannels() && channel < numChannels; ++channel)
-        {
-            auto* channelData = buffer.getWritePointer(channel);
-            double currentReadPos = readPos[channel];
-            
-            // Store input samples in circular buffer
-            for (int sample = 0; sample < numSamples; ++sample)
-            {
-                circularBuffer[channel][(writePos + sample) % maxBufferSize] = channelData[sample];
-            }
-            
-            // SOLA processing with correlation-based crossfading
-            for (int sample = 0; sample < numSamples; ++sample)
-            {
-                // Read from buffer with linear interpolation
-                int readPosInt = static_cast<int>(currentReadPos);
-                float readPosFrac = static_cast<float>(currentReadPos - readPosInt);
-                
-                int readPosWrapped = readPosInt % maxBufferSize;
-                int readPosNextWrapped = (readPosWrapped + 1) % maxBufferSize;
-                
-                float output = circularBuffer[channel][readPosWrapped] * (1.0f - readPosFrac) + 
-                               circularBuffer[channel][readPosNextWrapped] * readPosFrac;
-                
-                // Apply crossfading if active
-                if (isCrossfading[channel])
-                {
-                    float crossfadeRatio = static_cast<float>(crossfadePos[channel]) / crossfadeLength;
-                    
-                    // Smoothed crossfade with Hann window shape for better quality
-                    float windowFactor = 0.5f * (1.0f - std::cos(juce::MathConstants<float>::pi * crossfadeRatio));
-                    
-                    // Cross-correlate to find the best match point (simplified)
-                    int bestMatchPos = crossfadeStartPos[channel];
-                    
-                    output = output * windowFactor + 
-                             circularBuffer[channel][bestMatchPos] * (1.0f - windowFactor);
-                    
-                    // Update crossfade position
-                    crossfadePos[channel]++;
-                    if (crossfadePos[channel] >= crossfadeLength)
-                    {
-                        isCrossfading[channel] = false;
-                    }
-                }
-                
-                // Store output
-                channelData[sample] = output;
-                
-                // Update read position based on synthesis hop size
-                currentReadPos += static_cast<double>(synthesisHopSize) / analysisHopSize;
-                
-                // Check if we need to start crossfading
-                if (currentReadPos >= maxBufferSize - crossfadeLength)
-                {
-                    isCrossfading[channel] = true;
-                    crossfadePos[channel] = 0;
-                    crossfadeStartPos[channel] = readPosWrapped;
-                    
-                    // SOLA typically jumps back to do the overlap
-                    currentReadPos = findBestCorrelation(channel, currentReadPos, synthesisHopSize);
-                }
-            }
-            
-            // Store read position for next buffer
-            readPos[channel] = currentReadPos;
-        }
-        
-        // Update write position
-        writePos = (writePos + numSamples) % maxBufferSize;
-    }
-    
-    // Find best correlation point for SOLA crossfading
-    int findBestCorrelation(int channel, double currentPos, int hopSize)
-    {
-        // In a full implementation, this would find the best matching point
-        // by cross-correlating segments of audio. For simplicity, we'll just
-        // return a sensible position for now.
-        return (currentPos - hopSize) < 0 ? maxBufferSize - hopSize : static_cast<int>(currentPos - hopSize);
-    }
-    
-    // OLA (Overlap-Add) pitch shifting using our OLAPitchShifter class
-    void processMode3(juce::AudioBuffer<float>& buffer, float pitchFactor)
-    {
-        juce::Logger::writeToLog("Using Mode 3: OLA pitch shifting");
-        
-        if (olaPitchShifter != nullptr)
-        {
-            olaPitchShifter->processBlock(buffer, pitchFactor);
-        }
-        else
-        {
-            // Fallback if OLA pitch shifter is unavailable
-            juce::Logger::writeToLog("WARNING: OLA Pitch Shifter unavailable, falling back to Mode 1");
-            processMode1(buffer, pitchFactor);
-        }
-    }
-    
-    // Phase Vocoder pitch shifting using our PhaseVocoderPitchShifter class
-    void processMode4(juce::AudioBuffer<float>& buffer, float pitchFactor)
-    {
-        juce::Logger::writeToLog("Using Mode 4: Phase Vocoder pitch shifting");
-        
-        if (phaseVocoderPitchShifter != nullptr)
-        {
-            phaseVocoderPitchShifter->processBlock(buffer, pitchFactor);
-        }
-        else
-        {
-            // Fallback if Phase Vocoder pitch shifter is unavailable
-            juce::Logger::writeToLog("WARNING: Phase Vocoder Pitch Shifter unavailable, falling back to Mode 1");
-            processMode1(buffer, pitchFactor);
-        }
-    }
-    
-    // Linear interpolation helper
-    float linearInterpolate(float sample1, float sample2, float ratio)
-    {
-        return sample1 * (1.0f - ratio) + sample2 * ratio;
+    if (numBufferChannels == 0 || numSamples == 0) return;
+
+    // Update smoothed target values from atomic parameters
+    if (bendParam) bendSmoothed.setTargetValue(*bendParam);
+    if (dryWetParam) dryWetSmoothed.setTargetValue(*dryWetParam);
+
+    // Get range in semitones from enum (0=2st, 1=12st, 2=24st)
+    float rangeInSemitones = 12.0f;  // Default
+    if (rangeParam) {
+      int rangeIndex = static_cast<int>(*rangeParam);
+      switch (rangeIndex) {
+        case 0:
+          rangeInSemitones = 2.0f;
+          break;
+        case 1:
+          rangeInSemitones = 12.0f;
+          break;
+        case 2:
+          rangeInSemitones = 24.0f;
+          break;
+        default:
+          rangeInSemitones = 12.0f;
+          break;
+      }
     }
 
-    // Parameter pointers (NOT copying atomic values)
-    std::atomic<float>* pitchParam = nullptr;
-    std::atomic<float>* bendParam = nullptr;
-    std::atomic<float>* modeParam = nullptr;
-    std::atomic<float>* dryWetParam = nullptr;
+    // Store dry signal for mixing
+    juce::AudioBuffer<float> dryBuffer;
+    dryBuffer.makeCopyOf(buffer);
 
-    // Local cached parameter values
-    double sampleRate = 44100.0;
-    int numChannels = 2;
-    int pitchOctaves = 0;     // -3 to +4 octaves
-    float bendAmount = 0.5f;  // 0.0 to 1.0
-    int mode = 1;             // 1 to 4
-    float dryWetMix = 0.0f;   // 0.0 to 1.0
-    
-    // Audio processing state - circular buffer for pitch shifting
-    std::vector<std::vector<float>> circularBuffer;
-    int writePos = 0;
-    std::vector<double> readPos;
-    int maxBufferSize = 0;
-    
-    // Crossfading to avoid clicks
-    std::vector<int> crossfadePos;
-    std::vector<int> crossfadeStartPos;
-    std::vector<bool> isCrossfading;
-    int crossfadeLength = 0;
-    
-    // Advanced pitch shifters
-    std::unique_ptr<OLAPitchShifter> olaPitchShifter;
-    std::unique_ptr<PhaseVocoderPitchShifter> phaseVocoderPitchShifter;
+    // Process each sample
+    for (int sample = 0; sample < numSamples; ++sample) {
+      // Get smoothed parameter values (per-sample for click-free modulation)
+      float currentBend = bendSmoothed.getNextValue();
+      float currentDryWet = dryWetSmoothed.getNextValue();
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PitchBendEffect)
+      // Calculate target semitones and pitch ratio
+      float targetSemitones = currentBend * rangeInSemitones;
+      float pitchRatio = std::pow(2.0f, targetSemitones / 12.0f);
+
+      // Calculate phasor delta
+      // Phasor rate = (1 - pitchRatio) / windowSizeSamples
+      float phasorDelta =
+          (1.0f - pitchRatio) / static_cast<float>(windowSizeSamples);
+
+      // Update phasor with wrapping [0, 1)
+      phasor += phasorDelta;
+      if (phasor >= 1.0f) phasor -= 1.0f;
+      if (phasor < 0.0f) phasor += 1.0f;
+
+      // Process each channel
+      for (int channel = 0; channel < numBufferChannels; ++channel) {
+        float* channelData = buffer.getWritePointer(channel);
+        float inputSample = channelData[sample];
+
+        // Add denormal protection bias
+        inputSample += 1e-18f;
+
+        // Write to circular buffer
+        circularBuffer[channel][writePos] = inputSample;
+
+        // Calculate dual read head positions (Grain A and Grain B, 180° apart)
+        float offsetA = phasor * static_cast<float>(windowSizeSamples);
+        float offsetB = std::fmod(phasor + 0.5f, 1.0f) *
+                        static_cast<float>(windowSizeSamples);
+
+        // Calculate absolute read positions relative to write position
+        float readPosA = static_cast<float>(writePos) - offsetA;
+        float readPosB = static_cast<float>(writePos) - offsetB;
+
+        // Wrap to buffer bounds
+        while (readPosA < 0.0f) readPosA += static_cast<float>(bufferSize);
+        while (readPosB < 0.0f) readPosB += static_cast<float>(bufferSize);
+
+        // Read samples with Lagrange 4-point interpolation
+        float sampleA = lagrangeInterpolate(circularBuffer[channel], readPosA);
+        float sampleB = lagrangeInterpolate(circularBuffer[channel], readPosB);
+
+        // Triangle window crossfade based on phasor
+        // Grain A: peaks at phasor=0.5, zero at phasor=0 and 1
+        // Grain B: peaks at phasor=0 (or 1), zero at phasor=0.5
+        float gainA = 1.0f - 2.0f * std::abs(phasor - 0.5f);
+        float gainB =
+            1.0f - 2.0f * std::abs(std::fmod(phasor + 0.5f, 1.0f) - 0.5f);
+
+        // Combine grains
+        float wetSample = (sampleA * gainA) + (sampleB * gainB);
+
+        // Remove denormal bias
+        wetSample -= 1e-18f;
+
+        // Dry/wet mix
+        float drySample = dryBuffer.getSample(channel, sample);
+        channelData[sample] =
+            wetSample * currentDryWet + drySample * (1.0f - currentDryWet);
+      }
+
+      // Advance write position with bit-mask wrapping
+      writePos = (writePos + 1) & bufferMask;
+    }
+  }
+
+  void reset() override {
+    // Clear circular buffer
+    for (auto& channelBuffer : circularBuffer) {
+      std::fill(channelBuffer.begin(), channelBuffer.end(), 0.0f);
+    }
+
+    // Reset positions
+    writePos = 0;
+    phasor = 0.0f;
+
+    // Reset smoothed values
+    bendSmoothed.reset(sampleRate, 0.005);
+    dryWetSmoothed.reset(sampleRate, 0.005);
+    updateLocalValues();
+    bendSmoothed.setCurrentAndTargetValue(bendValue);
+    dryWetSmoothed.setCurrentAndTargetValue(dryWetMix);
+  }
+
+  void setParameterValue(int paramIndex, float normalizedValue) override {
+    switch (paramIndex) {
+      case 0:  // Bend: -1.0 to +1.0
+        bendValue = normalizedValue * 2.0f - 1.0f;
+        bendSmoothed.setTargetValue(bendValue);
+        break;
+      case 1:  // Range: 0, 1, 2 (enum)
+        rangeIndex = static_cast<int>(normalizedValue * 2.0f);
+        break;
+      case 2:  // DryWet: 0.0 to 1.0
+        dryWetMix = normalizedValue;
+        dryWetSmoothed.setTargetValue(dryWetMix);
+        break;
+      default:
+        break;
+    }
+  }
+
+  float getParameterValue(int paramIndex) const override {
+    switch (paramIndex) {
+      case 0:
+        return (bendValue + 1.0f) / 2.0f;  // Convert back to 0-1
+      case 1:
+        return static_cast<float>(rangeIndex) / 2.0f;
+      case 2:
+        return dryWetMix;
+      default:
+        return 0.0f;
+    }
+  }
+
+  void processTrackBlock(
+      const juce::AudioBuffer<float>& inputBuffer,
+      juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {
+    // Not used for input effects
+    juce::ignoreUnused(inputBuffer, outputBuffer, numSamples, trackPlayPosition,
+                       loopLengthInSamples, samplesPerBeat, posInfo);
+  }
+
+  void updateTempo(double bpm, double sampleRateIn, int loopLength) override {
+    // Not tempo-synced
+    juce::ignoreUnused(bpm, sampleRateIn, loopLength);
+  }
+
+ private:
+  void parameterChanged(const juce::String& parameterID,
+                        float newValue) override {
+    if (parameterID == "PitchBendBend") {
+      bendValue = newValue;
+      bendSmoothed.setTargetValue(newValue);
+    } else if (parameterID == "PitchBendRange") {
+      rangeIndex = static_cast<int>(newValue);
+    } else if (parameterID == "PitchBendDryWet") {
+      dryWetMix = newValue;
+      dryWetSmoothed.setTargetValue(newValue);
+    }
+  }
+
+  void updateLocalValues() {
+    if (bendParam) bendValue = *bendParam;
+    if (rangeParam) rangeIndex = static_cast<int>(*rangeParam);
+    if (dryWetParam) dryWetMix = *dryWetParam;
+  }
+
+  /**
+   * @brief Lagrange 4-point interpolation for high-quality sample retrieval
+   *
+   * Uses cubic interpolation for smoother results than linear interpolation.
+   * Accesses 4 samples (x-1, x, x+1, x+2) for each output sample.
+   */
+  float lagrangeInterpolate(const std::vector<float>& buffer,
+                            float position) const {
+    // Get integer and fractional parts
+    int pos0 = static_cast<int>(position);
+    float frac = position - static_cast<float>(pos0);
+
+    // Get 4 samples for cubic interpolation (indices -1, 0, 1, 2 relative to
+    // pos0)
+    int posM1 = (pos0 - 1) & bufferMask;
+    int pos1 = (pos0 + 1) & bufferMask;
+    int pos2 = (pos0 + 2) & bufferMask;
+    pos0 = pos0 & bufferMask;
+
+    float xm1 = buffer[posM1];
+    float x0 = buffer[pos0];
+    float x1 = buffer[pos1];
+    float x2 = buffer[pos2];
+
+    // Lagrange 4-point interpolation coefficients
+    float c0 = x0;
+    float c1 = x1 - (1.0f / 3.0f) * xm1 - 0.5f * x0 - (1.0f / 6.0f) * x2;
+    float c2 = 0.5f * (xm1 + x1) - x0;
+    float c3 = (1.0f / 6.0f) * (x2 - xm1) + 0.5f * (x0 - x1);
+
+    // Evaluate polynomial: c0 + c1*frac + c2*frac^2 + c3*frac^3
+    return ((c3 * frac + c2) * frac + c1) * frac + c0;
+  }
+
+  // Parameter pointers
+  std::atomic<float>* bendParam = nullptr;
+  std::atomic<float>* rangeParam = nullptr;
+  std::atomic<float>* dryWetParam = nullptr;
+
+  // Local cached parameter values
+  double sampleRate = 44100.0;
+  int numChannels = 2;
+  float bendValue = 0.0f;  // -1.0 to +1.0
+  int rangeIndex = 1;      // 0=2st, 1=12st, 2=24st
+  float dryWetMix = 1.0f;  // 0.0 to 1.0
+
+  // Smoothed parameters for click-free modulation
+  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> bendSmoothed;
+  juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dryWetSmoothed;
+
+  // Circular buffer - power-of-2 for bit-mask efficiency
+  std::vector<std::vector<float>> circularBuffer;
+  int bufferSize = 65536;
+  int bufferMask = 65535;  // bufferSize - 1 for & masking
+  int writePos = 0;
+
+  // Grain window parameters
+  int windowSizeSamples = 1764;  // ~40ms at 44.1kHz
+  float phasor = 0.0f;           // 0.0 to 1.0, controls grain positioning
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PitchBendEffect)
 };
 
-} // namespace VirtualLoopStationEffects
+}  // namespace VirtualLoopStationEffects

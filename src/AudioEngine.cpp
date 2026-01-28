@@ -304,22 +304,20 @@ AudioEngine::createParameterLayout() {
       juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),  // range
       1.0f));  // default value - FULL WET!
 
-  // Parameters for PitchBendEffect
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "PitchBendPitch", "Pitch", -3, 4,
-      0));  // -3 to +4 octaves, default 0
-
+  // Parameters for PitchBendEffect (simplified: Bend, Range, DryWet)
   layout.add(std::make_unique<juce::AudioParameterFloat>(
       "PitchBendBend", "Bend",
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f));
+      juce::NormalisableRange<float>(-1.0f, 1.0f, 0.01f),
+      0.0f));  // -1 to +1, default neutral
 
-  layout.add(std::make_unique<juce::AudioParameterInt>("PitchBendMode", "Mode",
-                                                       1, 4,
-                                                       1));  // 1-4, default 1
+  layout.add(std::make_unique<juce::AudioParameterChoice>(
+      "PitchBendRange", "Range", juce::StringArray{"2st", "12st", "24st"},
+      1));  // Default to 12st (one octave)
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "PitchBendDryWet", "Dry/Wet",
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.0f));
+      "PitchBendDryWet", "Mix",
+      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+      1.0f));  // Default FULL WET!
 
   // Add parameters for DistortionEffect
   layout.add(std::make_unique<juce::AudioParameterChoice>(
