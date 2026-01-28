@@ -237,17 +237,17 @@ AudioEngine::createParameterLayout() {
 
   // G2B (Guitar to Bass) Effect parameters
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "G2BBalance",                                       // parameter ID
-      "G2B Balance",                                      // parameter name
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),  // range
-      0.5f));                                             // default value
+      "G2BTone", "Tone",
+      juce::NormalisableRange<float>(200.0f, 2500.0f, 1.0f, 0.5f), 1000.0f,
+      "Hz"));
 
-  layout.add(
-      std::make_unique<juce::AudioParameterInt>("G2BMode",   // parameter ID
-                                                "G2B Mode",  // parameter name
-                                                1,           // minimum value
-                                                2,           // maximum value
-                                                2));         // default value
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "G2BDrive", "Drive", juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+      0.3f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "G2BBalance", "Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+      1.0f));
 
   // Add SlowGear effect parameters
   layout.add(std::make_unique<juce::AudioParameterInt>(

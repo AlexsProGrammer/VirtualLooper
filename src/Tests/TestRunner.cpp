@@ -13,6 +13,7 @@
 #include "CoreTests/AudioEngineTests.h"
 #include "CoreTests/LoopTrackTests.h"
 #include "EffectTests/FilterEffectTests.h"
+#include "EffectTests/G2BEffectTests.h"
 #include "EffectTests/GranularDelayTests.h"
 #include "EffectTests/LoFiEffectTests.h"
 #include "EffectTests/ReverbEffectTests.h"
@@ -36,6 +37,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<LoFiEffectTests>());
     instance.registerSuite(std::make_shared<ReverbEffectTests>());
     instance.registerSuite(std::make_shared<FilterEffectTests>());
+    instance.registerSuite(std::make_shared<G2BEffectTests>());
 
     initialized = true;
   }

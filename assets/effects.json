@@ -193,10 +193,37 @@
     },
     {
       "name": "G2B",
-      "description": "Transforms a guitar sound into a bass sound. Simulates a bass guitar sound from an input guitar signal, allowing guitarists to create bass lines or thicken their sound. This effect is inspired by the 'G2B' effect found in loop stations like the RC-505.",
+      "description": "Guitar-to-Bass effect. Transforms guitar into bass by shifting pitch one octave down with bass amp simulation. Features envelope following for tight transients.",
       "parameters": [
         {
-          "label": "Balance",
+          "label": "Tone",
+          "parameterID": "G2BTone",
+          "type": "float",
+          "range": {
+            "min": 200.0,
+            "max": 2500.0,
+            "step": 1.0
+          },
+          "unit": "Hz",
+          "default": 1000.0,
+          "description": "Bass tone character. Controls low-pass filter cutoff. Lower = deep warm rumble, Higher = punchy articulate midrange."
+        },
+        {
+          "label": "Drive",
+          "parameterID": "G2BDrive",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.3,
+          "description": "Bass amp saturation. Adds harmonic warmth and presence. Low = clean, High = driven amp tone.",
+          "main": true
+        },
+        {
+          "label": "Mix",
           "parameterID": "G2BBalance",
           "type": "float",
           "range": {
@@ -205,23 +232,8 @@
             "step": 0.01
           },
           "unit": "",
-          "default": 0.5,
-          "description": "Adjusts the volume balance between the direct guitar sound and the processed bass sound. At 0, only the direct guitar sound is heard. At 1, only the G2B processed bass sound is heard. Values in between create a mix of both.",
-          "main": true
-        },
-        {
-          "label": "Mode",
-          "parameterID": "G2BMode",
-          "type": "int",
-          "range": {
-            "min": 1,
-            "max": 2,
-            "step": 1
-          },
-          "unit": "",
-          "default": 2,
-          "description": "Specifies the operating mode (algorithm) for the G2B effect. Mode 1 uses an algorithm similar to previous RC series loop stations, which may offer a more classic or basic bass sound. Mode 2 uses a newer algorithm, potentially providing a more refined, deeper, and harmonically rich bass sound.",
-          "main": false
+          "default": 1.0,
+          "description": "Dry/wet blend. 0 = guitar only, 0.5 = unison layer, 1 = bass only."
         }
       ]
     },
