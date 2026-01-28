@@ -2,10 +2,10 @@
   "input_effects": [
     {
       "name": "GranDelay",
-      "description": "Repeats short portions of the input sound, giving it a buzzy character or producing the effect of playing a roll. This effect emulates the granular delay found in the RC-505 Loop Station, known for its unique textural and rhythmic capabilities.",
+      "description": "Granular delay effect that chops audio into small grains and plays them back with smooth overlapping, creating textures from stuttering rolls to lush ambient clouds. Uses Hanning windowing for click-free playback.",
       "parameters": [
         {
-          "label": "Time",
+          "label": "Density",
           "parameterID": "GranularDelayTime",
           "type": "int",
           "range": {
@@ -14,12 +14,12 @@
             "step": 1
           },
           "unit": "",
-          "default": 50,
-          "description": "Sets the spacing or interval between the start of each grain repetition. Lower values result in faster, more frequent repetitions, creating a denser, roll-like effect. Higher values increase the spacing, leading to more distinct, spaced-out grains and a less dense texture. This parameter effectively controls the rhythm and density of the granular delay.",
+          "default": 40,
+          "description": "Controls the spacing between grains. Low values create dense, buzzy textures with rapid repetitions. High values produce sparse, distinct grain repeats. Also affects the randomization of grain positions for organic variation.",
           "main": true
         },
         {
-          "label": "Feedback",
+          "label": "Size",
           "parameterID": "GranularDelayFeedback",
           "type": "int",
           "range": {
@@ -28,12 +28,12 @@
             "step": 1
           },
           "unit": "",
-          "default": 70,
-          "description": "Determines the length or duration of each individual grain that is repeated.  Higher values result in longer grains, which can create a smoother, more sustained repetition or a more pronounced 'roll' effect if the time parameter is also low. Lower values produce shorter grains, leading to a more choppy, percussive, and 'buzzy' texture. This parameter influences the sonic character of the grains themselves and contributes to the overall texture of the effect.",
+          "default": 60,
+          "description": "Sets the duration of each grain. Low values create short, choppy, percussive grains. High values produce longer, smoother grains that blend together for ambient textures. Also influences the feedback intensity.",
           "main": false
         },
         {
-          "label": "E.Level",
+          "label": "Mix",
           "parameterID": "GranularDelayEffectLevel",
           "type": "float",
           "range": {
@@ -43,11 +43,12 @@
           },
           "unit": "",
           "default": 0.5,
-          "description": "Controls the output volume or mix level of the granular delay effect. At 0, no effect signal is heard (dry signal only). At 1, only the effect signal is heard (wet signal only). Values in between blend the original input signal with the granular delay effect, allowing you to adjust the intensity of the effect within the overall mix. This is essentially a dry/wet control for the granular delay.",
+          "description": "Blends between dry input and wet granular output. 0 = fully dry, 1 = fully wet.",
           "main": false
         }
       ]
     },
+
     {
       "name": "LoFi",
       "description": "Intentionally degrades the sound to create a distinctive lo-fidelity character, reminiscent of vintage samplers and lo-fi recordings. This effect introduces bit depth reduction and sample rate reduction, along with a balance control to blend the degraded signal with the original.",
