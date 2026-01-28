@@ -42,8 +42,6 @@ class G2BEffect : public BaseEffect {
     processorState.addParameterListener("G2BTone", this);
     processorState.addParameterListener("G2BDrive", this);
     processorState.addParameterListener("G2BBalance", this);
-
-    juce::Logger::writeToLog("G2BEffect initialized (Robust SOLA)");
   }
 
   ~G2BEffect() override {
@@ -56,10 +54,6 @@ class G2BEffect : public BaseEffect {
                      int numChannelsIn) override {
     sampleRate = sampleRateIn;
     numChannels = numChannelsIn;
-
-    juce::Logger::writeToLog(
-        "G2BEffect::prepareToPlay - sampleRate: " + juce::String(sampleRate) +
-        ", channels: " + juce::String(numChannels));
 
     // Prepare DSP spec
     juce::dsp::ProcessSpec spec;
@@ -315,10 +309,6 @@ class G2BEffect : public BaseEffect {
   }
 
   void setParameterValue(int paramIndex, float normalizedValue) override {
-    juce::Logger::writeToLog(
-        "G2BEffect::setParameterValue - Index: " + juce::String(paramIndex) +
-        ", Value: " + juce::String(normalizedValue));
-
     switch (paramIndex) {
       case 0:  // Tone (200-2500 Hz)
         toneFreq = 200.0f + normalizedValue * 2300.0f;
@@ -334,8 +324,6 @@ class G2BEffect : public BaseEffect {
         break;
 
       default:
-        juce::Logger::writeToLog("WARNING: Unknown parameter index: " +
-                                 juce::String(paramIndex));
         break;
     }
   }

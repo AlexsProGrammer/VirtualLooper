@@ -150,8 +150,12 @@ class LoFiEffect : public BaseEffect {
         }
 
         // --- C. Soft Saturation ---
-        // Subtle warmth without explicit drive parameter
-        processed = std::tanh(processed * 1.1f) / std::tanh(1.1f);
+        // Subtle warmth - only apply if we are degrading the signal
+        // or if the user explicitly wants "LoFi" character.
+        // For "Bypass" (All OFF), we skip this to keep it clean.
+        if (doBitcrush || doDownsample) {
+          processed = std::tanh(processed * 1.1f) / std::tanh(1.1f);
+        }
 
         channelData[sample] = processed;
       }

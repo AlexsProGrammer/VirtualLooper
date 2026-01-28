@@ -336,9 +336,23 @@ class ReverbEffectTests : public TestSuite {
     generateImpulse(buffer);
     effect.processBlock(buffer);
 
-    // After impulse, there should be some reverb tail
-    float rms = calculateRMS(buffer);
-    expectTrue(rms > 0.001f, "Impulse should create some reverb output");
+    // Initial block may be silent due to 20ms pre-delay (~882 samples @ 44.1k)
+    // We need to process enough blocks to let the impulse pass through the
+    // delay line 20ms is approx 2 blocks of 512 samples. Let's process 3 more
+    // blocks and accumulate the energy.
+
+    float maxRMS = calculateRMS(buffer);
+
+    for (int i = 0; i < 4; ++i) {
+      buffer.clear();  // Clear input (silence after impulse)
+      effect.processBlock(buffer);
+      float currentRMS = calculateRMS(buffer);
+      maxRMS = std::max(maxRMS, currentRMS);
+    }
+
+    // After impulse + delay, there should be some reverb tail
+    expectTrue(maxRMS > 0.001f,
+               "Impulse should create some reverb output (after pre-delay)");
     expectTrue(!hasNaNOrInf(buffer), "No NaN/Inf from impulse response");
   }
 

@@ -39,8 +39,6 @@ class SlowGearEffect : public BaseEffect {
     processorState.addParameterListener("SlowGearRiseTime", this);
     processorState.addParameterListener("SlowGearCurve", this);
     processorState.addParameterListener("SlowGearDryWet", this);
-
-    juce::Logger::writeToLog("SlowGearEffect initialized");
   }
 
   ~SlowGearEffect() override = default;
@@ -50,9 +48,7 @@ class SlowGearEffect : public BaseEffect {
     sampleRate = sampleRateIn;
     numChannels = numChannelsIn;
 
-    juce::Logger::writeToLog("SlowGearEffect::prepareToPlay - sampleRate: " +
-                             juce::String(sampleRate) +
-                             ", channels: " + juce::String(numChannels));
+    numChannels = numChannelsIn;
 
     // Prepare the ballistics filter for envelope detection
     juce::dsp::ProcessSpec spec;
@@ -109,21 +105,6 @@ class SlowGearEffect : public BaseEffect {
       // State machine logic
       processStateMachine(envelope);
 
-      // Throttled Debug Logging (approx once per second at 44.1k)
-      if (debugCounter++ > 44100) {
-        debugCounter = 0;
-        juce::Logger::writeToLog(
-            "SlowGear Debug - Env: " +
-            juce::String(juce::Decibels::gainToDecibels(envelope), 1) + "dB" +
-            " | Thr: " +
-            juce::String(juce::Decibels::gainToDecibels(triggerThreshold), 1) +
-            "dB" + " | State: " +
-            (currentState == State::Idle
-                 ? "Idle"
-                 : (currentState == State::Attack ? "Attack" : "Sustain")) +
-            " | Gain: " + juce::String(gainSmoother.getTargetValue(), 2));
-      }
-
       // Get the smoothed gain value
       float currentGain = gainSmoother.getNextValue();
 
@@ -152,15 +133,9 @@ class SlowGearEffect : public BaseEffect {
     rampPosition = 0.0f;
     gainSmoother.setCurrentAndTargetValue(0.0f);
     envelopeFollower.reset();
-
-    juce::Logger::writeToLog("SlowGearEffect::reset");
   }
 
   void setParameterValue(int paramIndex, float normalizedValue) override {
-    juce::Logger::writeToLog("SlowGearEffect::setParameterValue - Index: " +
-                             juce::String(paramIndex) +
-                             ", Value: " + juce::String(normalizedValue));
-
     switch (paramIndex) {
       case 0:  // Sensitivity: 0-100
         sensitivity = static_cast<int>(normalizedValue * 100.0f);
@@ -178,8 +153,6 @@ class SlowGearEffect : public BaseEffect {
         dryWetMixValue = normalizedValue;
         break;
       default:
-        juce::Logger::writeToLog("WARNING: Unknown parameter index: " +
-                                 juce::String(paramIndex));
         break;
     }
   }
@@ -212,10 +185,6 @@ class SlowGearEffect : public BaseEffect {
 
   void parameterChanged(const juce::String& parameterID,
                         float newValue) override {
-    juce::Logger::writeToLog(
-        "SlowGearEffect::parameterChanged - ID: " + parameterID +
-        ", Value: " + juce::String(newValue));
-
     if (parameterID == "SlowGearSensitivity") {
       sensitivity = static_cast<int>(newValue);
       updateThreshold();

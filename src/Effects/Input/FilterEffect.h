@@ -41,9 +41,6 @@ class FilterEffect : public BaseEffect {
     processorState.addParameterListener("FilterType", this);
     processorState.addParameterListener("FilterCutoffFreq", this);
     processorState.addParameterListener("FilterDryWet", this);
-
-    juce::Logger::writeToLog(
-        "FilterEffect initialized with TPT SVF architecture");
   }
 
   ~FilterEffect() override {
@@ -56,10 +53,6 @@ class FilterEffect : public BaseEffect {
                      int numChannelsIn) override {
     sampleRate = sampleRateIn;
     numChannels = numChannelsIn;
-
-    juce::Logger::writeToLog("FilterEffect::prepareToPlay - sampleRate: " +
-                             juce::String(sampleRate) +
-                             ", channels: " + juce::String(numChannels));
 
     // Prepare filter
     juce::dsp::ProcessSpec spec;
@@ -159,10 +152,6 @@ class FilterEffect : public BaseEffect {
   }
 
   void setParameterValue(int paramIndex, float normalizedValue) override {
-    juce::Logger::writeToLog(
-        "FilterEffect::setParameterValue - Index: " + juce::String(paramIndex) +
-        ", Value: " + juce::String(normalizedValue));
-
     switch (paramIndex) {
       case 0:  // Type (0-3)
         filterTypeIndex = static_cast<int>(normalizedValue * 3.0f + 0.5f);
@@ -180,8 +169,6 @@ class FilterEffect : public BaseEffect {
         break;
 
       default:
-        juce::Logger::writeToLog("WARNING: Unknown parameter index: " +
-                                 juce::String(paramIndex));
         break;
     }
   }

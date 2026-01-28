@@ -38,9 +38,6 @@ class ReverbEffect : public BaseEffect {
     processorState.addParameterListener("ReverbRoomSize", this);
     processorState.addParameterListener("ReverbDamping", this);
     processorState.addParameterListener("ReverbDryWet", this);
-
-    juce::Logger::writeToLog(
-        "ReverbEffect initialized with professional DSP architecture");
   }
 
   ~ReverbEffect() override {
@@ -53,10 +50,6 @@ class ReverbEffect : public BaseEffect {
                      int numChannelsIn) override {
     sampleRate = sampleRateIn;
     numChannels = numChannelsIn;
-
-    juce::Logger::writeToLog("ReverbEffect::prepareToPlay - sampleRate: " +
-                             juce::String(sampleRate) +
-                             ", channels: " + juce::String(numChannels));
 
     // Prepare JUCE DSP spec
     juce::dsp::ProcessSpec spec;
@@ -149,10 +142,6 @@ class ReverbEffect : public BaseEffect {
   }
 
   void setParameterValue(int paramIndex, float normalizedValue) override {
-    juce::Logger::writeToLog(
-        "ReverbEffect::setParameterValue - Index: " + juce::String(paramIndex) +
-        ", Value: " + juce::String(normalizedValue));
-
     switch (paramIndex) {
       case 0:  // Size (Room Size)
         roomSizeValue = juce::jlimit(0.0f, 1.0f, normalizedValue);
@@ -167,8 +156,6 @@ class ReverbEffect : public BaseEffect {
         break;
 
       default:
-        juce::Logger::writeToLog("WARNING: Unknown parameter index: " +
-                                 juce::String(paramIndex));
         break;
     }
   }

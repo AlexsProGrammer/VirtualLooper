@@ -301,10 +301,10 @@
     },
     {
       "name": "Transpose",
-      "description": "Transposes the pitch of the audio signal. Offers two modes: Mode 1 emulates the classic RC series transposition algorithm, while Mode 2 provides a new, potentially more advanced algorithm.",
+      "description": "Pitch shifter effect. Classic mode provides RC-505 style granular shifting with instant response. Advanced mode uses FFT-based processing for smoother polyphonic material.",
       "parameters": [
         {
-          "label": "Transpose",
+          "label": "Semitones",
           "parameterID": "TransposeSemitones",
           "type": "int",
           "range": {
@@ -312,39 +312,25 @@
             "max": 12,
             "step": 1
           },
-          "unit": "semitones",
+          "unit": "st",
           "default": 0,
-          "description": "Sets the amount of transposition in semitone units. Positive values raise the pitch, negative values lower it. 0 is no transposition.",
+          "description": "Pitch shift amount in semitones. -12 (one octave down) to +12 (one octave up). 0 = no pitch change.",
           "main": true
         },
         {
           "label": "Mode",
           "parameterID": "TransposeMode",
-          "type": "int",
-          "range": {
-            "min": 1,
-            "max": 2,
-            "step": 1
-          },
+          "type": "enum",
+          "values": [
+            "Classic",
+            "Advanced"
+          ],
           "unit": "",
-          "default": 1,
-          "description": "Specifies the operating mode for the transposition effect. Choose between Mode 1 for a classic RC series sound and Mode 2 for a newer algorithm."
+          "default": "Classic",
+          "description": "Classic: RC-505 style granular (low latency, gritty artifacts). Advanced: FFT-based (smoother, adds ~50ms latency)."
         },
         {
-          "label": "Formant Correction",
-          "parameterID": "TransposeFormantCorrection",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.5,
-          "description": "Adjusts formant correction during transposition. Formant correction helps to maintain the natural timbre of sounds, especially voices, when pitch is shifted. A value of 0.0 means no formant correction, while 1.0 represents full formant correction. Experiment to find the best setting for your desired sound."
-        },
-        {
-          "label": "Dry/Wet",
+          "label": "Mix",
           "parameterID": "TransposeDryWet",
           "type": "float",
           "range": {
@@ -354,7 +340,7 @@
           },
           "unit": "",
           "default": 1.0,
-          "description": "Controls the blend between the original (dry) audio signal and the transposed (wet) audio signal. 0.0 outputs only the original signal, 1.0 outputs only the transposed signal, and values in between mix the two."
+          "description": "Dry/wet blend. 0 = original signal, 1 = fully pitched."
         }
       ]
     },

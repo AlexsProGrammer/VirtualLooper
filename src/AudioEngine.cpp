@@ -284,24 +284,25 @@ AudioEngine::createParameterLayout() {
       12,                     // maximum value
       0));                    // default value
 
+  // Cents for fine tuning (not exposed in UI but available in API)
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "TransposeCents",                                       // parameter ID
+      "Transpose Cents",                                      // parameter name
+      juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f),  // range
+      0.0f));                                                 // default value
+
   layout.add(std::make_unique<juce::AudioParameterInt>(
       "TransposeMode",   // parameter ID
       "Transpose Mode",  // parameter name
-      1,                 // minimum value
-      2,                 // maximum value
-      2));               // default value (mode 2 by default)
-
-  layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "TransposeFormantCorrection",                       // parameter ID
-      "Transpose Formant Correction",                     // parameter name
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),  // range
-      0.5f));                                             // default value
+      0,                 // minimum value (0 = Classic)
+      1,                 // maximum value (1 = Advanced)
+      0));               // default value (Classic mode)
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
       "TransposeDryWet",                                  // parameter ID
       "Transpose Dry/Wet",                                // parameter name
       juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),  // range
-      0.0f));                                             // default value
+      1.0f));  // default value - FULL WET!
 
   // Parameters for PitchBendEffect
   layout.add(std::make_unique<juce::AudioParameterInt>(
