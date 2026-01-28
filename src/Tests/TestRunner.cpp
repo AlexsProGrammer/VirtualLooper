@@ -13,6 +13,7 @@
 #include "CoreTests/AudioEngineTests.h"
 #include "CoreTests/LoopTrackTests.h"
 #include "EffectTests/GranularDelayTests.h"
+#include "EffectTests/LoFiEffectTests.h"
 #include "UITests/HeaderComponentTests.h"
 #include "UITests/InputControllerTests.h"
 
@@ -30,6 +31,7 @@ TestRunner& TestRunner::getInstance() {
 
     // Run Effect Tests
     instance.registerSuite(std::make_shared<GranularDelayTests>());
+    instance.registerSuite(std::make_shared<LoFiEffectTests>());
 
     initialized = true;
   }

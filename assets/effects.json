@@ -51,24 +51,24 @@
 
     {
       "name": "LoFi",
-      "description": "Intentionally degrades the sound to create a distinctive lo-fidelity character, reminiscent of vintage samplers and lo-fi recordings. This effect introduces bit depth reduction and sample rate reduction, along with a balance control to blend the degraded signal with the original.",
+      "description": "Degrades audio with bit depth and sample rate reduction for vintage sampler and lo-fi character. Emulates classic hardware like Akai MPC60 and SP-1200.",
       "parameters": [
         {
-          "label": "Bit Depth",
+          "label": "Crush",
           "parameterID": "LoFiBitDepth",
           "type": "enum",
           "values": [
             "OFF",
             "8",
-            "3",
-            "1"
+            "4",
+            "2"
           ],
           "unit": "bits",
           "default": "OFF",
-          "description": "Sets the bit depth of the processed audio. Lower bit depths introduce more quantization noise and distortion, resulting in a crunchy, lo-fi sound. 'OFF' disables bit depth reduction, preserving the original bit depth."
+          "description": "Bit depth reduction. Lower values create more crunchy, distorted sound. 8-bit is subtle, 2-bit is extreme."
         },
         {
-          "label": "Sample Rate",
+          "label": "Rate",
           "parameterID": "LoFiSampleRate",
           "type": "enum",
           "values": [
@@ -76,15 +76,14 @@
             "1/2",
             "1/4",
             "1/8",
-            "1/16",
-            "1/32"
+            "1/16"
           ],
-          "unit": "fraction of original",
+          "unit": "fraction",
           "default": "OFF",
-          "description": "Reduces the sample rate of the processed audio. Lower sample rates reduce the high-frequency content and can introduce aliasing, contributing to a lo-fi, muffled, or gritty sound. 'OFF' disables sample rate reduction, maintaining the original sample rate."
+          "description": "Sample rate reduction. Creates aliasing and gritty, muffled texture reminiscent of old samplers."
         },
         {
-          "label": "Balance",
+          "label": "Mix",
           "parameterID": "LoFiBalance",
           "type": "int",
           "range": {
@@ -93,8 +92,8 @@
             "step": 1
           },
           "unit": "%",
-          "default": 50,
-          "description": "Adjusts the balance between the original (direct) sound and the processed (effect) sound. 0 is fully direct, 100 is fully effect, and 50 is an equal blend of both.",
+          "default": 100,
+          "description": "Dry/wet blend. 0% is clean signal, 100% is full effect.",
           "main": true
         }
       ]
