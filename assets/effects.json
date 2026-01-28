@@ -146,10 +146,10 @@
     },
     {
       "name": "Filter",
-      "description": "Basic filter effect with Low-pass, High-pass, Band-pass, and Notch types.",
+      "description": "Multi-mode filter with Low-pass, High-pass, Band-pass, and Notch types. Uses TPT topology for smooth sweeps without artifacts.",
       "parameters": [
         {
-          "label": "Filter Type",
+          "label": "Type",
           "parameterID": "FilterType",
           "type": "enum",
           "values": [
@@ -160,10 +160,10 @@
           ],
           "unit": "",
           "default": "Low-pass",
-          "description": "Type of filter to apply."
+          "description": "Filter type. LP cuts highs, HP cuts lows, BP isolates mids, Notch removes mids."
         },
         {
-          "label": "Cutoff Freq",
+          "label": "Freq",
           "parameterID": "FilterCutoffFreq",
           "type": "float",
           "range": {
@@ -173,36 +173,10 @@
           },
           "unit": "Hz",
           "default": 1000.0,
-          "description": "Cutoff frequency for LP/HP, center frequency for BP/Notch."
+          "description": "Cutoff/center frequency. Sweep for classic filter effect."
         },
         {
-          "label": "Resonance",
-          "parameterID": "FilterResonance",
-          "type": "float",
-          "range": {
-            "min": 0.1,
-            "max": 10.0,
-            "step": 0.1
-          },
-          "unit": "",
-          "default": 1.0,
-          "description": "Resonance/Q factor of the filter."
-        },
-        {
-          "label": "Gain (Band/Notch)",
-          "parameterID": "FilterGain",
-          "type": "float",
-          "range": {
-            "min": -24.0,
-            "max": 24.0,
-            "step": 0.1
-          },
-          "unit": "dB",
-          "default": 0.0,
-          "description": "Gain for Band-pass and Notch filters."
-        },
-        {
-          "label": "Dry/Wet",
+          "label": "Mix",
           "parameterID": "FilterDryWet",
           "type": "float",
           "range": {
@@ -211,8 +185,8 @@
             "step": 0.01
           },
           "unit": "",
-          "default": 0.0,
-          "description": "Blend between original and filtered signal.",
+          "default": 1.0,
+          "description": "Dry/wet blend. 0 = bypass, 1 = full filter effect.",
           "main": true
         }
       ]

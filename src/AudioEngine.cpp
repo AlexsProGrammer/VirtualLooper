@@ -219,29 +219,21 @@ AudioEngine::createParameterLayout() {
       "VocalDist_DryWet", "Mix",
       juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f));
 
-  // Filter Effect parameters
+  // Filter Effect parameters (simplified to 3 essential controls)
   layout.add(std::make_unique<juce::AudioParameterChoice>(
-      "FilterType", "Filter Type",
+      "FilterType", "Type",
       juce::StringArray("Low-pass", "High-pass", "Band-pass", "Notch"),
       0));  // Default to Low-pass
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "FilterCutoffFreq", "Cutoff Frequency",
+      "FilterCutoffFreq", "Freq",
       juce::NormalisableRange<float>(20.0f, 20000.0f, 1.0f,
-                                     0.3f),  // Logarithmic scaling
+                                     0.2f),  // Logarithmic
       1000.0f, "Hz"));
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "FilterResonance", "Resonance",
-      juce::NormalisableRange<float>(0.1f, 10.0f, 0.1f), 1.0f, "Q"));
-
-  layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "FilterGain", "Gain", juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f),
-      0.0f, "dB"));
-
-  layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "FilterDryWet", "Dry/Wet",
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.0f, "%"));
+      "FilterDryWet", "Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+      1.0f));
 
   // G2B (Guitar to Bass) Effect parameters
   layout.add(std::make_unique<juce::AudioParameterFloat>(
