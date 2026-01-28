@@ -135,26 +135,18 @@ AudioEngine::createParameterLayout() {
       "LoFiBalance", "Mix", 0, 100,
       100));  // Range: 0-100, default: 100 (full effect)
 
-  // Parameters for ReverbEffect
+  // Parameters for ReverbEffect (simplified to 3 essential controls)
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "ReverbRoomSize", "Room Size",
+      "ReverbRoomSize", "Size",
       juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f));
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "ReverbDecayTime", "Decay Time",
-      juce::NormalisableRange<float>(0.1f, 5.0f, 0.1f), 1.5f));
-
-  layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "ReverbDamping", "Damping",
+      "ReverbDamping", "Tone",
       juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f));
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "ReverbPreDelay", "Pre-Delay",
-      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 20.0f));
-
-  layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "ReverbDryWet", "Dry/Wet",
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.0f));
+      "ReverbDryWet", "Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+      0.3f));
 
   // Parameters for DynamicsEffect
   auto dynamicsTypeStrings = juce::StringArray{
