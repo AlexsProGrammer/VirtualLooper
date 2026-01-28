@@ -179,6 +179,7 @@ void HeaderComponent::timerCallback() {
 
   updateButtonColor(inputEditButton, inputEditMouseDownTime);
   updateButtonColor(trackEditButton, trackEditMouseDownTime);
+  updateButtonColor(exitButton, exitButtonMouseDownTime);
 }
 
 void HeaderComponent::paint(juce::Graphics& g) {
@@ -207,6 +208,7 @@ void HeaderComponent::paint(juce::Graphics& g) {
 
   drawHoldBorder(inputEditButton, inputEditMouseDownTime);
   drawHoldBorder(trackEditButton, trackEditMouseDownTime);
+  drawHoldBorder(exitButton, exitButtonMouseDownTime);
 }
 
 void HeaderComponent::resized() {
@@ -350,6 +352,15 @@ void HeaderComponent::buttonStateChanged(juce::Button* button) {
                         juce::Colour(16, 16, 23));
       repaint();
     }
+  } else if (button == &exitButton) {
+    if (button->isDown()) {
+      exitButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
+    } else {
+      // Reset color
+      button->setColour(juce::TextButton::buttonColourId,
+                        juce::Colour(16, 16, 23));
+      repaint();
+    }
   }
 }
 
@@ -487,6 +498,33 @@ void HeaderComponent::updateEffectControls() {
                                 juce::Colour(16, 16, 23));
     }
     trackFxKnob.setEnabled(false);
+  }
+
+  // --- Menu Button Left Highlighting ---
+  bool isInSettingsBaseM =
+      (menu.currentMode == MenuStateManager::MenuMode::SettingsCategories ||
+       menu.currentMode == MenuStateManager::MenuMode::SettingsList ||
+       menu.currentMode == MenuStateManager::MenuMode::SettingsValue);
+
+  if (isInSettingsBaseM) {
+    menuButtonLeft.setColour(juce::TextButton::buttonColourId,
+                             juce::Colours::orange.darker());
+  } else {
+    menuButtonLeft.setColour(juce::TextButton::buttonColourId,
+                             juce::Colour(16, 16, 23));
+  }
+
+  // --- Track Button Left Highlighting ---
+  bool isInTrackSettingsM =
+      (menu.currentMode == MenuStateManager::MenuMode::TrackSettings ||
+       menu.currentMode == MenuStateManager::MenuMode::TrackSettingsValue);
+
+  if (isInTrackSettingsM) {
+    trackButtonLeft.setColour(juce::TextButton::buttonColourId,
+                              juce::Colours::orange.darker());
+  } else {
+    trackButtonLeft.setColour(juce::TextButton::buttonColourId,
+                              juce::Colour(16, 16, 23));
   }
 }
 void HeaderComponent::sliderValueChanged(juce::Slider* slider) {

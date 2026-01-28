@@ -336,16 +336,10 @@ class MainComponent : public juce::AudioAppComponent,
   juce::String getDisplayText();
 
   // Button hold tracking variables
-  juce::int64 inputEditButtonMouseDownTime = 0;
-  bool isInputEditButtonBeingHeld = false;
-  juce::int64 trackEditButtonMouseDownTime = 0;
-  bool isTrackEditButtonBeingHeld = false;
   bool isAllStartStopButtonBeingHeld = false;
   juce::int64 allStartStopButtonMouseDownTime = 0;
 
   // Private methods for button holds
-  void handleInputEditButtonHold();
-  void handleTrackEditButtonHold();
   void handleAllStartStopButtonHold();
 
   // Track whether the undo button is being held for resetting params
@@ -466,12 +460,6 @@ class MainComponent : public juce::AudioAppComponent,
   juce::int64 metronomeButtonMouseDownTime = 0;
   void handleMetronomeButtonHold();
   void updateMetronomeButtonColor();
-
-  // Add these variables for exitButton hold tracking (put near other button
-  // hold vars)
-  bool isExitButtonBeingHeld = false;
-  juce::int64 exitButtonMouseDownTime = 0;
-  void handleExitButtonHold();
 
   // Static storage for diagonal split button look and feels
   std::map<juce::Button*, std::unique_ptr<DiagonalSplitButtonLookAndFeel>>

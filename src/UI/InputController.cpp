@@ -212,31 +212,19 @@ bool InputController::keyStateChanged(bool isKeyDown,
 // Handlers moved from MainComponent
 void InputController::handleInputEditAction(bool isKeyDown) {
   if (isKeyDown) {
-    mainComponent.isInputEditButtonBeingHeld = true;
-    mainComponent.inputEditButtonMouseDownTime =
-        juce::Time::getMillisecondCounterHiRes();
     shortHoldDetector.handleKeyDown(
         juce::KeyPress(KeybindingManager::inputEdit));
-    mainComponent.repaint();
   } else {
     shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::inputEdit));
-    mainComponent.isInputEditButtonBeingHeld = false;
-    mainComponent.repaint();
   }
 }
 
 void InputController::handleTrackEditAction(bool isKeyDown) {
   if (isKeyDown) {
-    mainComponent.isTrackEditButtonBeingHeld = true;
-    mainComponent.trackEditButtonMouseDownTime =
-        juce::Time::getMillisecondCounterHiRes();
     shortHoldDetector.handleKeyDown(
         juce::KeyPress(KeybindingManager::trackEdit));
-    mainComponent.repaint();
   } else {
     shortHoldDetector.handleKeyUp(juce::KeyPress(KeybindingManager::trackEdit));
-    mainComponent.isTrackEditButtonBeingHeld = false;
-    mainComponent.repaint();
   }
 }
 
@@ -715,6 +703,9 @@ void InputController::performMenuAction() {
 
   // Restore the last selected menu category
   menu.currentSettingsCategoryIndex = menu.lastCurrentSettingsCategoryIndex;
+
+  // Update button highlighting (menuButtonLeft turns orange)
+  mainComponent.updateEffectControls();
 }
 
 void InputController::performLoopMenuAction() {
@@ -730,6 +721,10 @@ void InputController::performLoopMenuAction() {
 
   // Restore the last selected menu category
   menu.currentTrackSettingIndex = menu.lastCurrentTrackSettingIndex;
+
+  // Update button highlighting (trackButtonLeft turns orange, LoopTrack edit
+  // buttons start blinking)
+  mainComponent.updateEffectControls();
 }
 
 void InputController::performEnterAction() {
@@ -787,6 +782,9 @@ void InputController::performExitAction() {
     menu.cancelParameterValue();
   } else
     menu.exitMenu();
+
+  // Update MainComponent first to reset LoopTrack edit button states
+  mainComponent.updateEffectControls();
 
   if (auto* header = mainComponent.getHeaderComponent()) {
     header->updateEffectControls();

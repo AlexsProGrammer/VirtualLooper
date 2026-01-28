@@ -777,16 +777,7 @@ void MainComponent::timerCallback() {
     }
   }
 
-  // Handle exit button hold detection
-  if (isExitButtonBeingHeld) {
-    auto currentTime = juce::Time::currentTimeMillis();
-    auto holdTime = currentTime - exitButtonMouseDownTime;
-
-    if (holdTime > getHoldTime() * 1000) {
-      // Visual feedback - will trigger repaint to show the hold effect
-      repaint();
-    }
-  }
+  // Handle exit button hold detection - MOVED TO HEADER COMPONENT
 
   // Check for tap tempo timeout
   if (!tapTimes.empty()) {
@@ -855,6 +846,99 @@ float prevValueKnob = 0.5f;
 
 void MainComponent::buttonClicked(juce::Button* button) {
   auto& menu = menuState;
+  if (headerComponent != nullptr) {
+    if (button == &headerComponent->getMenuButtonLeft()) {
+      // Open the general settings menu
+      menu.currentMode = MenuStateManager::MenuMode::SettingsCategories;
+      menu.currentSettingsCategoryIndex = 0;
+      if (headerComponent) headerComponent->updateDisplay(getDisplayText());
+
+      // Restore the last selected menu category
+      menuState.currentSettingsCategoryIndex =
+          menuState.lastCurrentSettingsCategoryIndex;
+      updateEffectControls();
+    } else if (button == &headerComponent->getTrackButtonLeft()) {
+      // Open the track settings menu
+      menu.currentMode = MenuStateManager::MenuMode::TrackSettings;
+      menu.currentTrackSettingIndex = 0;
+      menu.setCurrentEditingTrack(-1);  // Start with master track settings
+      if (headerComponent) headerComponent->updateDisplay(getDisplayText());
+
+      // Restore the last selected menu category
+      menuState.currentTrackSettingIndex =
+          menuState.lastCurrentTrackSettingIndex;
+      updateEffectControls();
+    } else if (button == &headerComponent->getEnterButton()) {
+      using MM = MenuStateManager::MenuMode;
+      if (menu.currentMode == MM::InputFxList ||
+          menu.currentMode == MM::TrackFxList) {
+        menu.enterEffectEdit();
+
+        // Set valueKnob to current param value when entering effect edit mode
+        auto effectName = menu.getCurrentEffectName();
+        if (!effectName.isEmpty()) {
+          prevParamIndex = menu.currentParamIndex;
+        }
+      } else if (menu.currentMode == MM::InputFxEdit ||
+                 menu.currentMode == MM::TrackFxEdit) {
+        // Store the current parameter value before entering edit mode
+        auto effectName = menu.getCurrentEffectName();
+        if (!effectName.isEmpty()) {
+          bool isInputFx = (menu.currentMode == MM::InputFxEdit);
+          auto& params = isInputFx ? menu.inputEffectParams[effectName]
+                                   : menu.trackEffectParams[effectName];
+          float currentValue = params.params[menu.currentParamIndex];
+
+          menu.enterParameterValueEdit();
+
+          // When entering parameter editing mode, set the knob to the current
+          // value
+          if (headerComponent)
+            headerComponent->getValueKnob().setValue(
+                currentValue, juce::dontSendNotification);
+          prevValueKnob = currentValue;
+        }
+      } else if (menu.currentMode == MM::InputFxParamValue ||
+                 menu.currentMode == MM::TrackFxParamValue ||
+                 menu.currentMode == MM::SettingsValue ||
+                 menu.currentMode == MM::TrackSettingsValue) {
+        // When confirming with ENTER, the parameter has already been updated in
+        // sliderValueChanged So just exit parameter value edit mode
+        menu.confirmParameterValue();
+      } else if (menu.currentMode == MM::SettingsList ||
+                 menu.currentMode == MM::TrackSettings) {
+        menu.enterParameterValueEdit();
+      } else if (menu.currentMode == MM::SettingsCategories) {
+        menu.enterSettingsCategory();
+      }
+      updateEffectControls();
+    } else if (button == &headerComponent->getExitButton()) {
+      // Save the current menu mode to check if we're exiting FX menus
+      auto prevMode = menu.currentMode;
+
+      if (menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue ||
+          menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
+        // On EXIT/CANCEL, revert to original value before entering parameter
+        // edit
+        auto effectName = menu.getCurrentEffectName();
+
+        // Get the original value from before parameter editing started
+        menu.cancelParameterValue();
+      } else if (menu.currentMode ==
+                     MenuStateManager::MenuMode::SettingsValue ||
+                 menu.currentMode ==
+                     MenuStateManager::MenuMode::TrackSettingsValue) {
+        // Get the original value from before parameter editing started
+        menu.cancelParameterValue();
+      } else
+        menu.exitMenu();
+
+      // Update buttons and display
+      updateEffectControls();
+      if (headerComponent) headerComponent->updateDisplay(getDisplayText());
+    }
+  }
+
   if (button == &inputFxButtonA) {
     handleInputFxButtonClick(button, inputFxButtonAIndex);
   } else if (button == &inputFxButtonB) {
@@ -977,13 +1061,8 @@ void MainComponent::updateEffectControls() {
 
   // Track settings menu specific logic
   using MM = MenuStateManager::MenuMode;
-  bool isInTrackSettingsMenu =
-      (menu.currentMode == MM::TrackSettings ||
-       menu.currentMode == MM::TrackSettingsValue ||
-       menu.currentMode ==
-           MM::SettingsCategories ||  // Maybe? kept from original
-       menu.currentMode == MM::SettingsList ||
-       menu.currentMode == MM::SettingsValue);
+  bool isInTrackSettingsMenu = (menu.currentMode == MM::TrackSettings ||
+                                menu.currentMode == MM::TrackSettingsValue);
 
   if (isInTrackFxMenu) {
     // Get the current effect and update track fx knob
@@ -3245,13 +3324,7 @@ void MainComponent::updateMetronomeButtonColor() {
   }
 }
 
-// Add the hold handler for exitButton
-void MainComponent::handleExitButtonHold() {
-  // Set menu mode to None to exit all menus
-  menuState.currentMode = MenuStateManager::MenuMode::None;
-  if (headerComponent) headerComponent->updateDisplay();
-  updateEffectControls();
-}
+// Exit button hold removed - moved to HeaderComponent
 
 // Oscillator Windows
 void MainComponent::updateOscillatorAudio() {

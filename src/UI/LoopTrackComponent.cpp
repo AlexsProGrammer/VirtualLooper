@@ -1743,7 +1743,10 @@ void LoopTrackComponent::updateEffectsCompatibility() {
        (menuManager->currentMode == MenuStateManager::MenuMode::TrackFxList ||
         menuManager->currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
         menuManager->currentMode ==
-            MenuStateManager::MenuMode::TrackFxParamValue));
+            MenuStateManager::MenuMode::TrackFxParamValue ||
+        menuManager->currentMode == MenuStateManager::MenuMode::TrackSettings ||
+        menuManager->currentMode ==
+            MenuStateManager::MenuMode::TrackSettingsValue));
 
   if (!isTrackEffectMode) {
     // If not in track effect mode, reset compatibility and selection
@@ -2405,6 +2408,29 @@ void LoopTrackComponent::timerCallback() {
   // Force repaint for blinking fx button
   if (isBlinkingFX) {
     repaint();
+  }
+
+  // Handle edit button blinking/state
+  if (blinkingEdit) {
+    if (editButtonSelected) {
+      // Selected for editing -> Steady Red (or distinct color)
+      editButton.setColour(juce::TextButton::buttonColourId,
+                           juce::Colours::red.darker(0.2f));
+    } else {
+      // Just blinking (in menu but not selected)
+      blinkCounter++;
+      if ((blinkCounter / 15) % 2 == 0) {
+        editButton.setColour(juce::TextButton::buttonColourId,
+                             juce::Colours::lime.darker(0.4f));
+      } else {
+        editButton.setColour(juce::TextButton::buttonColourId,
+                             juce::Colour(16, 16, 23));
+      }
+    }
+  } else if (!isEditButtonBeingHeld && !hasCustomSettings && !flashEditEffect) {
+    // Reset color if not holding, not flashing, and not active
+    editButton.setColour(juce::TextButton::buttonColourId,
+                         juce::Colour(16, 16, 23));
   }
 
   isProcessingTimer = false;

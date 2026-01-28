@@ -134,6 +134,7 @@ class HeaderComponent : public juce::Component,
   // Time tracking for hold actions
   double inputEditMouseDownTime = 0.0;
   double trackEditMouseDownTime = 0.0;
+  double exitButtonMouseDownTime = 0.0;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HeaderComponent)
 };
