@@ -392,55 +392,65 @@
     },
     {
       "name": "VocalDist",
-      "description": "Vocal distortion with formant filtering",
+      "description": "Vocal distortion with formant filtering. Combines aggressive saturation with spectral formant filtering to create 'talking' sounds. Uses oversampling to prevent aliasing and produces vowel-like resonances (A, E, I, O, U).",
       "parameters": [
+        {
+          "label": "Vowel",
+          "parameterID": "VocalDist_Vowel",
+          "type": "enum",
+          "values": ["A", "E", "I", "O", "U"],
+          "default": "A",
+          "description": "Selects the vowel formant character. Each vowel has distinct F1/F2 resonances that shape the sound like a human voice. A = open, E = mid-front, I = high-front, O = mid-back, U = high-back.",
+          "main": true
+        },
         {
           "label": "Drive",
           "parameterID": "VocalDist_Drive",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 40.0,
+            "step": 0.5
+          },
+          "unit": "dB",
+          "default": 10.0,
+          "description": "Input gain before distortion. Higher values create more aggressive saturation and additional harmonics. Use 0-10dB for subtle warmth, 20-40dB for aggressive distortion."
+        },
+        {
+          "label": "Character",
+          "parameterID": "VocalDist_Character",
+          "type": "enum",
+          "values": ["Soft", "Hard", "Fuzz"],
+          "default": "Soft",
+          "description": "Distortion curve type. Soft = smooth tanh saturation (tube-like). Hard = aggressive clipping (transistor). Fuzz = asymmetric warmth (vintage)."
+        },
+        {
+          "label": "Voice Q",
+          "parameterID": "VocalDist_Resonance",
           "type": "float",
           "range": {
             "min": 1.0,
             "max": 10.0,
             "step": 0.1
           },
-          "default": 2.0,
-          "main": false
+          "default": 5.0,
+          "description": "Formant filter resonance (Q factor). Higher values create more pronounced, speech-like character. Low = subtle coloring, High = extreme talk-box effect."
         },
         {
-          "label": "Tone",
-          "parameterID": "VocalDist_Tone",
+          "label": "Output",
+          "parameterID": "VocalDist_Output",
           "type": "float",
           "range": {
-            "min": -1.0,
-            "max": 1.0,
-            "step": 0.01
+            "min": -24.0,
+            "max": 6.0,
+            "step": 0.5
           },
-          "default": 0.0
+          "unit": "dB",
+          "default": -3.0,
+          "description": "Output level (make-up gain). Compensates for volume changes from distortion and filtering."
         },
         {
-          "label": "Formant",
-          "parameterID": "VocalDist_Formant",
-          "type": "float",
-          "range": {
-            "min": -1.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "default": 0.0
-        },
-        {
-          "label": "FM Amount",
-          "parameterID": "VocalDist_FM",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "default": 0.0
-        },
-        {
-          "label": "Dry/Wet",
+          "label": "Mix",
           "parameterID": "VocalDist_DryWet",
           "type": "float",
           "range": {
@@ -448,8 +458,8 @@
             "max": 1.0,
             "step": 0.01
           },
-          "default": 0.5,
-          "main": true
+          "default": 1.0,
+          "description": "Dry/wet blend. 0 = fully dry (bypass), 1 = fully wet (effect only)."
         }
       ]
     },

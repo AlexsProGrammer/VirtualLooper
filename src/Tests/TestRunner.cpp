@@ -19,6 +19,7 @@
 #include "EffectTests/ReverbEffectTests.h"
 #include "EffectTests/SlowGearEffectTests.h"
 #include "EffectTests/TransposeEffectTests.h"
+#include "EffectTests/VocalDistortionEffectTests.h"
 #include "UITests/HeaderComponentTests.h"
 #include "UITests/InputControllerTests.h"
 
@@ -42,6 +43,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<G2BEffectTests>());
     instance.registerSuite(std::make_shared<SlowGearEffectTests>());
     instance.registerSuite(std::make_shared<TransposeEffectTests>());
+    instance.registerSuite(std::make_shared<VocalDistortionEffectTests>());
 
     initialized = true;
   }
