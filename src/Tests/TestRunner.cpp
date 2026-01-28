@@ -17,6 +17,7 @@
 #include "EffectTests/GranularDelayTests.h"
 #include "EffectTests/LoFiEffectTests.h"
 #include "EffectTests/ReverbEffectTests.h"
+#include "EffectTests/SlowGearEffectTests.h"
 #include "UITests/HeaderComponentTests.h"
 #include "UITests/InputControllerTests.h"
 
@@ -38,6 +39,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<ReverbEffectTests>());
     instance.registerSuite(std::make_shared<FilterEffectTests>());
     instance.registerSuite(std::make_shared<G2BEffectTests>());
+    instance.registerSuite(std::make_shared<SlowGearEffectTests>());
 
     initialized = true;
   }

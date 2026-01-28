@@ -239,7 +239,7 @@
     },
     {
       "name": "SlowGear",
-      "description": "Produces a volume-swell effect, creating a 'violin-like' sound by gradually increasing the volume after a note is played.",
+      "description": "Creates a volume-swell effect by detecting note onsets and fading in the signal over time, similar to a violin's bowed attack or reverse tape effect.",
       "parameters": [
         {
           "label": "Sensitivity",
@@ -252,7 +252,8 @@
           },
           "unit": "",
           "default": 50,
-          "description": "Sets the effect's sensitivity to the input signal, determining how easily the volume-swell is triggered by picking or other sound events."
+          "description": "Trigger threshold. Higher values make the effect trigger on quieter signals. Lower values require louder input to trigger the swell.",
+          "main": false
         },
         {
           "label": "Rise Time",
@@ -265,37 +266,25 @@
           },
           "unit": "",
           "default": 50,
-          "description": "Sets the time (in arbitrary units) it takes for the volume to reach its maximum level after the effect is triggered. Higher values result in a slower, more gradual swell.",
+          "description": "Duration of the volume swell. 0 = fast swell (10ms), 100 = slow swell (2 seconds). Use lower values for subtle swells, higher for dramatic violin-like attacks.",
           "main": true
         },
         {
-          "label": "Level",
-          "parameterID": "SlowGearLevel",
-          "type": "int",
-          "range": {
-            "min": 0,
-            "max": 100,
-            "step": 1
-          },
+          "label": "Curve",
+          "parameterID": "SlowGearCurve",
+          "type": "enum",
+          "values": [
+            "Linear",
+            "Log",
+            "Exp"
+          ],
           "unit": "",
-          "default": 50,
-          "description": "Sets the overall output volume of the effect."
+          "default": "Log",
+          "description": "Shape of the volume swell curve. Linear = constant fade-in rate. Log = fast initial rise, slows down (natural sounding). Exp = slow initial rise, speeds up.",
+          "main": false
         },
         {
-          "label": "Mode",
-          "parameterID": "SlowGearMode",
-          "type": "int",
-          "range": {
-            "min": 1,
-            "max": 2,
-            "step": 1
-          },
-          "unit": "",
-          "default": 2,
-          "description": "Specifies the operating mode for the effect. Mode 1 uses an algorithm similar to previous RC series, while Mode 2 uses a newer algorithm."
-        },
-        {
-          "label": "Dry/Wet",
+          "label": "Mix",
           "parameterID": "SlowGearDryWet",
           "type": "float",
           "range": {
@@ -305,7 +294,7 @@
           },
           "unit": "",
           "default": 1.0,
-          "description": "Controls the blend between the original (dry) signal and the processed (wet) signal. 0.0 is fully dry, 1.0 is fully wet.",
+          "description": "Dry/wet blend. 0 = dry signal only, 1 = fully processed swell effect.",
           "main": false
         }
       ]

@@ -264,25 +264,17 @@ AudioEngine::createParameterLayout() {
       100,                    // maximum value
       50));                   // default value
 
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "SlowGearLevel",    // parameter ID
-      "Slow Gear Level",  // parameter name
-      0,                  // minimum value
-      100,                // maximum value
-      50));               // default value
-
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "SlowGearMode",    // parameter ID
-      "Slow Gear Mode",  // parameter name
-      1,                 // minimum value
-      2,                 // maximum value
-      2));               // default value
+  layout.add(std::make_unique<juce::AudioParameterChoice>(
+      "SlowGearCurve",                              // parameter ID
+      "Slow Gear Curve",                            // parameter name
+      juce::StringArray({"Linear", "Log", "Exp"}),  // options
+      1));                                          // default index (Log)
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
       "SlowGearDryWet",                                   // parameter ID
       "Slow Gear Dry/Wet",                                // parameter name
       juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),  // range
-      0.0f));                                             // default value
+      1.0f));                                             // default value
 
   // Add Transpose effect parameters
   layout.add(std::make_unique<juce::AudioParameterInt>(
