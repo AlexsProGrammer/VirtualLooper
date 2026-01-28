@@ -465,80 +465,54 @@
     },
     {
       "name": "Distortion",
-      "description": "Simulates various types of distortion effects, ranging from subtle overdrive to heavy metal and fuzz, inspired by effects found in loop stations like the RC-505.",
+      "description": "Professional distortion effect with 4x oversampling for aliasing-free sound. Features pre-filtering, variable tone control, and automatic gain compensation. Ranges from warm overdrive to aggressive fuzz.",
       "parameters": [
         {
           "label": "Type",
-          "parameterID": "DistortionType",
+          "parameterID": "Distortion_Type",
           "type": "enum",
-          "values": [
-            "VOCAL",
-            "BOOST",
-            "OD",
-            "DS",
-            "METAL",
-            "FUZZ"
-          ],
-          "unit": "",
-          "default": "OD",
-          "description": "Selects the type of distortion algorithm to be used. Each type offers a distinct tonal character and distortion style.",
-          "main": false
-        },
-        {
-          "label": "Tone",
-          "parameterID": "DistortionTone",
-          "type": "int",
-          "range": {
-            "min": -50,
-            "max": 50,
-            "step": 1
-          },
-          "unit": "",
-          "default": 0,
-          "description": "Adjusts the tonal character of the distortion. Negative values may darken or roll off high frequencies, while positive values may brighten or emphasize higher frequencies.  This parameter can be implemented as a filter within the distortion effect.",
-          "main": false
-        },
-        {
-          "label": "Distortion",
-          "parameterID": "DistortionAmount",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.5,
-          "description": "Controls the amount or degree of distortion applied to the signal. Higher values result in more intense distortion. This parameter typically adjusts the gain or drive stage within the distortion algorithm.",
+          "values": ["Overdrive", "Metal", "Fuzz"],
+          "default": "Overdrive",
+          "description": "Distortion algorithm. Overdrive = smooth tube-like saturation. Metal = aggressive hard clipping. Fuzz = asymmetric vintage transistor distortion.",
           "main": true
         },
         {
-          "label": "Direct Level",
-          "parameterID": "DistortionDirectLevel",
+          "label": "Drive",
+          "parameterID": "Distortion_Drive",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 1.0,
-            "step": 0.01
+            "max": 60.0,
+            "step": 0.5
           },
-          "unit": "",
-          "default": 0.0,
-          "description": "Sets the volume level of the unprocessed (dry) signal that is blended with the distorted signal.  This allows for maintaining some clarity from the original sound while adding distortion.",
-          "main": false
+          "unit": "dB",
+          "default": 20.0,
+          "description": "Input gain before clipping. 0-20dB for subtle warmth, 20-40dB for classic distortion, 40-60dB for extreme saturation."
         },
         {
-          "label": "Effect Level",
-          "parameterID": "DistortionEffectLevel",
+          "label": "Tone",
+          "parameterID": "Distortion_Tone",
+          "type": "float",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "%",
+          "default": 50,
+          "description": "Post-distortion brightness. 0% = dark/muffled (1kHz LPF), 100% = bright/cutting (10kHz LPF)."
+        },
+        {
+          "label": "Mix",
+          "parameterID": "Distortion_Mix",
           "type": "float",
           "range": {
             "min": 0.0,
             "max": 1.0,
             "step": 0.01
           },
-          "unit": "",
-          "default": 0.5,
-          "description": "Sets the volume level of the distorted (wet) signal. This controls the overall output level of the distortion effect and allows for balancing with the direct signal.",
-          "main": false
+          "default": 1.0,
+          "description": "Dry/wet blend. 0 = fully dry (bypass), 1 = fully wet (effect only)."
         }
       ]
     },
