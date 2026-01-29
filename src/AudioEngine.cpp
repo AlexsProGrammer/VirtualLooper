@@ -523,14 +523,31 @@ AudioEngine::createParameterLayout() {
       juce::NormalisableRange<float>(0.0f, 100.0f, 0.01f), 50.0f, "%"));
 
   // Add parameters for RadioEffect
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "RadioLoFi", "Radio Lo-Fi", 1, 10,
-      5));  // Range: 1-10, default: 5
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "RadioFreqLow", "Radio Low Cut",
+      juce::NormalisableRange<float>(100.0f, 1000.0f, 1.0f, 0.5f), 400.0f,
+      "Hz"));
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "RadioLevel", "Radio Level",
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-      0.5f));  // Range: 0-1, default: 0.5
+      "RadioFreqHigh", "Radio High Cut",
+      juce::NormalisableRange<float>(1000.0f, 8000.0f, 1.0f, 0.4f), 3000.0f,
+      "Hz"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "RadioDistortion", "Radio Breakup",
+      juce::NormalisableRange<float>(0.0f, 24.0f, 0.1f), 0.0f, "dB"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "RadioNoise", "Radio Noise",
+      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.1f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "RadioCompress", "Radio Compress",
+      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 50.0f, "%"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "RadioMix", "Radio Mix",
+      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 1.0f));
 
   // Add parameters for ElectricEffect
   layout.add(std::make_unique<juce::AudioParameterInt>(

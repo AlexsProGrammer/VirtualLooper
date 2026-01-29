@@ -22,6 +22,7 @@
 #include "EffectTests/GranularDelayTests.h"
 #include "EffectTests/LoFiEffectTests.h"
 #include "EffectTests/PanningDelayEffectTests.h"
+#include "EffectTests/RadioEffectTests.h"
 #include "EffectTests/ReverbEffectTests.h"
 #include "EffectTests/SlicerEffectTests.h"
 #include "EffectTests/SlowGearEffectTests.h"
@@ -46,6 +47,7 @@ TestRunner& TestRunner::getInstance() {
     // Run Effect Tests
     instance.registerSuite(std::make_shared<GranularDelayTests>());
     instance.registerSuite(std::make_shared<LoFiEffectTests>());
+    instance.registerSuite(std::make_shared<RadioEffectTests>());
     instance.registerSuite(std::make_shared<ReverbEffectTests>());
     instance.registerSuite(std::make_shared<FilterEffectTests>());
     instance.registerSuite(std::make_shared<G2BEffectTests>());

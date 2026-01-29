@@ -1,201 +1,249 @@
-#include "RadioEffect.h"
-#include <cmath>
+/*
+  ==============================================================================
 
-namespace VirtualLoopStationEffects
-{
+    RadioEffect.cpp
+    Refactored: 29 Jan 2026
+    Author:  VirtualLooper Agent
+
+  ==============================================================================
+*/
+
+#include "RadioEffect.h"
+
+namespace VirtualLoopStationEffects {
 
 RadioEffect::RadioEffect(juce::AudioProcessorValueTreeState& apvts)
-    : BaseEffect(apvts)
-{
-    // Store parameter pointers - don't copy atomic values
-    loFiParam = processorState.getRawParameterValue("RadioLoFi");
-    levelParam = processorState.getRawParameterValue("RadioLevel");
-    
-    // Initialize cached values with null checks
-    updateLocalValues();
-    
-    // Initialize gain
-    gain.setGainLinear(levelValue);
-    
-    // Register parameter listeners
-    processorState.addParameterListener("RadioLoFi", this);
-    processorState.addParameterListener("RadioLevel", this);
-    
-    juce::Logger::writeToLog("RadioEffect initialized");
+    : BaseEffect(apvts) {
+  // Retrieve parameter pointers
+  freqLowParam = processorState.getRawParameterValue("RadioFreqLow");
+  freqHighParam = processorState.getRawParameterValue("RadioFreqHigh");
+  distortionParam = processorState.getRawParameterValue("RadioDistortion");
+  noiseParam = processorState.getRawParameterValue("RadioNoise");
+  compressParam = processorState.getRawParameterValue("RadioCompress");
+  mixParam = processorState.getRawParameterValue("RadioMix");
+
+  // Register listeners
+  processorState.addParameterListener("RadioFreqLow", this);
+  processorState.addParameterListener("RadioFreqHigh", this);
+  processorState.addParameterListener("RadioDistortion", this);
+  processorState.addParameterListener("RadioNoise", this);
+  processorState.addParameterListener("RadioCompress", this);
+  processorState.addParameterListener("RadioMix", this);
+
+  juce::Logger::writeToLog(
+      "RadioEffect initialized with granular DSP components");
 }
 
-void RadioEffect::prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn)
-{
-    sampleRate = sampleRateIn;
-    numChannels = numChannelsIn;
-    
-    juce::Logger::writeToLog("RadioEffect::prepareToPlay - sampleRate: " + 
-                           juce::String(sampleRate) + ", channels: " + 
-                           juce::String(numChannels));
-    
-    // Prepare spec for processing
-    juce::dsp::ProcessSpec spec{
-        sampleRateIn,
-        static_cast<juce::uint32>(samplesPerBlock),
-        static_cast<juce::uint32>(numChannelsIn)
-    };
-    
-    // Clear and resize filters for each channel
-    lowPassFilters.clear();
-    for (int ch = 0; ch < numChannelsIn; ++ch)
-    {
-        lowPassFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-        lowPassFilters.back()->prepare(spec);
+void RadioEffect::prepareToPlay(double sampleRate, int samplesPerBlock,
+                                int numChannels) {
+  currentSampleRate = sampleRate;
+
+  juce::dsp::ProcessSpec spec;
+  spec.sampleRate = sampleRate;
+  spec.maximumBlockSize = static_cast<juce::uint32>(samplesPerBlock);
+  spec.numChannels = static_cast<juce::uint32>(numChannels);
+
+  // Prepare components
+  highPassFilter.prepare(spec);
+  lowPassFilter.prepare(spec);
+  compressor.prepare(spec);
+
+  // Initialize smoothers
+  smoothMix.reset(sampleRate, 0.05);  // 50ms smoothing
+  smoothNoiseLevel.reset(sampleRate, 0.05);
+
+  // Initial parameter update
+  updateParameters();
+
+  if (mixParam) smoothMix.setCurrentAndTargetValue(*mixParam);
+  if (noiseParam) smoothNoiseLevel.setCurrentAndTargetValue(*noiseParam);
+}
+
+void RadioEffect::processBlock(juce::AudioBuffer<float>& buffer) {
+  juce::ScopedNoDenormals noDenormals;
+
+  // Update smoothers targets
+  if (mixParam) smoothMix.setTargetValue(*mixParam);
+  if (noiseParam) smoothNoiseLevel.setTargetValue(*noiseParam);
+
+  // Per-block parameter updates
+  updateParameters();
+
+  // Prepare Dry Buffer
+  juce::AudioBuffer<float> dryBuffer;
+  dryBuffer.makeCopyOf(buffer);
+
+  juce::dsp::AudioBlock<float> block(buffer);
+  juce::dsp::ProcessContextReplacing<float> context(block);
+
+  // 1. Noise Generator
+  int numSamples = buffer.getNumSamples();
+  int numChannels = buffer.getNumChannels();
+
+  for (int i = 0; i < numSamples; ++i) {
+    float noiseGain = smoothNoiseLevel.getNextValue();
+    if (noiseGain > 0.001f) {
+      for (int ch = 0; ch < numChannels; ++ch) {
+        float noise =
+            (randomGenerator.nextFloat() * 2.0f - 1.0f) * noiseGain * 0.2f;
+        if (ch % 2 != 0) noise = -noise;  // Stereo widener
+        buffer.addSample(ch, i, noise);
+      }
     }
-    
-    // Prepare gain processor
-    gain.prepare(spec);
-    gain.setGainLinear(levelValue);
-    
-    // Update filter coefficients
-    updateFilter();
-    
-    reset();
-}
+  }
 
-void RadioEffect::processBlock(juce::AudioBuffer<float>& buffer)
-{
-    // Process each channel through its own filter
-    for (int ch = 0; ch < buffer.getNumChannels() && ch < numChannels; ++ch)
-    {
-        // Create more filters if needed (in case channels changed)
-        if (ch >= lowPassFilters.size())
-        {
-            lowPassFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-            
-            // Need to update filters again
-            updateFilter();
-        }
-        
-        // Get channel data
-        float* channelData = buffer.getWritePointer(ch);
-        
-        // Process each sample through the filter
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
-        {
-            if (lowPassFilters[ch])
-                channelData[i] = lowPassFilters[ch]->processSample(channelData[i]);
-        }
+  // 2. High Pass Filter
+  highPassFilter.process(context);
+
+  // 3. Distortion (Waveshaper)
+  // Applied manually to buffer
+  float driveDb = distortionParam ? distortionParam->load() : 0.0f;
+  float drive = juce::Decibels::decibelsToGain(driveDb);
+
+  if (driveDb > 0.0f) {
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch) {
+      auto* data = buffer.getWritePointer(ch);
+      for (int i = 0; i < buffer.getNumSamples(); ++i) {
+        // Soft clipping: tanh(input * drive)
+        // We might want to compensate gain slightly if drive is huge,
+        // but for radio effect, getting loud is okay (compressor follows).
+        data[i] = std::tanh(data[i] * drive);
+      }
     }
-    
-    // Apply gain to all channels at once
-    juce::dsp::AudioBlock<float> block(buffer);
-    juce::dsp::ProcessContextReplacing<float> context(block);
-    gain.process(context);
-}
+  }
 
-void RadioEffect::reset()
-{
-    // Reset all filters
-    for (auto& filter : lowPassFilters)
-    {
-        if (filter)
-            filter->reset();
+  // 4. Low Pass Filter
+  lowPassFilter.process(context);
+
+  // 5. Compressor
+  compressor.process(context);
+
+  // 6. Mix Dry/Wet
+  for (int i = 0; i < numSamples; ++i) {
+    float mix = smoothMix.getNextValue();
+    float dryGain = 1.0f - mix;
+    float wetGain = mix;
+
+    for (int ch = 0; ch < numChannels; ++ch) {
+      float dry = dryBuffer.getSample(ch, i);
+      float wet = buffer.getSample(ch, i);
+      buffer.setSample(ch, i, (dry * dryGain) + (wet * wetGain));
     }
-    
-    // Reset gain
-    gain.reset();
+  }
 }
 
-void RadioEffect::parameterChanged(const juce::String& parameterID, float newValue)
-{
-    juce::Logger::writeToLog(
-        "RadioEffect::parameterChanged - ID: " + parameterID +
-        ", Value: " + juce::String(newValue));
+void RadioEffect::reset() {
+  highPassFilter.reset();
+  lowPassFilter.reset();
+  compressor.reset();
+  smoothMix.reset(currentSampleRate, 0.05);
+  smoothNoiseLevel.reset(currentSampleRate, 0.05);
+}
 
-    if (parameterID == "RadioLoFi")
-    {
-        loFiValue = static_cast<int>(newValue);
-        updateFilter();
+void RadioEffect::updateParameters() {
+  if (currentSampleRate <= 0.0) return;
+
+  // 1. High Pass
+  if (freqLowParam) {
+    auto newCoeffs = juce::dsp::IIR::Coefficients<float>::makeHighPass(
+        currentSampleRate, freqLowParam->load(), 1.5f);
+    if (highPassFilter.state) {
+      *highPassFilter.state = *newCoeffs;
+    } else {
+      highPassFilter.state = newCoeffs;
     }
-    else if (parameterID == "RadioLevel")
-    {
-        levelValue = newValue;
-        gain.setGainLinear(levelValue);
+  }
+
+  // 2. Low Pass
+  if (freqHighParam) {
+    auto newCoeffs = juce::dsp::IIR::Coefficients<float>::makeLowPass(
+        currentSampleRate, freqHighParam->load(), 1.5f);
+    if (lowPassFilter.state) {
+      *lowPassFilter.state = *newCoeffs;
+    } else {
+      lowPassFilter.state = newCoeffs;
     }
-}
+  }
 
-void RadioEffect::updateLocalValues()
-{
-    // Safely update local values from atomic parameters with null checks
-    if (loFiParam) loFiValue = static_cast<int>(*loFiParam);
-    if (levelParam) levelValue = *levelParam;
-}
-
-void RadioEffect::updateFilter()
-{
-    // Map lo-fi parameter (1-10) to cutoff frequency range
-    // Higher lo-fi value = lower cutoff = more blurry sound
-    float minFreq = 500.0f;   // Most blurry (lo-fi = 10)
-    float maxFreq = 10000.0f; // Least blurry (lo-fi = 1)
-    
-    // Exponential mapping (sounds more natural for frequency perception)
-    float normalized = (11.0f - loFiValue) / 9.0f; // Convert 1-10 to 1.0-0.1 (inverted)
-    cutoffFrequency = minFreq * std::pow(maxFreq / minFreq, normalized);
-    
-    juce::Logger::writeToLog("RadioEffect: Updated cutoff frequency to " + 
-                         juce::String(cutoffFrequency) + " Hz (loFi = " + 
-                         juce::String(loFiValue) + ")");
-    
-    // Create coefficients for a low-pass filter
-    auto coefficients = juce::dsp::IIR::Coefficients<float>::makeLowPass(
-        sampleRate, cutoffFrequency, 0.707f); // Standard Q value
-    
-    // Apply to all filters
-    if (coefficients)
-    {
-        for (auto& filter : lowPassFilters)
-        {
-            if (filter)
-                filter->coefficients = coefficients;
-        }
+  // 3. Compressor
+  if (compressParam) {
+    float squash = *compressParam;
+    if (squash > 0.0f) {
+      compressor.setRatio(2.0f + (squash * 0.1f));
+      compressor.setThreshold(-5.0f - (squash * 0.3f));
+      compressor.setAttack(5.0f);
+      compressor.setRelease(100.0f);
+    } else {
+      // Bypass-ish
+      compressor.setRatio(1.0f);
     }
+  }
 }
 
-void RadioEffect::setParameterValue(int paramIndex, float normalizedValue)
-{
-    juce::Logger::writeToLog(
-        "RadioEffect::setParameterValue - Index: " +
-        juce::String(paramIndex) + ", Value: " + juce::String(normalizedValue));
-
-    switch (paramIndex)
-    {
-        case 0: // Lo-Fi parameter
-            loFiValue = static_cast<int>(normalizedValue * 9.0f) + 1; // Map 0-1 to 1-10
-            updateFilter();
-            juce::Logger::writeToLog("Lo-Fi set to: " + juce::String(loFiValue));
-            break;
-            
-        case 1: // Level parameter
-            levelValue = normalizedValue; // Already 0-1 range
-            gain.setGainLinear(levelValue);
-            juce::Logger::writeToLog("Level set to: " + juce::String(levelValue));
-            break;
-            
-        default:
-            juce::Logger::writeToLog("WARNING: Unknown parameter index: " + juce::String(paramIndex));
-            break;
-    }
+void RadioEffect::parameterChanged(const juce::String& parameterID,
+                                   float newValue) {
+  // Handled in processBlock
 }
 
-float RadioEffect::getParameterValue(int paramIndex) const
-{
-    switch (paramIndex)
-    {
-        case 0: // Lo-Fi parameter
-            return (loFiValue - 1.0f) / 9.0f; // Convert from 1-10 to 0-1
-            
-        case 1: // Level parameter
-            return levelValue; // Already 0-1 range
-            
-        default:
-            return 0.0f;
-    }
+void RadioEffect::setParameterValue(int paramIndex, float normalizedValue) {
+  juce::String paramID;
+  switch (paramIndex) {
+    case 0:
+      paramID = "RadioFreqLow";
+      break;
+    case 1:
+      paramID = "RadioFreqHigh";
+      break;
+    case 2:
+      paramID = "RadioDistortion";
+      break;
+    case 3:
+      paramID = "RadioNoise";
+      break;
+    case 4:
+      paramID = "RadioCompress";
+      break;
+    case 5:
+      paramID = "RadioMix";
+      break;
+    default:
+      return;
+  }
+
+  if (auto* param = processorState.getParameter(paramID)) {
+    param->setValueNotifyingHost(normalizedValue);
+  }
 }
 
-} // namespace VirtualLoopStationEffects
+float RadioEffect::getParameterValue(int paramIndex) const {
+  juce::String paramID;
+  switch (paramIndex) {
+    case 0:
+      paramID = "RadioFreqLow";
+      break;
+    case 1:
+      paramID = "RadioFreqHigh";
+      break;
+    case 2:
+      paramID = "RadioDistortion";
+      break;
+    case 3:
+      paramID = "RadioNoise";
+      break;
+    case 4:
+      paramID = "RadioCompress";
+      break;
+    case 5:
+      paramID = "RadioMix";
+      break;
+    default:
+      return 0.0f;
+  }
+
+  if (auto* param = processorState.getParameter(paramID)) {
+    return param->getValue();
+  }
+  return 0.0f;
+}
+
+}  // namespace VirtualLoopStationEffects

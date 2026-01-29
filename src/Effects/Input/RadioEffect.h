@@ -1,65 +1,88 @@
+/*
+  ==============================================================================
+
+    RadioEffect.h
+    Created: 29 Jan 2026
+    Author:  VirtualLooper Agent
+
+  ==============================================================================
+*/
+
 #pragma once
 
 #include <JuceHeader.h>
+
 #include "../BaseEffect.h"
 
-namespace VirtualLoopStationEffects
-{
+namespace VirtualLoopStationEffects {
 
 /**
  * @brief Radio Effect.
- * Simulates the lo-fi, compressed sound of a radio broadcast. This effect adds blurring 
- * and reduces the dynamic range, creating a vintage radio voice effect.
+ * Simulates vintage broadcast/telephone sound with bandwidth limiting,
+ * distortion, static noise, and compression.
  *
- * @parameters
- * - LO-FI: Sets the amount of blurring (1-10).
- * - LEVEL: Sets the output volume of the effect (0.0-1.0).
+ * Parameters:
+ * - Low Cut (100-1000 Hz)
+ * - High Cut (1000-8000 Hz)
+ * - Breakup (Distortion 0-24dB)
+ * - Static (Noise 0-1)
+ * - Squash (Compression 0-100%)
+ * - Mix (Dry/Wet 0-1)
  */
-class RadioEffect : public BaseEffect
-{
-public:
-    RadioEffect(juce::AudioProcessorValueTreeState& apvts);
-    ~RadioEffect() override = default;
+class RadioEffect : public BaseEffect {
+ public:
+  RadioEffect(juce::AudioProcessorValueTreeState& apvts);
+  ~RadioEffect() override = default;
 
-    void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
-    void processBlock(juce::AudioBuffer<float>& buffer) override;
-    void reset() override;
-    
-    void setParameterValue(int paramIndex, float normalizedValue) override;
-    float getParameterValue(int paramIndex) const override;
+  void prepareToPlay(double sampleRate, int samplesPerBlock,
+                     int numChannels) override;
+  void processBlock(juce::AudioBuffer<float>& buffer) override;
+  void reset() override;
 
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
-        juce::AudioBuffer<float>& outputBuffer,
-        int numSamples,
-        int trackPlayPosition,
-        int loopLengthInSamples,
-        double samplesPerBeat,
-        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
-    void updateTempo(double bpm, double sampleRate, int loopLength) override {};
+  void setParameterValue(int paramIndex, float normalizedValue) override;
+  float getParameterValue(int paramIndex) const override;
 
-private:
-    void parameterChanged(const juce::String& parameterID, float newValue) override;
-    void updateLocalValues();
-    void updateFilter();
+  // Unused track-specific methods
+  void processTrackBlock(
+      const juce::AudioBuffer<float>&, juce::AudioBuffer<float>&, int, int, int,
+      double, const juce::AudioPlayHead::CurrentPositionInfo&) override {};
+  void updateTempo(double, double, int) override {};
 
-    // Parameter pointers
-    std::atomic<float>* loFiParam = nullptr;
-    std::atomic<float>* levelParam = nullptr;
+ private:
+  void parameterChanged(const juce::String& parameterID,
+                        float newValue) override;
+  void updateParameters();
 
-    // Parameter values
-    int loFiValue = 5;              // 1-10 range
-    float levelValue = 0.5f;        // 0.0-1.0 range
+  // DSP Chain Types
+  using FilterType =
+      juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
+                                     juce::dsp::IIR::Coefficients<float>>;
+  using WaveShaperType =
+      juce::dsp::WaveShaper<float>;  // Optional: wrap in Oversampling if needed
+  using CompressorType = juce::dsp::Compressor<float>;
 
-    // DSP components
-    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> lowPassFilters;
-    juce::dsp::Gain<float> gain;
+  // DSP Components (Individual to allow manual insertion of Distortion)
+  FilterType highPassFilter;
+  FilterType lowPassFilter;
+  CompressorType compressor;
 
-    // Internal state
-    double sampleRate = 44100.0;
-    int numChannels = 2;
-    float cutoffFrequency = 10000.0f;
-    
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RadioEffect)
+  // Parameters
+  std::atomic<float>* freqLowParam = nullptr;
+  std::atomic<float>* freqHighParam = nullptr;
+  std::atomic<float>* distortionParam = nullptr;
+  std::atomic<float>* noiseParam = nullptr;
+  std::atomic<float>* compressParam = nullptr;
+  std::atomic<float>* mixParam = nullptr;
+
+  // Smoothed values
+  juce::LinearSmoothedValue<float> smoothMix;
+  juce::LinearSmoothedValue<float> smoothNoiseLevel;
+
+  // Internal state
+  double currentSampleRate = 44100.0;
+  juce::Random randomGenerator;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RadioEffect)
 };
 
-} // namespace VirtualLoopStationEffects
+}  // namespace VirtualLoopStationEffects
