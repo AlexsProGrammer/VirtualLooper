@@ -12,6 +12,7 @@
 
 #include "CoreTests/AudioEngineTests.h"
 #include "CoreTests/LoopTrackTests.h"
+#include "EffectTests/DelayEffectTests.h"
 #include "EffectTests/DistortionEffectTests.h"
 #include "EffectTests/DynamicsEffectTests.h"
 #include "EffectTests/EQEffectTests.h"
@@ -48,6 +49,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<G2BEffectTests>());
     instance.registerSuite(std::make_shared<SlowGearEffectTests>());
     instance.registerSuite(std::make_shared<TransposeEffectTests>());
+    instance.registerSuite(std::make_shared<DelayEffectTests>());
     instance.registerSuite(std::make_shared<VocalDistortionEffectTests>());
     instance.registerSuite(std::make_shared<DistortionEffectTests>());
     instance.registerSuite(std::make_shared<DynamicsEffectTests>());
