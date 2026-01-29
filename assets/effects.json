@@ -518,51 +518,42 @@
     },
     {
       "name": "Dynamics",
-      "description": "Makes the volume more consistent and produces a more evenly balanced low-frequency range. Offers various dynamic processing types to shape the sound, inspired by the BOSS RC-505's Dynamics effect.",
+      "description": "Professional dynamics processor with sidechain filtering to prevent bass pumping and stereo linking for stable imaging. Features automatic makeup gain for consistent volume.",
       "parameters": [
         {
-          "label": "Type",
-          "parameterID": "DynamicsType",
+          "label": "Mode",
+          "parameterID": "Dynamics_Mode",
           "type": "enum",
-          "values": [
-            "NATURALCOMP",
-            "MIXERCOMP",
-            "LIVECOMP",
-            "NATURAL LIM",
-            "HARD LIM",
-            "JINGL COMP",
-            "HARD COMP",
-            "SOFT COMP",
-            "CLEAN COMP",
-            "DANCE COMP",
-            "ORCH COMP",
-            "VOCAL COMP",
-            "ACOUSTIC",
-            "ROCK",
-            "BAND",
-            "ORCHESTRA",
-            "LOW BOOST",
-            "BRIGHTEN",
-            "DJS VOICE",
-            "PHONE VOX"
-          ],
-          "default": "NATURALCOMP",
-          "description": "Selects the type of dynamics effect. Each type offers a different flavor of compression and dynamic processing suitable for various audio sources and musical styles. Experiment with different types to find the best setting for your audio material.",
-          "main": false
+          "values": ["Natural", "Punch", "Limiter"],
+          "default": "Natural",
+          "description": "Compression character. Natural = transparent musical compression. Punch = aggressive percussive response. Limiter = brickwall protection.",
+          "main": true
         },
         {
-          "label": "Dynamics",
-          "parameterID": "DynamicsAmount",
-          "type": "int",
+          "label": "Amount",
+          "parameterID": "Dynamics_Amount",
+          "type": "float",
           "range": {
-            "min": -20,
-            "max": 20,
+            "min": 0,
+            "max": 100,
             "step": 1
           },
-          "unit": "",
-          "default": 0,
-          "description": "Adjusts the amount of dynamics processing applied. Positive values generally increase the intensity of the effect, making the dynamics more pronounced or compressed. Negative values may reduce the effect or alter its character depending on the selected Type. Use this knob to fine-tune the overall dynamic response to your liking.",
-          "main": true
+          "unit": "%",
+          "default": 50,
+          "description": "Compression intensity. Controls both threshold and ratio. 0% = gentle, 100% = heavy compression."
+        },
+        {
+          "label": "Output",
+          "parameterID": "Dynamics_Output",
+          "type": "float",
+          "range": {
+            "min": -12.0,
+            "max": 12.0,
+            "step": 0.5
+          },
+          "unit": "dB",
+          "default": 0.0,
+          "description": "Manual output gain adjustment. Use to fine-tune level after compression."
         }
       ]
     },
