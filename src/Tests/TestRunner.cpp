@@ -38,29 +38,30 @@ TestRunner& TestRunner::getInstance() {
   static bool initialized = false;
   if (!initialized) {
     // Run Core Tests
-    // instance.registerSuite(std::make_shared<LoopTrackTests>());
-    // instance.registerSuite(std::make_shared<AudioEngineTests>());
+    instance.registerSuite(std::make_shared<LoopTrackTests>());
+    instance.registerSuite(std::make_shared<AudioEngineTests>());
 
-    // instance.registerSuite(std::make_shared<InputControllerTests>());
-    // instance.registerSuite(std::make_shared<HeaderComponentTests>());
+    // Run UI Tests
+    instance.registerSuite(std::make_shared<InputControllerTests>());
+    instance.registerSuite(std::make_shared<HeaderComponentTests>());
 
-    // instance.registerSuite(std::make_shared<GranularDelayTests>());
-    // instance.registerSuite(std::make_shared<LoFiEffectTests>());
-    // instance.registerSuite(std::make_shared<RadioEffectTests>());
-    // instance.registerSuite(std::make_shared<ReverbEffectTests>());
-    // instance.registerSuite(std::make_shared<FilterEffectTests>());
-    // instance.registerSuite(std::make_shared<G2BEffectTests>());
-    // instance.registerSuite(std::make_shared<SlowGearEffectTests>());
-    // instance.registerSuite(std::make_shared<TransposeEffectTests>());
-    // instance.registerSuite(std::make_shared<DelayEffectTests>());
-    // instance.registerSuite(std::make_shared<ChorusEffectTests>());
-    // instance.registerSuite(std::make_shared<PanningDelayEffectTests>());
-    // instance.registerSuite(std::make_shared<VocalDistortionEffectTests>());
-    // instance.registerSuite(std::make_shared<DistortionEffectTests>());
-    // instance.registerSuite(std::make_shared<DynamicsEffectTests>());
-    // instance.registerSuite(std::make_shared<EQEffectTests>());
-    // instance.registerSuite(std::make_shared<TremoloEffectTests>());
-    // instance.registerSuite(std::make_shared<SlicerEffectTests>());
+    // Run Effect Tests
+    instance.registerSuite(std::make_shared<GranularDelayTests>());
+    instance.registerSuite(std::make_shared<LoFiEffectTests>());
+    instance.registerSuite(std::make_shared<ReverbEffectTests>());
+    instance.registerSuite(std::make_shared<FilterEffectTests>());
+    instance.registerSuite(std::make_shared<G2BEffectTests>());
+    instance.registerSuite(std::make_shared<SlowGearEffectTests>());
+    instance.registerSuite(std::make_shared<TransposeEffectTests>());
+    instance.registerSuite(std::make_shared<DelayEffectTests>());
+    instance.registerSuite(std::make_shared<ChorusEffectTests>());
+    instance.registerSuite(std::make_shared<PanningDelayEffectTests>());
+    instance.registerSuite(std::make_shared<VocalDistortionEffectTests>());
+    instance.registerSuite(std::make_shared<DistortionEffectTests>());
+    instance.registerSuite(std::make_shared<DynamicsEffectTests>());
+    instance.registerSuite(std::make_shared<EQEffectTests>());
+    instance.registerSuite(std::make_shared<TremoloEffectTests>());
+    instance.registerSuite(std::make_shared<SlicerEffectTests>());
     instance.registerSuite(std::make_shared<ElectricEffectTests>());
 
     initialized = true;
