@@ -559,154 +559,63 @@
     },
     {
       "name": "EQ",
-      "description": "Adjusts the tone as an equalizer, similar to the RC-505 Loopstation EQ. This effect allows for precise shaping of the audio spectrum across low, low-mid, high-mid, and high frequency bands.",
+      "description": "Professional 4-band parametric EQ with fixed musical frequencies. Low shelf (100Hz), Low-mid peak (400Hz), High-mid peak (2kHz), High shelf (8kHz).",
       "parameters": [
         {
           "label": "LO",
           "parameterID": "EQ_LO",
           "type": "float",
           "range": {
-            "min": -20.0,
-            "max": 20.0,
-            "step": 0.1
+            "min": -12.0,
+            "max": 12.0,
+            "step": 0.5
           },
           "unit": "dB",
           "default": 0.0,
-          "description": "Adjusts the gain of the low frequency range. Emphasizes or attenuates bass frequencies.",
-          "main": false
+          "description": "Low shelf gain at 100Hz. Boost or cut bass frequencies.",
+          "main": true
         },
         {
           "label": "LO-MID",
           "parameterID": "EQ_LO_MID",
           "type": "float",
           "range": {
-            "min": -20.0,
-            "max": 20.0,
-            "step": 0.1
+            "min": -12.0,
+            "max": 12.0,
+            "step": 0.5
           },
           "unit": "dB",
           "default": 0.0,
-          "description": "Adjusts the gain of the low-middle frequency range. Affects the body and warmth of the sound.",
-          "main": false
-        },
-        {
-          "label": "LO-MID FREQ",
-          "parameterID": "EQ_LO_MID_FREQ",
-          "type": "float",
-          "range": {
-            "min": 20.0,
-            "max": 10000.0,
-            "step": 1.0
-          },
-          "unit": "Hz",
-          "default": 800.0,
-          "description": "Specifies the center frequency of the low-middle band. This frequency is the focus point for the LO-MID gain adjustment.",
-          "main": false
-        },
-        {
-          "label": "LO-MID Q",
-          "parameterID": "EQ_LO_MID_Q",
-          "type": "int",
-          "range": {
-            "min": 0,
-            "max": 5,
-            "step": 1,
-            "options": [
-              0,
-              1,
-              2,
-              3,
-              4,
-              5
-            ],
-            "optionLabels": [
-              "0.5",
-              "1",
-              "2",
-              "4",
-              "8",
-              "16"
-            ]
-          },
-          "unit": "",
-          "default": 1,
-          "description": "Adjusts the Q factor (bandwidth) of the low-middle band. Higher values narrow the affected frequency area around LO-MID FREQ, creating a more focused adjustment.",
-          "main": false
+          "description": "Low-mid peak gain at 400Hz. Affects body and warmth."
         },
         {
           "label": "HI-MID",
           "parameterID": "EQ_HI_MID",
           "type": "float",
           "range": {
-            "min": -20.0,
-            "max": 20.0,
-            "step": 0.1
+            "min": -12.0,
+            "max": 12.0,
+            "step": 0.5
           },
           "unit": "dB",
           "default": 0.0,
-          "description": "Adjusts the gain of the high-middle frequency range. Controls the clarity and presence of the sound.",
-          "main": false
-        },
-        {
-          "label": "HI-MID FREQ",
-          "parameterID": "EQ_HI_MID_FREQ",
-          "type": "float",
-          "range": {
-            "min": 20.0,
-            "max": 10000.0,
-            "step": 1.0
-          },
-          "unit": "Hz",
-          "default": 3150.0,
-          "description": "Specifies the center frequency of the high-middle band. This frequency is the focus point for the HI-MID gain adjustment.",
-          "main": false
-        },
-        {
-          "label": "HI-MID Q",
-          "parameterID": "EQ_HI_MID_Q",
-          "type": "int",
-          "range": {
-            "min": 0,
-            "max": 5,
-            "step": 1,
-            "options": [
-              0,
-              1,
-              2,
-              3,
-              4,
-              5
-            ],
-            "optionLabels": [
-              "0.5",
-              "1",
-              "2",
-              "4",
-              "8",
-              "16"
-            ]
-          },
-          "unit": "",
-          "default": 1,
-          "description": "Adjusts the Q factor (bandwidth) of the high-middle band. Higher values narrow the affected frequency area around HI-MID FREQ, creating a more focused adjustment.",
-          "main": false
+          "description": "High-mid peak gain at 2kHz. Controls presence and clarity."
         },
         {
           "label": "HIGH",
           "parameterID": "EQ_HIGH",
           "type": "float",
           "range": {
-            "min": -20.0,
-            "max": 20.0,
-            "step": 0.1
+            "min": -12.0,
+            "max": 12.0,
+            "step": 0.5
           },
           "unit": "dB",
           "default": 0.0,
-          "description": "Adjusts the gain of the high frequency range. Controls the brightness and airiness of the sound.",
-          "main": false
+          "description": "High shelf gain at 8kHz. Adjusts brightness and air."
         },
         {
-          "label": "LEVEL",
+          "label": "Level",
           "parameterID": "EQ_LEVEL",
           "type": "float",
           "range": {
@@ -715,9 +624,8 @@
             "step": 1.0
           },
           "unit": "%",
-          "default": 50.0,
-          "description": "Sets the overall output volume level of the equalizer. This acts as a master gain control for the entire EQ effect.",
-          "main": true
+          "default": 100.0,
+          "description": "Output level. Use to compensate for gain changes."
         }
       ]
     },
