@@ -529,9 +529,18 @@ void EffectsProcessor::process(juce::AudioBuffer<float>& buffer) {
     juce::Logger::writeToLog(
         "WARNING: Tremolo effect enabled but pointer is null");
 
-  if (effectEnabled["Slicer"] && slicerEffect != nullptr)
+  // Slicer Effect
+  // If we are in track mode, Slicer is handled in processTrackEffects for
+  // synchronization So we only process here if NOT in track mode
+  bool shouldProcessSlicer = effectEnabled["Slicer"] && slicerEffect != nullptr;
+  if (isTrackProcessor && shouldProcessSlicer) {
+    // Skip processing here, handled in processTrackEffects
+    shouldProcessSlicer = false;
+  }
+
+  if (shouldProcessSlicer)
     slicerEffect->processBlock(buffer);
-  else if (effectEnabled["Slicer"])
+  else if (effectEnabled["Slicer"] && !isTrackProcessor)
     juce::Logger::writeToLog(
         "WARNING: Slicer effect enabled but pointer is null");
 
@@ -661,6 +670,13 @@ void EffectsProcessor::processTrackEffects(
     beatShiftEffect->processTrackBlock(fullLoopBuffer, outputBuffer, numSamples,
                                        trackPlayPosition, loopLengthInSamples,
                                        samplesPerBeat, posInfo);
+  }
+
+  // Slicer Effect (Synced)
+  if (isNamedEffectEnabled("Slicer") && slicerEffect) {
+    slicerEffect->processTrackBlock(fullLoopBuffer, outputBuffer, numSamples,
+                                    trackPlayPosition, loopLengthInSamples,
+                                    samplesPerBeat, posInfo);
   }
 
   // ... Add other track effects here in the desired processing order ...

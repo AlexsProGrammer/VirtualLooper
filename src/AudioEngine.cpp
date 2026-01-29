@@ -84,6 +84,7 @@ AudioEngine::AudioEngine()
     // Initialize track effects processor - FIXED: Make sure this never becomes
     // nullptr
     trackEffects[i] = std::make_unique<EffectsProcessor>(effectsAPVTS);
+    trackEffects[i]->setTrackMode(true);
 
     // Verify track effect was created successfully
     if (trackEffects[i] == nullptr) {
@@ -378,41 +379,29 @@ AudioEngine::createParameterLayout() {
       "Tremolo_Smooth", "Tremolo Edge Smooth",
       juce::NormalisableRange<float>(0.0f, 50.0f, 0.5f), 3.0f, "ms"));
 
-  // Add Slicer Effect parameters
-  juce::StringArray slicerRateValues = {
-      "4 MEAS", "2 MEAS", "1 MEAS", "1/2",  "1/4",  "1/8",  "1/16",      "1/32",
-      "1/3",    "1/6",    "1/12",   "1/24", "1/48", "1/96", "0-100 (ms)"};
-
-  layout.add(std::make_unique<juce::AudioParameterChoice>(
-      "SlicerRate", "Slicer Rate", slicerRateValues,
-      4));  // Default to 1/4 note
-
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "SlicerDuty", "Slicer Duty", 1, 99, 50));  // Range: 1-99%, default: 50%
-
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "SlicerAttack", "Slicer Attack", 0, 100,
-      35));  // Range: 0-100%, default: 35%
-
+  // Add Slicer Effect parameters (RC-505 style pattern gating)
   juce::StringArray slicerPatternValues;
   for (int i = 1; i <= 20; i++) {
     slicerPatternValues.add("P" + juce::String(i).paddedLeft('0', 2));
   }
 
   layout.add(std::make_unique<juce::AudioParameterChoice>(
-      "SlicerPattern", "Slicer Pattern", slicerPatternValues,
+      "Slicer_Pattern", "Slicer Pattern", slicerPatternValues,
       0));  // Default to P01
 
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "SlicerDepth", "Slicer Depth", 0, 100, 0));  // Range: 0-100%, default: 0%
+  juce::StringArray slicerRateValues = {"1/4", "1/8", "1/16", "1/8T", "1/16T"};
 
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "SlicerCompThreshold", "Slicer Comp Threshold", -30, 0,
-      -30));  // Range: -30 to 0 dB, default: -30dB
+  layout.add(std::make_unique<juce::AudioParameterChoice>(
+      "Slicer_Rate", "Slicer Rate", slicerRateValues,
+      2));  // Default to 1/16
 
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "SlicerCompGain", "Slicer Comp Gain", 0, 20,
-      2));  // Range: 0 to 20 dB, default: 2dB
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "Slicer_Depth", "Slicer Depth",
+      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 100.0f, "%"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "Slicer_Smooth", "Slicer Smooth",
+      juce::NormalisableRange<float>(0.0f, 50.0f, 1.0f), 5.0f, "ms"));
 
   // Delay Effect parameters
   layout.add(std::make_unique<juce::AudioParameterFloat>(
