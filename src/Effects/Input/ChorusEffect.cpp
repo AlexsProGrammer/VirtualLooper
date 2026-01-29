@@ -6,457 +6,280 @@ namespace VirtualLoopStationEffects {
 
 ChorusEffect::ChorusEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts) {
-  // Store parameter pointers - don't copy atomic values
+  // Store parameter pointers
   rateParam = processorState.getRawParameterValue("ChorusRate");
   depthParam = processorState.getRawParameterValue("ChorusDepth");
-  directLevelParam = processorState.getRawParameterValue("ChorusDirectLevel");
-  effectLevelParam = processorState.getRawParameterValue("ChorusEffectLevel");
+  centreParam = processorState.getRawParameterValue("ChorusCentre");
+  mixParam = processorState.getRawParameterValue("ChorusMix");
+  widthParam = processorState.getRawParameterValue("ChorusWidth");
+  feedbackParam = processorState.getRawParameterValue("ChorusFeedback");
 
-  // Initialize cached values with null checks
+  // Initialize values
   updateLocalValues();
-
-  // Setup phase offsets for stereo effect
-  lfoPhaseOffset = {
-      0.0f, juce::MathConstants<float>::pi};  // 180-degree phase difference
 
   // Register parameter listeners
   processorState.addParameterListener("ChorusRate", this);
   processorState.addParameterListener("ChorusDepth", this);
-  processorState.addParameterListener("ChorusDirectLevel", this);
-  processorState.addParameterListener("ChorusLowCutFreq", this);
-  processorState.addParameterListener("ChorusHighCutFreq", this);
-  processorState.addParameterListener("ChorusEffectLevel", this);
+  processorState.addParameterListener("ChorusCentre", this);
+  processorState.addParameterListener("ChorusMix", this);
+  processorState.addParameterListener("ChorusWidth", this);
+  processorState.addParameterListener("ChorusFeedback", this);
 
-  juce::Logger::writeToLog("ChorusEffect initialized");
+  juce::Logger::writeToLog("ChorusEffect initialized (Refactored)");
 }
 
 void ChorusEffect::prepareToPlay(double sampleRateIn, int samplesPerBlock,
                                  int numChannelsIn) {
-  sampleRate = sampleRateIn;
+  currentSampleRate = sampleRateIn;
   numChannels = numChannelsIn;
-  filtersReady = false;  // Reset filter initialization state
+  isPrepared = false;
 
-  juce::Logger::writeToLog(
-      "ChorusEffect::prepareToPlay - sampleRate: " + juce::String(sampleRate) +
-      ", channels: " + juce::String(numChannels));
+  juce::Logger::writeToLog("ChorusEffect::prepareToPlay - sampleRate: " +
+                           juce::String(currentSampleRate) +
+                           ", channels: " + juce::String(numChannels));
 
   // Setup process spec
-  processSpec.sampleRate = sampleRate;
+  processSpec.sampleRate = currentSampleRate;
   processSpec.maximumBlockSize = samplesPerBlock;
   processSpec.numChannels = numChannels;
 
-  // Initialize internal DSP components
+  // Initialize Delay Lines
+  // Allocate enough for max centre (30ms) + max depth swing (5ms) + safety.
+  // 100ms is plenty ~ 0.1s
   delayLines.clear();
-  lfos.clear();
-  lowCutFilters.clear();
-  highCutFilters.clear();
-
   delayLines.resize(numChannels);
-  lfos.resize(numChannels);
-  lowCutFilters.resize(numChannels);
-  highCutFilters.resize(numChannels);
+
+  // Resize feedback store
+  feedbackStore.resize(numChannels, 0.0f);
 
   for (int channel = 0; channel < numChannels; ++channel) {
-    // Create and prepare delay lines
-    delayLines[channel] = std::make_unique<juce::dsp::DelayLine<float>>(
-        maxDelayInSeconds * sampleRate);
-    if (delayLines[channel]) delayLines[channel]->prepare(processSpec);
-
-    // Create and prepare LFOs with sine wave function
-    lfos[channel] = std::make_unique<juce::dsp::Oscillator<float>>();
-    if (lfos[channel]) {
-      lfos[channel]->initialise([](float x) { return std::sin(x); });
-      lfos[channel]->prepare(processSpec);
+    if (auto* dl =
+            new DelayLineType(currentSampleRate * 0.5)) {  // 500ms buffer
+      delayLines[channel].reset(dl);
+      delayLines[channel]->prepare(processSpec);
     }
-
-    // Create filters
-    lowCutFilters[channel] = std::make_unique<juce::dsp::IIR::Filter<float>>();
-    highCutFilters[channel] = std::make_unique<juce::dsp::IIR::Filter<float>>();
   }
 
-  // Initial setup of parameters
-  updateLFOFrequency();
+  // Setup smoothing (e.g. 20ms smoothing time)
+  smoothedCentre.reset(currentSampleRate, 0.02);
+  smoothedDepth.reset(currentSampleRate, 0.02);
+  smoothedMix.reset(currentSampleRate, 0.02);
+  smoothedFeedback.reset(currentSampleRate, 0.02);
 
-  // Mark filters as ready
-  filtersReady = true;
+  // Initialize smoothed values
+  smoothedCentre.setCurrentAndTargetValue(centreValue);
+  smoothedDepth.setCurrentAndTargetValue(depthValue);
+  smoothedMix.setCurrentAndTargetValue(mixValue);
+  smoothedFeedback.setCurrentAndTargetValue(feedbackValue);
 
-  // Now safe to update filters
-  updateFilters();
+  lfoPhase = 0.0f;
+  isPrepared = true;
 
   reset();
-
-  juce::Logger::writeToLog("ChorusEffect::prepareToPlay completed");
-}
-
-bool ChorusEffect::areFiltersInitialized() const {
-  // Check if the critical components are ready
-  if (!filtersReady || sampleRate <= 0.0 || numChannels <= 0) return false;
-
-  // Check if all filters have been created
-  if (lowCutFilters.size() < static_cast<size_t>(numChannels) ||
-      highCutFilters.size() < static_cast<size_t>(numChannels))
-    return false;
-
-  // Check for null filters
-  for (int i = 0; i < numChannels; ++i) {
-    if (!lowCutFilters[i] || !highCutFilters[i]) return false;
-  }
-
-  return true;
 }
 
 void ChorusEffect::processBlock(juce::AudioBuffer<float>& buffer) {
   juce::ScopedNoDenormals noDenormals;
 
-  // Safety check - return unprocessed if not fully initialized
-  if (!areFiltersInitialized() || buffer.getNumChannels() == 0) return;
+  if (!isPrepared || buffer.getNumChannels() == 0) return;
 
   const int numSamples = buffer.getNumSamples();
+  const int totalNumChannels =
+      buffer
+          .getNumChannels();  // might differ from numChannels if logic changes
 
-  // Convert percentage values to useful ranges
-  float normalizedRate = rateValue / 100.0f;
-  float normalizedDepth = depthValue / 100.0f;
-  float normalizedDirectLevel = directLevelValue / 100.0f;
-  float normalizedEffectLevel = effectLevelValue / 100.0f;
+  // Update targets for smoothed values
+  smoothedCentre.setTargetValue(centreValue);
+  smoothedDepth.setTargetValue(depthValue);
+  smoothedMix.setTargetValue(mixValue);
+  smoothedFeedback.setTargetValue(feedbackValue);
 
-  // Make a copy of the dry signal for mixing
-  juce::AudioBuffer<float> dryBuffer;
-  dryBuffer.makeCopyOf(buffer);
+  // LFO Phase Increment
+  // We use the rate directly here. Only Rate is not smoothed per sample (could
+  // be, but usually fine)
+  float rate = rateValue;
+  float phaseInc =
+      (juce::MathConstants<float>::twoPi * rate) / currentSampleRate;
 
-  // Process each channel
-  for (int channel = 0;
-       channel < buffer.getNumChannels() && channel < numChannels; ++channel) {
-    if (!delayLines[channel] || !lfos[channel]) continue;
+  // Stereo Width Logic: Phase difference between Left and Right
+  // If mono, width doesn't matter much. If stereo, apply offset.
+  // We assume ch 0 is L, ch 1 is R. If more channels, valid logic might vary.
 
-    auto* channelData = buffer.getWritePointer(channel);
+  // Prepare buffers
+  // Note: We need to write to DelayLine (dry + feedback) and read (wet).
+  // Then mix wet and dry into output.
 
-    // Apply phase offset based on channel for stereo effect
-    float phaseOffset =
-        (channel % 2 == 0) ? 0.0f : juce::MathConstants<float>::pi;
+  // To avoid modifying `buffer` in place before reading dry, we can work sample
+  // by sample or use a temp buffer. Sample by sample is efficient and fine for
+  // this.
 
-    for (int sample = 0; sample < numSamples; ++sample) {
-      // Get input sample
-      float inputSample = channelData[sample];
+  auto* leftData = buffer.getWritePointer(0);
+  auto* rightData =
+      (totalNumChannels > 1) ? buffer.getWritePointer(1) : nullptr;
 
-      // Generate LFO value for modulating delay time, applying the channel's
-      // phase offset
-      float lfoValue =
-          std::sin(lfos[channel]->processSample(0.0f) + phaseOffset);
+  for (int i = 0; i < numSamples; ++i) {
+    // Advance smoothed parameters
+    float currentCentreMs = smoothedCentre.getNextValue();
+    float currentDepth = smoothedDepth.getNextValue();
+    float currentMix = smoothedMix.getNextValue();
+    float currentFbk = smoothedFeedback.getNextValue();
 
-      // Calculate modulated delay time: base delay (10ms) + modulation
-      float delayTimeSec = 0.01f * (1.0f + lfoValue * normalizedDepth);
-      float delayTimeSamples = delayTimeSec * sampleRate;
+    // Modulation Swing in ms. Snippet said "5ms * depth".
+    float modDepthMs = 5.0f * currentDepth;
 
-      // Set delay time
-      delayLines[channel]->setDelay(delayTimeSamples);
+    // Update Phase
+    lfoPhase += phaseInc;
+    if (lfoPhase >= juce::MathConstants<float>::twoPi)
+      lfoPhase -= juce::MathConstants<float>::twoPi;
 
-      // Process through delay line
-      delayLines[channel]->pushSample(0, inputSample);
-      float delayedSample = delayLines[channel]->popSample(0);
+    // Process each channel
+    for (int ch = 0; ch < totalNumChannels && ch < numChannels; ++ch) {
+      if (!delayLines[ch]) continue;
 
-      // Apply filters to the delayed (wet) signal only if they exist
-      if (lowCutFilters[channel] &&
-          lowCutFilters[channel]->coefficients != nullptr) {
-        delayedSample = lowCutFilters[channel]->processSample(delayedSample);
-      }
+      // Calculate LFO value
+      // Phase offset: Ch 0 = 0, Ch 1 = width * PI
+      float phaseOffset =
+          (ch == 0) ? 0.0f : (widthValue * juce::MathConstants<float>::pi);
+      float lfoVal = std::sin(lfoPhase + phaseOffset);
 
-      if (highCutFilters[channel] &&
-          highCutFilters[channel]->coefficients != nullptr) {
-        delayedSample = highCutFilters[channel]->processSample(delayedSample);
-      }
+      // Current Delay Time in MS
+      float delayTimeMs = currentCentreMs + (lfoVal * modDepthMs);
 
-      // Apply effect level to the processed sample
-      channelData[sample] = delayedSample * normalizedEffectLevel;
-    }
-  }
+      // Limit delay time to prevent negative or too large
+      // Minimal delay 0.1ms to avoid risks
+      if (delayTimeMs < 0.1f) delayTimeMs = 0.1f;
+      // Max is bounded by buffer size, but let's trust it fits (500ms buffer vs
+      // 30+5ms)
 
-  // Mix with dry signal according to direct level
-  for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
-    float* wetData = buffer.getWritePointer(channel);
-    const float* dryData = dryBuffer.getReadPointer(channel);
+      // Convert to samples
+      float delayInSamples = delayTimeMs * (float(currentSampleRate) / 1000.0f);
 
-    for (int i = 0; i < buffer.getNumSamples(); ++i) {
-      // Add dry signal according to direct level
-      wetData[i] += dryData[i] * normalizedDirectLevel;
+      // Sample Data
+      float* channelData = (ch == 0) ? leftData : rightData;
+      if (!channelData) continue;  // Safety
+
+      float drySample = channelData[i];
+
+      // With feedback: Input to delay = Dry + (LastWet * Feedback)
+      // Note: "LastWet" is what we popped in the previous step? Or just
+      // feedback buffer? Standard: Push (Dry - Feedback * Output). A positive
+      // feedback usually subtracts? User snippet had `Feedback` parameter
+      // 0-0.9. Let's implement standard positive feedback: Input + Fbk *
+      // LastOutput
+
+      float inputToDelay = drySample + (feedbackStore[ch] * currentFbk);
+
+      // Soft clip or Limit feedback to prevent explosion?
+      // Simple hard clip if it gets extreme, but usually 0.9 is safe-ish.
+      if (inputToDelay > 2.0f) inputToDelay = 2.0f;
+      if (inputToDelay < -2.0f) inputToDelay = -2.0f;
+
+      // Push to delay line
+      delayLines[ch]->pushSample(
+          0, inputToDelay);  // ch is handled by the vector index, so inside
+                             // DelayLine it's ch 0
+
+      // Update delay time
+      delayLines[ch]->setDelay(delayInSamples);
+
+      // Pop wet sample
+      float wetSample = delayLines[ch]->popSample(0);
+
+      // Store for feedback
+      feedbackStore[ch] = wetSample;
+
+      // Mix: (Dry * (1-mix)) + (Wet * mix)
+      // Note: Chorus often adds gain. User snippet: "Lautstärkeanstieg ...
+      // Compensated Mix". Snippet suggested: `leftOut[i] = inL * (1.0f - mix) +
+      // wetL * mix;` which is Equal Power compliant-ish. Let's stick to simple
+      // linear morph for now as per snippet logic.
+
+      channelData[i] =
+          (drySample * (1.0f - currentMix)) + (wetSample * currentMix);
     }
   }
 }
 
 void ChorusEffect::reset() {
-  // Reset all internal processors with null checks
-  // GUARD: Use vector size to prevent out-of-bounds access if prepareToPlay
-  // wasn't called
-  const int safeLimit =
-      juce::jmin(numChannels, static_cast<int>(delayLines.size()));
-
-  for (int channel = 0; channel < safeLimit; ++channel) {
-    // Add extra bounds checks just to be absolutely safe with multiple vectors
-    if (channel < delayLines.size() && delayLines[channel])
-      delayLines[channel]->reset();
-    if (channel < lfos.size() && lfos[channel]) lfos[channel]->reset();
-    if (channel < lowCutFilters.size() && lowCutFilters[channel])
-      lowCutFilters[channel]->reset();
-    if (channel < highCutFilters.size() && highCutFilters[channel])
-      highCutFilters[channel]->reset();
+  for (auto& dl : delayLines) {
+    if (dl) dl->reset();
   }
+  std::fill(feedbackStore.begin(), feedbackStore.end(), 0.0f);
+  lfoPhase = 0.0f;
 }
 
 void ChorusEffect::parameterChanged(const juce::String& parameterID,
                                     float newValue) {
-  juce::Logger::writeToLog("ChorusEffect::parameterChanged - ID: " +
-                           parameterID + ", Value: " + juce::String(newValue));
-
   if (parameterID == "ChorusRate") {
     rateValue = newValue;
-    updateLFOFrequency();
   } else if (parameterID == "ChorusDepth") {
     depthValue = newValue;
-  } else if (parameterID == "ChorusDirectLevel") {
-    directLevelValue = newValue;
-  } else if (parameterID == "ChorusEffectLevel") {
-    effectLevelValue = newValue;
-  } else if (parameterID == "ChorusLowCutFreq") {
-    // For choice parameters, get the string value
-    auto param = dynamic_cast<juce::AudioParameterChoice*>(
-        processorState.getParameter(parameterID));
-    if (param) {
-      lowCutFreqString = param->getCurrentValueAsText();
-      // Only update filters if properly initialized
-      if (areFiltersInitialized()) updateFilters();
-    }
-  } else if (parameterID == "ChorusHighCutFreq") {
-    // For choice parameters, get the string value
-    auto param = dynamic_cast<juce::AudioParameterChoice*>(
-        processorState.getParameter(parameterID));
-    if (param) {
-      highCutFreqString = param->getCurrentValueAsText();
-      // Only update filters if properly initialized
-      if (areFiltersInitialized()) updateFilters();
-    }
+  } else if (parameterID == "ChorusCentre") {
+    centreValue = newValue;
+  } else if (parameterID == "ChorusMix") {
+    mixValue = newValue;
+  } else if (parameterID == "ChorusWidth") {
+    widthValue = newValue;
+  } else if (parameterID == "ChorusFeedback") {
+    feedbackValue = newValue;
   }
 }
 
 void ChorusEffect::updateLocalValues() {
-  // Safely update local values from atomic parameters with null checks
   if (rateParam) rateValue = *rateParam;
   if (depthParam) depthValue = *depthParam;
-  if (directLevelParam) directLevelValue = *directLevelParam;
-  if (effectLevelParam) effectLevelValue = *effectLevelParam;
-
-  // For choice parameters, get the string values
-  auto lowCutParam = dynamic_cast<juce::AudioParameterChoice*>(
-      processorState.getParameter("ChorusLowCutFreq"));
-  if (lowCutParam) lowCutFreqString = lowCutParam->getCurrentValueAsText();
-
-  auto highCutParam = dynamic_cast<juce::AudioParameterChoice*>(
-      processorState.getParameter("ChorusHighCutFreq"));
-  if (highCutParam) highCutFreqString = highCutParam->getCurrentValueAsText();
-}
-
-float ChorusEffect::getFrequencyFromString(
-    const juce::String& freqString) const {
-  if (freqString == "FLAT") return 0.0f;
-
-  if (freqString.containsIgnoreCase("kHz")) {
-    juce::String valueStr =
-        freqString.upToLastOccurrenceOf(" kHz", false, true);
-    return valueStr.getFloatValue() * 1000.0f;  // Convert kHz to Hz
-  } else if (freqString.containsIgnoreCase("Hz")) {
-    juce::String valueStr = freqString.upToLastOccurrenceOf(" Hz", false, true);
-    return valueStr.getFloatValue();
-  }
-
-  return 0.0f;  // Default if parsing fails
-}
-
-void ChorusEffect::updateFilters() {
-  // Early bailout if filters are not initialized
-  if (!areFiltersInitialized()) {
-    juce::Logger::writeToLog("ChorusEffect::updateFilters: Filters not ready");
-    return;
-  }
-
-  try {
-    float lowCutFreqHz = getFrequencyFromString(lowCutFreqString);
-    float highCutFreqHz = getFrequencyFromString(highCutFreqString);
-
-    juce::Logger::writeToLog(
-        "ChorusEffect::updateFilters - lowCut: " + juce::String(lowCutFreqHz) +
-        " Hz, highCut: " + juce::String(highCutFreqHz) + " Hz");
-
-    // Set coefficients for each channel's filters
-    for (int channel = 0; channel < numChannels; ++channel) {
-      // Safety checks
-      if (channel >= lowCutFilters.size() || channel >= highCutFilters.size())
-        continue;
-
-      if (!lowCutFilters[channel] || !highCutFilters[channel]) continue;
-
-      // Low cut (high-pass) filter
-      if (lowCutFreqHz > 0.0f) {
-        // Create high-pass filter coefficients
-        auto coeffs = juce::dsp::IIR::Coefficients<float>::makeHighPass(
-            sampleRate, lowCutFreqHz);
-        if (coeffs) {
-          lowCutFilters[channel]->coefficients = coeffs;
-        }
-      } else {
-        // For "FLAT" response - use allpass filter at a high frequency
-        auto coeffs = juce::dsp::IIR::Coefficients<float>::makeAllPass(
-            sampleRate, 1000.0f);
-        if (coeffs) {
-          lowCutFilters[channel]->coefficients = coeffs;
-        }
-      }
-
-      // High cut (low-pass) filter
-      if (highCutFreqHz > 0.0f) {
-        // Create low-pass filter coefficients
-        auto coeffs = juce::dsp::IIR::Coefficients<float>::makeLowPass(
-            sampleRate, highCutFreqHz);
-        if (coeffs) {
-          highCutFilters[channel]->coefficients = coeffs;
-        }
-      } else {
-        // For "FLAT" response - use allpass filter at a high frequency
-        auto coeffs = juce::dsp::IIR::Coefficients<float>::makeAllPass(
-            sampleRate, 1000.0f);
-        if (coeffs) {
-          highCutFilters[channel]->coefficients = coeffs;
-        }
-      }
-    }
-
-    juce::Logger::writeToLog(
-        "ChorusEffect::updateFilters completed successfully");
-  } catch (std::exception& e) {
-    juce::Logger::writeToLog("Exception in ChorusEffect::updateFilters: " +
-                             juce::String(e.what()));
-  }
-}
-
-void ChorusEffect::updateLFOFrequency() {
-  // Map rate (0-100) to LFO frequency range (0.1Hz - 5Hz)
-  float rateNormalized = rateValue / 100.0f;
-  float lfoFreq = 0.1f + rateNormalized * 4.9f;  // 0.1Hz to 5Hz
-
-  // Set frequency for all LFOs with null check
-  for (auto& lfo : lfos) {
-    if (lfo) lfo->setFrequency(lfoFreq);
-  }
+  if (centreParam) centreValue = *centreParam;
+  if (mixParam) mixValue = *mixParam;
+  if (widthParam) widthValue = *widthParam;
+  if (feedbackParam) feedbackValue = *feedbackParam;
 }
 
 void ChorusEffect::setParameterValue(int paramIndex, float normalizedValue) {
-  juce::Logger::writeToLog(
-      "ChorusEffect::setParameterValue - Index: " + juce::String(paramIndex) +
-      ", Value: " + juce::String(normalizedValue));
+  // Mapping logic if needed, but usually redundant if parameters are atomic
+  // float pointers. This method is for external control (e.g. MIDI mapping) to
+  // set internal values, but we rely on AudioProcessorValueTreeState mainly. We
+  // can implement mapping reverse logic if needed, but the BaseEffect usually
+  // expects normalized 0-1 inputs if this is used by the UI directly without
+  // APVTS? Actually, BaseEffect implementation wraps APVTS. This function might
+  // be legacy or specific helper.
 
-  try {
-    switch (paramIndex) {
-      case 0:  // Rate
-        rateValue = normalizedValue;
-        updateLFOFrequency();
-        break;
-
-      case 1:  // Depth
-        depthValue = normalizedValue;
-        break;
-
-      case 2:  // Direct Level
-        directLevelValue = normalizedValue;
-        break;
-
-      case 3:  // Low Cut Freq - special handling for choice parameters
-      {
-        auto param = dynamic_cast<juce::AudioParameterChoice*>(
-            processorState.getParameter("ChorusLowCutFreq"));
-        if (param) {
-          // Safely calculate index to prevent out-of-bounds
-          int choices = param->choices.size();
-          if (choices > 0) {
-            int index =
-                juce::jlimit(0, choices - 1,
-                             static_cast<int>(normalizedValue * (choices - 1)));
-            param->setValueNotifyingHost(static_cast<float>(index) /
-                                         (choices - 1));
-            lowCutFreqString = param->getCurrentValueAsText();
-
-            // Only update filters if properly initialized
-            if (areFiltersInitialized()) updateFilters();
-          }
-        }
-      } break;
-
-      case 4:  // High Cut Freq - special handling for choice parameters
-      {
-        auto param = dynamic_cast<juce::AudioParameterChoice*>(
-            processorState.getParameter("ChorusHighCutFreq"));
-        if (param) {
-          // Safely calculate index to prevent out-of-bounds
-          int choices = param->choices.size();
-          if (choices > 0) {
-            int index =
-                juce::jlimit(0, choices - 1,
-                             static_cast<int>(normalizedValue * (choices - 1)));
-            param->setValueNotifyingHost(static_cast<float>(index) /
-                                         (choices - 1));
-            highCutFreqString = param->getCurrentValueAsText();
-
-            // Only update filters if properly initialized
-            if (areFiltersInitialized()) updateFilters();
-          }
-        }
-      } break;
-
-      case 5:  // Effect Level
-        effectLevelValue = normalizedValue;
-        break;
-
-      default:
-        juce::Logger::writeToLog("WARNING: Unknown parameter index: " +
-                                 juce::String(paramIndex));
-        break;
-    }
-  } catch (std::exception& e) {
-    juce::Logger::writeToLog("Exception in ChorusEffect::setParameterValue: " +
-                             juce::String(e.what()));
+  // Implementation for "set from normalized"
+  switch (paramIndex) {
+    case 0:  // Rate: 0.1 to 10.0
+      rateValue = 0.1f + normalizedValue * 9.9f;
+      break;
+    case 1:  // Depth
+      depthValue = normalizedValue;
+      break;
+    case 2:  // Centre: 5.0 to 30.0
+      centreValue = 5.0f + normalizedValue * 25.0f;
+      break;
+    case 3:  // Mix
+      mixValue = normalizedValue;
+      break;
+    case 4:  // Width
+      widthValue = normalizedValue;
+      break;
+    case 5:  // Feedback: 0.0 to 0.9
+      feedbackValue = normalizedValue * 0.9f;
+      break;
   }
 }
 
 float ChorusEffect::getParameterValue(int paramIndex) const {
   switch (paramIndex) {
-    case 0:                       // Rate
-      return rateValue / 100.0f;  // Normalize to 0-1
-
-    case 1:                        // Depth
-      return depthValue / 100.0f;  // Normalize to 0-1
-
-    case 2:                              // Direct Level
-      return directLevelValue / 100.0f;  // Normalize to 0-1
-
-    case 3:  // Low Cut Freq
-    {
-      auto param = dynamic_cast<juce::AudioParameterChoice*>(
-          processorState.getParameter("ChorusLowCutFreq"));
-      if (param && param->choices.size() > 0)
-        return static_cast<float>(param->getIndex()) /
-               (param->choices.size() - 1);
-      return 0.0f;
-    }
-
-    case 4:  // High Cut Freq
-    {
-      auto param = dynamic_cast<juce::AudioParameterChoice*>(
-          processorState.getParameter("ChorusHighCutFreq"));
-      if (param && param->choices.size() > 0)
-        return static_cast<float>(param->getIndex()) /
-               (param->choices.size() - 1);
-      return 0.0f;
-    }
-
-    case 5:                              // Effect Level
-      return effectLevelValue / 100.0f;  // Normalize to 0-1
-
+    case 0:
+      return (rateValue - 0.1f) / 9.9f;
+    case 1:
+      return depthValue;
+    case 2:
+      return (centreValue - 5.0f) / 25.0f;
+    case 3:
+      return mixValue;
+    case 4:
+      return widthValue;
+    case 5:
+      return feedbackValue / 0.9f;
     default:
       return 0.0f;
   }

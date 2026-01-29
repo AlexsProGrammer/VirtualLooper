@@ -1,0 +1,562 @@
+ninja: Entering directory `build'
+[0/2] Re-checking globbed directories...
+[1/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_events/juce_events.cpp.o
+[2/17] Building C object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_graphics/juce_graphics_Sheenbidi.c.o
+[3/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_audio_formats/juce_audio_formats.cpp.o
+[4/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_data_structures/juce_data_structures.cpp.o
+[5/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_audio_processors_headless/juce_audio_processors_headless_ara.cpp.o
+[6/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_audio_processors_headless/juce_audio_processors_headless_lv2_libs.cpp.o
+[7/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_audio_processors/juce_audio_processors.cpp.o
+[8/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_gui_extra/juce_gui_extra.cpp.o
+[9/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/Tests/TestRunner.cpp.o
+FAILED: [code=1] src/CMakeFiles/JUCELoopStation.dir/Tests/TestRunner.cpp.o 
+/usr/bin/g++ -DDEBUG=1 -DJUCE_ASIO=1 -DJUCE_DISPLAY_SPLASH_SCREEN=1 -DJUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 -DJUCE_JACK=1 -DJUCE_MODULE_AVAILABLE_juce_audio_basics=1 -DJUCE_MODULE_AVAILABLE_juce_audio_devices=1 -DJUCE_MODULE_AVAILABLE_juce_audio_formats=1 -DJUCE_MODULE_AVAILABLE_juce_audio_processors=1 -DJUCE_MODULE_AVAILABLE_juce_audio_processors_headless=1 -DJUCE_MODULE_AVAILABLE_juce_audio_utils=1 -DJUCE_MODULE_AVAILABLE_juce_core=1 -DJUCE_MODULE_AVAILABLE_juce_data_structures=1 -DJUCE_MODULE_AVAILABLE_juce_dsp=1 -DJUCE_MODULE_AVAILABLE_juce_events=1 -DJUCE_MODULE_AVAILABLE_juce_graphics=1 -DJUCE_MODULE_AVAILABLE_juce_gui_basics=1 -DJUCE_MODULE_AVAILABLE_juce_gui_extra=1 -DJUCE_REPORT_APP_USAGE=0 -DJUCE_STANDALONE_APPLICATION=1 -DJUCE_STRICT_REFCOUNTEDPOINTER=1 -DJUCE_TARGET_HAS_BINARY_DATA=1 -DJUCE_USE_CURL=0 -DJUCE_WASAPI=1 -DJUCE_WEB_BROWSER=0 -DLINUX=1 -D_DEBUG=1 -I/usr/include/jack -I/usr/include/asiosdk -I/home/alexsdeg/Documents/Programming/VirtualLooper/build/src/JUCELoopStation_artefacts/JuceLibraryCode -I/home/alexsdeg/Documents/Programming/VirtualLooper/src -I/home/alexsdeg/Documents/Programming/VirtualLooper/build/src/juce_binarydata_LoopStationBinaryData/JuceLibraryCode -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules -I/usr/include/freetype2 -I/usr/include/libpng16 -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/format_types/LV2_SDK -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/format_types/LV2_SDK/lv2 -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/format_types/LV2_SDK/serd -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/format_types/LV2_SDK/sord -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/format_types/LV2_SDK/sord/src -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/format_types/LV2_SDK/sratom -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/format_types/LV2_SDK/lilv -I/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/format_types/LV2_SDK/lilv/src -isystem /usr/include/c++/13 -isystem /usr/include/x86_64-linux-gnu/c++/13 -isystem /usr/include/c++/13/backward -isystem /usr/lib/gcc/x86_64-linux-gnu/13/include -isystem /usr/local/include -isystem /usr/include/x86_64-linux-gnu -isystem /usr/include -g -g -O0 -Wall -Wextra -Wpedantic -Wstrict-aliasing -Wuninitialized -Wunused-parameter -Wsign-compare -Wsign-conversion -Wunreachable-code -Wcast-align -Wno-implicit-fallthrough -Wno-maybe-uninitialized -Wno-ignored-qualifiers -Wno-multichar -Wswitch-enum -Wredundant-decls -Wno-strict-overflow -Wshadow -Wfloat-equal -Wmissing-field-initializers -Woverloaded-virtual -Wreorder -Wzero-as-null-pointer-constant -MD -MT src/CMakeFiles/JUCELoopStation.dir/Tests/TestRunner.cpp.o -MF src/CMakeFiles/JUCELoopStation.dir/Tests/TestRunner.cpp.o.d -o src/CMakeFiles/JUCELoopStation.dir/Tests/TestRunner.cpp.o -c /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/juce_audio_processors_headless.h:145,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/juce_audio_processors.h:64,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/build/src/JUCELoopStation_artefacts/JuceLibraryCode/JuceHeader.h:19,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestSuite.h:15,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.h:15,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:11:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/CoreTests/AudioEngineTests.h:14,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:13:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/CoreTests/../../AudioEngine.h:35:10: note:   by ‘virtual void AudioEngine::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   35 |     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
+      |          ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:15,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:15:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h: In member function ‘virtual void VirtualLoopStationEffects::ChorusEffect::processTrackBlock(const juce::AudioBuffer<float>&, juce::AudioBuffer<float>&, int, int, int, double, const juce::AudioPlayHead::CurrentPositionInfo&)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:40:39: warning: unused parameter ‘inputBuffer’ [-Wunused-parameter]
+   40 |       const juce::AudioBuffer<float>& inputBuffer,
+      |       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:41:33: warning: unused parameter ‘outputBuffer’ [-Wunused-parameter]
+   41 |       juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      |       ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:41:51: warning: unused parameter ‘numSamples’ [-Wunused-parameter]
+   41 |       juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      |                                               ~~~~^~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:42:11: warning: unused parameter ‘trackPlayPosition’ [-Wunused-parameter]
+   42 |       int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      |       ~~~~^~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:42:34: warning: unused parameter ‘loopLengthInSamples’ [-Wunused-parameter]
+   42 |       int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      |                              ~~~~^~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:42:62: warning: unused parameter ‘samplesPerBeat’ [-Wunused-parameter]
+   42 |       int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      |                                                       ~~~~~~~^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:43:55: warning: unused parameter ‘posInfo’ [-Wunused-parameter]
+   43 |       const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
+      |       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h: In member function ‘virtual void VirtualLoopStationEffects::ChorusEffect::updateTempo(double, double, int)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:44:27: warning: unused parameter ‘bpm’ [-Wunused-parameter]
+   44 |   void updateTempo(double bpm, double sampleRate, int loopLength) override {};
+      |                    ~~~~~~~^~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:44:39: warning: unused parameter ‘sampleRate’ [-Wunused-parameter]
+   44 |   void updateTempo(double bpm, double sampleRate, int loopLength) override {};
+      |                                ~~~~~~~^~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/ChorusEffect.h:44:55: warning: unused parameter ‘loopLength’ [-Wunused-parameter]
+   44 |   void updateTempo(double bpm, double sampleRate, int loopLength) override {};
+      |                                                   ~~~~^~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h: In member function ‘void ChorusEffectTests::testInitialization()’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:31:5: error: ‘beginTest’ was not declared in this scope
+   31 |     beginTest("Initialization");
+      |     ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:49:26: error: ‘juce::AudioProcessor::AudioProcessor()’ is protected within this context
+   49 |     juce::AudioProcessor processor;  // Dummy processor
+      |                          ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:69:5: note: declared protected here
+   69 |     AudioProcessor();
+      |     ^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:49:26: error: cannot declare variable ‘processor’ to be of abstract type ‘juce::AudioProcessor’
+   49 |     juce::AudioProcessor processor;  // Dummy processor
+      |                          ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:58:17: note:   because the following virtual functions are pure within ‘juce::AudioProcessor’:
+   58 | class JUCE_API  AudioProcessor : private AAXClientExtensions
+      |                 ^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:108:26: note:     ‘virtual const juce::String juce::AudioProcessor::getName() const’
+  108 |     virtual const String getName() const = 0;
+      |                          ^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:138:18: note:     ‘virtual void juce::AudioProcessor::prepareToPlay(double, int)’
+  138 |     virtual void prepareToPlay (double sampleRate,
+      |                  ^~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:144:18: note:     ‘virtual void juce::AudioProcessor::releaseResources()’
+  144 |     virtual void releaseResources() = 0;
+      |                  ^~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:220:18: note:     ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+  220 |     virtual void processBlock (AudioBuffer<float>& buffer,
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:855:20: note:     ‘virtual double juce::AudioProcessor::getTailLengthSeconds() const’
+  855 |     virtual double getTailLengthSeconds() const = 0;
+      |                    ^~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:863:18: note:     ‘virtual bool juce::AudioProcessor::acceptsMidi() const’
+  863 |     virtual bool acceptsMidi() const = 0;
+      |                  ^~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:871:18: note:     ‘virtual bool juce::AudioProcessor::producesMidi() const’
+  871 |     virtual bool producesMidi() const = 0;
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:1021:35: note:     ‘virtual juce::AudioProcessorEditor* juce::AudioProcessor::createEditor()’
+ 1021 |     virtual AudioProcessorEditor* createEditor() = 0;
+      |                                   ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:1027:18: note:     ‘virtual bool juce::AudioProcessor::hasEditor() const’
+ 1027 |     virtual bool hasEditor() const = 0;
+      |                  ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:1113:17: note:     ‘virtual int juce::AudioProcessor::getNumPrograms()’
+ 1113 |     virtual int getNumPrograms() = 0;
+      |                 ^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:1116:17: note:     ‘virtual int juce::AudioProcessor::getCurrentProgram()’
+ 1116 |     virtual int getCurrentProgram() = 0;
+      |                 ^~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:1119:18: note:     ‘virtual void juce::AudioProcessor::setCurrentProgram(int)’
+ 1119 |     virtual void setCurrentProgram (int index) = 0;
+      |                  ^~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:1122:26: note:     ‘virtual const juce::String juce::AudioProcessor::getProgramName(int)’
+ 1122 |     virtual const String getProgramName (int index) = 0;
+      |                          ^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:1125:18: note:     ‘virtual void juce::AudioProcessor::changeProgramName(int, const juce::String&)’
+ 1125 |     virtual void changeProgramName (int index, const String& newName) = 0;
+      |                  ^~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:1140:18: note:     ‘virtual void juce::AudioProcessor::getStateInformation(juce::MemoryBlock&)’
+ 1140 |     virtual void getStateInformation (MemoryBlock& destData) = 0;
+      |                  ^~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:1176:18: note:     ‘virtual void juce::AudioProcessor::setStateInformation(const void*, int)’
+ 1176 |     virtual void setStateInformation (const void* data, int sizeInBytes) = 0;
+      |                  ^~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:66:64: error: no matching function for call to ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::AudioProcessorValueTreeState::ParameterLayout*)’
+   66 |     juce::AudioProcessorValueTreeState apvts(processor, &params);
+      |                                                                ^
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/juce_audio_processors.h:81:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:276:5: note: candidate: ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::UndoManager*)’
+  276 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo, UndoManager* undoManagerToUse);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:276:86: note:   no known conversion for argument 2 from ‘juce::AudioProcessorValueTreeState::ParameterLayout*’ to ‘juce::UndoManager*’
+  276 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo, UndoManager* undoManagerToUse);
+      |                                                                         ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:261:5: note: candidate: ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::UndoManager*, const juce::Identifier&, ParameterLayout)’
+  261 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo,
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:261:5: note:   candidate expects 4 arguments, 2 provided
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:72:5: error: ‘expect’ was not declared in this scope; did you mean ‘execv’?
+   72 |     expect(true, "ChorusEffect initialized and prepared");
+      |     ^~~~~~
+      |     execv
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h: In member function ‘void ChorusEffectTests::testProcessing()’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:76:5: error: ‘beginTest’ was not declared in this scope
+   76 |     beginTest("Audio Processing");
+      |     ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:78:26: error: ‘juce::AudioProcessor::AudioProcessor()’ is protected within this context
+   78 |     juce::AudioProcessor processor;
+      |                          ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:69:5: note: declared protected here
+   69 |     AudioProcessor();
+      |     ^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:78:26: error: cannot declare variable ‘processor’ to be of abstract type ‘juce::AudioProcessor’
+   78 |     juce::AudioProcessor processor;
+      |                          ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:93:64: error: no matching function for call to ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::AudioProcessorValueTreeState::ParameterLayout*)’
+   93 |     juce::AudioProcessorValueTreeState apvts(processor, &params);
+      |                                                                ^
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:276:5: note: candidate: ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::UndoManager*)’
+  276 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo, UndoManager* undoManagerToUse);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:276:86: note:   no known conversion for argument 2 from ‘juce::AudioProcessorValueTreeState::ParameterLayout*’ to ‘juce::UndoManager*’
+  276 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo, UndoManager* undoManagerToUse);
+      |                                                                         ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:261:5: note: candidate: ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::UndoManager*, const juce::Identifier&, ParameterLayout)’
+  261 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo,
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:261:5: note:   candidate expects 4 arguments, 2 provided
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:122:5: error: ‘expect’ was not declared in this scope; did you mean ‘execv’?
+  122 |     expect(differenceFound, "Buffer content modified by Chorus");
+      |     ^~~~~~
+      |     execv
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h: In member function ‘void ChorusEffectTests::testStereoWidth()’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:130:5: error: ‘beginTest’ was not declared in this scope
+  130 |     beginTest("Stereo Width");
+      |     ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:133:26: error: ‘juce::AudioProcessor::AudioProcessor()’ is protected within this context
+  133 |     juce::AudioProcessor processor;
+      |                          ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:69:5: note: declared protected here
+   69 |     AudioProcessor();
+      |     ^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:133:26: error: cannot declare variable ‘processor’ to be of abstract type ‘juce::AudioProcessor’
+  133 |     juce::AudioProcessor processor;
+      |                          ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:149:64: error: no matching function for call to ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::AudioProcessorValueTreeState::ParameterLayout*)’
+  149 |     juce::AudioProcessorValueTreeState apvts(processor, &params);
+      |                                                                ^
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:276:5: note: candidate: ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::UndoManager*)’
+  276 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo, UndoManager* undoManagerToUse);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:276:86: note:   no known conversion for argument 2 from ‘juce::AudioProcessorValueTreeState::ParameterLayout*’ to ‘juce::UndoManager*’
+  276 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo, UndoManager* undoManagerToUse);
+      |                                                                         ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:261:5: note: candidate: ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::UndoManager*, const juce::Identifier&, ParameterLayout)’
+  261 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo,
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:261:5: note:   candidate expects 4 arguments, 2 provided
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:173:5: error: ‘expect’ was not declared in this scope; did you mean ‘execv’?
+  173 |     expect(stereoDiff, "Stereo channels differ when Width is 1.0");
+      |     ^~~~~~
+      |     execv
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h: In member function ‘void ChorusEffectTests::testParameterModulation()’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:177:5: error: ‘beginTest’ was not declared in this scope
+  177 |     beginTest("Parameter Modulation");
+      |     ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:182:26: error: ‘juce::AudioProcessor::AudioProcessor()’ is protected within this context
+  182 |     juce::AudioProcessor processor;
+      |                          ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:69:5: note: declared protected here
+   69 |     AudioProcessor();
+      |     ^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:182:26: error: cannot declare variable ‘processor’ to be of abstract type ‘juce::AudioProcessor’
+  182 |     juce::AudioProcessor processor;
+      |                          ^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ChorusEffectTests.h:198:64: error: no matching function for call to ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::AudioProcessorValueTreeState::ParameterLayout*)’
+  198 |     juce::AudioProcessorValueTreeState apvts(processor, &params);
+      |                                                                ^
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:276:5: note: candidate: ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::UndoManager*)’
+  276 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo, UndoManager* undoManagerToUse);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:276:86: note:   no known conversion for argument 2 from ‘juce::AudioProcessorValueTreeState::ParameterLayout*’ to ‘juce::UndoManager*’
+  276 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo, UndoManager* undoManagerToUse);
+      |                                                                         ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:261:5: note: candidate: ‘juce::AudioProcessorValueTreeState::AudioProcessorValueTreeState(juce::AudioProcessor&, juce::UndoManager*, const juce::Identifier&, ParameterLayout)’
+  261 |     AudioProcessorValueTreeState (AudioProcessor& processorToConnectTo,
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors/utilities/juce_AudioProcessorValueTreeState.h:261:5: note:   candidate expects 4 arguments, 2 provided
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:17:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/DistortionEffectTests.h:38:8: note:   by ‘virtual void DistortionMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   38 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/DynamicsEffectTests.h:23,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:18:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/DynamicsEffect.h: In member function ‘virtual void VirtualLoopStationEffects::DynamicsEffect::prepareToPlay(double, int, int)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/DynamicsEffect.h:60:47: warning: unused parameter ‘samplesPerBlock’ [-Wunused-parameter]
+   60 |   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
+      |                                           ~~~~^~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/DynamicsEffectTests.h:38:8: note:   by ‘virtual void DynamicsMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   38 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/DynamicsEffectTests.h: In member function ‘void DynamicsEffectTests::testCompressionReducesLoud()’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/DynamicsEffectTests.h:303:11: warning: unused variable ‘inputRMS’ [-Wunused-variable]
+  303 |     float inputRMS = calculateRMS(loudBuffer);
+      |           ^~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:19:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/EQEffectTests.h:35:8: note:   by ‘virtual void EQMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   35 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:20:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/FilterEffectTests.h:34:8: note:   by ‘virtual void FilterMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   34 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:21:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/G2BEffectTests.h:35:8: note:   by ‘virtual void G2BMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   35 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/GranularDelayTests.h:23,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:22:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/GranularDelayEffect.h: In constructor ‘VirtualLoopStationEffects::GranularDelayEffect::GranularDelayEffect(juce::AudioProcessorValueTreeState&)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/GranularDelayEffect.h:90:17: warning: conversion to ‘std::array<float, 1024>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+   90 |       windowLUT[i] =
+      |                 ^
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/GranularDelayEffect.h: In member function ‘virtual void VirtualLoopStationEffects::GranularDelayEffect::prepareToPlay(double, int, int)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/GranularDelayEffect.h:114:47: warning: unused parameter ‘samplesPerBlock’ [-Wunused-parameter]
+  114 |   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
+      |                                           ~~~~^~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/GranularDelayEffect.h: In member function ‘float VirtualLoopStationEffects::GranularDelayEffect::getWindowValue(float)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/GranularDelayEffect.h:448:22: warning: conversion to ‘std::array<float, 1024>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  448 |     return windowLUT[indexA] * (1.0f - frac) + windowLUT[indexB] * frac;
+      |                      ^~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/GranularDelayEffect.h:448:58: warning: conversion to ‘std::array<float, 1024>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  448 |     return windowLUT[indexA] * (1.0f - frac) + windowLUT[indexB] * frac;
+      |                                                          ^~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/GranularDelayTests.h:36:8: note:   by ‘virtual void MockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   36 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/LoFiEffectTests.h:22,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:23:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/LoFiEffect.h:465:59: warning: extra ‘;’ [-Wpedantic]
+  465 |   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LoFiEffect);
+      |                                                           ^
+      |                                                           -
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/LoFiEffect.h: In member function ‘virtual float VirtualLoopStationEffects::LoFiEffect::getParameterValue(int) const’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/LoFiEffect.h:287:30: warning: comparing floating-point with ‘==’ or ‘!=’ is unsafe [-Wfloat-equal]
+  287 |         if (sampleRateFactor == 0.5f) return 0.25f;
+      |             ~~~~~~~~~~~~~~~~~^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/LoFiEffect.h:288:30: warning: comparing floating-point with ‘==’ or ‘!=’ is unsafe [-Wfloat-equal]
+  288 |         if (sampleRateFactor == 0.25f) return 0.5f;
+      |             ~~~~~~~~~~~~~~~~~^~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/LoFiEffect.h:289:30: warning: comparing floating-point with ‘==’ or ‘!=’ is unsafe [-Wfloat-equal]
+  289 |         if (sampleRateFactor == 0.125f) return 0.75f;
+      |             ~~~~~~~~~~~~~~~~~^~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/LoFiEffect.h:290:30: warning: comparing floating-point with ‘==’ or ‘!=’ is unsafe [-Wfloat-equal]
+  290 |         if (sampleRateFactor == 0.0625f) return 1.0f;
+      |             ~~~~~~~~~~~~~~~~~^~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/LoFiEffectTests.h:35:8: note:   by ‘virtual void LoFiMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   35 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/PanningDelayEffectTests.h:15,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:24:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/PanningDelayEffect.h: In member function ‘virtual void VirtualLoopStationEffects::PanningDelayEffect::processTrackBlock(const juce::AudioBuffer<float>&, juce::AudioBuffer<float>&, int, int, int, double, const juce::AudioPlayHead::CurrentPositionInfo&)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/PanningDelayEffect.h:49:39: warning: unused parameter ‘inputBuffer’ [-Wunused-parameter]
+   49 |       const juce::AudioBuffer<float>& inputBuffer,
+      |       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/PanningDelayEffect.h:50:33: warning: unused parameter ‘outputBuffer’ [-Wunused-parameter]
+   50 |       juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      |       ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/PanningDelayEffect.h:50:51: warning: unused parameter ‘numSamples’ [-Wunused-parameter]
+   50 |       juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      |                                               ~~~~^~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/PanningDelayEffect.h:51:11: warning: unused parameter ‘trackPlayPosition’ [-Wunused-parameter]
+   51 |       int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      |       ~~~~^~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/PanningDelayEffect.h:51:34: warning: unused parameter ‘loopLengthInSamples’ [-Wunused-parameter]
+   51 |       int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      |                              ~~~~^~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/PanningDelayEffect.h:51:62: warning: unused parameter ‘samplesPerBeat’ [-Wunused-parameter]
+   51 |       int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      |                                                       ~~~~~~~^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/PanningDelayEffect.h:52:55: warning: unused parameter ‘posInfo’ [-Wunused-parameter]
+   52 |       const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
+      |       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/PanningDelayEffectTests.h: In member function ‘void VirtualLoopStationEffects::PanningDelayEffectTests::testPingPongFlow()’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/PanningDelayEffectTests.h:130:11: warning: unused variable ‘echo3_R’ [-Wunused-variable]
+  130 |     float echo3_R = getMaxMagnitude(buffer, 1, t3, 10);
+      |           ^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:25:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/ReverbEffectTests.h:34:8: note:   by ‘virtual void ReverbMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   34 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/SlicerEffectTests.h:10,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:26:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlicerEffect.h: In member function ‘bool VirtualLoopStationEffects::SlicerEffect::getStepState(int, int) const’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlicerEffect.h:332:22: warning: conversion to ‘std::array<short unsigned int, 20>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  332 |     return (patterns[pattern] & (1 << (15 - step))) != 0;
+      |                      ^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/SlicerEffectTests.h:616:10: note:   by ‘virtual void SlicerEffectTests::MockProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+  616 |     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |          ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/SlicerEffectTests.h: In member function ‘void SlicerEffectTests::testParameterGetSet()’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/SlicerEffectTests.h:171:45: warning: comparing floating-point with ‘==’ or ‘!=’ is unsafe [-Wfloat-equal]
+  171 |     expectTrue(effect->getParameterValue(1) == 0.0f, "Rate should be 1/4 (0)");
+      |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/SlowGearEffectTests.h:23,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:27:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h: In member function ‘virtual void VirtualLoopStationEffects::SlowGearEffect::processTrackBlock(const juce::AudioBuffer<float>&, juce::AudioBuffer<float>&, int, int, int, double, const juce::AudioPlayHead::CurrentPositionInfo&)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:176:39: warning: unused parameter ‘inputBuffer’ [-Wunused-parameter]
+  176 |       const juce::AudioBuffer<float>& inputBuffer,
+      |       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:177:33: warning: unused parameter ‘outputBuffer’ [-Wunused-parameter]
+  177 |       juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      |       ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:177:51: warning: unused parameter ‘numSamples’ [-Wunused-parameter]
+  177 |       juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      |                                               ~~~~^~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:178:11: warning: unused parameter ‘trackPlayPosition’ [-Wunused-parameter]
+  178 |       int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      |       ~~~~^~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:178:34: warning: unused parameter ‘loopLengthInSamples’ [-Wunused-parameter]
+  178 |       int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      |                              ~~~~^~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:178:62: warning: unused parameter ‘samplesPerBeat’ [-Wunused-parameter]
+  178 |       int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      |                                                       ~~~~~~~^~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:179:55: warning: unused parameter ‘posInfo’ [-Wunused-parameter]
+  179 |       const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {}
+      |       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h: In member function ‘virtual void VirtualLoopStationEffects::SlowGearEffect::updateTempo(double, double, int)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:181:39: warning: declaration of ‘sampleRate’ shadows a member of ‘VirtualLoopStationEffects::SlowGearEffect’ [-Wshadow]
+  181 |   void updateTempo(double bpm, double sampleRate, int loopLength) override {}
+      |                                ~~~~~~~^~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:327:10: note: shadowed declaration is here
+  327 |   double sampleRate = 44100.0;
+      |          ^~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:181:27: warning: unused parameter ‘bpm’ [-Wunused-parameter]
+  181 |   void updateTempo(double bpm, double sampleRate, int loopLength) override {}
+      |                    ~~~~~~~^~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/SlowGearEffect.h:181:55: warning: unused parameter ‘loopLength’ [-Wunused-parameter]
+  181 |   void updateTempo(double bpm, double sampleRate, int loopLength) override {}
+      |                                                   ~~~~^~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/SlowGearEffectTests.h:38:8: note:   by ‘virtual void SlowGearMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   38 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/TransposeEffectTests.h:22,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:28:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TransposeEffect.h: In member function ‘void VirtualLoopStationEffects::TransposeEffect::processFFTFrame(int, float)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TransposeEffect.h:642:41: warning: conversion to ‘std::vector<float, std::allocator<float> >::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  642 |         const float re = fftWorkspace[2 * k];
+      |                                       ~~^~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TransposeEffect.h:643:45: warning: conversion to ‘std::vector<float, std::allocator<float> >::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  643 |         const float im = fftWorkspace[2 * k + 1];
+      |                                       ~~~~~~^~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TransposeEffect.h:700:24: warning: conversion to ‘std::vector<float, std::allocator<float> >::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  700 |         fftWorkspace[2 * k] = mag * std::cos(phase);
+      |                      ~~^~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TransposeEffect.h:701:28: warning: conversion to ‘std::vector<float, std::allocator<float> >::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  701 |         fftWorkspace[2 * k + 1] = mag * std::sin(phase);
+      |                      ~~~~~~^~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/TransposeEffectTests.h:37:8: note:   by ‘virtual void TransposeMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   37 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/TremoloEffectTests.h:24,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:29:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TremoloEffect.h: In member function ‘virtual void VirtualLoopStationEffects::TremoloEffect::prepareToPlay(double, int, int)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TremoloEffect.h:69:47: warning: declaration of ‘samplesPerBlock’ shadows a member of ‘VirtualLoopStationEffects::TremoloEffect’ [-Wshadow]
+   69 |   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
+      |                                           ~~~~^~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TremoloEffect.h:362:7: note: shadowed declaration is here
+  362 |   int samplesPerBlock = 512;
+      |       ^~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TremoloEffect.h: In member function ‘float VirtualLoopStationEffects::TremoloEffect::calculateLFOFrequency() const’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/TremoloEffect.h:284:12: warning: enumeration value ‘Free’ not handled in switch [-Wswitch-enum]
+  284 |     switch (syncMode) {
+      |            ^
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/TremoloEffectTests.h:37:8: note:   by ‘virtual void TremoloMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   37 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/VocalDistortionEffectTests.h:23,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:30:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/VocalDistortionEffect.h: In member function ‘virtual void VirtualLoopStationEffects::VocalDistortionEffect::processBlock(juce::AudioBuffer<float>&)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/VocalDistortionEffect.h:169:35: warning: conversion to ‘std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float> > >::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  169 |             sample = preHPFilters[channel]->processSample(sample);
+      |                                   ^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/VocalDistortionEffect.h:212:38: warning: conversion to ‘std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float> > >::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  212 |             f1Out = formantF1Filters[channel]->processSample(sample);
+      |                                      ^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/VocalDistortionEffect.h:214:38: warning: conversion to ‘std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float> > >::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  214 |             f2Out = formantF2Filters[channel]->processSample(sample);
+      |                                      ^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/VocalDistortionEffect.h: In member function ‘VirtualLoopStationEffects::VocalDistortionEffect::FormantData VirtualLoopStationEffects::VocalDistortionEffect::getFormantForVowel(float) const’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/VocalDistortionEffect.h:400:22: warning: conversion to ‘std::array<VirtualLoopStationEffects::VocalDistortionEffect::FormantData, 5>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  400 |     return {formants[indexA].f1 * (1.0f - frac) + formants[indexB].f1 * frac,
+      |                      ^~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/VocalDistortionEffect.h:400:60: warning: conversion to ‘std::array<VirtualLoopStationEffects::VocalDistortionEffect::FormantData, 5>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  400 |     return {formants[indexA].f1 * (1.0f - frac) + formants[indexB].f1 * frac,
+      |                                                            ^~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/VocalDistortionEffect.h:401:22: warning: conversion to ‘std::array<VirtualLoopStationEffects::VocalDistortionEffect::FormantData, 5>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  401 |             formants[indexA].f2 * (1.0f - frac) + formants[indexB].f2 * frac};
+      |                      ^~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/VocalDistortionEffect.h:401:60: warning: conversion to ‘std::array<VirtualLoopStationEffects::VocalDistortionEffect::FormantData, 5>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  401 |             formants[indexA].f2 * (1.0f - frac) + formants[indexB].f2 * frac};
+      |                                                            ^~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h: At global scope:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_audio_processors_headless/processors/juce_AudioProcessor.h:291:18: warning: ‘virtual void juce::AudioProcessor::processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&)’ was hidden [-Woverloaded-virtual=]
+  291 |     virtual void processBlock (AudioBuffer<double>& buffer,
+      |                  ^~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/VocalDistortionEffectTests.h:38:8: note:   by ‘virtual void VocalDistMockAudioProcessor::processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&)’
+   38 |   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+      |        ^~~~~~~~~~~~
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/UITests/HeaderComponentTests.h:13,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestRunner.cpp:31:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/UITests/../../MainComponent.h: In member function ‘void MainComponent::connectMenuStateManagerToTracks()’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/UITests/../../MainComponent.h:114:22: warning: conversion to ‘std::array<std::unique_ptr<LoopTrackComponent>, 5>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  114 |       if (loopTracks[i] != nullptr) {
+      |                      ^
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/UITests/../../MainComponent.h:115:20: warning: conversion to ‘std::array<std::unique_ptr<LoopTrackComponent>, 5>::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+  115 |         loopTracks[i]->setMenuStateManager(&menuState);
+      |                    ^
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/UITests/../../MainComponent.h: In member function ‘virtual void MainComponent::DiagonalSplitButtonLookAndFeel::drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool)’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/UITests/../../MainComponent.h:172:51: warning: unused parameter ‘backgroundColour’ [-Wunused-parameter]
+  172 |                               const juce::Colour& backgroundColour,
+      |                               ~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/UITests/../../MainComponent.h:173:36: warning: unused parameter ‘shouldDrawButtonAsHighlighted’ [-Wunused-parameter]
+  173 |                               bool shouldDrawButtonAsHighlighted,
+      |                               ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/UITests/../../MainComponent.h:174:36: warning: unused parameter ‘shouldDrawButtonAsDown’ [-Wunused-parameter]
+  174 |                               bool shouldDrawButtonAsDown) override {
+      |                               ~~~~~^~~~~~~~~~~~~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestSuite.h: In instantiation of ‘void TestSuite::expectEquals(T, T, const std::string&) [with T = float; std::string = std::__cxx11::basic_string<char>]’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/CoreTests/AudioEngineTests.h:30:21:   required from here
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestSuite.h:65:20: warning: comparing floating-point with ‘==’ or ‘!=’ is unsafe [-Wfloat-equal]
+   65 |         if (actual != expected)
+      |             ~~~~~~~^~~~~~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestSuite.h: In instantiation of ‘void TestSuite::expectEquals(T, T, const std::string&) [with T = double; std::string = std::__cxx11::basic_string<char>]’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/UITests/HeaderComponentTests.h:42:19:   required from here
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/TestSuite.h:65:20: warning: comparing floating-point with ‘==’ or ‘!=’ is unsafe [-Wfloat-equal]
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/EQEffectTests.h:22:
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/EQEffect.h: In instantiation of ‘void VirtualLoopStationEffects::StereoIIRWrapper::process(const ProcessContext&) [with ProcessContext = juce::dsp::ProcessContextReplacing<float>]’:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_dsp/processors/juce_ProcessorChain.h:117:26:   required from ‘void juce::dsp::ProcessorChain<Processors>::processOne(const Context&, Proc&, std::integral_constant<long unsigned int, Ix>) [with Context = juce::dsp::ProcessContextReplacing<float>; Proc = VirtualLoopStationEffects::StereoIIRWrapper; long unsigned int Ix = 0; Processors = {VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, juce::dsp::Gain<float>}]’
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_dsp/processors/juce_ProcessorChain.h:104:86:   required from ‘juce::dsp::ProcessorChain<VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, juce::dsp::Gain<float> >::process<juce::dsp::ProcessContextReplacing<float> >(const juce::dsp::ProcessContextReplacing<float>&)::<lambda(auto:87&, auto:88)> [with auto:87 = VirtualLoopStationEffects::StereoIIRWrapper; auto:88 = std::integral_constant<long unsigned int, 0>]’
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_dsp/processors/juce_ProcessorChain.h:48:13:   required from ‘constexpr void juce::dsp::detail::forEachInTuple(Fn&&, Tuple&&, std::index_sequence<_Idx ...>) [with Fn = juce::dsp::ProcessorChain<VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, juce::dsp::Gain<float> >::process<juce::dsp::ProcessContextReplacing<float> >(const juce::dsp::ProcessContextReplacing<float>&)::<lambda(auto:87&, auto:88)>; Tuple = std::tuple<VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, juce::dsp::Gain<float> >&; long unsigned int ...Ix = {0, 1, 2, 3, 4}; std::index_sequence<_Idx ...> = std::integer_sequence<long unsigned int, 0, 1, 2, 3, 4>]’
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_dsp/processors/juce_ProcessorChain.h:57:24:   required from ‘constexpr void juce::dsp::detail::forEachInTuple(Fn&&, Tuple&&) [with Fn = juce::dsp::ProcessorChain<VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, juce::dsp::Gain<float> >::process<juce::dsp::ProcessContextReplacing<float> >(const juce::dsp::ProcessContextReplacing<float>&)::<lambda(auto:87&, auto:88)>; Tuple = std::tuple<VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, juce::dsp::Gain<float> >&]’
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_dsp/processors/juce_ProcessorChain.h:104:32:   required from ‘void juce::dsp::ProcessorChain<Processors>::process(const ProcessContext&) [with ProcessContext = juce::dsp::ProcessContextReplacing<float>; Processors = {VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, VirtualLoopStationEffects::StereoIIRWrapper, juce::dsp::Gain<float>}]’
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/EQEffect.h:184:20:   required from here
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/EQEffect.h:43:48: warning: conversion to ‘size_t’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+   43 |       auto* src = inputBlock.getChannelPointer(ch);
+      |                                                ^~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/EQEffect.h:44:49: warning: conversion to ‘size_t’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+   44 |       auto* dst = outputBlock.getChannelPointer(ch);
+      |                                                 ^~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/EQEffect.h:47:19: warning: conversion to ‘std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float> > >::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+   47 |       if (filters[ch]) {
+      |                   ^~
+/home/alexsdeg/Documents/Programming/VirtualLooper/src/Tests/EffectTests/../../Effects/Input/EQEffect.h:49:28: warning: conversion to ‘std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float> > >::size_type’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Wsign-conversion]
+   49 |           dst[i] = filters[ch]->processSample(src[i]);
+      |                            ^~
+[10/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_audio_processors_headless/juce_audio_processors_headless.cpp.o
+[11/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_dsp/juce_dsp.cpp.o
+[12/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_audio_utils/juce_audio_utils.cpp.o
+[13/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_graphics/juce_graphics.cpp.o
+[14/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_graphics/juce_graphics_Harfbuzz.cpp.o
+[15/17] Building CXX object src/CMakeFiles/JUCELoopStation.dir/__/lib/JUCE/modules/juce_gui_basics/juce_gui_basics.cpp.o
+In file included from /home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_core/system/juce_StandardHeader.h:95,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_core/juce_core.h:215,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_graphics/juce_graphics.h:67,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_gui_basics/juce_gui_basics.h:68,
+                 from /home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_gui_basics/juce_gui_basics.cpp:55:
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_core/system/juce_PlatformDefs.h:292:38: note: ‘#pragma message: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored’
+  292 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^~~~~~~
+/home/alexsdeg/Documents/Programming/VirtualLooper/lib/JUCE/modules/juce_gui_basics/juce_gui_basics.cpp:61:2: note: in expansion of macro ‘JUCE_COMPILER_WARNING’
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^~~~~~~~~~~~~~~~~~~~~
+ninja: build stopped: subcommand failed.

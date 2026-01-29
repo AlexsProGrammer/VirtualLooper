@@ -980,13 +980,14 @@
           "parameterID": "ChorusRate",
           "type": "float",
           "range": {
-            "min": 0.0,
-            "max": 100.0,
-            "step": 0.01
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1,
+            "skew": 0.5
           },
-          "unit": "%",
-          "default": 50.0,
-          "description": "Sets the rate of the chorus modulation. Higher values increase the speed of the detuning effect."
+          "unit": "Hz",
+          "default": 1.5,
+          "description": "Frequency of the LFO. Determines how fast the 'wobble' is."
         },
         {
           "label": "Depth",
@@ -994,119 +995,65 @@
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 100.0,
+            "max": 1.0,
             "step": 0.01
           },
-          "unit": "%",
-          "default": 50.0,
-          "description": "Sets the depth of the chorus effect. Higher values increase the amount of pitch variation and perceived thickness."
+          "unit": "",
+          "default": 0.25,
+          "description": "Intensity of the modulation (deviation of the delay time)."
         },
         {
-          "label": "Direct Level",
-          "parameterID": "ChorusDirectLevel",
+          "label": "Centre",
+          "parameterID": "ChorusCentre",
+          "type": "float",
+          "range": {
+            "min": 5.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "unit": "ms",
+          "default": 15.0,
+          "description": "The average delay time. Classic chorus is around 10-20ms."
+        },
+        {
+          "label": "Mix",
+          "parameterID": "ChorusMix",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 100.0,
+            "max": 1.0,
             "step": 0.01
           },
-          "unit": "%",
-          "default": 100.0,
-          "description": "Controls the volume of the original, unprocessed (dry) sound. At 100%, only the dry signal is heard in terms of direct level (the wet signal level is controlled by E.LEVEL)."
-        },
-        {
-          "label": "Low Cut",
-          "parameterID": "ChorusLowCutFreq",
-          "type": "enum",
-          "values": [
-            "FLAT",
-            "20.0 Hz",
-            "25.0 Hz",
-            "31.5 Hz",
-            "40.0 Hz",
-            "50.0 Hz",
-            "63.0 Hz",
-            "80.0 Hz",
-            "100 Hz",
-            "125 Hz",
-            "160 Hz",
-            "200 Hz",
-            "250 Hz",
-            "315 Hz",
-            "400 Hz",
-            "500 Hz",
-            "630 Hz",
-            "800 Hz",
-            "1.0 kHz",
-            "1.25 kHz",
-            "1.6 kHz",
-            "2.0 kHz",
-            "2.5 kHz",
-            "3.15 kHz",
-            "4.0 kHz",
-            "5.0 kHz",
-            "6.3 kHz",
-            "8.0 kHz",
-            "10.0 kHz",
-            "12.5 kHz"
-          ],
           "unit": "",
-          "default": "FLAT",
-          "description": "Sets the cutoff frequency for a high-pass filter applied to the chorus effect's output. 'FLAT' disables the low cut filter, allowing all frequencies to pass. Lower frequencies are attenuated as the cutoff frequency increases."
-        },
-        {
-          "label": "High Cut",
-          "parameterID": "ChorusHighCutFreq",
-          "type": "enum",
-          "values": [
-            "FLAT",
-            "20.0 Hz",
-            "25.0 Hz",
-            "31.5 Hz",
-            "40.0 Hz",
-            "50.0 Hz",
-            "63.0 Hz",
-            "80.0 Hz",
-            "100 Hz",
-            "125 Hz",
-            "160 Hz",
-            "200 Hz",
-            "250 Hz",
-            "315 Hz",
-            "400 Hz",
-            "500 Hz",
-            "630 Hz",
-            "800 Hz",
-            "1.0 kHz",
-            "1.25 kHz",
-            "1.6 kHz",
-            "2.0 kHz",
-            "2.5 kHz",
-            "3.15 kHz",
-            "4.0 kHz",
-            "5.0 kHz",
-            "6.3 kHz",
-            "8.0 kHz",
-            "10.0 kHz",
-            "12.5 kHz"
-          ],
-          "unit": "",
-          "default": "FLAT",
-          "description": "Sets the cutoff frequency for a low-pass filter applied to the chorus effect's output. 'FLAT' disables the high cut filter, allowing all frequencies to pass. Higher frequencies are attenuated as the cutoff frequency decreases."
-        },
-        {
-          "label": "Effect Level",
-          "parameterID": "ChorusEffectLevel",
-          "type": "float",
-          "range": {
-            "min": 0.0,
-            "max": 100.0,
-            "step": 0.01
-          },
-          "unit": "%",
-          "default": 50.0,
-          "description": "Controls the volume of the processed chorus effect signal. This parameter, combined with 'Direct Level', allows you to balance the wet/dry mix of the chorus.",
+          "default": 0.5,
+          "description": "Dry/Wet mix. 0.5 is typical for maximum chorus effect. 1.0 is Vibrato.",
           "main": true
+        },
+        {
+          "label": "Width",
+          "parameterID": "ChorusWidth",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Stereo width. Offset of the LFO phase between Left and Right (0 to 180 degrees)."
+        },
+        {
+          "label": "Feedback",
+          "parameterID": "ChorusFeedback",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 0.9,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.0,
+          "description": "Feedback amount. Optional for 'flanger-like' sounds."
         }
       ]
     },
