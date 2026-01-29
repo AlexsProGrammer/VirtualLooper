@@ -550,50 +550,28 @@ AudioEngine::createParameterLayout() {
       juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 1.0f));
 
   // Add parameters for ElectricEffect
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "ElectricShift",   // parameter ID
-      "Electric Shift",  // parameter name
-      -12,               // minimum value
-      12,                // maximum value
-      0));               // default value
-
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "ElectricFormant",   // parameter ID
-      "Electric Formant",  // parameter name
-      -50,                 // minimum value
-      50,                  // maximum value
-      0));                 // default value
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "ElectricSpeed", "Electric Speed",
+      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 0.0f, "%"));
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "ElectricSpeed",   // parameter ID
-      "Electric Speed",  // parameter name
-      juce::NormalisableRange<float>(0.0f, 10.0f, 0.1f),
-      5.0f));  // default value
+      "ElectricFormant", "Electric Gender",
+      juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f, "st"));
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "ElectricStability",   // parameter ID
-      "Electric Stability",  // parameter name
-      juce::NormalisableRange<float>(-10.0f, 10.0f, 0.1f),
-      0.0f));  // default value
+      "ElectricAmount", "Electric Amount",
+      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 100.0f, "%"));
 
   layout.add(std::make_unique<juce::AudioParameterChoice>(
-      "ElectricScale",   // parameter ID
-      "Electric Scale",  // parameter name
-      juce::StringArray({"Chromatic", "Key"}),
-      0));  // default index (Chromatic)
-
-  layout.add(std::make_unique<juce::AudioParameterChoice>(
-      "ElectricKey",   // parameter ID
-      "Electric Key",  // parameter name
+      "ElectricKey", "Electric Key",
       juce::StringArray(
           {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}),
-      0));  // default index (C)
+      0));
 
-  layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "ElectricDryWet",    // parameter ID
-      "Electric Dry/Wet",  // parameter name
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-      1.0f));  // default value
+  layout.add(std::make_unique<juce::AudioParameterChoice>(
+      "ElectricScale", "Electric Scale",
+      juce::StringArray({"Chromatic", "Major", "Minor", "Pentatonic", "Blues"}),
+      0));
 
   // Add parameters for RobotEffect
   layout.add(std::make_unique<juce::AudioParameterChoice>(

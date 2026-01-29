@@ -73,10 +73,12 @@ target_sources(JUCELoopStation PRIVATE
     
     # Tests
     Tests/TestRunner.cpp
+    Tests/EffectTests/ElectricEffectTests.cpp
     # Tests/TestSuite.h (header only)
 
     Effects/Extra/OLAPitchShifter.cpp
     Effects/Extra/PhaseVocoderPitchShifter.cpp
+    Effects/Extra/PitchDetector.cpp
 
     Effects/Input/DelayEffect.cpp
     Effects/Input/PanningDelayEffect.cpp
