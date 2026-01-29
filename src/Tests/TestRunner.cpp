@@ -20,6 +20,7 @@
 #include "EffectTests/G2BEffectTests.h"
 #include "EffectTests/GranularDelayTests.h"
 #include "EffectTests/LoFiEffectTests.h"
+#include "EffectTests/PanningDelayEffectTests.h"
 #include "EffectTests/ReverbEffectTests.h"
 #include "EffectTests/SlicerEffectTests.h"
 #include "EffectTests/SlowGearEffectTests.h"
@@ -50,6 +51,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<SlowGearEffectTests>());
     instance.registerSuite(std::make_shared<TransposeEffectTests>());
     instance.registerSuite(std::make_shared<DelayEffectTests>());
+    instance.registerSuite(std::make_shared<PanningDelayEffectTests>());
     instance.registerSuite(std::make_shared<VocalDistortionEffectTests>());
     instance.registerSuite(std::make_shared<DistortionEffectTests>());
     instance.registerSuite(std::make_shared<DynamicsEffectTests>());

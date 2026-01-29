@@ -435,32 +435,31 @@ AudioEngine::createParameterLayout() {
   // Add parameters for PanningDelayEffect
   layout.add(std::make_unique<juce::AudioParameterFloat>(
       "PanningDelayTime", "Panning Delay Time",
-      juce::NormalisableRange<float>(1.0f, 2000.0f, 1.0f), 200.0f, "ms"));
-
-  layout.add(std::make_unique<juce::AudioParameterInt>(
-      "PanningDelayFeedback", "Panning Delay Feedback", 1, 16, 4, "repeats"));
-
-  layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "PanningDelayDirectLevel", "Panning Delay Direct Level",
-      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 100.0f, "%"));
+      juce::NormalisableRange<float>(10.0f, 2000.0f, 1.0f, 0.5f), 375.0f,
+      "ms"));
 
   layout.add(std::make_unique<juce::AudioParameterChoice>(
-      "PanningDelayLowCutFreq", "Panning Delay Low Cut Frequency",
-      juce::StringArray{"FLAT", "20Hz", "40Hz", "80Hz", "160Hz", "320Hz",
-                        "640Hz", "1.25kHz", "2.5kHz", "5kHz", "10kHz",
-                        "12.5kHz"},
-      0));  // Default to FLAT
-
-  layout.add(std::make_unique<juce::AudioParameterChoice>(
-      "PanningDelayHighCutFreq", "Panning Delay High Cut Frequency",
-      juce::StringArray{"FLAT", "20Hz", "40Hz", "80Hz", "160Hz", "320Hz",
-                        "640Hz", "1.25kHz", "2.5kHz", "5kHz", "10kHz",
-                        "12.5kHz"},
-      0));  // Default to FLAT
+      "PanningDelaySync", "Panning Delay Sync",
+      juce::StringArray{"Free", "1/2", "1/4", "1/8", "1/16", "1/32", "1/4T",
+                        "1/8T"},
+      2));
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "PanningDelayEffectLevel", "Panning Delay Effect Level",
-      juce::NormalisableRange<float>(0.0f, 120.0f, 1.0f), 100.0f, "%"));
+      "PanningDelayFeedback", "Panning Delay Fbk",
+      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.4f, "%"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "PanningDelayMix", "Panning Delay Mix",
+      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f, "%"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "PanningDelayDamp", "Panning Delay Damp",
+      juce::NormalisableRange<float>(1000.0f, 20000.0f, 10.0f, 0.3f), 5000.0f,
+      "Hz"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "PanningDelayWidth", "Panning Delay Width",
+      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 1.0f, "%"));
 
   // Create frequency choice strings for Chorus filters (previously shared with
   // Delay)

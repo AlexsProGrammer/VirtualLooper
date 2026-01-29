@@ -831,7 +831,7 @@
             "max": 1.0,
             "step": 0.01
           },
-          "unit": "%",
+          "unit": "",
           "default": 0.3,
           "description": "Feedback amount (repeats). High values create long echo tails."
         },
@@ -844,9 +844,9 @@
             "max": 1.0,
             "step": 0.01
           },
-          "unit": "%",
+          "unit": "",
           "default": 0.4,
-          "description": "Dry/wet mix. 0% = dry only, 100% = wet only.",
+          "description": "Dry/wet mix. 0 = dry only, 1 = wet only.",
           "main": true
         },
         {
@@ -872,7 +872,7 @@
             "max": 1.0,
             "step": 0.01
           },
-          "unit": "%",
+          "unit": "",
           "default": 0.0,
           "description": "Stereo width/offset. Higher values create ping-pong or wide stereo effects."
         }
@@ -887,102 +887,87 @@
           "parameterID": "PanningDelayTime",
           "type": "float",
           "range": {
-            "min": 1.0,
+            "min": 10.0,
             "max": 2000.0,
-            "step": 1.0
+            "step": 1.0,
+            "skew": 0.5
           },
           "unit": "ms",
-          "default": 200.0,
-          "description": "Sets the base delay time in milliseconds. This value determines the duration between delay taps. Can be synced to tempo (using note values like ♩, ♫).",
+          "default": 375.0,
+          "description": "Delay time in milliseconds. Overridden when Sync is active.",
           "main": false
         },
         {
-          "label": "Feedback",
+          "label": "Sync",
+          "parameterID": "PanningDelaySync",
+          "type": "enum",
+          "values": [
+            "Free",
+            "1/2",
+            "1/4",
+            "1/8",
+            "1/16",
+            "1/32",
+            "1/4T",
+            "1/8T"
+          ],
+          "unit": "",
+          "default": "1/4",
+          "description": "Tempo sync division. Free = use Time slider."
+        },
+        {
+          "label": "Fbk",
           "parameterID": "PanningDelayFeedback",
-          "type": "int",
-          "range": {
-            "min": 1,
-            "max": 16,
-            "step": 1
-          },
-          "unit": "repeats",
-          "default": 4,
-          "description": "Determines the number of delay repeats. Higher values create longer and more pronounced delay tails.",
-          "main": false
-        },
-        {
-          "label": "Direct Level",
-          "parameterID": "PanningDelayDirectLevel",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 100.0,
-            "step": 1.0
+            "max": 1.0,
+            "step": 0.01
           },
-          "unit": "%",
-          "default": 100.0,
-          "description": "Controls the volume of the original, unprocessed (dry) signal. At 100%, only the dry signal is fully present in terms of its original level before any potential gain staging within the effect.",
-          "main": false
-        },
-        {
-          "label": "Low Cut",
-          "parameterID": "PanningDelayLowCutFreq",
-          "type": "enum",
-          "values": [
-            "FLAT",
-            "20Hz",
-            "40Hz",
-            "80Hz",
-            "160Hz",
-            "320Hz",
-            "640Hz",
-            "1.25kHz",
-            "2.5kHz",
-            "5kHz",
-            "10kHz",
-            "12.5kHz"
-          ],
           "unit": "",
-          "default": "FLAT",
-          "description": "Sets the frequency at which the low cut filter begins to take effect on the delayed signal. 'FLAT' disables the low cut filter, passing all frequencies. Lower frequency values attenuate the low-end frequencies of the delay repeats, useful for cleaning up muddy delays.",
-          "main": false
+          "default": 0.4,
+          "description": "Feedback amount (repeats)."
         },
         {
-          "label": "High Cut",
-          "parameterID": "PanningDelayHighCutFreq",
-          "type": "enum",
-          "values": [
-            "FLAT",
-            "20Hz",
-            "40Hz",
-            "80Hz",
-            "160Hz",
-            "320Hz",
-            "640Hz",
-            "1.25kHz",
-            "2.5kHz",
-            "5kHz",
-            "10kHz",
-            "12.5kHz"
-          ],
-          "unit": "",
-          "default": "FLAT",
-          "description": "Sets the frequency at which the high cut filter begins to take effect on the delayed signal. 'FLAT' disables the high cut filter, passing all frequencies. Higher frequency values attenuate the high-end frequencies of the delay repeats, useful for softening harsh delays.",
-          "main": false
-        },
-        {
-          "label": "Effect Level",
-          "parameterID": "PanningDelayEffectLevel",
+          "label": "Mix",
+          "parameterID": "PanningDelayMix",
           "type": "float",
           "range": {
             "min": 0.0,
-            "max": 120.0,
-            "step": 1.0
+            "max": 1.0,
+            "step": 0.01
           },
-          "unit": "%",
-          "default": 100.0,
-          "description": "Controls the volume of the delayed (wet) signal. This allows you to balance the level of the delay effect against the direct signal. Values above 100% can boost the delay level.",
+          "unit": "",
+          "default": 0.5,
+          "description": "Dry/Wet mix ratio.",
           "main": true
+        },
+        {
+          "label": "Damp",
+          "parameterID": "PanningDelayDamp",
+          "type": "float",
+          "range": {
+            "min": 1000.0,
+            "max": 20000.0,
+            "step": 10.0,
+            "skew": 0.3
+          },
+          "unit": "Hz",
+          "default": 5000.0,
+          "description": "High-frequency damping (Low Pass Filter) in the feedback loop."
+        },
+        {
+          "label": "Width",
+          "parameterID": "PanningDelayWidth",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 1.0,
+          "description": "Stereo width. 0=Mono, 1=Full Ping-Pong."
         }
       ]
     },
