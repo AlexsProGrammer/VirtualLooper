@@ -1,411 +1,382 @@
 #pragma once
 
 #include <JuceHeader.h>
+
 #include "../BaseEffect.h"
 
-namespace VirtualLoopStationEffects
-{
+namespace VirtualLoopStationEffects {
 
 /**
- * @brief Tremolo Effect.
- * Creates a cyclic change in volume, adding rhythmic pulsing or chopping effects to the audio signal.
- * Inspired by the Roland RC-505 Tremolo, this effect replicates its distinctive character,
- * particularly the 'abrupt' waveform shaping.
+ * @brief Professional Tremolo Effect with RC-505 Style Slicer/Chopper.
+ *
+ * Creates rhythmic amplitude modulation with the characteristic "chopping"
+ * of the Roland RC-505. Features multi-waveform LFO, tempo sync, duty cycle
+ * control, and edge smoothing to prevent clicks.
  *
  * @parameters
- * - Rate: Modulation rate in tempo-sync (measures) or Hz (0-100%).
- * - Depth: Modulation depth (0-1).
- * - Waveform: Modulation waveform shape (0-1, smooth to abrupt).
- *
- * @usage
- * Adds rhythmic volume pulsation to the audio signal. Higher waveform values create
- * more pronounced rhythmic cuts in the audio.
+ * - Sync: Tempo sync mode (Free, 1/4, 1/8, 1/16, 1/8T, 1/16T)
+ * - Rate: LFO speed in Hz when Sync=Free (0.1-20 Hz)
+ * - Depth: Modulation intensity (0-100%)
+ * - Shape: Waveform (Sine, Triangle, Square, Saw)
+ * - Duty: Pulse width for Square wave (10-90%)
+ * - Smooth: Edge smoothing to prevent clicks (0-50ms)
  */
-class TremoloEffect : public BaseEffect
-{
-public:
-    TremoloEffect(juce::AudioProcessorValueTreeState& apvts)
-        : BaseEffect(apvts)
-    {
-        // Store parameter pointers - don't copy atomic values
-        rateParam = processorState.getRawParameterValue("TremoloRate");
-        depthParam = processorState.getRawParameterValue("TremoloDepth");
-        waveformParam = processorState.getRawParameterValue("TremoloWaveform");
-        
-        // Initialize cached values with null checks
-        updateLocalValues();
-        
-        // Register parameter listeners
-        processorState.addParameterListener("TremoloRate", this);
-        processorState.addParameterListener("TremoloDepth", this);
-        processorState.addParameterListener("TremoloWaveform", this);
-        
-        juce::Logger::writeToLog("TremoloEffect initialized");
-    }
-    
-    ~TremoloEffect() override
-    {
-        processorState.removeParameterListener("TremoloRate", this);
-        processorState.removeParameterListener("TremoloDepth", this);
-        processorState.removeParameterListener("TremoloWaveform", this);
+class TremoloEffect : public BaseEffect {
+ public:
+  // Sync mode enumeration
+  enum class SyncMode {
+    Free = 0,
+    Quarter,          // 1/4 note
+    Eighth,           // 1/8 note
+    Sixteenth,        // 1/16 note
+    EighthTriplet,    // 1/8T triplet
+    SixteenthTriplet  // 1/16T triplet
+  };
+
+  // Waveform shape enumeration
+  enum class WaveShape { Sine = 0, Triangle, Square, Saw };
+
+  TremoloEffect(juce::AudioProcessorValueTreeState& apvts) : BaseEffect(apvts) {
+    // Get parameter pointers
+    syncParam = processorState.getRawParameterValue("Tremolo_Sync");
+    rateParam = processorState.getRawParameterValue("Tremolo_Rate");
+    depthParam = processorState.getRawParameterValue("Tremolo_Depth");
+    shapeParam = processorState.getRawParameterValue("Tremolo_Shape");
+    dutyParam = processorState.getRawParameterValue("Tremolo_Duty");
+    smoothParam = processorState.getRawParameterValue("Tremolo_Smooth");
+
+    // Register parameter listeners
+    processorState.addParameterListener("Tremolo_Sync", this);
+    processorState.addParameterListener("Tremolo_Rate", this);
+    processorState.addParameterListener("Tremolo_Depth", this);
+    processorState.addParameterListener("Tremolo_Shape", this);
+    processorState.addParameterListener("Tremolo_Duty", this);
+    processorState.addParameterListener("Tremolo_Smooth", this);
+
+    updateLocalValues();
+    juce::Logger::writeToLog("TremoloEffect initialized");
+  }
+
+  ~TremoloEffect() override {
+    processorState.removeParameterListener("Tremolo_Sync", this);
+    processorState.removeParameterListener("Tremolo_Rate", this);
+    processorState.removeParameterListener("Tremolo_Depth", this);
+    processorState.removeParameterListener("Tremolo_Shape", this);
+    processorState.removeParameterListener("Tremolo_Duty", this);
+    processorState.removeParameterListener("Tremolo_Smooth", this);
+  }
+
+  void prepareToPlay(double sampleRateIn, int samplesPerBlock,
+                     int numChannelsIn) override {
+    sampleRate = sampleRateIn;
+    this->samplesPerBlock = samplesPerBlock;
+    numChannels = numChannelsIn;
+
+    juce::Logger::writeToLog("TremoloEffect::prepareToPlay - sampleRate: " +
+                             juce::String(sampleRate) +
+                             ", channels: " + juce::String(numChannels));
+
+    // Initialize parameter smoothing (50ms ramp time)
+    const double smoothTime = 0.05;
+    smoothedRate.reset(sampleRate, smoothTime);
+    smoothedDepth.reset(sampleRate, smoothTime);
+    smoothedDuty.reset(sampleRate, smoothTime);
+    smoothedEdgeSmooth.reset(sampleRate, 0.01);  // Faster for edge smooth
+
+    // Set initial values
+    updateLocalValues();
+    smoothedRate.setCurrentAndTargetValue(rate);
+    smoothedDepth.setCurrentAndTargetValue(depth);
+    smoothedDuty.setCurrentAndTargetValue(duty);
+    smoothedEdgeSmooth.setCurrentAndTargetValue(edgeSmoothMs);
+
+    reset();
+  }
+
+  void processBlock(juce::AudioBuffer<float>& buffer) override {
+    if (sampleRate <= 0.0) return;
+
+    const int numSamples = buffer.getNumSamples();
+    const int channels = juce::jmin(buffer.getNumChannels(), numChannels);
+
+    // Debug: Log once every 50 calls
+    static int debugCounter = 0;
+    if (++debugCounter % 50 == 0) {
+      juce::Logger::writeToLog(
+          "Tremolo processBlock: depth=" + juce::String(depth) +
+          ", rate=" + juce::String(rate) +
+          ", shape=" + juce::String(static_cast<int>(waveShape)) + ", duty=" +
+          juce::String(duty) + ", smoothMs=" + juce::String(edgeSmoothMs) +
+          ", syncMode=" + juce::String(static_cast<int>(syncMode)));
     }
 
-    void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override
-    {
-        sampleRate = sampleRateIn;
-        this->samplesPerBlock = samplesPerBlock;
-        numChannels = numChannelsIn;
-        
-        juce::Logger::writeToLog("TremoloEffect::prepareToPlay - sampleRate: " + 
-                             juce::String(sampleRate) + ", channels: " + 
-                             juce::String(numChannels));
-        
-        // Initialize oscillator
-        lfo.reset(new juce::dsp::Oscillator<float>());
-        
-        // Initialize smoothed values
-        smoothedDepth.reset(sampleRate, 0.05); // 50ms smoothing
-        smoothedWaveformShape.reset(sampleRate, 0.05); // 50ms smoothing
-        
-        // Set default values
-        smoothedDepth.setTargetValue(depth);
-        smoothedWaveformShape.setTargetValue(waveformShape);
-        
-        // Update LFO frequency based on current mode
-        updateRateFromParameter();
-        updateLFOFrequency();
-        
-        reset();
+    // Update smoothed parameter targets
+    smoothedRate.setTargetValue(rate);
+    smoothedDepth.setTargetValue(depth);
+    smoothedDuty.setTargetValue(duty);
+    smoothedEdgeSmooth.setTargetValue(edgeSmoothMs);
+
+    // Calculate LFO frequency based on sync mode
+    float lfoFrequency = calculateLFOFrequency();
+
+    // Process each sample
+    for (int sample = 0; sample < numSamples; ++sample) {
+      // Get smoothed parameters
+      const float currentDepth = smoothedDepth.getNextValue() / 100.0f;
+      const float currentDuty = smoothedDuty.getNextValue() / 100.0f;
+      const float currentEdgeSmoothMs = smoothedEdgeSmooth.getNextValue();
+
+      // Calculate edge smoothing coefficient
+      // One-pole filter coefficient: 1 - exp(-1 / (sampleRate * timeConstant))
+      float smoothCoeff = 1.0f;
+      if (currentEdgeSmoothMs > 0.0f) {
+        float timeConstant = currentEdgeSmoothMs * 0.001f;
+        smoothCoeff =
+            1.0f -
+            std::exp(-1.0f / (static_cast<float>(sampleRate) * timeConstant));
+      }
+
+      // Process each channel
+      for (int channel = 0; channel < channels; ++channel) {
+        float* channelData = buffer.getWritePointer(channel);
+
+        // Generate raw LFO value (0 to 1)
+        float rawLFO = generateLFOValue(phase[channel], currentDuty);
+
+        // Apply edge smoothing to the control signal (prevents clicks)
+        smoothedGain[channel] += smoothCoeff * (rawLFO - smoothedGain[channel]);
+
+        // Map depth: gain = 1 - depth * (1 - lfoValue)
+        // When LFO=1: gain=1, When LFO=0: gain=1-depth
+        float gain = 1.0f - currentDepth * (1.0f - smoothedGain[channel]);
+
+        // Apply to audio with denormal protection
+        float inputSample = channelData[sample];
+        channelData[sample] = inputSample * gain + 1e-20f;
+      }
+
+      // Advance phase for all channels
+      double phaseIncrement = lfoFrequency / sampleRate;
+      for (int channel = 0; channel < channels; ++channel) {
+        phase[channel] += phaseIncrement;
+        while (phase[channel] >= 1.0) phase[channel] -= 1.0;
+      }
     }
-    
-    void processBlock(juce::AudioBuffer<float>& buffer) override
-    {
-        if (sampleRate <= 0.0) return;
-        
-        // Make a copy of the input for dry/wet mixing if needed (not used in RC-505 Tremolo)
-        
-        // Update smoothed values
-        smoothedDepth.setTargetValue(depth);
-        smoothedWaveformShape.setTargetValue(waveformShape);
-        
-        // Update tempo information if available (in a real app, get this from the host)
-        samplesPerBeat = (sampleRate * 60.0) / tempoBPM;
-        updateLFOFrequency();
-        
-        // Process each channel
-        for (int channel = 0; channel < buffer.getNumChannels() && channel < numChannels; ++channel)
-        {
-            float* channelData = buffer.getWritePointer(channel);
-            
-            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-            {
-                float inputSample = channelData[sample];
-                
-                // Generate LFO output based on current waveform shape and phase
-                float lfoOutput = generateLFOOutput();
-                
-                // Apply depth to determine volume modulation
-                float currentDepth = smoothedDepth.getNextValue();
-                float gain = 1.0f - currentDepth + currentDepth * lfoOutput;
-                
-                // Apply tremolo effect
-                channelData[sample] = inputSample * gain;
-                
-                // Advance phase
-                currentPhase += lfo->getFrequency() / sampleRate;
-                while (currentPhase >= 1.0)
-                    currentPhase -= 1.0;
-            }
-        }
-    }
-    
-    void reset() override
-    {
-        // Reset phase and LFO
-        currentPhase = 0.0;
-        if (lfo != nullptr)
-            lfo->reset();
-        
-        // Reset smoothed values
-        smoothedDepth.reset(sampleRate, 0.05);
-        smoothedWaveformShape.reset(sampleRate, 0.05);
+  }
+
+  void reset() override {
+    // Reset LFO phase
+    for (int i = 0; i < 2; ++i) {
+      phase[i] = 0.0;
+      smoothedGain[i] = 1.0f;
     }
 
-    void setParameterValue(int paramIndex, float normalizedValue) override
-    {
-        juce::Logger::writeToLog(
-            "TremoloEffect::setParameterValue - Index: " +
-            juce::String(paramIndex) + ", Value: " + juce::String(normalizedValue));
+    // Reset smoothed values
+    if (sampleRate > 0.0) {
+      smoothedRate.reset(sampleRate, 0.05);
+      smoothedDepth.reset(sampleRate, 0.05);
+      smoothedDuty.reset(sampleRate, 0.05);
+      smoothedEdgeSmooth.reset(sampleRate, 0.01);
+    }
+  }
 
-        switch (paramIndex)
-        {
-            case 0: // Rate
-                if (rateValueString == "0-100")
-                    ratePercentage = normalizedValue;
-                else
-                    rateIndex = static_cast<int>(normalizedValue * 3.999f); // Map 0-1 to 0-3 for rate modes
-                
-                updateRateFromParameter();
-                updateLFOFrequency();
-                break;
-                
-            case 1: // Depth
-                depth = normalizedValue;
-                break;
-                
-            case 2: // Waveform
-                waveformShape = normalizedValue;
-                break;
-                
-            default:
-                juce::Logger::writeToLog("WARNING: Unknown parameter index: " + juce::String(paramIndex));
-                return;
-        }
+  void setParameterValue(int paramIndex, float normalizedValue) override {
+    switch (paramIndex) {
+      case 0:  // Sync
+        syncMode = static_cast<SyncMode>(
+            static_cast<int>(normalizedValue * 5.0f + 0.5f));
+        break;
+      case 1:                                   // Rate
+        rate = 0.1f + normalizedValue * 19.9f;  // 0.1 to 20 Hz
+        break;
+      case 2:  // Depth
+        depth = normalizedValue * 100.0f;
+        break;
+      case 3:  // Shape
+        waveShape = static_cast<WaveShape>(
+            static_cast<int>(normalizedValue * 3.0f + 0.5f));
+        break;
+      case 4:                                    // Duty
+        duty = 10.0f + normalizedValue * 80.0f;  // 10 to 90%
+        break;
+      case 5:                                    // Smooth
+        edgeSmoothMs = normalizedValue * 50.0f;  // 0 to 50ms
+        break;
     }
+  }
 
-    float getParameterValue(int paramIndex) const override
-    {
-        switch (paramIndex)
-        {
-            case 0: // Rate
-                if (rateValueString == "0-100")
-                    return ratePercentage;
-                else
-                    return static_cast<float>(rateIndex) / 4.0f; // Convert from 0-3 to 0-1
-                
-            case 1: // Depth
-                return depth;
-                
-            case 2: // Waveform
-                return waveformShape;
-                
-            default:
-                return 0.0f;
-        }
+  float getParameterValue(int paramIndex) const override {
+    switch (paramIndex) {
+      case 0:
+        return static_cast<float>(syncMode) / 5.0f;
+      case 1:
+        return (rate - 0.1f) / 19.9f;
+      case 2:
+        return depth / 100.0f;
+      case 3:
+        return static_cast<float>(waveShape) / 3.0f;
+      case 4:
+        return (duty - 10.0f) / 80.0f;
+      case 5:
+        return edgeSmoothMs / 50.0f;
+      default:
+        return 0.0f;
     }
+  }
 
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
-        juce::AudioBuffer<float>& outputBuffer,
-        int numSamples,
-        int trackPlayPosition,
-        int loopLengthInSamples,
-        double samplesPerBeat,
-        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
-    void updateTempo(double bpm, double sampleRate, int loopLength) override {};
+  // Get current LFO frequency (for testing/visualization)
+  float getCurrentLFOFrequency() const { return calculateLFOFrequency(); }
 
-private:
-    void parameterChanged(const juce::String& parameterID, float newValue) override
-    {
-        juce::Logger::writeToLog(
-            "TremoloEffect::parameterChanged - ID: " + parameterID +
-            ", Value: " + juce::String(newValue));
+  // Set tempo from host
+  void setTempo(double bpmValue) { tempoBPM = bpmValue; }
 
-        if (parameterID == "TremoloRate")
-        {
-            // For string parameters, we need to handle them differently
-            // In a real implementation, you'd get the string value from the parameter
-            rateValueString = getStringParameterValue(processorState, parameterID);
-            
-            if (rateValueString == "4MEAS")
-            {
-                rateIndex = 0;
-                currentRateMode = FourMeasures;
-            }
-            else if (rateValueString == "2MEAS")
-            {
-                rateIndex = 1;
-                currentRateMode = TwoMeasures;
-            }
-            else if (rateValueString == "1MEAS")
-            {
-                rateIndex = 2;
-                currentRateMode = OneMeasure;
-            }
-            else if (rateValueString == "DOTTED_QUARTER_NOTE")
-            {
-                rateIndex = 3;
-                currentRateMode = DottedQuarterNote;
-            }
-            else // "0-100" case
-            {
-                currentRateMode = Percentage;
-                ratePercentage = newValue;
-            }
-            
-            updateRateFromParameter();
-            updateLFOFrequency();
-        }
-        else if (parameterID == "TremoloDepth")
-        {
-            depth = newValue;
-        }
-        else if (parameterID == "TremoloWaveform")
-        {
-            waveformShape = newValue;
-        }
+  void processTrackBlock(
+      const juce::AudioBuffer<float>& inputBuffer,
+      juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {
+    juce::ignoreUnused(inputBuffer, outputBuffer, numSamples, trackPlayPosition,
+                       loopLengthInSamples, samplesPerBeat, posInfo);
+  }
+
+  void updateTempo(double bpm, double sr, int loopLength) override {
+    juce::ignoreUnused(sr, loopLength);
+    tempoBPM = bpm;
+  }
+
+ private:
+  void parameterChanged(const juce::String& parameterID,
+                        float newValue) override {
+    if (parameterID == "Tremolo_Sync") {
+      syncMode = static_cast<SyncMode>(static_cast<int>(newValue));
+    } else if (parameterID == "Tremolo_Rate") {
+      rate = newValue;
+    } else if (parameterID == "Tremolo_Depth") {
+      depth = newValue;
+    } else if (parameterID == "Tremolo_Shape") {
+      waveShape = static_cast<WaveShape>(static_cast<int>(newValue));
+    } else if (parameterID == "Tremolo_Duty") {
+      duty = newValue;
+    } else if (parameterID == "Tremolo_Smooth") {
+      edgeSmoothMs = newValue;
     }
-    
-    void updateLocalValues()
-    {
-        // Update parameter values from APVTS
-        if (rateParam)
-        {
-            // For string parameters, we need special handling
-            rateValueString = getStringParameterValue(processorState, "TremoloRate");
-            
-            if (rateValueString == "4MEAS")
-                currentRateMode = FourMeasures;
-            else if (rateValueString == "2MEAS")
-                currentRateMode = TwoMeasures;
-            else if (rateValueString == "1MEAS")
-                currentRateMode = OneMeasure;
-            else if (rateValueString == "DOTTED_QUARTER_NOTE")
-                currentRateMode = DottedQuarterNote;
-            else
-                currentRateMode = Percentage;
-            
-            if (currentRateMode == Percentage)
-                ratePercentage = *rateParam;
-        }
-        
-        if (depthParam) depth = *depthParam;
-        if (waveformParam) waveformShape = *waveformParam;
-    }
-    
-    // Helper to get string parameter value
-    juce::String getStringParameterValue(juce::AudioProcessorValueTreeState& apvts, const juce::String& paramID) const
-    {
-        // In a real implementation, you'd access the parameter's string value
-        // This is a simplification
-        auto* param = apvts.getParameter(paramID);
-        if (param != nullptr)
-            return param->getCurrentValueAsText();
-        
-        // Default values based on rate index
-        if (rateIndex == 0) return "4MEAS";
-        if (rateIndex == 1) return "2MEAS";
-        if (rateIndex == 2) return "1MEAS";
-        if (rateIndex == 3) return "DOTTED_QUARTER_NOTE";
-        return "0-100";
-    }
-    
-    void updateRateFromParameter()
-    {
-        if (lfo == nullptr || sampleRate <= 0.0) return;
-        
-        if (currentRateMode == Percentage)
-        {
-            // Map 0-1 percentage to frequency range
-            float minFreq = 0.1f;
-            float maxFreq = 20.0f;
-            float frequency = minFreq + ratePercentage * (maxFreq - minFreq);
-            lfo->setFrequency(frequency);
-        }
-        // Tempo-synced rates are handled in updateLFOFrequency
-    }
-    
-    void updateLFOFrequency()
-    {
-        if (lfo == nullptr || sampleRate <= 0.0 || samplesPerBeat <= 0.0) return;
-        
-        switch (currentRateMode)
-        {
-            case FourMeasures:
-                lfo->setFrequency(static_cast<float>(sampleRate / (samplesPerBeat * 16.0))); // 4 measures = 16 beats
-                break;
-                
-            case TwoMeasures:
-                lfo->setFrequency(static_cast<float>(sampleRate / (samplesPerBeat * 8.0))); // 2 measures = 8 beats
-                break;
-                
-            case OneMeasure:
-                lfo->setFrequency(static_cast<float>(sampleRate / (samplesPerBeat * 4.0))); // 1 measure = 4 beats
-                break;
-                
-            case DottedQuarterNote:
-                lfo->setFrequency(static_cast<float>(sampleRate / (samplesPerBeat * 1.5))); // Dotted quarter = 1.5 beats
-                break;
-                
-            case Percentage:
-                // Already set in updateRateFromParameter
-                break;
-        }
-    }
-    
-    float generateLFOOutput()
-    {
-        float shape = smoothedWaveformShape.getNextValue();
-        
-        if (shape < 0.33f) // Sine wave
-        {
-            return generateSineWave();
-        }
-        else if (shape < 0.66f) // Triangle wave
-        {
-            return generateTriangleWave();
-        }
-        else // Square/Pulse wave
-        {
-            return generatePulseWave(shape);
-        }
-    }
-    
-    float generateSineWave()
-    {
-        return 0.5f + 0.5f * std::sin(currentPhase * juce::MathConstants<float>::twoPi);
-    }
-    
-    float generateTriangleWave()
-    {
-        float phase = static_cast<float>(std::fmod(currentPhase, 1.0));
-        if (phase < 0.5f)
-            return juce::jmap(phase, 0.0f, 0.5f, 0.0f, 1.0f);
-        else
-            return juce::jmap(phase, 0.5f, 1.0f, 1.0f, 0.0f);
-    }
-    
-    float generatePulseWave(float shape)
-    {
-        // Map shape 0.66-1.0 to duty cycle 0.5-0.01 (more abrupt at higher values)
-        float dutyCycle = juce::jmap(shape, 0.66f, 1.0f, 0.5f, 0.01f);
-        return (std::fmod(currentPhase, 1.0) < dutyCycle) ? 1.0f : 0.0f;
+  }
+
+  void updateLocalValues() {
+    if (syncParam)
+      syncMode = static_cast<SyncMode>(static_cast<int>(*syncParam));
+    if (rateParam) rate = *rateParam;
+    if (depthParam) depth = *depthParam;
+    if (shapeParam)
+      waveShape = static_cast<WaveShape>(static_cast<int>(*shapeParam));
+    if (dutyParam) duty = *dutyParam;
+    if (smoothParam) edgeSmoothMs = *smoothParam;
+  }
+
+  float calculateLFOFrequency() const {
+    if (syncMode == SyncMode::Free) {
+      return rate;
     }
 
-    // Rate parameter mode enum
-    enum RateMode
-    {
-        FourMeasures,
-        TwoMeasures,
-        OneMeasure,
-        DottedQuarterNote,
-        Percentage
-    };
+    // Calculate frequency from tempo
+    double beatsPerSecond = tempoBPM / 60.0;
 
-    // Parameter pointers
-    std::atomic<float>* rateParam = nullptr;
-    std::atomic<float>* depthParam = nullptr;
-    std::atomic<float>* waveformParam = nullptr;
+    switch (syncMode) {
+      case SyncMode::Quarter:  // 1/4 note = 1 beat
+        return static_cast<float>(beatsPerSecond);
+      case SyncMode::Eighth:  // 1/8 note = 0.5 beat
+        return static_cast<float>(beatsPerSecond * 2.0);
+      case SyncMode::Sixteenth:  // 1/16 note = 0.25 beat
+        return static_cast<float>(beatsPerSecond * 4.0);
+      case SyncMode::EighthTriplet:  // 1/8T = 1/3 of a half note
+        return static_cast<float>(beatsPerSecond * 3.0);
+      case SyncMode::SixteenthTriplet:  // 1/16T = 1/3 of a quarter note
+        return static_cast<float>(beatsPerSecond * 6.0);
+      default:
+        return rate;
+    }
+  }
 
-    // Parameter values
-    double sampleRate = 44100.0;
-    int samplesPerBlock = 512;
-    int numChannels = 2;
-    RateMode currentRateMode = FourMeasures;
-    juce::String rateValueString = "4MEAS";
-    int rateIndex = 0;
-    float ratePercentage = 0.5f;
-    float depth = 0.5f;
-    float waveformShape = 0.5f;
-    float tempoBPM = 120.0f;
+  float generateLFOValue(double currentPhase, float currentDuty) {
+    // Phase is 0 to 1
+    float phaseFloat = static_cast<float>(currentPhase);
 
-    // Internal state
-    std::unique_ptr<juce::dsp::Oscillator<float>> lfo;
-    double currentPhase = 0.0;
-    double samplesPerBeat = 44100.0 * 60.0 / 120.0; // At 120 BPM
-    juce::SmoothedValue<float> smoothedDepth;
-    juce::SmoothedValue<float> smoothedWaveformShape;
+    switch (waveShape) {
+      case WaveShape::Sine:
+        return generateSineWave(phaseFloat);
+      case WaveShape::Triangle:
+        return generateTriangleWave(phaseFloat);
+      case WaveShape::Square:
+        return generateSquareWave(phaseFloat, currentDuty);
+      case WaveShape::Saw:
+        return generateSawWave(phaseFloat);
+      default:
+        return 1.0f;
+    }
+  }
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TremoloEffect)
+  // Waveform generators (output 0 to 1)
+
+  float generateSineWave(float phaseValue) {
+    // Sine from -1 to 1, map to 0 to 1
+    return 0.5f +
+           0.5f * std::sin(phaseValue * juce::MathConstants<float>::twoPi);
+  }
+
+  float generateTriangleWave(float phaseValue) {
+    // Triangle: rise from 0 to 0.5, fall from 0.5 to 1
+    if (phaseValue < 0.5f)
+      return phaseValue * 2.0f;
+    else
+      return 2.0f - phaseValue * 2.0f;
+  }
+
+  float generateSquareWave(float phaseValue, float dutyNormalized) {
+    // Square/Pulse with duty cycle (RC-505 slicer style)
+    return (phaseValue < dutyNormalized) ? 1.0f : 0.0f;
+  }
+
+  float generateSawWave(float phaseValue) {
+    // Sawtooth: ramp from 0 to 1
+    return phaseValue;
+  }
+
+  // Parameter pointers
+  std::atomic<float>* syncParam = nullptr;
+  std::atomic<float>* rateParam = nullptr;
+  std::atomic<float>* depthParam = nullptr;
+  std::atomic<float>* shapeParam = nullptr;
+  std::atomic<float>* dutyParam = nullptr;
+  std::atomic<float>* smoothParam = nullptr;
+
+  // Current parameter values
+  SyncMode syncMode = SyncMode::Eighth;
+  WaveShape waveShape = WaveShape::Square;
+  float rate = 4.0f;          // Hz (when Free mode)
+  float depth = 100.0f;       // 0-100%
+  float duty = 50.0f;         // 10-90%
+  float edgeSmoothMs = 3.0f;  // 0-50ms
+
+  // State
+  double sampleRate = 44100.0;
+  int samplesPerBlock = 512;
+  int numChannels = 2;
+  double tempoBPM = 120.0;
+
+  // LFO state (per-channel for future stereo phase offset)
+  double phase[2] = {0.0, 0.0};
+
+  // Edge smoothing filter state (one-pole per channel)
+  // This smooths the control signal to prevent clicks on square waves
+  float smoothedGain[2] = {1.0f, 1.0f};
+
+  // Parameter smoothing
+  juce::SmoothedValue<float> smoothedRate;
+  juce::SmoothedValue<float> smoothedDepth;
+  juce::SmoothedValue<float> smoothedDuty;
+  juce::SmoothedValue<float> smoothedEdgeSmooth;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TremoloEffect)
 };
 
-} // namespace VirtualLoopStationEffects
+}  // namespace VirtualLoopStationEffects

@@ -352,26 +352,31 @@ AudioEngine::createParameterLayout() {
       juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),  // range
       0.5f));                                             // default value
 
-  // Tremolo Effect parameters
-  // Rate parameter needs special handling as it uses string values
-  juce::StringArray tremoloRateValues;
-  tremoloRateValues.add("4MEAS");
-  tremoloRateValues.add("2MEAS");
-  tremoloRateValues.add("1MEAS");
-  tremoloRateValues.add("DOTTED_QUARTER_NOTE");
-  tremoloRateValues.add("0-100");
+  // Tremolo Effect parameters (RC-505 Style Slicer/Chopper)
+  layout.add(std::make_unique<juce::AudioParameterChoice>(
+      "Tremolo_Sync", "Tremolo Sync",
+      juce::StringArray{"Free", "1/4", "1/8", "1/16", "1/8T", "1/16T"},
+      2));  // Default to 1/8
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "Tremolo_Rate", "Tremolo Rate",
+      juce::NormalisableRange<float>(0.1f, 20.0f, 0.1f), 4.0f, "Hz"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "Tremolo_Depth", "Tremolo Depth",
+      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 100.0f, "%"));
 
   layout.add(std::make_unique<juce::AudioParameterChoice>(
-      "TremoloRate", "Tremolo Rate", tremoloRateValues,
-      0));  // Default to 4MEAS
+      "Tremolo_Shape", "Tremolo Shape",
+      juce::StringArray{"Sine", "Triangle", "Square", "Saw"},
+      2));  // Default to Square (RC-505 slicer style)
+
+  layout.add(std::make_unique<juce::AudioParameterInt>(
+      "Tremolo_Duty", "Tremolo Duty", 10, 90, 50));  // 10-90%, default 50%
 
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "TremoloDepth", "Tremolo Depth",
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f));
-
-  layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "TremoloWaveform", "Tremolo Waveform",
-      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f));
+      "Tremolo_Smooth", "Tremolo Edge Smooth",
+      juce::NormalisableRange<float>(0.0f, 50.0f, 0.5f), 3.0f, "ms"));
 
   // Add Slicer Effect parameters
   juce::StringArray slicerRateValues = {

@@ -22,6 +22,7 @@
 #include "EffectTests/ReverbEffectTests.h"
 #include "EffectTests/SlowGearEffectTests.h"
 #include "EffectTests/TransposeEffectTests.h"
+#include "EffectTests/TremoloEffectTests.h"
 #include "EffectTests/VocalDistortionEffectTests.h"
 #include "UITests/HeaderComponentTests.h"
 #include "UITests/InputControllerTests.h"
@@ -50,6 +51,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<DistortionEffectTests>());
     instance.registerSuite(std::make_shared<DynamicsEffectTests>());
     instance.registerSuite(std::make_shared<EQEffectTests>());
+    instance.registerSuite(std::make_shared<TremoloEffectTests>());
 
     initialized = true;
   }
