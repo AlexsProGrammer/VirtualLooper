@@ -46,32 +46,29 @@ public:
     void updateTempo(double bpm, double sampleRate, int loopLength) override;
 
 private:
-    // Turntable physics model — leaky integrator with friction/brake
+    // Varispeed engine: directly tracks the velocity parameter value.
+    // Higher friction = snappier response (less platter inertia).
+    // Lower friction = heavy turntable feel with gradual speed changes.
     struct TurntablePhysics {
         float currentRate = 1.0f;
+        float targetRate  = 1.0f;
 
-        void applyFlick(float velocity) { currentRate = velocity; }
+        // Knob position becomes the target speed directly
+        void setTargetRate(float v) { targetRate = v; }
 
-        float getNextRate(float friction, float brakeForce) {
-            float effectiveTarget = (brakeForce > 0.01f) ? 0.0f : 1.0f;
-            float alpha = friction * 0.01f; // per-sample coefficient
-            if (brakeForce > 0.01f)
-                alpha = brakeForce * 0.1f;  // faster stop when braking
-
-            currentRate += (effectiveTarget - currentRate) * alpha;
-
-            // Snap to target to prevent denormals
-            if (std::abs(effectiveTarget - currentRate) < 0.0001f)
-                currentRate = effectiveTarget;
-
+        // alpha: per-sample smoothing coefficient (0.001 = sluggish, 0.5 = instant)
+        float getNextRate(float alpha) {
+            currentRate += (targetRate - currentRate) * alpha;
+            if (std::abs(targetRate - currentRate) < 1.0e-4f)
+                currentRate = targetRate;
             return currentRate;
         }
 
-        void reset() { currentRate = 1.0f; }
+        void reset() { currentRate = 1.0f; targetRate = 1.0f; }
     };
 
-    // 4-point Lagrange interpolation from ring buffer with wrap
-    float getInterpolatedSample(const float* data, int bufSize, int bufMask, double pos) const;
+    // 4-point Lagrange interpolation from a loop buffer
+    float getInterpolatedSample(const float* data, int loopLen, double pos) const;
 
     static int nextPowerOfTwo(int v);
 
@@ -98,12 +95,14 @@ private:
 
     // Varispeed read head (fractional)
     double readPos_ = 0.0;
+    bool readPosInitialized_ = false;
 
     // Physics engine
     TurntablePhysics physics_;
 
-    // Pre-computed per-sample rate array (reused across blocks)
+    // Pre-computed per-sample work buffers (allocated once in prepareToPlay)
     std::vector<float> ratesBuffer_;
+    std::vector<float> mixBuffer_;
 
     // Smoothed mix
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMix_;

@@ -55,11 +55,12 @@ void VinylFlickEffect::prepareToPlay(double sampleRate, int samplesPerBlock, int
     ringBufferMask_ = ringBufferSize_ - 1;
     writePos_ = 0;
     readPos_ = 0.0;
+    readPosInitialized_ = false;
 
-    // Pre-allocate rate buffer only when it needs to grow.
-    const size_t neededRates = static_cast<size_t>(samplesPerBlock);
-    if (ratesBuffer_.size() < neededRates)
-        ratesBuffer_.resize(neededRates);
+    // Pre-allocate work buffers only when they need to grow.
+    const size_t neededRates = static_cast<size_t>(juce::jmax(1, samplesPerBlock));
+    if (ratesBuffer_.size() < neededRates) ratesBuffer_.resize(neededRates);
+    if (mixBuffer_.size()   < neededRates) mixBuffer_.resize(neededRates);
 
     // Physics
     physics_.reset();
@@ -87,11 +88,10 @@ void VinylFlickEffect::processBlock(juce::AudioBuffer<float>& /*buffer*/)
 
 void VinylFlickEffect::reset()
 {
-    ringBuffer_.clear();
-    writePos_ = 0;
-    readPos_ = 0.0;
+    readPos_            = 0.0;
+    readPosInitialized_ = false;
     physics_.reset();
-    smoothedMix_.setCurrentAndTargetValue(1.0f);
+    smoothedMix_.setCurrentAndTargetValue(mixParam ? mixParam->load() * 0.01f : 1.0f);
 
     for (auto& dc : dcBlockers_)
         dc.reset();
@@ -100,23 +100,11 @@ void VinylFlickEffect::reset()
 //==============================================================================
 void VinylFlickEffect::parameterChanged(const juce::String& parameterID, float newValue)
 {
-    if (parameterID == "VinylFlickVelocity")
-    {
-        velocityValue = newValue;
-        physics_.applyFlick(newValue);
-    }
-    else if (parameterID == "VinylFlickFriction")
-    {
-        frictionValue = newValue;
-    }
-    else if (parameterID == "VinylFlickBrake")
-    {
-        brakeValue = newValue;
-    }
+    if      (parameterID == "VinylFlickVelocity") velocityValue = newValue;
+    else if (parameterID == "VinylFlickFriction") frictionValue = newValue;
+    else if (parameterID == "VinylFlickBrake")    brakeValue    = newValue;
     else if (parameterID == "VinylFlickMix")
-    {
         smoothedMix_.setTargetValue(newValue * 0.01f);
-    }
 }
 
 void VinylFlickEffect::setParameterValue(int paramIndex, float normalizedValue)
@@ -176,74 +164,88 @@ void VinylFlickEffect::processTrackBlock(
             return;
     }
 
-    // Load current parameter values
-    float friction = frictionValue;
-    float brake    = brakeValue;
+    // --- Read latest param values directly from APVTS atomics each block.
+    //     This guarantees we never miss a knob move regardless of when
+    //     parameterChanged fires relative to processTrackBlock. ---
+    const float velocity = velocityParam ? velocityParam->load() : velocityValue;
+    const float friction = frictionParam ? frictionParam->load() : frictionValue;
+    const float brake    = brakeParam    ? brakeParam->load()    : brakeValue;
+    velocityValue = velocity;
+    frictionValue = friction;
+    brakeValue    = brake;
 
-    // Pre-compute per-sample rates (once for all channels — L/R phase coherent)
+    // --- Neutral re-sync ---
+    // When the knob is at 1.0 and the rate has fully settled, re-lock the
+    // scratch head to the transport. Any knob movement immediately scratches
+    // the audio at exactly the current play position.
+    const bool isNeutral = (std::abs(velocity - 1.0f) < 0.005f
+                            && brake < 0.01f
+                            && std::abs(physics_.currentRate - 1.0f) < 0.005f);
+    if (!readPosInitialized_ || isNeutral)
+    {
+        readPos_             = static_cast<double>(trackPlayPosition);
+        physics_.currentRate = 1.0f;
+        physics_.targetRate  = 1.0f;
+        readPosInitialized_  = true;
+    }
+
+    // --- Set physics target = velocity param (direct speed control).
+    //     Brake overrides to 0 (tape stop). ---
+    physics_.setTargetRate((brake > 0.01f) ? 0.0f : velocity);
+
+    // friction 0.01..1.0 maps to alpha 0.005..0.5 per sample.
+    // Higher friction = faster response; lower = heavy platter inertia.
+    const float alpha = juce::jlimit(0.005f, 0.5f, friction * 0.5f);
+
+    // --- Pre-compute per-sample rate array (once for L/R phase coherence) ---
     for (int i = 0; i < numSamples; ++i)
-        ratesBuffer_[static_cast<size_t>(i)] = physics_.getNextRate(friction, brake);
+        ratesBuffer_[(size_t)i] = physics_.getNextRate(alpha);
+
+    // --- Pre-compute per-sample mix values outside the channel loop.
+    //     This avoids double-advancing the SmoothedValue for stereo signals. ---
+    for (int i = 0; i < numSamples; ++i)
+        mixBuffer_[(size_t)i] = smoothedMix_.getNextValue();
 
     // Save readPos start for consistent multi-channel processing
-    double startReadPos = readPos_;
-    int startWritePos = writePos_;
+    const double startReadPos = readPos_;
 
     for (int ch = 0; ch < numOutputChannels; ++ch)
     {
-        int inCh = juce::jmin(ch, numInputChannels - 1);
+        const int    inCh  = juce::jmin(ch, numInputChannels - 1);
         const float* loopData = fullLoopBuffer.getReadPointer(inCh);
+        const int    dcIdx = juce::jmin(ch, (int)dcBlockers_.size() - 1);
+        auto& dc = dcBlockers_[(size_t)dcIdx];
 
-        float* rbData = ringBuffer_.getWritePointer(ch);
-        const float* rbReadData = ringBuffer_.getReadPointer(ch);
-
-        // Reset to start positions for this channel (all channels see same state)
         double chReadPos = startReadPos;
-        int chWritePos = startWritePos;
-
-        auto& dc = dcBlockers_[static_cast<size_t>(juce::jmin(ch, static_cast<int>(dcBlockers_.size()) - 1))];
 
         for (int i = 0; i < numSamples; ++i)
         {
-            // A. Always-on recording: write loop sample into ring buffer
-            int loopIdx = (trackPlayPosition + i) % loopLengthInSamples;
-            if (loopIdx < 0) loopIdx += loopLengthInSamples;
-            loopIdx = juce::jmin(loopIdx, inputNumSamples - 1);
+            // Read loop audio at fractional scratch position
+            float wet = getInterpolatedSample(loopData, loopLengthInSamples, chReadPos);
+            wet = dc.process(wet);
 
-            rbData[chWritePos & ringBufferMask_] = loopData[loopIdx];
-            chWritePos++;
+            // Advance scratch head at current rate
+            chReadPos += static_cast<double>(ratesBuffer_[(size_t)i]);
+            while (chReadPos >= static_cast<double>(loopLengthInSamples))
+                chReadPos -= static_cast<double>(loopLengthInSamples);
+            while (chReadPos < 0.0)
+                chReadPos += static_cast<double>(loopLengthInSamples);
 
-            // B. Read from ring buffer at fractional readPos (Lagrange interpolation)
-            float wetSample = getInterpolatedSample(rbReadData, ringBufferSize_, ringBufferMask_, chReadPos);
-
-            // C. DC blocker on wet signal (prevents DC at rate=0)
-            wetSample = dc.process(wetSample);
-
-            // D. Advance read head by current rate
-            float rate = ratesBuffer_[static_cast<size_t>(i)];
-            chReadPos += static_cast<double>(rate);
-
-            // Wrap read position into ring buffer range
-            while (chReadPos >= ringBufferSize_) chReadPos -= ringBufferSize_;
-            while (chReadPos < 0.0) chReadPos += ringBufferSize_;
-
-            // E. Mix dry/wet
-            float mix = smoothedMix_.getNextValue();
-            float drySample = loopData[loopIdx];
-
-            outputBuffer.setSample(ch, i, drySample * (1.0f - mix) + wetSample * mix);
+            // Blend: dry = prior-effect output, wet = scratch output
+            const float mix = mixBuffer_[(size_t)i];
+            const float dry = outputBuffer.getSample(ch, i);
+            outputBuffer.setSample(ch, i, dry * (1.0f - mix) + wet * mix);
         }
     }
 
-    // Update global state from first channel pass
+    // Advance global readPos using the same pre-computed rate array
     readPos_ = startReadPos;
     for (int i = 0; i < numSamples; ++i)
-    {
-        readPos_ += static_cast<double>(ratesBuffer_[static_cast<size_t>(i)]);
-    }
-    while (readPos_ >= ringBufferSize_) readPos_ -= ringBufferSize_;
-    while (readPos_ < 0.0) readPos_ += ringBufferSize_;
-
-    writePos_ = startWritePos + numSamples;
+        readPos_ += static_cast<double>(ratesBuffer_[(size_t)i]);
+    while (readPos_ >= static_cast<double>(loopLengthInSamples))
+        readPos_ -= static_cast<double>(loopLengthInSamples);
+    while (readPos_ < 0.0)
+        readPos_ += static_cast<double>(loopLengthInSamples);
 }
 
 void VinylFlickEffect::updateTempo(double /*bpm*/, double /*sampleRate*/, int /*loopLength*/)
@@ -252,18 +254,21 @@ void VinylFlickEffect::updateTempo(double /*bpm*/, double /*sampleRate*/, int /*
 }
 
 //==============================================================================
-float VinylFlickEffect::getInterpolatedSample(const float* data, int bufSize,
-                                               int bufMask, double pos) const
+float VinylFlickEffect::getInterpolatedSample(const float* data, int loopLen, double pos) const
 {
+    const int wrapSize = juce::jmax(1, loopLen);
+
     // 4-point Lagrange interpolation
     int i0 = static_cast<int>(std::floor(pos)) - 1;
     double frac = pos - std::floor(pos);
 
-    // Get 4 samples with ring buffer wrapping
+    // Get 4 samples with loop wrap
     float s[4];
     for (int k = 0; k < 4; ++k)
     {
-        int idx = (i0 + k) & bufMask;
+        int idx = (i0 + k) % wrapSize;
+        if (idx < 0)
+            idx += wrapSize;
         s[k] = data[idx];
     }
 

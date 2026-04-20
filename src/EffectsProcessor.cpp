@@ -83,8 +83,9 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvtsRef)
   effectEnabled["Robot"] = false;
   effectEnabled["Warp"] = false;  // Add this line
 
-  effectEnabled["BeatRepeat"] = false;
-  effectEnabled["BeatShift"] = false;
+  effectEnabled["BeatRepeat"]  = false;
+  effectEnabled["BeatShift"]   = false;
+  effectEnabled["VinylFlick"]  = false;
 
   // Create new effect instances - with additional error checking
   try {
@@ -836,6 +837,9 @@ void EffectsProcessor::enableNamedEffect(const juce::String& effectName,
   } else if (effectName == "BeatShift" && beatShiftEffect != nullptr &&
              enable) {
     beatShiftEffect->onEffectEnabled();
+  } else if (effectName == "VinylFlick" && vinylFlickEffect != nullptr) {
+    // Reset on every toggle so the scratch head re-syncs to the transport
+    vinylFlickEffect->reset();
   }
 
   juce::Logger::writeToLog((enable ? "Effect " + effectName + " enabled"
