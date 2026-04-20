@@ -808,7 +808,7 @@ void EffectsProcessor::enableNamedEffect(const juce::String& effectName,
     trackBeatRepeatEffect->onEffectEnabled();
   } else if (effectName == "BeatShift" && beatShiftEffect != nullptr &&
              enable) {
-    // beatShiftEffect->onEffectEnabled();
+    beatShiftEffect->onEffectEnabled();
   }
 
   juce::Logger::writeToLog((enable ? "Effect " + effectName + " enabled"

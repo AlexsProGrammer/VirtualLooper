@@ -670,6 +670,11 @@ AudioEngine::createParameterLayout() {
       "BeatShiftAmount", "Beat Shift Amount", beatShiftAmountValues,
       0));  // Default to Thru
 
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "BeatShiftMix", "Beat Shift Mix",
+      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f),
+      100.0f));
+
   // Add parameters for VoCoderEffect (channel vocoder with track carrier)
   layout.add(std::make_unique<juce::AudioParameterChoice>(
       "VoCoderCarrierTrack", "VoCoder Carrier",

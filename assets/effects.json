@@ -1556,7 +1556,7 @@
     },
     {
       "name": "BeatShift",
-      "description": "Shifts the playback of the track forward or backward by a rhythmic division of the beat.",
+      "description": "Shifts the playback of the track forward or backward by a rhythmic division of the beat. Uses crossfade smoothing for click-free transitions when changing shift amount.",
       "parameters": [
         {
           "label": "Type",
@@ -1568,7 +1568,8 @@
           ],
           "unit": "",
           "default": "Future",
-          "description": "Sets the direction of the shift. 'Future' jumps forward in time, 'Past' jumps backward."
+          "description": "Direction of the time shift. 'Future' plays audio ahead of the current position (skip forward). 'Past' plays audio behind the current position (echo of earlier content).",
+          "main": true
         },
         {
           "label": "Shift",
@@ -1576,16 +1577,32 @@
           "type": "enum",
           "values": [
             "Thru",
-            "1/32",
-            "1/16",
-            "1/8",
             "1/4",
-            "1/2"
+            "1/8",
+            "1/16",
+            "1/32",
+            "1/8T",
+            "1/16T",
+            "1/32T"
           ],
           "unit": "beat divisions",
           "default": "Thru",
-          "description": "Sets the rhythmic amount by which the playback position is shifted. 'Thru' disables the effect. Other values represent note durations (quarter, eighth, sixteenth, thirty-second notes, and their triplet variations).",
+          "description": "Rhythmic amount of the time shift. 'Thru' passes audio unchanged. Larger fractions create bigger jumps. Triplet values (T) create swung timing offsets.",
           "main": true
+        },
+        {
+          "label": "Mix",
+          "parameterID": "BeatShiftMix",
+          "type": "int",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "%",
+          "default": 100,
+          "description": "Dry/wet blend. 0% = original timing, 100% = fully shifted. Intermediate values blend both for a doubling/thickening effect.",
+          "main": false
         }
       ]
     },
