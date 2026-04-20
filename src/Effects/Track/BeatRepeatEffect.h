@@ -21,7 +21,10 @@ enum BeatRepeatLength
     Quarter,
     Eighth,
     Sixteenth,
-    ThirtySecond
+    ThirtySecond,
+    SixtyFourth,
+    OneTwentyEighth,
+    TwoFiftySixth
 };
 
 class BeatRepeatEffect : public BaseEffect

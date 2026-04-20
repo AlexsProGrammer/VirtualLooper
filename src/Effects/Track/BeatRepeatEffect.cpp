@@ -387,6 +387,9 @@ void BeatRepeatEffect::calculateRepeatLength()
         case BeatRepeatLength::Eighth:       fraction = 0.125;   break;
         case BeatRepeatLength::Sixteenth:    fraction = 0.0625;  break;
         case BeatRepeatLength::ThirtySecond: fraction = 0.03125; break;
+        case BeatRepeatLength::SixtyFourth:  fraction = 0.015625; break;
+        case BeatRepeatLength::OneTwentyEighth: fraction = 0.0078125; break;
+        case BeatRepeatLength::TwoFiftySixth: fraction = 0.00390625; break;
         default:                             fraction = 0.0;     break;
     }
 
