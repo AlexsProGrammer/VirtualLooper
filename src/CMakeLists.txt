@@ -87,7 +87,6 @@ target_sources(JUCELoopStation PRIVATE
     Effects/Input/VoCoderEffect.cpp
 
     Effects/Track/BeatRepeatEffect.cpp
-    Effects/Track/TrackBeatRepeatEffect.cpp
     Effects/Track/BeatShiftEffect.cpp
 )
 

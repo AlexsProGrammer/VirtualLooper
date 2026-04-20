@@ -1488,10 +1488,10 @@
   "track_effects": [
     {
       "name": "BeatRepeat",
-      "description": "Creates rhythmic stuttering or glitching effects by repeating short segments of the audio signal in time with the beat. Inspired by the Roland RC-505 Beat Repeat effect, this plugin offers forward, reverse, and mixed repeat modes and adjustable repeat lengths synchronized to musical note values.  This effect is excellent for adding dynamic rhythmic variations, fills, and glitch textures to loops.",
+      "description": "Rhythmic stutter/glitch effect. Freezes and repeats a short segment of the loop in time with the beat. Offers Forward, Reverse, PingPong and Saw playback directions with crossfade de-clicking for clean loop boundaries. Inspired by the Roland RC-505.",
       "parameters": [
         {
-          "label": "Type",
+          "label": "Mode",
           "parameterID": "BeatRepeatType",
           "type": "enum",
           "values": [
@@ -1502,7 +1502,7 @@
           ],
           "unit": "",
           "default": "Forward",
-          "description": "Sets the direction of the beat repeat playback. 'Forward' repeats the audio segment in the original direction. 'Reverse' repeats it in reverse. 'Mix' alternates between forward and reverse repeats for a more complex rhythmic texture. Saw like Mix but more curvy shape."
+          "description": "Playback direction. Forward = normal stutter. Reverse = plays segment backwards (vinyl backspin). Mix = alternates forward and reverse each cycle (ping-pong). Saw = triangular back-and-forth within each cycle for smooth glitch textures."
         },
         {
           "label": "Length",
@@ -1514,12 +1514,43 @@
             "1/4",
             "1/8",
             "1/16",
-            "1/32"
+            "1/32",
+            "1/64",
+            "1/128",
+            "1/256"
           ],
           "unit": "notes",
           "default": "Thru",
-          "description": "Determines the length of the audio segment to be repeated. 'Thru' disables the repeat effect, passing the audio signal through unchanged. '1/4', '1/8', and '1/16' correspond to quarter note, eighth note, and sixteenth note repeat lengths respectively, synchronized to the current tempo of the loop station.  These lengths are based on beat subdivisions, creating rhythmically accurate repeats.",
+          "description": "Length of the repeated segment as a fraction of the loop. Thru = effect off (passthrough). Shorter values create faster, more intense stutters. 1/16 and 1/32 produce classic glitch fills.",
           "main": true
+        },
+        {
+          "label": "Gate",
+          "parameterID": "BeatRepeatGate",
+          "type": "float",
+          "range": {
+            "min": 10.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "unit": "%",
+          "default": 100.0,
+          "description": "How much of each repeat cycle is audible. 100% = full legato repeat. Lower values create rhythmic gaps (staccato stutter). 50% = half on, half silent.",
+          "main": false
+        },
+        {
+          "label": "Mix",
+          "parameterID": "BeatRepeatMix",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "unit": "%",
+          "default": 100.0,
+          "description": "Dry/wet blend. 100% = only the repeated segment. 0% = original audio (bypass). 50% = equal mix of original and stutter.",
+          "main": false
         }
       ]
     },

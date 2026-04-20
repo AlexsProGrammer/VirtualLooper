@@ -644,6 +644,18 @@ AudioEngine::createParameterLayout() {
       "BeatRepeatLength", "Beat Repeat Length", beatRepeatLengthValues,
       0));  // Default to Thru
 
+  // BeatRepeat Gate (10-100%, controls how much of each repeat is audible)
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "BeatRepeatGate", "Beat Repeat Gate",
+      juce::NormalisableRange<float>(10.0f, 100.0f, 1.0f),
+      100.0f));
+
+  // BeatRepeat Mix (0-100%, dry/wet blend)
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "BeatRepeatMix", "Beat Repeat Mix",
+      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f),
+      100.0f));
+
   // Add parameters for BeatShiftEffect
   juce::StringArray beatShiftTypeValues = {"Future", "Past"};
 
