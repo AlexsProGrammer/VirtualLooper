@@ -1268,59 +1268,37 @@
     },
     {
       "name": "Robot",
-      "description": "Cyber-robot voice effect inspired by the Roland RC-505. Transforms the input voice to sound like a robot, offering control over pitch, formant, and algorithm mode.",
+      "description": "Robotic voice transformation with three algorithms. Vocoder creates a singing robot using a carrier oscillator and 16-band filter bank. RingMod produces sci-fi metallic tones via amplitude modulation. PitchFix uses FFT spectral freezing for a buzzing monotone robot.",
       "parameters": [
-        {
-          "label": "Note",
-          "parameterID": "RobotNote",
-          "type": "enum",
-          "values": [
-            "C",
-            "C#",
-            "D",
-            "D#",
-            "E",
-            "F",
-            "F#",
-            "G",
-            "G#",
-            "A",
-            "A#",
-            "B"
-          ],
-          "unit": "",
-          "default": "C",
-          "description": "Sets the fixed pitch for the robot voice. Choose from musical notes C to B.",
-          "main": true
-        },
-        {
-          "label": "Formant",
-          "parameterID": "RobotFormant",
-          "type": "float",
-          "range": {
-            "min": -1.0,
-            "max": 1.0,
-            "step": 0.01
-          },
-          "unit": "",
-          "default": 0.0,
-          "description": "Adjusts the formant characteristics of the robot voice. Negative values give a more masculine character, while positive values make the voice more feminine. Range from -1.0 (most masculine) to +1.0 (most feminine).",
-          "main": false
-        },
         {
           "label": "Mode",
           "parameterID": "RobotMode",
           "type": "enum",
           "values": [
-            "Mode 1",
-            "Mode 2"
+            "Vocoder",
+            "RingMod",
+            "PitchFix"
           ],
-          "unit": "",
-          "default": "Mode 1",
-          "description": "Specifies the operating mode for the effect algorithm. Mode 1: Operates using an algorithm similar to previous RC series, providing a classic robot voice sound. Mode 2: Operates using a new algorithm, potentially offering a different or more modern robot voice character."
+          "default": "Vocoder",
+          "description": "Algorithm. Vocoder = robotic singing with filter bank. RingMod = metallic sci-fi voice. PitchFix = FFT spectral freeze.",
+          "main": true
         },
         {
-          "label": "Dry/Wet",
+          "label": "Note",
+          "parameterID": "RobotNote",
+          "type": "float",
+          "range": {
+            "min": 36.0,
+            "max": 84.0,
+            "step": 1.0
+          },
+          "unit": "MIDI",
+          "default": 60.0,
+          "description": "Fixed robot pitch as MIDI note. 36 = C2 (deep), 60 = C4 (middle), 84 = C6 (high). Controls the fundamental frequency of the robotic tone.",
+          "main": true
+        },
+        {
+          "label": "Mix",
           "parameterID": "RobotDryWet",
           "type": "float",
           "range": {
@@ -1330,8 +1308,8 @@
           },
           "unit": "",
           "default": 1.0,
-          "description": "Controls the blend between the original (dry) audio signal and the robot voice effect (wet) signal. 0.0 is fully dry (no effect), 1.0 is fully wet (only robot voice).",
-          "main": false
+          "description": "Dry/wet blend. 0 = original signal, 1 = full robot effect. Default 100% wet for full robot transformation.",
+          "main": true
         }
       ]
     },

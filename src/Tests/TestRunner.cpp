@@ -25,6 +25,7 @@
 #include "EffectTests/PanningDelayEffectTests.h"
 #include "EffectTests/RadioEffectTests.h"
 #include "EffectTests/ReverbEffectTests.h"
+#include "EffectTests/RobotEffectTests.h"
 #include "EffectTests/SlicerEffectTests.h"
 #include "EffectTests/SlowGearEffectTests.h"
 #include "EffectTests/TransposeEffectTests.h"
@@ -63,6 +64,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<TremoloEffectTests>());
     instance.registerSuite(std::make_shared<SlicerEffectTests>());
     instance.registerSuite(std::make_shared<ElectricEffectTests>());
+    instance.registerSuite(std::make_shared<RobotEffectTests>());
 
     initialized = true;
   }
