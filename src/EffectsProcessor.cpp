@@ -38,6 +38,7 @@
 // Track Effects headers
 #include "Effects/Track/BeatRepeatEffect.h"
 #include "Effects/Track/BeatShiftEffect.h"
+#include "Effects/Track/VinylFlickEffect.h"
 #include "LoopTrack.h"  // Include LoopTrack header for track effects
 
 // Initialize the static member for distortion
@@ -342,6 +343,18 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvtsRef)
     beatShiftEffect = nullptr;
   }
 
+  // VinylFlick Effect
+  try {
+    vinylFlickEffect =
+        std::make_unique<VirtualLoopStationTrackEffects::VinylFlickEffect>(
+            apvts);
+    juce::Logger::writeToLog("Vinyl Flick effect created");
+  } catch (std::exception& e) {
+    juce::Logger::writeToLog("ERROR creating Vinyl Flick effect: " +
+                             juce::String(e.what()));
+    vinylFlickEffect = nullptr;
+  }
+
   // Log successful initialization
   juce::Logger::writeToLog("EffectsProcessor initialized successfully");
 }
@@ -448,6 +461,10 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected,
   if (beatShiftEffect != nullptr)
     beatShiftEffect->prepareToPlay(sampleRate, samplesPerBlockExpected,
                                    numChannels);
+
+  if (vinylFlickEffect != nullptr)
+    vinylFlickEffect->prepareToPlay(sampleRate, samplesPerBlockExpected,
+                                    numChannels);
 }
 
 void EffectsProcessor::process(juce::AudioBuffer<float>& buffer) {
@@ -672,6 +689,13 @@ void EffectsProcessor::processTrackEffects(
                                        samplesPerBeat, posInfo);
   }
 
+  // VinylFlick
+  if (isNamedEffectEnabled("VinylFlick") && vinylFlickEffect) {
+    vinylFlickEffect->processTrackBlock(fullLoopBuffer, outputBuffer, numSamples,
+                                        trackPlayPosition, loopLengthInSamples,
+                                        samplesPerBeat, posInfo);
+  }
+
   // Slicer Effect (Synced)
   if (isNamedEffectEnabled("Slicer") && slicerEffect) {
     slicerEffect->processTrackBlock(fullLoopBuffer, outputBuffer, numSamples,
@@ -703,6 +727,9 @@ void EffectsProcessor::updateTrackTempo(int trackIndex, double bpm,
   }
   if (beatShiftEffect) {
     beatShiftEffect->updateTempo(bpm, sampleRate, loopLength);
+  }
+  if (vinylFlickEffect) {
+    vinylFlickEffect->updateTempo(bpm, sampleRate, loopLength);
   }
   // Update other track effects...
 

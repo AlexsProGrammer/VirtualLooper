@@ -675,6 +675,27 @@ AudioEngine::createParameterLayout() {
       juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f),
       100.0f));
 
+  // Add parameters for VinylFlickEffect
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "VinylFlickVelocity", "Vinyl Flick Velocity",
+      juce::NormalisableRange<float>(-4.0f, 4.0f, 0.01f),
+      1.0f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "VinylFlickFriction", "Vinyl Flick Friction",
+      juce::NormalisableRange<float>(0.01f, 1.0f, 0.01f),
+      0.15f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "VinylFlickBrake", "Vinyl Flick Brake",
+      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+      0.0f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "VinylFlickMix", "Vinyl Flick Mix",
+      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f),
+      100.0f));
+
   // Add parameters for VoCoderEffect (channel vocoder with track carrier)
   layout.add(std::make_unique<juce::AudioParameterChoice>(
       "VoCoderCarrierTrack", "VoCoder Carrier",

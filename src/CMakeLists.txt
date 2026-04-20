@@ -88,6 +88,7 @@ target_sources(JUCELoopStation PRIVATE
 
     Effects/Track/BeatRepeatEffect.cpp
     Effects/Track/BeatShiftEffect.cpp
+    Effects/Track/VinylFlickEffect.cpp
 )
 
 # Add include directories

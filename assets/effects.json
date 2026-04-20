@@ -1608,11 +1608,25 @@
     },
     {
       "name": "VinylFlick",
-      "description": "Simulates the sound of manipulating a vinyl record on a turntable by dynamically adjusting the playback speed. This effect creates a scratching, slowing down, and speeding up sensation, reminiscent of manually 'flicking' or touching a vinyl record while it's playing. It adds a unique rhythmic and textural element to loops.",
+      "description": "Turntable physics simulation with varispeed scratching. Applies a velocity impulse that decays via friction, creating vinyl scratch, tape-stop, and backspin effects. Uses a ring buffer with Lagrange interpolation for click-free varispeed playback including reverse.",
       "parameters": [
         {
           "label": "Flick",
-          "parameterID": "FlickAmount",
+          "parameterID": "VinylFlickVelocity",
+          "type": "float",
+          "range": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.01
+          },
+          "unit": "x",
+          "default": 1.0,
+          "description": "Playback speed impulse. 1.0 = normal. 0.0 = stop. Negative = reverse scratch. 2.0 = double speed (octave up). Setting away from 1.0 triggers the flick.",
+          "main": true
+        },
+        {
+          "label": "Brake",
+          "parameterID": "VinylFlickBrake",
           "type": "float",
           "range": {
             "min": 0.0,
@@ -1620,9 +1634,37 @@
             "step": 0.01
           },
           "unit": "",
-          "default": 0.5,
-          "description": "Controls the intensity of the vinyl flick effect. At 0.5 neutral position, the effect is bypassed. Values below 0.5 create a slowing down effect, while values above 0.5 create a speeding up effect. The range is from 0.0 (full stop) to 1.0 (maximum speed).",
+          "default": 0.0,
+          "description": "Hand-on-record stop force. 0 = no braking, 1.0 = instant tape stop. Simulates touching the vinyl to slow it down.",
           "main": true
+        },
+        {
+          "label": "Inertia",
+          "parameterID": "VinylFlickFriction",
+          "type": "float",
+          "range": {
+            "min": 0.01,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.15,
+          "description": "Return-to-normal speed (friction/drag). Low = heavy platter with long spin. High = snappy return to normal playback.",
+          "main": false
+        },
+        {
+          "label": "Mix",
+          "parameterID": "VinylFlickMix",
+          "type": "float",
+          "range": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "unit": "%",
+          "default": 100,
+          "description": "Dry/wet blend. 0% = original unaffected playback, 100% = fully scratched output.",
+          "main": false
         }
       ]
     }

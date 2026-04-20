@@ -54,6 +54,7 @@ class VoCoderEffect;
 namespace VirtualLoopStationTrackEffects {
 class BeatRepeatEffect;
 class BeatShiftEffect;
+class VinylFlickEffect;
 }  // namespace VirtualLoopStationTrackEffects
 
 /**
@@ -167,6 +168,8 @@ class EffectsProcessor {
       trackBeatRepeatEffect;
   std::unique_ptr<VirtualLoopStationTrackEffects::BeatShiftEffect>
       beatShiftEffect;
+  std::unique_ptr<VirtualLoopStationTrackEffects::VinylFlickEffect>
+      vinylFlickEffect;
 
   // Track audio buffers for vocoder effect
   std::array<juce::AudioBuffer<float>*, 5> trackAudioBuffers{nullptr};
