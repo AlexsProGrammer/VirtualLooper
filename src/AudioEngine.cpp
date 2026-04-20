@@ -601,9 +601,34 @@ AudioEngine::createParameterLayout() {
 
   // Add parameters for WarpEffect
   layout.add(std::make_unique<juce::AudioParameterFloat>(
-      "WarpLevel", "Warp Level",
+      "WarpDepth", "Warp Amount",
+      juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f),
+      50.0f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "WarpRate", "Drift Speed",
+      juce::NormalisableRange<float>(0.05f, 5.0f, 0.01f, 0.5f),  // skew 0.5 for fine slow-drift
+      0.5f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "WarpDiffusion", "Blur/Dream",
       juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
-      0.5f));  // Range: 0-1, default: 0.5
+      0.6f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "WarpShift", "Spectral Shift",
+      juce::NormalisableRange<float>(-50.0f, 50.0f, 0.1f),
+      5.0f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "WarpFeedback", "Trails",
+      juce::NormalisableRange<float>(0.0f, 0.95f, 0.01f),
+      0.4f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "WarpMix", "Atmosphere",
+      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f),
+      0.5f));
 
   // Add parameters for BeatRepeatEffect
   juce::StringArray beatRepeatTypeValues = {"Forward", "Reverse", "Mix", "Saw"};

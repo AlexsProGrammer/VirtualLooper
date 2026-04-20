@@ -1315,11 +1315,77 @@
     },
     {
       "name": "Warp",
-      "description": "Produces a dream-like sound by subtly manipulating pitch, time, and spectral characteristics of the audio. It creates an ethereal, slightly unstable, and evolving texture, often described as 'warped' or 'dreamy'.  The effect is designed to add a unique character to loops, transforming them into something more atmospheric and less static.",
+      "description": "Atmospheric spectral & time modulation effect. Combines pitch instability (tape warble), spectral smearing (diffusion), and frequency shifting to transform audio into dream-like, evolving textures. Three-stage processing: variable delay with chaotic LFO, cascaded all-pass diffusion, and feedback frequency shift.",
       "parameters": [
         {
-          "label": "Level",
-          "parameterID": "WarpLevel",
+          "label": "Warp Amount",
+          "parameterID": "WarpDepth",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.1
+          },
+          "unit": "%",
+          "default": 50.0,
+          "description": "Intensity of the pitch modulation (delay-time jitter). Higher values create more dramatic wow & flutter warble. Low values produce subtle tape-like drift.",
+          "main": true
+        },
+        {
+          "label": "Drift Speed",
+          "parameterID": "WarpRate",
+          "type": "float",
+          "range": {
+            "min": 0.05,
+            "max": 5.0,
+            "step": 0.01
+          },
+          "unit": "Hz",
+          "default": 0.5,
+          "description": "Speed of the random pitch drift. Slow values (< 1 Hz) create organic tape warble. Fast values produce vibrato-like modulation."
+        },
+        {
+          "label": "Blur",
+          "parameterID": "WarpDiffusion",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.6,
+          "description": "All-pass diffusion amount. Higher values smear transients and phase, creating a dreamy blur. Low values keep the sound more defined."
+        },
+        {
+          "label": "Shift",
+          "parameterID": "WarpShift",
+          "type": "float",
+          "range": {
+            "min": -50.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "unit": "Hz",
+          "default": 5.0,
+          "description": "Frequency shift applied in feedback path. Creates ascending or descending spectral movement (barberpole effect). 0 = no shift."
+        },
+        {
+          "label": "Trails",
+          "parameterID": "WarpFeedback",
+          "type": "float",
+          "range": {
+            "min": 0.0,
+            "max": 0.95,
+            "step": 0.01
+          },
+          "unit": "",
+          "default": 0.4,
+          "description": "Feedback amount controlling how long textures evolve and decay. Higher values create longer, self-evolving trails."
+        },
+        {
+          "label": "Atmosphere",
+          "parameterID": "WarpMix",
           "type": "float",
           "range": {
             "min": 0.0,
@@ -1328,8 +1394,7 @@
           },
           "unit": "",
           "default": 0.5,
-          "description": "Adjusts the intensity of the warp effect. At 0, the effect is bypassed. Higher values increase the depth and prominence of the warping, making the sound more dream-like and distorted.",
-          "main": true
+          "description": "Dry/wet blend. 0 = original signal, 1 = fully warped. Equal-power crossfade preserves perceived volume."
         }
       ]
     },
