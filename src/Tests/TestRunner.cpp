@@ -32,6 +32,7 @@
 #include "EffectTests/TransposeEffectTests.h"
 #include "EffectTests/TremoloEffectTests.h"
 #include "EffectTests/VocalDistortionEffectTests.h"
+#include "EffectTests/VoCoderEffectTests.h"
 #include "UITests/HeaderComponentTests.h"
 #include "UITests/InputControllerTests.h"
 
@@ -67,6 +68,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<ElectricEffectTests>());
     instance.registerSuite(std::make_shared<RobotEffectTests>());
     instance.registerSuite(std::make_shared<WarpEffectTests>());
+    instance.registerSuite(std::make_shared<VoCoderEffectTests>());
 
     initialized = true;
   }

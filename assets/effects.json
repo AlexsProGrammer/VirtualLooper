@@ -1400,66 +1400,77 @@
     },
     {
       "name": "VoCoder",
-      "description": "Vocoder effect that modulates the sound of a specified carrier track with the input audio signal, creating a robotic or synthesized voice-like sound.",
+      "description": "Classic channel vocoder with a configurable filter bank. Your mic input (modulator) shapes the spectral envelope of a recorded loop track (carrier), producing robotic 'talking synth' sounds. Use sustained chords or pads on the carrier track for best results.",
       "parameters": [
         {
-          "label": "Carrier Source",
-          "parameterID": "CarrierSource",
+          "label": "Carrier",
+          "parameterID": "CarrierTrack",
           "type": "enum",
           "values": [
-            "MIC1",
             "TRACK1",
             "TRACK2",
             "TRACK3",
             "TRACK4",
             "TRACK5"
           ],
-          "unit": "",
           "default": "TRACK1",
-          "description": "Specifies the audio source to be used as the carrier signal. If a track is selected and it is empty, no vocoder effect will be heard as there is no carrier to modulate."
+          "description": "Which loop track supplies the carrier signal. The track must contain audio (e.g. a sustained chord or pad). If the selected track is silent, the vocoder outputs only the dry mic signal.",
+          "main": true
         },
         {
-          "label": "Tone",
-          "parameterID": "Tone",
+          "label": "Bands",
+          "parameterID": "Bands",
           "type": "int",
           "range": {
-            "min": -50,
-            "max": 50,
+            "min": 8,
+            "max": 32,
             "step": 1
           },
-          "unit": "",
-          "default": 0,
-          "description": "Adjusts the tonal character of the vocoder sound. Positive values might brighten the sound, while negative values might darken it. This could be implemented as a simple EQ or filter applied to the carrier or the modulated signal."
+          "default": 16,
+          "description": "Number of analysis/synthesis filter bands. Fewer bands (8) = coarse, classic robotic sound. More bands (32) = higher intelligibility and clarity.",
+          "main": true
+        },
+        {
+          "label": "Formant",
+          "parameterID": "Formant",
+          "type": "float",
+          "range": {
+            "min": 0.5,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "default": 1.0,
+          "description": "Shifts the filter bank frequencies up or down (gender / character shift). 0.5 = deep/masculine, 1.0 = neutral, 2.0 = bright/feminine."
         },
         {
           "label": "Attack",
           "parameterID": "Attack",
-          "type": "int",
+          "type": "float",
           "range": {
-            "min": 0,
-            "max": 100,
-            "step": 1
+            "min": 1.0,
+            "max": 100.0,
+            "step": 0.1
           },
-          "unit": "",
-          "default": 50,
-          "description": "Sets the attack time of the vocoder effect. Higher values create a slower, smoother onset of the vocoder sound, while lower values result in a faster, more immediate response to the input audio."
+          "unit": "ms",
+          "default": 5.0,
+          "description": "Envelope follower attack time. Fast (1-10ms) preserves consonants and transients. Slow (50-100ms) softens the onset for pad-like vocoding."
         },
         {
-          "label": "Modulation Sensitivity",
-          "parameterID": "ModSensitivity",
-          "type": "int",
+          "label": "Release",
+          "parameterID": "Release",
+          "type": "float",
           "range": {
-            "min": -50,
-            "max": 50,
-            "step": 1
+            "min": 5.0,
+            "max": 500.0,
+            "step": 1.0
           },
-          "unit": "",
-          "default": 0,
-          "description": "Controls the sensitivity of the vocoder to the input audio signal. Higher values increase the effect of the input on the carrier modulation, potentially leading to a more pronounced and dynamic vocoder effect. Lower values reduce the modulation depth."
+          "unit": "ms",
+          "default": 50.0,
+          "description": "Envelope follower release time. Short (5-30ms) = tight and choppy. Long (100-500ms) = smooth, sustained sound. Very short values can introduce AM ripple artifacts."
         },
         {
-          "label": "Balance",
-          "parameterID": "Balance",
+          "label": "Mix",
+          "parameterID": "Mix",
           "type": "int",
           "range": {
             "min": 0,
@@ -1467,35 +1478,9 @@
             "step": 1
           },
           "unit": "%",
-          "default": 50,
-          "description": "Adjusts the balance between the direct (unprocessed input audio) and the vocoder sound. At 0, only the direct sound is heard. At 100, only the vocoder effect is heard. Values in between blend the two signals.",
+          "default": 100,
+          "description": "Dry/wet blend. 0% = only the original mic signal (bypass). 100% = only the vocoded signal. Use equal-power crossfade in between.",
           "main": true
-        },
-        {
-          "label": "Carrier Thru",
-          "parameterID": "CarrierThru",
-          "type": "bool",
-          "values": [
-            "OFF",
-            "ON"
-          ],
-          "default": "OFF",
-          "description": "When 'ON', the original carrier signal (selected from 'Carrier Source') is passed through to the output even while the vocoder effect is active. When 'OFF', the carrier output is muted while the effect is on. This option is only available when the 'Carrier Source' is set to an input (MIC1-INST2-R).",
-          "conditionalParameters": [
-            {
-              "parameterID": "CarrierSource",
-              "condition": {
-                "values": [
-                  "MIC1",
-                  "MIC2",
-                  "INST1-L",
-                  "INST1-R",
-                  "INST2-L",
-                  "INST2-R"
-                ]
-              }
-            }
-          ]
         }
       ]
     }

@@ -2,30 +2,49 @@
 
 #include <JuceHeader.h>
 
+#include <array>
+#include <atomic>
+#include <memory>
+#include <vector>
+
 #include "../BaseEffect.h"
 
 namespace VirtualLoopStationEffects {
 
 /**
- * @brief Vocoder Effect.
- * Modulates the sound of a specified carrier track with the input audio signal,
- * creating a robotic or synthesized voice-like sound similar to classic vocoder
- * effects.
+ * @brief Classic channel vocoder (filter-bank type).
  *
- * @parameters
- * - Carrier Source: Specifies the audio source to be used as the carrier
- * signal.
- * - Tone: Adjusts the tonal character of the vocoder sound.
- * - Attack: Sets the attack time of the vocoder effect.
- * - Modulation Sensitivity: Controls the sensitivity of the vocoder to the
- * input audio signal.
- * - Balance: Adjusts the balance between direct and vocoder sound.
- * - Carrier Thru: When ON, the original carrier signal is passed through to the
- * output.
+ * The mic input acts as the MODULATOR; a selected loop track acts as the
+ * CARRIER. Each channel owns a bank of N band-pass filters (analysis +
+ * synthesis) and a BallisticsFilter envelope follower per band. The per-band
+ * carrier is multiplied by the modulator's envelope and summed back to
+ * produce the vocoded output.
+ *
+ * Parameters (APVTS IDs):
+ *   - VoCoderCarrierTrack : enum {TRACK1..TRACK5}
+ *   - VoCoderBands        : int 8..32
+ *   - VoCoderFormant      : float 0.5..2.0 (filter freq multiplier)
+ *   - VoCoderAttack       : float 1..100 ms
+ *   - VoCoderRelease      : float 5..500 ms
+ *   - VoCoderMix          : float 0..1 (equal-power dry/wet)
  */
 class VoCoderEffect : public BaseEffect {
  public:
-  VoCoderEffect(juce::AudioProcessorValueTreeState& apvts);
+  enum ParamIndex {
+    CarrierTrack = 0,
+    Bands,
+    Formant,
+    Attack,
+    Release,
+    Mix,
+    NumParams
+  };
+
+  static constexpr int kMinBands = 8;
+  static constexpr int kMaxBands = 32;
+  static constexpr int kNumTracks = 5;
+
+  explicit VoCoderEffect(juce::AudioProcessorValueTreeState& apvts);
   ~VoCoderEffect() override;
 
   void prepareToPlay(double sampleRate, int samplesPerBlock,
@@ -36,80 +55,82 @@ class VoCoderEffect : public BaseEffect {
   void setParameterValue(int paramIndex, float normalizedValue) override;
   float getParameterValue(int paramIndex) const override;
 
-  // Special method for passing track audio to the vocoder
+  // Called by EffectsProcessor once per block to hand over the latest
+  // audio for each loop track. Safe to call from the audio thread; the
+  // passed buffer is copied into a pre-allocated internal buffer.
   void setTrackAudioBuffer(int trackIndex,
                            const juce::AudioBuffer<float>& trackBuffer);
 
   void processTrackBlock(
-      const juce::AudioBuffer<float>& /*inputBuffer*/,
+      const juce::AudioBuffer<float>& /*fullLoopBuffer*/,
       juce::AudioBuffer<float>& /*outputBuffer*/, int /*numSamples*/,
       int /*trackPlayPosition*/, int /*loopLengthInSamples*/,
       double /*samplesPerBeat*/,
-      const juce::AudioPlayHead::CurrentPositionInfo& /*posInfo*/) override {};
+      const juce::AudioPlayHead::CurrentPositionInfo& /*posInfo*/) override {}
   void updateTempo(double /*bpm*/, double /*sampleRateIn*/,
-                   int /*loopLength*/) override {};
+                   int /*loopLength*/) override {}
 
  private:
   void parameterChanged(const juce::String& parameterID,
                         float newValue) override;
-  void updateLocalValues();
-  void updateFilters();
-  void applyBandpassFilters(
-      juce::AudioBuffer<float>& buffer,
-      std::vector<std::unique_ptr<juce::IIRFilter>>& filters);
-  void calculateEnvelopeFollowers(
-      const juce::AudioBuffer<float>& modulatorBuffer);
-  void applyGainStages(juce::AudioBuffer<float>& carrierBuffer);
-  void applyToneFilter(juce::AudioBuffer<float>& buffer);
-  bool isCarrierSourceTracks() const;
+  void updateLocalValuesFromAPVTS();
+  void rebuildFilterCoefficients();
+  void updateEnvelopeTimes();
+  static float softLimit(float x) noexcept;
 
-  enum CarrierSourceType {
-    MIC1,
-    MIC2,
-    INST1_L,
-    INST1_R,
-    INST2_L,
-    INST2_R,
-    TRACK1,
-    TRACK2,
-    TRACK3,
-    TRACK4,
-    TRACK5
-  };
-
-  // Parameter pointers
-  std::atomic<float>* carrierSourceParam = nullptr;
-  std::atomic<float>* toneParam = nullptr;
+  // ---- APVTS parameter pointers ----
+  std::atomic<float>* carrierTrackParam = nullptr;
+  std::atomic<float>* bandsParam = nullptr;
+  std::atomic<float>* formantParam = nullptr;
   std::atomic<float>* attackParam = nullptr;
-  std::atomic<float>* modSensitivityParam = nullptr;
-  std::atomic<float>* balanceParam = nullptr;
-  std::atomic<float>* carrierThruParam = nullptr;
+  std::atomic<float>* releaseParam = nullptr;
+  std::atomic<float>* mixParam = nullptr;
 
-  // Parameter values
-  int carrierSourceValue = TRACK1;
-  int toneValue = 0;            // -50 to 50
-  int attackValue = 50;         // 0 to 100
-  int modSensitivityValue = 0;  // -50 to 50
-  int balanceValue = 50;        // 0 to 100
-  bool carrierThruEnabled = false;
+  // ---- Cached/target values (set from message or audio thread) ----
+  int carrierTrackValue = 0;      // 0..4 (TRACK1..TRACK5)
+  int bandsValue = 16;            // 8..32
+  float formantValue = 1.0f;      // 0.5..2.0
+  float attackMsValue = 5.0f;     // 1..100 ms
+  float releaseMsValue = 50.0f;   // 5..500 ms
+  float mixValue = 1.0f;          // 0..1
 
-  // DSP components
+  int currentBands = 16;          // number of bands currently allocated
+  float currentFormant = 1.0f;    // formant applied to currently built coeffs
+
+  // ---- Smoothed values ----
+  juce::LinearSmoothedValue<float> smoothedMix;
+  juce::LinearSmoothedValue<float> smoothedFormant;
+
+  // ---- DSP state ----
   double sampleRate = 44100.0;
   int numChannels = 2;
-  int numBands = 16;
-  std::vector<std::unique_ptr<juce::IIRFilter>> bandpassFiltersModulator;
-  std::vector<std::unique_ptr<juce::IIRFilter>> bandpassFiltersCarrier;
-  std::vector<float> envelopeFollowers;
-  std::vector<float> envelopeSmoothing;
-  std::unique_ptr<juce::IIRFilter> toneFilter;
+  int maxBlockSize = 0;
 
-  // Audio buffers
-  juce::AudioBuffer<float> carrierBuffer;
-  juce::AudioBuffer<float> modulatorBuffer;
+  // Per-channel, per-band filters & envelope followers.
+  // Outer index: channel. Inner index: band (size == kMaxBands; only the
+  // first currentBands are used).
+  using FilterPtr = std::unique_ptr<juce::dsp::IIR::Filter<float>>;
+  using EnvPtr = std::unique_ptr<juce::dsp::BallisticsFilter<float>>;
+  std::vector<std::vector<FilterPtr>> modulatorFilters;
+  std::vector<std::vector<FilterPtr>> carrierFilters;
+  std::vector<std::vector<EnvPtr>> envelopeFollowers;
 
-  // Track audio buffers for carrier source
-  std::array<juce::AudioBuffer<float>, 5> trackBuffers;
-  std::array<bool, 5> trackBufferReady;
+  // Pre-emphasis (one per channel) for boosting consonants on the modulator.
+  std::vector<FilterPtr> preEmphasis;
+
+  // Pre-allocated work buffers (no allocation in processBlock).
+  juce::AudioBuffer<float> dryBuffer;
+  juce::AudioBuffer<float> carrierWorkBuffer;
+
+  // Track audio buffers provided by EffectsProcessor (zero-copy pointers).
+  // These point into LoopTrack::loopBuffer and are only valid during a single
+  // processBlock call — set fresh every block by EffectsProcessor::process().
+  std::array<const juce::AudioBuffer<float>*, kNumTracks> trackBufferPtrs{};
+  std::array<bool, kNumTracks> trackBufferReady;
+  std::array<int, kNumTracks> trackReadPosition;  // rolling position
+
+  // Small RNG for subtle sibilance injection.
+  juce::Random noiseRng;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VoCoderEffect)
 };

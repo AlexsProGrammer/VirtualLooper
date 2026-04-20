@@ -658,6 +658,31 @@ AudioEngine::createParameterLayout() {
       "BeatShiftAmount", "Beat Shift Amount", beatShiftAmountValues,
       0));  // Default to Thru
 
+  // Add parameters for VoCoderEffect (channel vocoder with track carrier)
+  layout.add(std::make_unique<juce::AudioParameterChoice>(
+      "VoCoderCarrierTrack", "VoCoder Carrier",
+      juce::StringArray{"TRACK1", "TRACK2", "TRACK3", "TRACK4", "TRACK5"},
+      0));  // Default TRACK1
+
+  layout.add(std::make_unique<juce::AudioParameterInt>(
+      "VoCoderBands", "VoCoder Bands", 8, 32, 16));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "VoCoderFormant", "VoCoder Formant",
+      juce::NormalisableRange<float>(0.5f, 2.0f, 0.01f), 1.0f));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "VoCoderAttack", "VoCoder Attack",
+      juce::NormalisableRange<float>(1.0f, 100.0f, 0.1f, 0.5f), 5.0f, "ms"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "VoCoderRelease", "VoCoder Release",
+      juce::NormalisableRange<float>(5.0f, 500.0f, 1.0f, 0.5f), 50.0f, "ms"));
+
+  layout.add(std::make_unique<juce::AudioParameterFloat>(
+      "VoCoderMix", "VoCoder Mix",
+      juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 1.0f));
+
   return layout;
 }
 
@@ -1420,6 +1445,15 @@ void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer,
 
   // --- 2. Process Input Effects ---
   if (inputEffects != nullptr) {
+    // Provide current track audio buffers so the vocoder (and any other
+    // cross-track effect) can read them as carrier/sidechain sources.
+    std::array<juce::AudioBuffer<float>*, NUM_TRACKS> trackBufs{nullptr};
+    for (int i = 0; i < NUM_TRACKS; ++i) {
+      if (loopTracks[i] != nullptr)
+        trackBufs[static_cast<size_t>(i)] = loopTracks[i]->getAudioBufferPtr();
+    }
+    inputEffects->setTrackAudioBuffers(trackBufs);
+
     inputEffects->process(inputBuffer);
   }
 
