@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <atomic>
 
 class AdvancedAudioVisualizerComponent : public juce::Component,
                                          public juce::Timer
@@ -18,6 +19,7 @@ public:
           peakHoldTime(0),
           peakHoldDuration(15)
     {
+        pendingLevel.store(0.0f, std::memory_order_relaxed);
         startTimerHz(30); // update at 30Hz
     }
 
@@ -32,7 +34,6 @@ public:
         // Strict safety checks - return early if any data is invalid
         if (channelData == nullptr || numChannels <= 0 || numSamples <= 0)
         {
-            DBG("Invalid buffer data");
             return;
         }
 
@@ -57,22 +58,22 @@ public:
             }
         }
 
-        // Only update levels if we processed any valid samples
         if (validSamplesProcessed > 0)
         {
-            // Calculate RMS
-            float rms = std::sqrt(sumOfSquares / validSamplesProcessed);
-            
-            // Update current level with smoothing
-            currentLevel = 0.7f * currentLevel + 0.3f * rms;
-            
-            // Update peak level
-            if (currentLevel > peakLevel)
-            {
-                peakLevel = currentLevel;
-                peakHoldTime = peakHoldDuration;
-            }
+            const float rms = std::sqrt(sumOfSquares / validSamplesProcessed);
+            // Real-time safe: publish RMS for the UI-thread timer to consume.
+            pendingLevel.store(rms, std::memory_order_relaxed);
         }
+    }
+
+    /**
+     * Real-time safe: may be called from the audio thread.
+     * Publishes a pre-computed level (e.g. scaled RMS) without allocating,
+     * locking or repainting. The UI-thread timerCallback() will consume it.
+     */
+    void pushLevelFromAudioThread(float rms) noexcept
+    {
+        pendingLevel.store(rms, std::memory_order_relaxed);
     }
     
     // Update the level directly (used for monitoring existing signals)
@@ -244,16 +245,29 @@ public:
 
     void timerCallback() override
     {
+        // Consume any level published from the audio thread and smooth it in.
+        const float rms = pendingLevel.exchange(-1.0f, std::memory_order_relaxed);
+        if (rms >= 0.0f)
+        {
+            currentLevel = 0.7f * currentLevel + 0.3f * rms;
+            if (currentLevel > peakLevel)
+            {
+                peakLevel = currentLevel;
+                peakHoldTime = peakHoldDuration;
+            }
+        }
+
         // Handle peak level decay and hold time
         if (peakHoldTime > 0)
             peakHoldTime--;
         else if (peakLevel > 0.0f)
             peakLevel = juce::jmax(0.0f, peakLevel - peakDecayRate);
-            
+
         repaint();
     }
 
 private:
+    std::atomic<float> pendingLevel { 0.0f };
     int numBars;             // Total number of bars to display
     int barSpacing;          // Spacing between bars in pixels
     float currentLevel;      // Normalized level from 0.0 (quiet) to 1.0 (max)

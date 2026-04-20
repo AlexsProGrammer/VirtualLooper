@@ -39,16 +39,27 @@ void VinylFlickEffect::prepareToPlay(double sampleRate, int samplesPerBlock, int
 
     // Ring buffer: ~4 seconds, power-of-2 for fast wrapping
     int desiredSize = static_cast<int>(sampleRate * 4.0);
-    ringBufferSize_ = nextPowerOfTwo(desiredSize);
-    ringBufferMask_ = ringBufferSize_ - 1;
+    int newSize = nextPowerOfTwo(desiredSize);
 
-    ringBuffer_.setSize(numChannels, ringBufferSize_);
+    // Only (re)allocate the ring buffer if size / channel count actually
+    // changed. prepareToPlay may be invoked by the audio device on each
+    // start; avoiding the setSize() call here keeps the audio thread free
+    // of heap work and large memset's during routine starts.
+    if (ringBuffer_.getNumSamples() != newSize
+        || ringBuffer_.getNumChannels() != numChannels)
+    {
+        ringBuffer_.setSize(numChannels, newSize, false, true, true);
+    }
     ringBuffer_.clear();
+    ringBufferSize_ = newSize;
+    ringBufferMask_ = ringBufferSize_ - 1;
     writePos_ = 0;
     readPos_ = 0.0;
 
-    // Pre-allocate rate buffer
-    ratesBuffer_.resize(static_cast<size_t>(samplesPerBlock));
+    // Pre-allocate rate buffer only when it needs to grow.
+    const size_t neededRates = static_cast<size_t>(samplesPerBlock);
+    if (ratesBuffer_.size() < neededRates)
+        ratesBuffer_.resize(neededRates);
 
     // Physics
     physics_.reset();
@@ -58,10 +69,15 @@ void VinylFlickEffect::prepareToPlay(double sampleRate, int samplesPerBlock, int
     float mixVal = mixParam ? mixParam->load() : 100.0f;
     smoothedMix_.setCurrentAndTargetValue(mixVal * 0.01f);
 
-    // DC blockers — one per channel
-    dcBlockers_.resize(static_cast<size_t>(numChannels));
+    // DC blockers — one per channel (only grow, never shrink, to avoid
+    // reallocation on the audio thread).
+    if (dcBlockers_.size() < static_cast<size_t>(numChannels))
+        dcBlockers_.resize(static_cast<size_t>(numChannels));
     for (auto& dc : dcBlockers_)
+    {
         dc.prepare(sampleRate);
+        dc.reset();
+    }
 }
 
 void VinylFlickEffect::processBlock(juce::AudioBuffer<float>& /*buffer*/)
@@ -147,9 +163,18 @@ void VinylFlickEffect::processTrackBlock(
     if (numInputChannels <= 0 || inputNumSamples <= 0)
         return;
 
-    // Ensure rate buffer is large enough
-    if (static_cast<int>(ratesBuffer_.size()) < numSamples)
-        ratesBuffer_.resize(static_cast<size_t>(numSamples));
+    // Ensure rate buffer is large enough. In practice prepareToPlay() sized
+    // it to the host block size, so this branch should be cold. If it ever
+    // fires we clamp to the pre-allocated capacity rather than allocating
+    // on the audio thread.
+    const int maxRates = static_cast<int>(ratesBuffer_.size());
+    if (maxRates < numSamples)
+    {
+        // Process only what we can safely handle without reallocating.
+        numSamples = maxRates;
+        if (numSamples <= 0)
+            return;
+    }
 
     // Load current parameter values
     float friction = frictionValue;

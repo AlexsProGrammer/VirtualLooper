@@ -670,69 +670,55 @@ void MainComponent::prepareToPlay(int samplesPerBlockExpected,
 
 void MainComponent::getNextAudioBlock(
     const juce::AudioSourceChannelInfo& bufferToFill) {
-  // Create a temporary copy of input for visualization with input gain applied
-  juce::AudioBuffer<float> inputVisualizationBuffer(
-      bufferToFill.buffer->getNumChannels(), bufferToFill.numSamples);
+  // Compute input RMS inline (no allocation, no copy) — real-time safe.
+  // The scaled value is published to the visualizer via an atomic float;
+  // the visualizer's UI-thread timer will pick it up.
+  const int numCh = bufferToFill.buffer->getNumChannels();
+  const int numSmp = bufferToFill.numSamples;
+  const float inputVolume = audioEngine.getInputGain();
 
-  // Copy input data and apply input gain
-  for (int ch = 0; ch < bufferToFill.buffer->getNumChannels(); ++ch) {
-    inputVisualizationBuffer.copyFrom(ch, 0, *bufferToFill.buffer, ch,
-                                      bufferToFill.startSample,
-                                      bufferToFill.numSamples);
-  }
-
-  // Apply input volume to the visualization buffer
-  float inputVolume = audioEngine.getInputGain();
-  inputVisualizationBuffer.applyGain(inputVolume);
-
-  // Push input buffer with volume applied to input visualizer
-  if (headerComponent != nullptr) {
+  if (headerComponent != nullptr && numCh > 0 && numSmp > 0) {
     auto* visualizer = headerComponent->getInputLevelVisualizer();
     if (visualizer != nullptr) {
-      const float* inputChannels[8];
-      int numCh = inputVisualizationBuffer.getNumChannels();
-      for (int c = 0; c < numCh; ++c)
-        inputChannels[c] = inputVisualizationBuffer.getReadPointer(c);
-
-      visualizer->pushBuffer(inputChannels, numCh, bufferToFill.numSamples);
+      double sumSq = 0.0;
+      int count = 0;
+      for (int ch = 0; ch < numCh; ++ch) {
+        const float* data = bufferToFill.buffer->getReadPointer(
+            ch, bufferToFill.startSample);
+        for (int i = 0; i < numSmp; ++i) {
+          const float v = data[i] * inputVolume;
+          sumSq += static_cast<double>(v) * static_cast<double>(v);
+        }
+        count += numSmp;
+      }
+      const float rms =
+          (count > 0) ? static_cast<float>(std::sqrt(sumSq / count)) : 0.0f;
+      visualizer->pushLevelFromAudioThread(rms);
     }
   }
-
-  // // Create an empty MIDI buffer
-  // juce::MidiBuffer emptyMidiBuffer;
-
-  // // Call the AudioEngine's processBlock directly
-  // audioEngine.processBlock(*bufferToFill.buffer, emptyMidiBuffer);
 
   // Process audio normally
   audioEngine.getNextAudioBlock(bufferToFill);
 
-  // Create a temporary copy of output for visualization with main volume
-  // applied
-  juce::AudioBuffer<float> outputVisualizationBuffer(
-      bufferToFill.buffer->getNumChannels(), bufferToFill.numSamples);
-
-  // Copy output data
-  for (int ch = 0; ch < bufferToFill.buffer->getNumChannels(); ++ch) {
-    outputVisualizationBuffer.copyFrom(ch, 0, *bufferToFill.buffer, ch,
-                                       bufferToFill.startSample,
-                                       bufferToFill.numSamples);
-  }
-
-  // Apply output volume to the visualization buffer
-  float outputVolume = audioEngine.getMainVolume();
-  outputVisualizationBuffer.applyGain(outputVolume);
-
-  // Push processed output buffer with volume applied to output visualizer
-  if (headerComponent != nullptr) {
+  // Compute output RMS inline (after processing, with main volume applied).
+  const float outputVolume = audioEngine.getMainVolume();
+  if (headerComponent != nullptr && numCh > 0 && numSmp > 0) {
     auto* visualizer = headerComponent->getOutputLevelVisualizer();
     if (visualizer != nullptr) {
-      const float* outputChannels[8];
-      int numCh = outputVisualizationBuffer.getNumChannels();
-      for (int c = 0; c < numCh; ++c)
-        outputChannels[c] = outputVisualizationBuffer.getReadPointer(c);
-
-      visualizer->pushBuffer(outputChannels, numCh, bufferToFill.numSamples);
+      double sumSq = 0.0;
+      int count = 0;
+      for (int ch = 0; ch < numCh; ++ch) {
+        const float* data = bufferToFill.buffer->getReadPointer(
+            ch, bufferToFill.startSample);
+        for (int i = 0; i < numSmp; ++i) {
+          const float v = data[i] * outputVolume;
+          sumSq += static_cast<double>(v) * static_cast<double>(v);
+        }
+        count += numSmp;
+      }
+      const float rms =
+          (count > 0) ? static_cast<float>(std::sqrt(sumSq / count)) : 0.0f;
+      visualizer->pushLevelFromAudioThread(rms);
     }
   }
 }
@@ -801,11 +787,11 @@ void MainComponent::timerCallback() {
     updateButtonAppearanceFromState();
   }
 
-  // Periodically refresh button appearances to maintain colors
-  static int colorRefreshCounter = 0;
-  if (++colorRefreshCounter % 10 == 0) {  // Every ~0.5 seconds
-    updateButtonAppearanceFromState();
-  }
+  // NOTE: The previous unconditional ~0.5 s refresh of
+  // updateButtonAppearanceFromState() has been removed. It fired every
+  // ~500 ms regardless of state and caused noticeable UI jitter/lag when
+  // combined with effect processing. Button state is now only refreshed on
+  // actual mode/effect/selection changes (handled above and below).
 
   // Check if menu mode has changed
   if (prevMenuMode != menuState.currentMode) {

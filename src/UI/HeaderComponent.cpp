@@ -154,32 +154,16 @@ void HeaderComponent::setupUIComponents() {
 }
 
 void HeaderComponent::timerCallback() {
-  double currentTime = juce::Time::getMillisecondCounterHiRes();
-  constexpr double holdTimeMs = 500.0;
+  // Only repaint while a HOLD-sensitive button is actually being held.
+  // The paint() override draws the animated hold-border based on
+  // mouseDownTime — we just need to keep redrawing while any button is down.
+  // This avoids a per-tick repaint() storm when the UI is idle (primary
+  // cause of UI lag when many timers are active).
+  const bool anyHeld = inputEditButton.isDown() || trackEditButton.isDown() ||
+                       exitButton.isDown();
 
-  auto updateButtonColor = [&](juce::Button& button, double mouseDownTime) {
-    if (button.isDown()) {
-      double elapsed = currentTime - mouseDownTime;
-      float percentComplete =
-          juce::jmin(1.0f, static_cast<float>(elapsed / holdTimeMs));
-
-      if (percentComplete < 1.0f) {
-        button.setColour(juce::TextButton::buttonColourId,
-                         juce::Colour(16, 16, 23)
-                             .interpolatedWith(juce::Colours::orange.darker(),
-                                               percentComplete));
-        repaint();
-      } else {
-        button.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::orange.darker());
-        repaint();  // Ensure border is drawn
-      }
-    }
-  };
-
-  updateButtonColor(inputEditButton, inputEditMouseDownTime);
-  updateButtonColor(trackEditButton, trackEditMouseDownTime);
-  updateButtonColor(exitButton, exitButtonMouseDownTime);
+  if (anyHeld)
+    repaint();
 }
 
 void HeaderComponent::paint(juce::Graphics& g) {
