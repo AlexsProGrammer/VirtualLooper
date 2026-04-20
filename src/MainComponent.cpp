@@ -95,8 +95,19 @@ MainComponent::MainComponent()
   // Update UI to reflect the initial state
   resized();
 
-  // Start UI timer
-  startTimer(50);
+  // Start the UI tick. We prefer a display-synchronised VBlank callback
+  // (smooth, tear-free, one callback per frame) and rate-limit it to
+  // ~20 Hz internally. A juce::Timer at 100 ms is kept purely as a
+  // fallback in case no peer is attached yet (e.g. during construction
+  // or if the component is briefly detached) — onUiTick() is idempotent
+  // and internally debounced so double-fires are safe and cheap.
+  vblankAttachment = juce::VBlankAttachment (this, [this] (double ts) {
+    if (ts - lastTickSec >= uiTickIntervalSec) {
+      lastTickSec = ts;
+      onUiTick();
+    }
+  });
+  startTimer (100); // fallback only; primary tick is VBlank at ~20 Hz
 
   // Initialize engine parameters
   audioEngine.setBPM(currentBPM);
@@ -207,6 +218,21 @@ MainComponent::MainComponent()
 }
 
 MainComponent::~MainComponent() {
+  // Fast, deterministic shutdown path. Ordering matters:
+  //   1. Stop the UI tick so no more timer/vblank callbacks fire into
+  //      half-destroyed state.
+  //   2. Flush pending settings to disk synchronously, BEFORE we start
+  //      tearing down audio. The flush joins a short-lived background
+  //      thread — never blocks on a full file write from the UI thread.
+  //   3. Tear down the debug oscillator window (may hold audio resources).
+  //   4. Detach LookAndFeel.
+  //   5. Shut the audio device down last.
+  stopTimer();
+  if (!vblankAttachment.isEmpty())
+    vblankAttachment = juce::VBlankAttachment{};
+
+  settingsManager.flushSync();
+
   // Ensure oscillator is destroyed before AudioEngine
   oscillatorWindow = nullptr;
 
@@ -726,6 +752,18 @@ void MainComponent::getNextAudioBlock(
 void MainComponent::releaseResources() { audioEngine.releaseResources(); }
 
 void MainComponent::timerCallback() {
+  // Fallback path — only do work if the VBlank attachment hasn't recently
+  // driven a tick. Under normal operation the display-synced VBlank owns
+  // the UI refresh; this Timer only catches the (rare) case where no peer
+  // is attached (e.g. during teardown or before the window is realised).
+  const double nowSec = juce::Time::getMillisecondCounterHiRes() * 0.001;
+  if (nowSec - lastTickSec < uiTickIntervalSec)
+    return;
+  lastTickSec = nowSec;
+  onUiTick();
+}
+
+void MainComponent::onUiTick() {
   // Store the previous menu mode and effect to detect changes
   static MenuStateManager::MenuMode prevMenuMode = menuState.currentMode;
   static int prevEffectIndex = menuState.currentEffectIndex;

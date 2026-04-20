@@ -477,6 +477,16 @@ class MainComponent : public juce::AudioAppComponent,
   void createOscillatorWindow();
   void updateOscillatorAudio();
 
+  // Display-synced UI tick. Replaces per-frame work driven by juce::Timer:
+  // the callback fires at the display's refresh rate (typically 60 Hz) and
+  // is rate-limited internally to ~20 Hz so per-tick work stays cheap while
+  // animation remains smooth and tear-free.
+  juce::VBlankAttachment vblankAttachment;
+  double lastTickSec = 0.0;
+  static constexpr double uiTickIntervalSec = 0.05; // ~20 Hz
+
+  void onUiTick();
+
   // Helper check if in track settings
   bool isTrackSettingsMenuActive() const;
   void handleSettingKnobStepping(float currentValue, bool isTrackSetting);

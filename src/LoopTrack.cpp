@@ -46,6 +46,18 @@ void LoopTrack::prepareToPlay(int samplesPerBlockExpected, double rate) {
                            juce::String(currentSampleRate) +
                            ", Block size: " + juce::String(blockSize));
 
+  // Pre-allocate the loop buffer to the maximum supported loop length
+  // (120 seconds stereo @ sampleRate) so the audio thread NEVER needs to
+  // resize it during recording, overdubbing, or BPM changes. This is the
+  // primary defence against audio-thread allocations and is the key to
+  // keeping the UI responsive while effects are active.
+  constexpr int kMaxLoopSeconds = 120;
+  const int maxSamples = static_cast<int>(currentSampleRate * kMaxLoopSeconds);
+  if (loopBuffer.getNumSamples() < maxSamples || loopBuffer.getNumChannels() < 2) {
+    loopBuffer.setSize(2, maxSamples, /*keepExisting*/ false, /*clearExtra*/ true, /*avoidReallocating*/ false);
+    loopBuffer.clear();
+  }
+
   // No longer need to prepare effectsProcessor - AudioEngine handles this
 }
 
@@ -68,7 +80,9 @@ bool LoopTrack::startRecording(int bpm, double sampleRate) {
 
   // If this is the first recording, clear any existing content
   if (firstRecording) {
-    loopBuffer.setSize(2, loopLengthInSamples);
+    // Do NOT shrink the pre-allocated 120 s buffer — just zero it. Keeping
+    // the full capacity means the audio thread can never hit a realloc
+    // when a longer loop/overdub is requested later.
     loopBuffer.clear();
     recordPosition = 0;
     hasRecordedContent = false;
@@ -696,22 +710,35 @@ void LoopTrack::calculateLoopLengthInSamples(int bpm, double sampleRate) {
 }
 
 void LoopTrack::resizeLoopBufferIfNeeded(int requiredLength) {
-  if (loopBuffer.getNumSamples() < requiredLength) {
-    // Create new buffer with the required size
-    juce::AudioBuffer<float> newBuffer(2, requiredLength);
-    newBuffer.clear();
+  // The loop buffer is pre-allocated to 120 s in prepareToPlay() so that
+  // the audio thread never needs to allocate. This path should therefore
+  // be a no-op in all normal cases. It remains as a safety net in case
+  // an extreme BPM/beat configuration requests more than the pre-allocated
+  // capacity — we log it and only then reallocate.
+  if (loopBuffer.getNumSamples() >= requiredLength)
+    return;
 
-    // Copy existing content if any
-    if (loopBuffer.getNumSamples() > 0) {
-      for (int channel = 0; channel < 2; ++channel) {
-        newBuffer.copyFrom(channel, 0, loopBuffer, channel, 0,
-                           loopBuffer.getNumSamples());
-      }
+  juce::Logger::writeToLog(
+      "WARNING: LoopTrack::resizeLoopBufferIfNeeded exceeded pre-allocated "
+      "capacity (" +
+      juce::String(loopBuffer.getNumSamples()) + " -> " +
+      juce::String(requiredLength) +
+      " samples). This should not happen in normal use.");
+
+  // Create new buffer with the required size
+  juce::AudioBuffer<float> newBuffer(2, requiredLength);
+  newBuffer.clear();
+
+  // Copy existing content if any
+  if (loopBuffer.getNumSamples() > 0) {
+    for (int channel = 0; channel < 2; ++channel) {
+      newBuffer.copyFrom(channel, 0, loopBuffer, channel, 0,
+                         loopBuffer.getNumSamples());
     }
-
-    // Replace the old buffer with the new one
-    loopBuffer = std::move(newBuffer);
   }
+
+  // Replace the old buffer with the new one
+  loopBuffer = std::move(newBuffer);
 }
 
 void LoopTrack::applyPanToBuffer(float* leftChannel, float* rightChannel,
@@ -742,10 +769,13 @@ void LoopTrack::saveToXml(juce::XmlElement* xml) const {
     auto* audioXml = xml->createNewChildElement("AudioData");
     audioXml->setAttribute("lengthInSamples", loopLengthInSamples);
 
-    // Convert audio data to Base64
+    // Serialize only the ACTIVE loop region. The underlying loopBuffer is
+    // pre-allocated to 120 s, but only the first loopLengthInSamples
+    // contain meaningful audio; serialising the rest would bloat project
+    // files with silence.
+    const int numSamples = juce::jmin(loopLengthInSamples,
+                                      loopBuffer.getNumSamples());
     juce::MemoryBlock audioData;
-    int numSamples = loopBuffer.getNumSamples();
-
     audioData.setSize(sizeof(float) * 2 * numSamples);
     float* ptr = static_cast<float*>(audioData.getData());
 
@@ -777,8 +807,12 @@ void LoopTrack::loadFromXml(const juce::XmlElement* xml) {
       juce::MemoryBlock audioData;
       audioData.fromBase64Encoding(audioBase64);
 
-      // Resize buffer and copy data
-      loopBuffer.setSize(2, loopLengthInSamples);
+      // Grow the pre-allocated buffer only if the project requires more
+      // than the 120 s pre-allocation. Never shrink — shrinking would
+      // reintroduce audio-thread realloc risk on the next overdub.
+      if (loopBuffer.getNumSamples() < loopLengthInSamples)
+        loopBuffer.setSize(2, loopLengthInSamples, false, true, false);
+      loopBuffer.clear();
       float* ptr = static_cast<float*>(audioData.getData());
 
       for (int channel = 0; channel < 2; ++channel) {

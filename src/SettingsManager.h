@@ -14,22 +14,35 @@
 
 #include <JuceHeader.h>
 
+#include <atomic>
+
 //==============================================================================
 /**
     SettingsManager handles loading, saving, and accessing application settings
     including audio device settings, UI preferences, and default project values.
+
+    Disk writes are performed on a dedicated background thread with a debounce
+    window, so UI-thread callers never block on file I/O. Call flushSync()
+    before application shutdown to guarantee any pending writes are persisted.
 */
-class SettingsManager
+class SettingsManager : private juce::Thread
 {
 public:
     //==============================================================================
     SettingsManager();
-    ~SettingsManager();
+    ~SettingsManager() override;
     
     //==============================================================================
     // File operations
     void loadSettings();
+
+    /** Non-blocking: marks the settings dirty and wakes the background
+        flush thread. Safe to call from any thread. */
     void saveSettings();
+
+    /** Blocking: flushes any pending settings to disk immediately.
+        Call once from application shutdown before tearing down services. */
+    void flushSync();
     
     //==============================================================================
     // Audio settings
@@ -128,7 +141,15 @@ private:
     
     // Set up property file options
     juce::PropertiesFile::Options getPropertiesFileOptions();
-    
+
+    // -----------------------------------------------------------------
+    // Async flush thread (juce::Thread).
+    // Debounces disk writes so UI-thread callers never block on I/O.
+    // -----------------------------------------------------------------
+    void run() override;           // thread entry point
+    std::atomic<bool> saveRequested { false };
+    static constexpr int debounceMs = 500;
+
     float buttonHoldDuration = 2.0f; // Defaults to 2 seconds
 
     // Default input effect button indices
