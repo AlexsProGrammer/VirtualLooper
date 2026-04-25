@@ -173,6 +173,13 @@ class HeaderComponent : public juce::Component,
   // pixelDelta is signed; positive = "up / clockwise / value-up".
   void onValueKnobEncoderDelta(float pixelDelta);
 
+  // Encoder handler for the inputFxKnob / trackFxKnob, which are mapped to
+  // the *main* parameter of the currently-selected effect. Like valueKnob,
+  // these are EncoderSliders so drag and wheel deliver pixel deltas; this
+  // method accumulates them and dispatches per-parameter-type (Enum / Bool
+  // / Int / Float) using the same tick logic as valueKnob.
+  void onFxKnobEncoderDelta(bool isInputFx, float pixelDelta);
+
   void setMenuButtonColor(juce::Colour colour);
 
  private:
@@ -207,7 +214,7 @@ class HeaderComponent : public juce::Component,
   // --- Components moved from MainComponent ---
 
   // Input Input Section
-  juce::Slider inputFxKnob;
+  EncoderSlider inputFxKnob;
   juce::Label inputFxLabel;
   juce::TextButton inputEditButton;
   juce::Label inputEditLabel;
@@ -228,7 +235,7 @@ class HeaderComponent : public juce::Component,
   // Output / Track Section
   juce::Slider outputLevelKnob;
   juce::Label outputLevelLabel;
-  juce::Slider trackFxKnob;
+  EncoderSlider trackFxKnob;
   juce::Label trackFxLabel;
   juce::TextButton trackEditButton;
   juce::Label trackEditLabel;

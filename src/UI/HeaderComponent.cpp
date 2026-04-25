@@ -12,12 +12,23 @@ HeaderComponent::~HeaderComponent() {}
 
 void HeaderComponent::setupUIComponents() {
   // --- Input Side ---
-  inputFxKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  inputFxKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  inputFxKnob.setRange(0.0, 1.0, 0.01);
-  inputFxKnob.setValue(0.5);
+  // inputFxKnob is an EncoderSlider mapped to the main parameter of the
+  // currently-selected input effect. The visual rotation tracks the param's
+  // normalized value (set by updateEffectControls); drag and wheel emit
+  // pixel deltas to onFxKnobEncoderDelta which performs type-aware stepping
+  // (Enum / Bool / Int / Float). This avoids the absolute-mapping issue
+  // where small enum sets needed an exact angle to advance.
+  // Restore the standard JUCE 270° rotary look (gap at the bottom, fill
+  // bar visible). EncoderSlider's ctor sets a full 360° wrap-around for
+  // valueKnob; the FX knobs aren't infinite, so we override here.
+  inputFxKnob.setRotaryParameters(juce::MathConstants<float>::pi * 1.25f,
+                                  juce::MathConstants<float>::pi * 2.75f,
+                                  true);
+  inputFxKnob.setValue(0.0, juce::dontSendNotification);
   inputFxKnob.setEnabled(false);
-  inputFxKnob.addListener(this);
+  inputFxKnob.onPixelDelta = [this](float dy) {
+    onFxKnobEncoderDelta(true, dy);
+  };
   addAndMakeVisible(inputFxKnob);
 
   inputFxLabel.setText("INPUT FX", juce::dontSendNotification);
@@ -120,12 +131,16 @@ void HeaderComponent::setupUIComponents() {
                                       10.0f, juce::Font::plain));
   addAndMakeVisible(outputLevelLabel);
 
-  trackFxKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  trackFxKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  trackFxKnob.setRange(0.0, 1.0, 0.01);
-  trackFxKnob.setValue(0.5);
+  // trackFxKnob — same EncoderSlider pattern as inputFxKnob, but bound to
+  // the main parameter of the currently-selected track effect.
+  trackFxKnob.setRotaryParameters(juce::MathConstants<float>::pi * 1.25f,
+                                  juce::MathConstants<float>::pi * 2.75f,
+                                  true);
+  trackFxKnob.setValue(0.0, juce::dontSendNotification);
   trackFxKnob.setEnabled(false);
-  trackFxKnob.addListener(this);
+  trackFxKnob.onPixelDelta = [this](float dy) {
+    onFxKnobEncoderDelta(false, dy);
+  };
   addAndMakeVisible(trackFxKnob);
 
   trackFxLabel.setText("TRACK FX", juce::dontSendNotification);
@@ -434,6 +449,26 @@ void HeaderComponent::updateEffectControls() {
 
       if (menu.effectHasMainParameter(effectName, true)) {
         float mainValue = menu.getEffectMainParamValue(effectName, true);
+        // Enum main params are stored as the raw enum index (e.g. 2.0). The
+        // FX knob's range is [0,1], so the index must be normalized before
+        // setValue() — otherwise JUCE clamps to 1.0 and the knob appears
+        // locked at max for any enum index > 0.
+        const int mainParamIndex =
+            menu.getMainParameterIndex(effectName, true);
+        if (mainParamIndex >= 0) {
+          const auto& info =
+              menu.getEffectInfo(effectName).parameters[mainParamIndex];
+          if (info.type == MenuStateManager::ParamType::Enum) {
+            const int n = info.enumValues.size();
+            if (n > 1) {
+              const int idx = juce::jlimit(0, n - 1,
+                                           static_cast<int>(mainValue));
+              mainValue = static_cast<float>(idx) / (n - 1);
+            } else {
+              mainValue = 0.0f;
+            }
+          }
+        }
         inputFxKnob.setValue(mainValue, juce::dontSendNotification);
       }
     }
@@ -466,6 +501,23 @@ void HeaderComponent::updateEffectControls() {
         if (menu.effectHasMainParameter(currentEffect, false)) {
           float mainParamVal =
               menu.getEffectMainParamValue(currentEffect, false);
+          // Same enum-index normalization as for inputFxKnob — see above.
+          const int mainParamIndex =
+              menu.getMainParameterIndex(currentEffect, false);
+          if (mainParamIndex >= 0) {
+            const auto& info =
+                menu.getEffectInfo(currentEffect).parameters[mainParamIndex];
+            if (info.type == MenuStateManager::ParamType::Enum) {
+              const int n = info.enumValues.size();
+              if (n > 1) {
+                const int idx = juce::jlimit(
+                    0, n - 1, static_cast<int>(mainParamVal));
+                mainParamVal = static_cast<float>(idx) / (n - 1);
+              } else {
+                mainParamVal = 0.0f;
+              }
+            }
+          }
           trackFxKnob.setValue(mainParamVal, juce::dontSendNotification);
         }
       } else {
@@ -514,7 +566,6 @@ void HeaderComponent::updateEffectControls() {
 }
 void HeaderComponent::sliderValueChanged(juce::Slider* slider) {
   auto& audioEngine = mainComponent.audioEngine;
-  auto& menuState = mainComponent.menuState;
 
   // Input/output volume handling
   if (slider == &inputVolumeKnob) {
@@ -524,189 +575,11 @@ void HeaderComponent::sliderValueChanged(juce::Slider* slider) {
   } else if (slider == &inputRouteKnob) {
     audioEngine.setInputRouteVolume((float)slider->getValue());
   }
-
-  // Common enum handling function for both knobs
-  auto handleEnumParameter = [&](juce::Slider* sl, bool isInputFx) {
-    // Get current effect name
-    juce::String effectName =
-        isInputFx ? menuState.inputEffects[menuState.currentEffectIndex]
-                  : menuState.getCurrentEffectName();
-
-    if (effectName.isEmpty()) return;
-
-    // Get the main parameter index
-    int mainParamIndex = menuState.getMainParameterIndex(effectName, isInputFx);
-    if (mainParamIndex < 0) return;
-
-    // Get parameter info
-    auto mainParamInfo =
-        menuState.getEffectInfo(effectName).parameters[mainParamIndex];
-    if (mainParamInfo.type != MenuStateManager::ParamType::Enum) return;
-
-    // Get number of enum values
-    int numEnumValues = mainParamInfo.enumValues.size();
-    if (numEnumValues <= 1) return;
-
-    // Calculate which enum index we're closest to based on knob position
-    float normalizedValue = static_cast<float>(sl->getValue());
-    int newIndex =
-        juce::jlimit(0, numEnumValues - 1,
-                     juce::roundToInt(normalizedValue * (numEnumValues - 1)));
-
-    // Get current value to check if changed
-    float currentValue =
-        menuState.getEffectMainParamValue(effectName, isInputFx);
-    int currentIndex = static_cast<int>(currentValue);
-
-    // Only update if index changed
-    if (newIndex != currentIndex) {
-      float newValue = static_cast<float>(newIndex);
-
-      // Apply the parameter change
-      if (isInputFx) {
-        // Input effect parameter
-        menuState.setEffectMainParamValue(effectName, true, newValue);
-        audioEngine.setNamedEffectParameter(effectName, mainParamIndex,
-                                            newValue);
-      } else {
-        // Track effect parameter
-        int currentEditingTrack = menuState.getCurrentEditingTrack();
-
-        if (mainComponent.isCurrentTrackEffectInEditMode() &&
-            currentEditingTrack >= 0) {
-          // Set parameter for specific track
-          menuState.setTrackSpecificParams(currentEditingTrack, effectName,
-                                           mainParamIndex, newValue);
-          audioEngine.setTrackNamedEffectParameter(
-              currentEditingTrack, effectName, mainParamIndex, newValue);
-        } else {
-          // Apply to tracks without custom parameters
-          for (int trackIndex = 0; trackIndex < 5;
-               ++trackIndex) {  // Using 5 or MainComponent::NUM_LOOP_TRACKS via
-                                // friend?
-            // MainComponent::NUM_LOOP_TRACKS is private static.
-            // Since we are friend, we can likely access it if included?
-            // Or access LoopTracks array size?
-            if (mainComponent.loopTracks[trackIndex] != nullptr) {
-              if (menuState.paramsActuallyDifferFromMaster(trackIndex,
-                                                           effectName))
-                continue;
-
-              audioEngine.setTrackNamedEffectParameter(
-                  trackIndex, effectName, mainParamIndex, newValue);
-            }
-          }
-
-          // Update master parameter
-          menuState.setEffectMainParamValue(effectName, false, newValue);
-        }
-      }
-
-      // Set knob position to match the selected enum value for visual feedback
-      float visualPosition = static_cast<float>(newIndex) / (numEnumValues - 1);
-      sl->setValue(visualPosition, juce::dontSendNotification);
-    }
-  };
-
-  // Handle inputFxKnob
-  if (slider == &inputFxKnob) {
-    if (!menuState.inputEffects.isEmpty()) {
-      auto effectName = menuState.inputEffects[menuState.currentEffectIndex];
-
-      // Get the main parameter's info
-      int mainParamIndex = menuState.getMainParameterIndex(effectName, true);
-      if (mainParamIndex >= 0) {
-        auto mainParamInfo =
-            menuState.getEffectInfo(effectName).parameters[mainParamIndex];
-
-        if (mainParamInfo.type == MenuStateManager::ParamType::Enum) {
-          handleEnumParameter(slider, true);
-        } else if (mainParamInfo.type == MenuStateManager::ParamType::Boolean) {
-          float newValue = (slider->getValue() >= 0.5f) ? 1.0f : 0.0f;
-          menuState.setEffectMainParamValue(effectName, true, newValue);
-          audioEngine.setNamedEffectParameter(effectName, mainParamIndex,
-                                              newValue);
-          slider->setValue(newValue, juce::dontSendNotification);
-        } else {
-          float normalizedValue = static_cast<float>(slider->getValue());
-          menuState.setEffectMainParamValue(effectName, true, normalizedValue);
-          audioEngine.setNamedEffectParameter(effectName, mainParamIndex,
-                                              normalizedValue);
-        }
-      }
-    }
-  } else if (slider == &trackFxKnob) {
-    juce::String currentEffect = menuState.getCurrentEffectName();
-
-    if (!currentEffect.isEmpty()) {
-      int mainParamIndex =
-          menuState.getMainParameterIndex(currentEffect, false);
-
-      if (mainParamIndex >= 0) {
-        auto mainParamInfo =
-            menuState.getEffectInfo(currentEffect).parameters[mainParamIndex];
-
-        if (mainParamInfo.type == MenuStateManager::ParamType::Enum) {
-          handleEnumParameter(slider, false);
-        } else if (mainParamInfo.type == MenuStateManager::ParamType::Boolean) {
-          float newValue = (slider->getValue() >= 0.5f) ? 1.0f : 0.0f;
-
-          int currentEditingTrack = menuState.getCurrentEditingTrack();
-          if (mainComponent.isCurrentTrackEffectInEditMode() &&
-              currentEditingTrack >= 0) {
-            menuState.setTrackSpecificParams(currentEditingTrack, currentEffect,
-                                             mainParamIndex, newValue);
-            audioEngine.setTrackNamedEffectParameter(
-                currentEditingTrack, currentEffect, mainParamIndex, newValue);
-          } else {
-            for (int trackIndex = 0; trackIndex < 5;
-                 ++trackIndex) {  // Using hardcoded 5 for safety/speed if
-                                  // NUM_LOOP_TRACKS access tricky
-              if (mainComponent.loopTracks[trackIndex] != nullptr) {
-                if (!menuState.paramsActuallyDifferFromMaster(trackIndex,
-                                                              currentEffect)) {
-                  audioEngine.setTrackNamedEffectParameter(
-                      trackIndex, currentEffect, mainParamIndex, newValue);
-                }
-              }
-            }
-            menuState.setEffectMainParamValue(currentEffect, false, newValue);
-          }
-          slider->setValue(newValue, juce::dontSendNotification);
-        } else {
-          float normalizedValue = static_cast<float>(slider->getValue());
-          int currentEditingTrack = menuState.getCurrentEditingTrack();
-
-          if (mainComponent.isCurrentTrackEffectInEditMode() &&
-              currentEditingTrack >= 0) {
-            menuState.setTrackSpecificParams(currentEditingTrack, currentEffect,
-                                             mainParamIndex, normalizedValue);
-            audioEngine.setTrackNamedEffectParameter(
-                currentEditingTrack, currentEffect, mainParamIndex,
-                normalizedValue);
-          } else {
-            for (int trackIndex = 0; trackIndex < 5; ++trackIndex) {
-              if (mainComponent.loopTracks[trackIndex] != nullptr) {
-                if (menuState.paramsActuallyDifferFromMaster(trackIndex,
-                                                             currentEffect)) {
-                  continue;
-                }
-                audioEngine.setTrackNamedEffectParameter(
-                    trackIndex, currentEffect, mainParamIndex, normalizedValue);
-              }
-            }
-            menuState.setEffectMainParamValue(currentEffect, false,
-                                              normalizedValue);
-          }
-        }
-      }
-    }
-  }
-  // Note: valueKnob is an EncoderSlider — drag and wheel events are routed
-  // through onValueKnobEncoderDelta() (set as its onPixelDelta callback).
-  // The slider's value notifications are only fired by our own visual
-  // rotateVisualBy() with juce::dontSendNotification, so this listener never
-  // sees valueKnob events.
+  // Note: inputFxKnob, trackFxKnob and valueKnob are EncoderSliders. Their
+  // user input goes through onFxKnobEncoderDelta() / onValueKnobEncoderDelta()
+  // (set as their onPixelDelta callbacks). Their setValue() is only called
+  // from updateEffectControls() with juce::dontSendNotification, so this
+  // listener never sees their drag/wheel events.
 }
 
 void HeaderComponent::setNavValue(float value, bool sendNotification) {
@@ -933,6 +806,11 @@ void HeaderComponent::onValueKnobEncoderDelta(float pixelDelta) {
 }
 
 void HeaderComponent::sliderDragStarted(juce::Slider* slider) {
+  // Note: EncoderSlider knobs (valueKnob, inputFxKnob, trackFxKnob) bypass
+  // juce::Slider's drag machinery in their mouseDown/mouseDrag overrides, so
+  // this listener is only called for the regular volume / route sliders. We
+  // still reset accumulators here as a safety net in case JUCE's internal
+  // drag state ever fires it.
   if (slider == &valueKnob) {
     valueKnobDragging_ = true;
     resetValueKnobEncoder();
@@ -945,6 +823,139 @@ void HeaderComponent::sliderDragEnded(juce::Slider* slider) {
     resetValueKnobEncoder();
   }
 }
+
+void HeaderComponent::onFxKnobEncoderDelta(bool isInputFx, float pixelDelta) {
+  if (pixelDelta == 0.0f) return;
+
+  auto& menuState = mainComponent.menuState;
+
+  // Resolve the current effect for this side. For inputFx we always use the
+  // currently-browsed input effect; for trackFx we use the same helper as the
+  // valueKnob FX path so the knob is bound to whichever effect the menu is on.
+  juce::String effectName;
+  if (isInputFx) {
+    if (menuState.inputEffects.isEmpty()) return;
+    const int idx = juce::jlimit(0, menuState.inputEffects.size() - 1,
+                                 menuState.currentEffectIndex);
+    effectName = menuState.inputEffects[idx];
+  } else {
+    effectName = menuState.getCurrentEffectName();
+  }
+  if (effectName.isEmpty()) return;
+
+  const int mainParamIndex =
+      menuState.getMainParameterIndex(effectName, isInputFx);
+  if (mainParamIndex < 0) return;
+
+  const auto& info = menuState.getEffectInfo(effectName);
+  if (mainParamIndex >= info.parameters.size()) return;
+  const auto& paramInfo = info.parameters[mainParamIndex];
+
+  auto& knob = isInputFx ? inputFxKnob : trackFxKnob;
+
+  // Continuous-visual model: the knob's own value (0..1) IS the smooth
+  // accumulator. Each pixel delta nudges it by a small fraction; the discrete
+  // stored value is *derived* from the visual position. This decouples the
+  // smooth feel of the knob from the (often coarse) parameter quantisation,
+  // which is what made the per-tick approach feel choppy on Enums.
+  //
+  // ~200 px = full sweep at sensitivity 1.0; Shift gives ~1000 px, Ctrl ~50.
+  constexpr float NORM_PER_PIXEL = 1.0f / 200.0f;
+  const float curVis = static_cast<float>(knob.getValue());
+  const float newVis = juce::jlimit(
+      0.0f, 1.0f, curVis + pixelDelta * currentEncoderSensitivity() *
+                               NORM_PER_PIXEL);
+  if (newVis != curVis)
+    knob.setValue(newVis, juce::dontSendNotification);
+
+  // Derive the discrete stored value from the new visual position.
+  const float currentStored =
+      menuState.getEffectMainParamValue(effectName, isInputFx);
+  float newStored = currentStored;
+  bool changed = false;
+
+  switch (paramInfo.type) {
+    case MenuStateManager::ParamType::Enum: {
+      const int n = paramInfo.enumValues.size();
+      if (n <= 0) return;
+      const int newIdx =
+          (n > 1) ? juce::jlimit(0, n - 1, juce::roundToInt(newVis * (n - 1)))
+                  : 0;
+      const int curIdx =
+          juce::jlimit(0, n - 1, static_cast<int>(currentStored));
+      if (newIdx != curIdx) {
+        newStored = static_cast<float>(newIdx);
+        changed = true;
+      }
+      break;
+    }
+    case MenuStateManager::ParamType::Boolean: {
+      const float target = (newVis >= 0.5f) ? 1.0f : 0.0f;
+      if (target != currentStored) {
+        newStored = target;
+        changed = true;
+      }
+      break;
+    }
+    case MenuStateManager::ParamType::Int:
+    case MenuStateManager::ParamType::Float:
+    default: {
+      // Snap newVis to the parameter's step grid in normalized space.
+      const float minV = paramInfo.minValue;
+      const float maxV = paramInfo.maxValue;
+      float stepV = paramInfo.stepValue;
+      const bool isInt = paramInfo.type == MenuStateManager::ParamType::Int;
+      if (!(stepV > 0.0f)) stepV = isInt ? 1.0f : 0.01f;
+      const float range = juce::jmax(stepV, maxV - minV);
+      const int rawSteps = juce::jmax(1, juce::roundToInt(range / stepV));
+      const int snappedIdx =
+          juce::jlimit(0, rawSteps, juce::roundToInt(newVis * rawSteps));
+      const float snappedNorm =
+          (rawSteps > 0) ? static_cast<float>(snappedIdx) / rawSteps : 0.0f;
+      if (std::abs(snappedNorm - currentStored) > 1.0e-6f) {
+        newStored = snappedNorm;
+        changed = true;
+      }
+      break;
+    }
+  }
+
+  if (!changed) {
+    // Visual moved but didn't cross a step boundary — that's fine, the knob
+    // glides smoothly between commits. Still refresh display in case the
+    // user sees a derived readout.
+    displayBox.setText(mainComponent.getDisplayText());
+    return;
+  }
+
+  // Commit the new value to the audio engine and the menu store.
+  auto& audioEngine = mainComponent.audioEngine;
+  if (isInputFx) {
+    menuState.setEffectMainParamValue(effectName, true, newStored);
+    audioEngine.setNamedEffectParameter(effectName, mainParamIndex, newStored);
+  } else {
+    const int currentEditingTrack = menuState.getCurrentEditingTrack();
+    if (mainComponent.isCurrentTrackEffectInEditMode() &&
+        currentEditingTrack >= 0) {
+      menuState.setTrackSpecificParams(currentEditingTrack, effectName,
+                                       mainParamIndex, newStored);
+      audioEngine.setTrackNamedEffectParameter(
+          currentEditingTrack, effectName, mainParamIndex, newStored);
+    } else {
+      for (int t = 0; t < 5; ++t) {
+        if (mainComponent.loopTracks[t] == nullptr) continue;
+        if (menuState.paramsActuallyDifferFromMaster(t, effectName)) continue;
+        audioEngine.setTrackNamedEffectParameter(t, effectName, mainParamIndex,
+                                                 newStored);
+      }
+      menuState.setEffectMainParamValue(effectName, false, newStored);
+    }
+  }
+
+  displayBox.setText(mainComponent.getDisplayText());
+}
+
+
 
 void HeaderComponent::resetValueKnobEncoder() {
   rotationAccumulator_ = 0.0f;
