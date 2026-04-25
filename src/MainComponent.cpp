@@ -915,11 +915,12 @@ void MainComponent::buttonClicked(juce::Button* button) {
 
           menu.enterParameterValueEdit();
 
-          // When entering parameter editing mode, set the knob to the current
-          // value
+          // Reset the value-knob virtual encoder so the next gesture starts
+          // from a clean baseline (the knob is no longer tied 1:1 to the
+          // parameter value — it's a relative encoder).
           if (headerComponent)
-            headerComponent->getValueKnob().setValue(
-                currentValue, juce::dontSendNotification);
+            headerComponent->setNavValue(currentValue,
+                                         juce::dontSendNotification);
           prevValueKnob = currentValue;
         }
       } else if (menu.currentMode == MM::InputFxParamValue ||

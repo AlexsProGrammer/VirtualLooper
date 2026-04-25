@@ -96,13 +96,14 @@ void HeaderComponent::setupUIComponents() {
   exitButton.addListener(this);
   addAndMakeVisible(exitButton);
 
-  valueKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  valueKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  valueKnob.setRange(0.0, 1.0, 0.01);
-  valueKnob.setRotaryParameters(0.0f, 2.0f * juce::MathConstants<float>::pi,
-                                false);
-  valueKnob.setValue(0.8);
-  valueKnob.addListener(this);
+  // valueKnob is an EncoderSlider — its visual value (0..1) is decoupled from
+  // the encoder logic. Drag and mouse-wheel events are forwarded as pixel
+  // deltas to onValueKnobEncoderDelta(), which advances an accumulator and
+  // produces tick-quantised actions. The visual rotation wraps freely so the
+  // user always sees the knob turning, regardless of parameter range.
+  valueKnob.setDoubleClickReturnValue(false, 0.0);
+  valueKnob.setValue(0.0, juce::dontSendNotification);
+  valueKnob.onPixelDelta = [this](float dy) { onValueKnobEncoderDelta(dy); };
   addAndMakeVisible(valueKnob);
 
   // --- Output Side ---
@@ -700,231 +701,319 @@ void HeaderComponent::sliderValueChanged(juce::Slider* slider) {
         }
       }
     }
-  } else if (slider == &valueKnob) {
-    using MM = MenuStateManager::MenuMode;
-    float currentValue = static_cast<float>(slider->getValue());
-
-    // Use member prevValueKnob
-
-    switch (menuState.currentMode) {
-      case MM::None:
-      case MM::InputFxList:
-      case MM::TrackFxList:
-      case MM::InputFxEdit:
-      case MM::TrackFxEdit: {
-        float delta = currentValue - prevValueKnob;
-        if (std::abs(delta) > 0.02f) {
-          int direction = (delta > 0.0f) ? +1 : -1;
-
-          if (menuState.currentMode == MM::InputFxList ||
-              menuState.currentMode == MM::TrackFxList) {
-            menuState.scrollEffectList(direction);
-
-            // Sync FX Knob
-            auto effectName = menuState.getCurrentEffectName();
-            bool isInputFx = (menuState.currentMode == MM::InputFxList);
-
-            if (!effectName.isEmpty() &&
-                menuState.effectHasMainParameter(effectName, isInputFx)) {
-              float mainValue =
-                  menuState.getEffectMainParamValue(effectName, isInputFx);
-              if (isInputFx)
-                inputFxKnob.setValue(mainValue, juce::dontSendNotification);
-              else
-                trackFxKnob.setValue(mainValue, juce::dontSendNotification);
-            }
-          } else {
-            // Effect Edit Mode - scroll params
-            menuState.scrollEffectParams(direction);
-          }
-          prevValueKnob = currentValue;
-        }
-        break;
-      }
-      case MM::InputFxParamValue:
-      case MM::TrackFxParamValue: {
-        auto paramInfo = menuState.getCurrentParameterInfo();
-        auto effectName = menuState.getCurrentEffectName();
-
-        if (paramInfo.type == MenuStateManager::ParamType::Enum ||
-            paramInfo.type == MenuStateManager::ParamType::Boolean) {
-          float delta = currentValue - prevValueKnob;
-
-          if (std::abs(delta) > 0.02f) {
-            int direction = (delta > 0.0f) ? +1 : -1;
-            bool isInputFx = (menuState.currentMode == MM::InputFxParamValue);
-
-            if (!effectName.isEmpty()) {
-              auto& params =
-                  menuState.getEffectParamsMutable(effectName, isInputFx);
-              float currentNormalizedValue =
-                  params.params[menuState.currentParamIndex];
-              float newNormalizedValue = currentNormalizedValue;
-
-              if (paramInfo.type == MenuStateManager::ParamType::Enum) {
-                int numEnumValues = paramInfo.enumValues.size();
-                if (numEnumValues > 0) {
-                  int currentIndex = static_cast<int>(currentNormalizedValue);
-                  if (currentIndex >= numEnumValues)
-                    currentIndex = numEnumValues - 1;
-                  currentIndex = (currentIndex + direction + numEnumValues) %
-                                 numEnumValues;
-                  newNormalizedValue = static_cast<float>(currentIndex);
-
-                  // Update Logic (AudioEngine etc, same as before)
-                  // Update AudioEngine
-                  if (isInputFx) {
-                    audioEngine.setNamedEffectParameter(
-                        effectName, menuState.currentParamIndex,
-                        newNormalizedValue);
-                  } else {
-                    int currentEditingTrack =
-                        menuState.getCurrentEditingTrack();
-                    if (currentEditingTrack >= 0) {
-                      audioEngine.setTrackNamedEffectParameter(
-                          currentEditingTrack, effectName,
-                          menuState.currentParamIndex, newNormalizedValue);
-                    } else {
-                      for (int trackIndex = 0; trackIndex < 5; ++trackIndex) {
-                        if (mainComponent.loopTracks[trackIndex] != nullptr) {
-                          if (menuState.paramsActuallyDifferFromMaster(
-                                  trackIndex, effectName))
-                            continue;
-                          audioEngine.setTrackNamedEffectParameter(
-                              trackIndex, effectName,
-                              menuState.currentParamIndex, newNormalizedValue);
-                        }
-                      }
-                    }
-                  }
-
-                  menuState.adjustEffectParam(newNormalizedValue);
-                }
-              } else if (paramInfo.type ==
-                         MenuStateManager::ParamType::Boolean) {
-                newNormalizedValue =
-                    (currentNormalizedValue >= 0.5f) ? 0.0f : 1.0f;
-                // Update AudioEngine
-                if (isInputFx) {
-                  audioEngine.setNamedEffectParameter(
-                      effectName, menuState.currentParamIndex,
-                      newNormalizedValue);
-                } else {
-                  int currentEditingTrack = menuState.getCurrentEditingTrack();
-                  if (currentEditingTrack >= 0) {
-                    audioEngine.setTrackNamedEffectParameter(
-                        currentEditingTrack, effectName,
-                        menuState.currentParamIndex, newNormalizedValue);
-                  } else {
-                    for (int trackIndex = 0; trackIndex < 5; ++trackIndex) {
-                      if (mainComponent.loopTracks[trackIndex] != nullptr) {
-                        if (menuState.paramsActuallyDifferFromMaster(
-                                trackIndex, effectName))
-                          continue;
-                        audioEngine.setTrackNamedEffectParameter(
-                            trackIndex, effectName, menuState.currentParamIndex,
-                            newNormalizedValue);
-                      }
-                    }
-                  }
-                }
-                menuState.adjustEffectParam(newNormalizedValue);
-              }
-
-              updateMainParameterKnob(effectName, isInputFx,
-                                      newNormalizedValue);
-            }
-            prevValueKnob = currentValue;
-          } else {
-            prevValueKnob = currentValue;
-          }
-        } else {
-          // Numeric
-          float newNormalizedVal =
-              juce::jlimit<float>(0.0f, 1.0f, currentValue);
-          if (!effectName.isEmpty()) {
-            bool isInputFx = (menuState.currentMode == MM::InputFxParamValue);
-            if (isInputFx) {
-              audioEngine.setNamedEffectParameter(
-                  effectName, menuState.currentParamIndex, newNormalizedVal);
-            } else {
-              int currentEditingTrack = menuState.getCurrentEditingTrack();
-              if (currentEditingTrack >= 0) {
-                audioEngine.setTrackNamedEffectParameter(
-                    currentEditingTrack, effectName,
-                    menuState.currentParamIndex, newNormalizedVal);
-              } else {
-                for (int trackIndex = 0; trackIndex < 5; ++trackIndex) {
-                  if (mainComponent.loopTracks[trackIndex] != nullptr) {
-                    if (menuState.paramsActuallyDifferFromMaster(trackIndex,
-                                                                 effectName))
-                      continue;
-                    audioEngine.setTrackNamedEffectParameter(
-                        trackIndex, effectName, menuState.currentParamIndex,
-                        newNormalizedVal);
-                  }
-                }
-              }
-            }
-            menuState.adjustEffectParam(newNormalizedVal);
-          }
-          updateMainParameterKnob(
-              effectName, (menuState.currentMode == MM::InputFxParamValue),
-              newNormalizedVal);
-          prevValueKnob = currentValue;
-        }
-        break;
-      }
-
-      // Global Settings
-      case MM::SettingsCategories: {
-        float delta = currentValue - prevValueKnob;
-        if (std::abs(delta) > 0.1f) {
-          menuState.scrollSettingsCategories(delta > 0 ? 1 : -1);
-          prevValueKnob = currentValue;
-        }
-        break;
-      }
-      case MM::SettingsList: {
-        float delta = currentValue - prevValueKnob;
-        if (std::abs(delta) > 0.1f) {
-          menuState.scrollSettingsList(delta > 0 ? 1 : -1);
-          prevValueKnob = currentValue;
-        }
-        break;
-      }
-      case MM::SettingsValue: {
-        handleSettingKnobStepping(currentValue, false);
-        break;
-      }
-
-      // Track Settings
-      case MM::TrackSettings: {
-        float delta = currentValue - prevValueKnob;
-        if (std::abs(delta) > 0.1f) {
-          menuState.scrollTrackSettings(delta > 0 ? 1 : -1);
-          prevValueKnob = currentValue;
-        }
-        break;
-      }
-      case MM::TrackSettingsValue: {
-        handleSettingKnobStepping(currentValue, true);
-        break;
-      }
-
-      default:
-        prevValueKnob = currentValue;
-        break;
-    }
-
-    // Update display
-    displayBox.setText(mainComponent.getDisplayText());
   }
+  // Note: valueKnob is an EncoderSlider — drag and wheel events are routed
+  // through onValueKnobEncoderDelta() (set as its onPixelDelta callback).
+  // The slider's value notifications are only fired by our own visual
+  // rotateVisualBy() with juce::dontSendNotification, so this listener never
+  // sees valueKnob events.
 }
 
 void HeaderComponent::setNavValue(float value, bool sendNotification) {
-  valueKnob.setValue(value, sendNotification ? juce::sendNotification
-                                             : juce::dontSendNotification);
+  // The valueKnob is now a relative encoder — its visual rotation is purely
+  // for feedback and is decoupled from any parameter value. External callers
+  // that want to "reset" the knob just clear the accumulator; the visual
+  // rotation is left where it is so the user has continuity.
+  juce::ignoreUnused(value, sendNotification);
+  resetValueKnobEncoder();
+}
+
+void HeaderComponent::onValueKnobEncoderDelta(float pixelDelta) {
+  if (pixelDelta == 0.0f) return;
+
+  using MM = MenuStateManager::MenuMode;
+  auto& menuState = mainComponent.menuState;
+
+  // Always rotate the visual so the user sees the knob spinning regardless
+  // of whether the current mode consumes the delta.
+  valueKnob.rotateVisualBy(pixelDelta);
+
+  // Encoder accumulator: 1 pixel of drag (or ~0.08 of a wheel notch) builds
+  // 0.01 of accumulator. Modifier keys scale this (Shift = fine,
+  // Ctrl/Cmd = coarse).
+  constexpr float PIXELS_TO_TICKS = 0.01f;
+  const float sensitivity = currentEncoderSensitivity();
+  rotationAccumulator_ += pixelDelta * sensitivity * PIXELS_TO_TICKS;
+
+  // Tick sizes (in accumulator units) for discrete actions. With
+  // PIXELS_TO_TICKS = 0.01, a value of 0.05 means "5 pixels per tick".
+  constexpr float LIST_TICKS_PER_ITEM = 0.05f;     // ~5 px per menu item
+  constexpr float ENUM_TICKS_PER_STEP = 0.07f;     // ~7 px per enum value
+  constexpr float BOOL_TICKS_PER_TOGGLE = 0.20f;   // ~20 px to toggle
+
+  // The MenuStateManager scroll helpers wrap with `(idx + dir + size) % size`
+  // which only behaves for |dir| <= size. Calling them in a ±1 loop guarantees
+  // correct wrap regardless of how many ticks accumulated in this callback.
+  auto applyDiscreteScroll = [](int steps, auto&& stepFn) {
+    const int direction = (steps > 0) ? 1 : -1;
+    const int magnitude = std::abs(steps);
+    for (int i = 0; i < magnitude; ++i) stepFn(direction);
+  };
+
+  auto syncMainKnobForCurrentEffect = [&]() {
+    auto effectName = menuState.getCurrentEffectName();
+    if (effectName.isEmpty()) return;
+    const bool isInputFx = (menuState.currentMode == MM::InputFxList);
+    if (!menuState.effectHasMainParameter(effectName, isInputFx)) return;
+    const float mainValue =
+        menuState.getEffectMainParamValue(effectName, isInputFx);
+    if (isInputFx)
+      inputFxKnob.setValue(mainValue, juce::dontSendNotification);
+    else
+      trackFxKnob.setValue(mainValue, juce::dontSendNotification);
+  };
+
+  // Compute a tactile/smooth tick-spec for a numeric (Int/Float) parameter.
+  //   - rawSteps <= MAX_DETENT_STEPS: tactile, one tick = exactly one step,
+  //     with a generous ticksPerStep so small ranges don't feel cramped.
+  //   - rawSteps >  MAX_DETENT_STEPS: smooth, one tick = ceil(rawSteps /
+  //     MAX_DETENT_STEPS) increments and ticksPerStep is fixed, so the user
+  //     can sweep huge ranges (e.g. 20-20000 Hz) in a bounded amount of
+  //     rotation while still being able to fine-tune with Shift.
+  struct NumericTickSpec {
+    float ticksPerStep;  // accumulator units required for one "tick"
+    int incrementsPerTick;  // how many parameter steps to advance per tick
+    int rawSteps;
+    float minV, maxV, stepV;
+  };
+  auto buildNumericSpec = [](float minV, float maxV, float stepV,
+                             bool isInt) -> NumericTickSpec {
+    if (!(stepV > 0.0f)) stepV = isInt ? 1.0f : 0.01f;
+    const float range = juce::jmax(stepV, maxV - minV);
+    const int rawSteps = juce::jmax(1, juce::roundToInt(range / stepV));
+    constexpr int MAX_DETENT_STEPS = 100;
+    NumericTickSpec spec;
+    spec.minV = minV;
+    spec.maxV = maxV;
+    spec.stepV = stepV;
+    spec.rawSteps = rawSteps;
+    if (rawSteps <= MAX_DETENT_STEPS) {
+      // Spread the range over enough rotation that a small range still feels
+      // tactile but not cramped. Floor at 0.04 (~4 px per step) so a 2-step
+      // param doesn't move on a single-pixel jitter; ceiling at 0.10 (~10 px)
+      // so a 100-step param needs ~1000 px / ~4 rotations for full sweep.
+      spec.ticksPerStep =
+          juce::jlimit(0.04f, 0.10f, 4.0f / static_cast<float>(rawSteps));
+      spec.incrementsPerTick = 1;
+    } else {
+      // Smooth mode: target ~MAX_DETENT_STEPS user-perceived ticks across the
+      // whole range, each advancing by however many real steps that maps to.
+      spec.ticksPerStep = 0.04f;  // ~4 px per tick
+      spec.incrementsPerTick =
+          juce::jmax(1, (rawSteps + MAX_DETENT_STEPS - 1) / MAX_DETENT_STEPS);
+    }
+    return spec;
+  };
+
+  switch (menuState.currentMode) {
+    case MM::None:
+      rotationAccumulator_ = 0.0f;
+      break;
+
+    case MM::InputFxList:
+    case MM::TrackFxList: {
+      if (int steps = consumeTicks(LIST_TICKS_PER_ITEM); steps != 0) {
+        applyDiscreteScroll(steps,
+                            [&](int d) { menuState.scrollEffectList(d); });
+        syncMainKnobForCurrentEffect();
+      }
+      break;
+    }
+    case MM::InputFxEdit:
+    case MM::TrackFxEdit: {
+      if (int steps = consumeTicks(LIST_TICKS_PER_ITEM); steps != 0)
+        applyDiscreteScroll(steps,
+                            [&](int d) { menuState.scrollEffectParams(d); });
+      break;
+    }
+
+    case MM::InputFxParamValue:
+    case MM::TrackFxParamValue: {
+      const auto paramInfo = menuState.getCurrentParameterInfo();
+      const auto effectName = menuState.getCurrentEffectName();
+      if (effectName.isEmpty()) break;
+
+      const bool isInputFx = (menuState.currentMode == MM::InputFxParamValue);
+      auto& params = menuState.getEffectParamsMutable(effectName, isInputFx);
+      const int paramIdx = menuState.currentParamIndex;
+      if (paramIdx < 0 || paramIdx >= static_cast<int>(params.params.size()))
+        break;
+
+      const float currentNormalized = params.params[paramIdx];
+      float newNormalized = currentNormalized;
+      bool changed = false;
+
+      switch (paramInfo.type) {
+        case MenuStateManager::ParamType::Enum: {
+          const int numEnumValues = paramInfo.enumValues.size();
+          if (numEnumValues <= 0) break;
+          if (int steps = consumeTicks(ENUM_TICKS_PER_STEP); steps != 0) {
+            int idx = juce::jlimit(0, numEnumValues - 1,
+                                   static_cast<int>(currentNormalized));
+            idx = juce::jlimit(0, numEnumValues - 1, idx + steps);
+            newNormalized = static_cast<float>(idx);
+            changed = (newNormalized != currentNormalized);
+          }
+          break;
+        }
+        case MenuStateManager::ParamType::Boolean: {
+          if (int steps = consumeTicks(BOOL_TICKS_PER_TOGGLE); steps != 0) {
+            if ((steps & 1) != 0) {
+              newNormalized = (currentNormalized >= 0.5f) ? 0.0f : 1.0f;
+              changed = true;
+            }
+          }
+          break;
+        }
+        case MenuStateManager::ParamType::Int:
+        case MenuStateManager::ParamType::Float:
+        default: {
+          const auto spec = buildNumericSpec(
+              paramInfo.minValue, paramInfo.maxValue, paramInfo.stepValue,
+              paramInfo.type == MenuStateManager::ParamType::Int);
+          if (int ticks = consumeTicks(spec.ticksPerStep); ticks != 0) {
+            const float range = juce::jmax(spec.stepV, spec.maxV - spec.minV);
+            const float currentReal = spec.minV + currentNormalized * range;
+            const int currentIdx = juce::roundToInt(
+                (currentReal - spec.minV) / spec.stepV);
+            const int newIdx =
+                juce::jlimit(0, spec.rawSteps,
+                             currentIdx + ticks * spec.incrementsPerTick);
+            const float newReal = spec.minV + newIdx * spec.stepV;
+            newNormalized = juce::jlimit(0.0f, 1.0f,
+                                         (newReal - spec.minV) / range);
+            if (std::abs(newNormalized - currentNormalized) > 1.0e-6f)
+              changed = true;
+          }
+          break;
+        }
+      }
+
+      if (changed) {
+        applyEffectParamValue(effectName, paramIdx, newNormalized, isInputFx);
+        menuState.adjustEffectParam(newNormalized);
+        updateMainParameterKnob(effectName, isInputFx, newNormalized);
+      }
+      break;
+    }
+
+    case MM::SettingsCategories: {
+      if (int steps = consumeTicks(LIST_TICKS_PER_ITEM); steps != 0)
+        applyDiscreteScroll(
+            steps, [&](int d) { menuState.scrollSettingsCategories(d); });
+      break;
+    }
+    case MM::SettingsList: {
+      if (int steps = consumeTicks(LIST_TICKS_PER_ITEM); steps != 0)
+        applyDiscreteScroll(steps,
+                            [&](int d) { menuState.scrollSettingsList(d); });
+      break;
+    }
+    case MM::SettingsValue: {
+      handleSettingKnobStepping(0.0f, false);
+      break;
+    }
+
+    case MM::TrackSettings: {
+      if (int steps = consumeTicks(LIST_TICKS_PER_ITEM); steps != 0)
+        applyDiscreteScroll(steps,
+                            [&](int d) { menuState.scrollTrackSettings(d); });
+      break;
+    }
+    case MM::TrackSettingsValue: {
+      handleSettingKnobStepping(0.0f, true);
+      break;
+    }
+
+    default:
+      break;
+  }
+
+  displayBox.setText(mainComponent.getDisplayText());
+}
+
+void HeaderComponent::sliderDragStarted(juce::Slider* slider) {
+  if (slider == &valueKnob) {
+    valueKnobDragging_ = true;
+    resetValueKnobEncoder();
+  }
+}
+
+void HeaderComponent::sliderDragEnded(juce::Slider* slider) {
+  if (slider == &valueKnob) {
+    valueKnobDragging_ = false;
+    resetValueKnobEncoder();
+  }
+}
+
+void HeaderComponent::resetValueKnobEncoder() {
+  rotationAccumulator_ = 0.0f;
+  prevValueKnob = 0.0f;
+  // Note: we deliberately leave the EncoderSlider's visual rotation alone.
+  // Snapping it back to 0 every time would cause a visual jump whenever the
+  // user enters/leaves a menu or changes parameter focus.
+}
+
+int HeaderComponent::consumeTicks(float ticksPerStep) {
+  if (ticksPerStep <= 0.0f) return 0;
+  const int steps =
+      static_cast<int>(rotationAccumulator_ / ticksPerStep);  // truncates toward 0
+  if (steps != 0)
+    rotationAccumulator_ -= steps * ticksPerStep;
+  return steps;
+}
+
+float HeaderComponent::currentEncoderSensitivity() {
+  const auto mods = juce::ModifierKeys::getCurrentModifiers();
+  if (mods.isShiftDown()) return 0.2f;     // fine
+  if (mods.isCtrlDown() || mods.isCommandDown()) return 4.0f;  // coarse
+  return 1.0f;
+}
+
+float HeaderComponent::snapNormalizedToStep(float normalized, float minValue,
+                                            float maxValue, float stepValue) {
+  normalized = juce::jlimit(0.0f, 1.0f, normalized);
+  const float range = maxValue - minValue;
+  if (range <= 0.0f || stepValue <= 0.0f) return normalized;
+  const float real = minValue + normalized * range;
+  const float snappedReal =
+      minValue + std::round((real - minValue) / stepValue) * stepValue;
+  return juce::jlimit(0.0f, 1.0f, (snappedReal - minValue) / range);
+}
+
+void HeaderComponent::applyEffectParamValue(const juce::String& effectName,
+                                            int paramIndex,
+                                            float normalizedValue,
+                                            bool isInputFx) {
+  auto& audioEngine = mainComponent.audioEngine;
+  auto& menuState = mainComponent.menuState;
+
+  if (isInputFx) {
+    audioEngine.setNamedEffectParameter(effectName, paramIndex,
+                                        normalizedValue);
+    return;
+  }
+
+  // Track effect: either edit a single track's override, or propagate to all
+  // tracks that don't have a custom override and update the master.
+  const int currentEditingTrack = menuState.getCurrentEditingTrack();
+  if (mainComponent.isCurrentTrackEffectInEditMode() &&
+      currentEditingTrack >= 0) {
+    menuState.setTrackSpecificParams(currentEditingTrack, effectName,
+                                     paramIndex, normalizedValue);
+    audioEngine.setTrackNamedEffectParameter(currentEditingTrack, effectName,
+                                             paramIndex, normalizedValue);
+    return;
+  }
+
+  for (int trackIndex = 0; trackIndex < 5; ++trackIndex) {
+    if (mainComponent.loopTracks[trackIndex] == nullptr) continue;
+    if (menuState.paramsActuallyDifferFromMaster(trackIndex, effectName))
+      continue;
+    audioEngine.setTrackNamedEffectParameter(trackIndex, effectName,
+                                             paramIndex, normalizedValue);
+  }
+  menuState.setEffectMainParamValue(effectName, false, normalizedValue);
 }
 
 void HeaderComponent::updateMainParameterKnob(
@@ -936,67 +1025,95 @@ void HeaderComponent::updateMainParameterKnob(
   }
 }
 
-void HeaderComponent::handleSettingKnobStepping(float currentValue,
+void HeaderComponent::handleSettingKnobStepping(float /*currentValue*/,
                                                 bool isTrackSetting) {
   auto& menu = mainComponent.menuState;
-  auto settingInfo = menu.getCurrentSettingInfo();
-  int trackIndex =
+  const auto settingInfo = menu.getCurrentSettingInfo();
+  const int trackIndex =
       isTrackSetting ? menu.getCurrentEditingTrackForSettings() : -1;
 
-  // Only handle in value edit mode
   using MM = MenuStateManager::MenuMode;
   if ((isTrackSetting && menu.currentMode != MM::TrackSettingsValue) ||
       (!isTrackSetting && menu.currentMode != MM::SettingsValue))
     return;
 
-  if (settingInfo.type == MenuStateManager::ParamType::Enum ||
-      settingInfo.type == MenuStateManager::ParamType::Boolean) {
-    float delta = currentValue - prevValueKnob;
-    if (std::abs(delta) > 0.02f) {
-      int direction = (delta > 0.0f) ? +1 : -1;
+  // Mirror the same tick sizes / type-aware behaviour used for FX params so
+  // the knob feels identical across the whole UI.
+  constexpr float ENUM_TICKS_PER_STEP = 0.08f;
+  constexpr float BOOL_TICKS_PER_TOGGLE = 0.20f;
 
-      if (settingInfo.type == MenuStateManager::ParamType::Enum) {
-        int numEnumValues = settingInfo.enumValues.size();
-        if (numEnumValues > 0) {
-          int currentIndex = 0;
-          if (isTrackSetting)
-            currentIndex = static_cast<int>(
-                menu.getTrackSettingValue(trackIndex, settingInfo.parameterID));
-          else
-            currentIndex =
-                static_cast<int>(menu.getSettingValue(settingInfo.parameterID));
-          int newIndex =
-              (currentIndex + direction + numEnumValues) % numEnumValues;
-
-          float newValue = static_cast<float>(newIndex);
-          if (isTrackSetting)
-            menu.adjustTrackSettingValue(newValue);
-          else
-            menu.adjustSettingValue(newValue);
-        }
-      } else {  // Boolean
-        float currentBool =
-            isTrackSetting
-                ? menu.getTrackSettingValue(trackIndex, settingInfo.parameterID)
-                : menu.getSettingValue(settingInfo.parameterID);
-        float newValue = (currentBool >= 0.5f) ? 0.0f : 1.0f;
-
-        if (isTrackSetting)
-          menu.adjustTrackSettingValue(newValue);
-        else
-          menu.adjustSettingValue(newValue);
-      }
-
-      prevValueKnob = currentValue;
-    } else {
-      prevValueKnob = currentValue;
-    }
-  } else {
-    // Float/Int: direct mapping
+  auto applyValue = [&](float newValue) {
     if (isTrackSetting)
-      menu.adjustTrackSettingValue(currentValue);
+      menu.adjustTrackSettingValue(newValue);
     else
-      menu.adjustSettingValue(currentValue);
+      menu.adjustSettingValue(newValue);
+  };
+
+  auto readCurrent = [&]() -> float {
+    return isTrackSetting
+               ? menu.getTrackSettingValue(trackIndex, settingInfo.parameterID)
+               : menu.getSettingValue(settingInfo.parameterID);
+  };
+
+  switch (settingInfo.type) {
+    case MenuStateManager::ParamType::Enum: {
+      const int numEnumValues = settingInfo.enumValues.size();
+      if (numEnumValues <= 0) break;
+      if (int steps = consumeTicks(ENUM_TICKS_PER_STEP); steps != 0) {
+        int idx = juce::jlimit(0, numEnumValues - 1,
+                               static_cast<int>(readCurrent()));
+        idx = juce::jlimit(0, numEnumValues - 1, idx + steps);
+        applyValue(static_cast<float>(idx));
+      }
+      break;
+    }
+    case MenuStateManager::ParamType::Boolean: {
+      if (int steps = consumeTicks(BOOL_TICKS_PER_TOGGLE); steps != 0) {
+        if ((steps & 1) != 0) {
+          const float current = readCurrent();
+          applyValue((current >= 0.5f) ? 0.0f : 1.0f);
+        }
+      }
+      break;
+    }
+    case MenuStateManager::ParamType::Int:
+    case MenuStateManager::ParamType::Float:
+    default: {
+      // Mirror the FX-param numeric strategy: tactile (one tick = one step)
+      // for small ranges, smooth (one tick = ceil(N/100) increments) for
+      // large ranges. Keeps feel consistent across FX params and Settings.
+      const float minV = settingInfo.minValue;
+      const float maxV = settingInfo.maxValue;
+      float stepV = settingInfo.stepValue;
+      const bool isInt = settingInfo.type == MenuStateManager::ParamType::Int;
+      if (!(stepV > 0.0f)) stepV = isInt ? 1.0f : 0.01f;
+      const float range = juce::jmax(stepV, maxV - minV);
+      const int rawSteps = juce::jmax(1, juce::roundToInt(range / stepV));
+      constexpr int MAX_DETENT_STEPS = 100;
+      float ticksPerStep;
+      int incrementsPerTick;
+      if (rawSteps <= MAX_DETENT_STEPS) {
+        ticksPerStep =
+            juce::jlimit(0.04f, 0.10f, 4.0f / static_cast<float>(rawSteps));
+        incrementsPerTick = 1;
+      } else {
+        ticksPerStep = 0.04f;
+        incrementsPerTick =
+            juce::jmax(1, (rawSteps + MAX_DETENT_STEPS - 1) / MAX_DETENT_STEPS);
+      }
+      if (int ticks = consumeTicks(ticksPerStep); ticks != 0) {
+        const float current = juce::jlimit(0.0f, 1.0f, readCurrent());
+        const float currentReal = minV + current * range;
+        const int currentIdx = juce::roundToInt((currentReal - minV) / stepV);
+        const int newIdx = juce::jlimit(
+            0, rawSteps, currentIdx + ticks * incrementsPerTick);
+        const float newReal = minV + newIdx * stepV;
+        const float newNorm =
+            juce::jlimit(0.0f, 1.0f, (newReal - minV) / range);
+        if (std::abs(newNorm - current) > 1.0e-6f) applyValue(newNorm);
+      }
+      break;
+    }
   }
 }
 
