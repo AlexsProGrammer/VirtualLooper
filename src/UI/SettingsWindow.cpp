@@ -11,6 +11,7 @@
 */
 
 #include "SettingsWindow.h"
+#include "Theme.h"
 
 // Add the missing CustomAudioSettingsLookAndFeel class
 class CustomAudioSettingsLookAndFeel : public juce::LookAndFeel_V4
@@ -18,27 +19,50 @@ class CustomAudioSettingsLookAndFeel : public juce::LookAndFeel_V4
 public:
     CustomAudioSettingsLookAndFeel()
     {
-        // Set colors for audio settings dialog
-        setColour(juce::ResizableWindow::backgroundColourId, juce::Colour(40, 40, 40));
-        setColour(juce::ComboBox::backgroundColourId, juce::Colour(60, 60, 60));
-        setColour(juce::ComboBox::textColourId, juce::Colours::white);
-        setColour(juce::ComboBox::arrowColourId, juce::Colours::lightgrey);
-        setColour(juce::PopupMenu::backgroundColourId, juce::Colour(50, 50, 50));
-        setColour(juce::PopupMenu::textColourId, juce::Colours::white);
-        setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colours::darkblue);
-        setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
-        setColour(juce::TextButton::buttonColourId, juce::Colour(60, 60, 70));
-        setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-        setColour(juce::TextButton::textColourOffId, juce::Colours::white);
-        setColour(juce::Label::textColourId, juce::Colours::white);
+        setColour(juce::ResizableWindow::backgroundColourId, Theme::Colors::bgPanel);
+        setColour(juce::ComboBox::backgroundColourId, Theme::Colors::bgPanelRaised);
+        setColour(juce::ComboBox::textColourId, Theme::Colors::textPrimary);
+        setColour(juce::ComboBox::arrowColourId, Theme::Colors::textSecondary);
+        setColour(juce::ComboBox::outlineColourId, Theme::Colors::stroke);
+        setColour(juce::PopupMenu::backgroundColourId, Theme::Colors::bgPanelRaised);
+        setColour(juce::PopupMenu::textColourId, Theme::Colors::textPrimary);
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, Theme::Colors::accent.withAlpha(0.4f));
+        setColour(juce::PopupMenu::highlightedTextColourId, Theme::Colors::textPrimary);
+        setColour(juce::TextButton::buttonColourId, Theme::Colors::bgPanelRaised);
+        setColour(juce::TextButton::textColourOnId, Theme::Colors::textPrimary);
+        setColour(juce::TextButton::textColourOffId, Theme::Colors::textPrimary);
+        setColour(juce::Label::textColourId, Theme::Colors::textPrimary);
     }
 
-    // Override any required LookAndFeel methods for custom styling
     void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override
     {
-        g.fillAll(findColour(juce::PopupMenu::backgroundColourId));
-        g.setColour(juce::Colours::black.withAlpha(0.2f));
-        g.drawRect(0, 0, width, height);
+        auto bounds = juce::Rectangle<int>(0, 0, width, height);
+        g.setColour(findColour(juce::PopupMenu::backgroundColourId));
+        g.fillRect(bounds);
+        g.setColour(Theme::Colors::strokeStrong);
+        g.drawRect(bounds, 1);
+    }
+
+    juce::Font getPopupMenuFont() override
+    {
+        return Theme::Type::sans(15.0f);
+    }
+
+    void getIdealPopupMenuItemSize(const juce::String& text,
+                                   bool isSeparator,
+                                   int standardMenuItemHeight,
+                                   int& idealWidth,
+                                   int& idealHeight) override
+    {
+        juce::LookAndFeel_V4::getIdealPopupMenuItemSize(
+            text, isSeparator, standardMenuItemHeight, idealWidth, idealHeight);
+
+        if (isSeparator)
+            idealHeight = juce::jmax(idealHeight, 8);
+        else
+            idealHeight = juce::jmax(idealHeight, 28);
+
+        idealWidth += 24;
     }
 };
 
@@ -50,14 +74,17 @@ public:
     
     void paint(juce::Graphics& g) override
     {
-        // Remove background fill
-        
-        // Remove border
-        
-        // Draw text
-        g.setColour(juce::Colours::white);
-        g.setFont(juce::Font(16.0f, juce::Font::bold));
-        g.drawText(text, getLocalBounds().reduced(5), juce::Justification::centredLeft, true);
+        auto bounds = getLocalBounds().toFloat().reduced(2.0f);
+
+        // Subtle accent underline below the header text
+        auto underline = bounds.removeFromBottom(2.0f);
+        g.setColour(Theme::Colors::accent.withAlpha(0.7f));
+        g.fillRect(underline.removeFromLeft(juce::jmin(48.0f, underline.getWidth())));
+
+        g.setColour(Theme::Colors::textPrimary);
+        g.setFont(Theme::Type::title());
+        g.drawText(text, bounds.toNearestInt().reduced(5),
+                   juce::Justification::centredLeft, true);
     }
     
 private:
@@ -82,14 +109,14 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     auto effectBindingsTab = new juce::Component();
     
     // Add tabs to the tabbed component
-    tabs->addTab("Audio", juce::Colours::darkgrey, audioTab, true);
-    tabs->addTab("Appearance", juce::Colours::darkgrey, appearanceTab, true);
-    tabs->addTab("Defaults", juce::Colours::darkgrey, defaultsTab, true);
-    tabs->addTab("Effect-Bindings", juce::Colours::darkgrey, effectBindingsTab, true);
+    tabs->addTab("Audio", Theme::Colors::bgPanel, audioTab, true);
+    tabs->addTab("Appearance", Theme::Colors::bgPanel, appearanceTab, true);
+    tabs->addTab("Defaults", Theme::Colors::bgPanel, defaultsTab, true);
+    tabs->addTab("Effect-Bindings", Theme::Colors::bgPanel, effectBindingsTab, true);
 
     // Create and add the keybindings tab
     keybindingsTab = std::make_unique<KeybindingsTab>(keyManager, settingsManager);
-    tabs->addTab("Keybindings", juce::Colours::darkgrey, keybindingsTab.get(), true);
+    tabs->addTab("Keybindings", Theme::Colors::bgPanel, keybindingsTab.get(), true);
     
     // Initialize the device manager
     deviceManager.initialiseWithDefaultDevices(2, 2);
@@ -111,8 +138,8 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse, AudioEngin
     #if JUCE_IOS || JUCE_ANDROID
         closeButton = std::make_unique<juce::TextButton>("Close");
         closeButton->addListener(this);
-        closeButton->setColour(juce::TextButton::buttonColourId, juce::Colour(16, 16, 23));
-        closeButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+        closeButton->setColour(juce::TextButton::buttonColourId, Theme::Colors::bgPanelRaised);
+        closeButton->setColour(juce::TextButton::textColourOffId, Theme::Colors::textPrimary);
         addAndMakeVisible(closeButton.get());
     #endif
     
@@ -133,7 +160,7 @@ SettingsWindow::~SettingsWindow()
 void SettingsWindow::paint(juce::Graphics& g)
 {
     // Fill background
-    g.fillAll(juce::Colour(40, 40, 40));
+    g.fillAll(Theme::Colors::bgBase);
     
     // Ensure the component has been fully created before attempting to repaint child components
     if (isVisible() && generalSectionLabel != nullptr && trackSectionLabel != nullptr)
@@ -303,7 +330,7 @@ void SettingsWindow::setupAudioTab()
     // Create reset button first
     resetAudioButton = std::make_unique<juce::TextButton>("Reset to Default");
     resetAudioButton->addListener(this);
-    resetAudioButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    resetAudioButton->setColour(juce::TextButton::buttonColourId, Theme::Colors::danger.darker(0.2f));
     resetAudioButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     audioTabContent->addAndMakeVisible(resetAudioButton.get());
     
@@ -414,7 +441,7 @@ void SettingsWindow::setupAppearanceTab()
     // Create reset button first
     resetAppearanceButton = std::make_unique<juce::TextButton>("Reset to Default");
     resetAppearanceButton->addListener(this);
-    resetAppearanceButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    resetAppearanceButton->setColour(juce::TextButton::buttonColourId, Theme::Colors::danger.darker(0.2f));
     resetAppearanceButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     appearanceTabContent->addAndMakeVisible(resetAppearanceButton.get());
     
@@ -535,7 +562,7 @@ void SettingsWindow::setupDefaultsTab()
     // Create reset button first
     resetDefaultsButton = std::make_unique<juce::TextButton>("Reset to Default");
     resetDefaultsButton->addListener(this);
-    resetDefaultsButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    resetDefaultsButton->setColour(juce::TextButton::buttonColourId, Theme::Colors::danger.darker(0.2f));
     resetDefaultsButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     defaultsTabContent->addAndMakeVisible(resetDefaultsButton.get());
     
@@ -976,7 +1003,7 @@ void SettingsWindow::buttonClicked(juce::Button* button)
             o.dialogTitle = "Audio Settings";
             o.useNativeTitleBar = true;
             o.resizable = false;
-            o.dialogBackgroundColour = juce::Colour(40, 40, 40);
+            o.dialogBackgroundColour = Theme::Colors::bgBase;
             o.escapeKeyTriggersCloseButton = true;
             
             auto* dialogWindow = o.create();
@@ -1030,7 +1057,7 @@ void SettingsWindow::buttonClicked(juce::Button* button)
             o.dialogTitle = "Audio Settings";
             o.useNativeTitleBar = true;
             o.resizable = true;  // Keep desktop window resizable
-            o.dialogBackgroundColour = juce::Colour(40, 40, 40);
+            o.dialogBackgroundColour = Theme::Colors::bgBase;
             o.escapeKeyTriggersCloseButton = true;
             
             // Create and show the dialog with custom styling
@@ -1413,7 +1440,7 @@ void SettingsWindow::setupEffectBindingsTab()
     // Create reset button first
     resetEffectBindingsButton = std::make_unique<juce::TextButton>("Reset to Default");
     resetEffectBindingsButton->addListener(this);
-    resetEffectBindingsButton->setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
+    resetEffectBindingsButton->setColour(juce::TextButton::buttonColourId, Theme::Colors::danger.darker(0.2f));
     resetEffectBindingsButton->setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     effectBindingsTabContent->addAndMakeVisible(resetEffectBindingsButton.get());
     

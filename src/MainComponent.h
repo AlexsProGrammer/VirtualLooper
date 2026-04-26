@@ -11,9 +11,17 @@
 #include "UI/LoopTrackComponent.h"
 #include "UI/MenuStateManager.h"
 #include "UI/SettingsWindow.h"
+#include "UI/Theme.h"
 #include "utils/ShortHoldKeyDetector.h"
 
-// Custom LookAndFeel class to support theme changes
+// =============================================================================
+// Modern "Studio glass" LookAndFeel.
+//
+// Centralizes 2026 visual styling: rounded surfaces, hairline borders, soft
+// inner highlights, gradient knobs, slim slider tracks, palette-driven popup
+// menus and tabs. The user's saved primary/secondary colors override the
+// default cyan/violet accents so existing customization continues to work.
+// =============================================================================
 class LoopStationLookAndFeel : public juce::LookAndFeel_V4 {
  public:
   LoopStationLookAndFeel(const SettingsManager& settingsManagerToUse)
@@ -22,30 +30,404 @@ class LoopStationLookAndFeel : public juce::LookAndFeel_V4 {
   }
 
   void updateTheme() {
-    // Choose light or dark color scheme
+    // We don't actually use the V4 ColourScheme rendering paths anymore (we
+    // override the relevant draw methods below), but keep it set so any
+    // unhandled component still gets a sensible look.
     setColourScheme(settingsManager.isDarkModeEnabled()
                         ? getDarkColourScheme()
                         : getLightColourScheme());
 
-    // Apply custom colors from settings
-    auto primaryColor = settingsManager.getPrimaryColour();
-    auto secondaryColor = settingsManager.getSecondaryColour();
+    accent = settingsManager.getPrimaryColour();
+    accentAlt = settingsManager.getSecondaryColour();
 
-    // Set custom colors for various components
-    setColour(juce::Slider::thumbColourId, primaryColor);
-    setColour(juce::Slider::rotarySliderFillColourId, primaryColor);
-    setColour(juce::TextButton::buttonColourId, primaryColor);
-    setColour(juce::ToggleButton::tickColourId, primaryColor);
-    setColour(juce::ToggleButton::tickDisabledColourId,
-              primaryColor.withAlpha(0.5f));
+    // If the user hasn't customized (still on defaults that look like the old
+    // hardcoded near-black), fall back to the new modern palette accents.
+    if (accent.getPerceivedBrightness() < 0.15f)
+      accent = Theme::Colors::accent;
+    if (accentAlt.getPerceivedBrightness() < 0.15f)
+      accentAlt = Theme::Colors::accentAlt;
 
-    // Set accent colors
-    setColour(juce::TextEditor::focusedOutlineColourId, secondaryColor);
-    setColour(juce::ComboBox::outlineColourId, secondaryColor);
+    // Window / surface colors
+    setColour(juce::ResizableWindow::backgroundColourId, Theme::Colors::bgBase);
+    setColour(juce::DocumentWindow::backgroundColourId, Theme::Colors::bgBase);
+
+    // Buttons
+    setColour(juce::TextButton::buttonColourId, Theme::Colors::bgPanelRaised);
+    setColour(juce::TextButton::buttonOnColourId, accent);
+    setColour(juce::TextButton::textColourOffId, Theme::Colors::textPrimary);
+    setColour(juce::TextButton::textColourOnId, Theme::Colors::textOnAccent);
+
+    // Toggles
+    setColour(juce::ToggleButton::tickColourId, accent);
+    setColour(juce::ToggleButton::tickDisabledColourId, accent.withAlpha(0.4f));
+    setColour(juce::ToggleButton::textColourId, Theme::Colors::textPrimary);
+
+    // Sliders
+    setColour(juce::Slider::thumbColourId, accent);
+    setColour(juce::Slider::rotarySliderFillColourId, accent);
+    setColour(juce::Slider::rotarySliderOutlineColourId, Theme::Colors::stroke);
+    setColour(juce::Slider::trackColourId, Theme::Colors::stroke);
+    setColour(juce::Slider::backgroundColourId, Theme::Colors::bgPanelDown);
+    setColour(juce::Slider::textBoxTextColourId, Theme::Colors::textPrimary);
+    setColour(juce::Slider::textBoxBackgroundColourId,
+              juce::Colours::transparentBlack);
+    setColour(juce::Slider::textBoxOutlineColourId,
+              juce::Colours::transparentBlack);
+
+    // Labels
+    setColour(juce::Label::textColourId, Theme::Colors::textPrimary);
+    setColour(juce::Label::backgroundColourId,
+              juce::Colours::transparentBlack);
+
+    // ComboBox
+    setColour(juce::ComboBox::backgroundColourId, Theme::Colors::bgPanelRaised);
+    setColour(juce::ComboBox::textColourId, Theme::Colors::textPrimary);
+    setColour(juce::ComboBox::outlineColourId, Theme::Colors::stroke);
+    setColour(juce::ComboBox::arrowColourId, Theme::Colors::textSecondary);
+    setColour(juce::ComboBox::buttonColourId, Theme::Colors::bgPanelRaised);
+    setColour(juce::ComboBox::focusedOutlineColourId, accent);
+
+    // Popup menus
+    setColour(juce::PopupMenu::backgroundColourId, Theme::Colors::bgPanel);
+    setColour(juce::PopupMenu::textColourId, Theme::Colors::textPrimary);
+    setColour(juce::PopupMenu::headerTextColourId, Theme::Colors::textSecondary);
+    setColour(juce::PopupMenu::highlightedBackgroundColourId,
+              accent.withAlpha(0.18f));
+    setColour(juce::PopupMenu::highlightedTextColourId, Theme::Colors::textPrimary);
+
+    // Text editor
+    setColour(juce::TextEditor::backgroundColourId,
+              Theme::Colors::bgPanelDown);
+    setColour(juce::TextEditor::textColourId, Theme::Colors::textPrimary);
+    setColour(juce::TextEditor::outlineColourId, Theme::Colors::stroke);
+    setColour(juce::TextEditor::focusedOutlineColourId, accent);
+    setColour(juce::TextEditor::highlightColourId, accent.withAlpha(0.3f));
+    setColour(juce::TextEditor::highlightedTextColourId,
+              Theme::Colors::textPrimary);
+    setColour(juce::CaretComponent::caretColourId, accent);
+
+    // Tabs
+    setColour(juce::TabbedComponent::backgroundColourId,
+              Theme::Colors::bgBase);
+    setColour(juce::TabbedComponent::outlineColourId, Theme::Colors::stroke);
+    setColour(juce::TabbedButtonBar::tabOutlineColourId,
+              juce::Colours::transparentBlack);
+    setColour(juce::TabbedButtonBar::tabTextColourId,
+              Theme::Colors::textSecondary);
+    setColour(juce::TabbedButtonBar::frontTextColourId,
+              Theme::Colors::textPrimary);
+    setColour(juce::TabbedButtonBar::frontOutlineColourId, accent);
+  }
+
+  juce::Colour getAccent() const { return accent; }
+  juce::Colour getAccentAlt() const { return accentAlt; }
+
+  // ---------------------------------------------------------------------------
+  // Buttons
+  // ---------------------------------------------------------------------------
+  void drawButtonBackground(juce::Graphics& g, juce::Button& button,
+                            const juce::Colour& backgroundColour,
+                            bool isMouseOverButton,
+                            bool isButtonDown) override {
+    auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+    const float radius = Theme::Metrics::radiusButton;
+    const bool isToggleOn = button.getToggleState();
+
+    // Resolve fill color: explicit caller color wins; otherwise use palette.
+    juce::Colour fill = backgroundColour;
+    const auto raised = Theme::Colors::bgPanelRaised;
+    const bool callerProvidedColor =
+        backgroundColour != findColour(juce::TextButton::buttonColourId);
+    if (!callerProvidedColor) fill = isToggleOn ? accent : raised;
+
+    if (isButtonDown)
+      fill = fill.darker(0.15f);
+    else if (isMouseOverButton)
+      fill = fill.brighter(0.08f);
+
+    Theme::drawSoftPanel(g, bounds, fill, Theme::Colors::stroke, radius, true);
+
+    // Hover glow
+    if (isMouseOverButton && !isButtonDown && !isToggleOn) {
+      g.setColour(accent.withAlpha(0.18f));
+      g.drawRoundedRectangle(bounds, radius, 1.0f);
+    }
+  }
+
+  void drawButtonText(juce::Graphics& g, juce::TextButton& button,
+                      bool /*isMouseOverButton*/,
+                      bool /*isButtonDown*/) override {
+    g.setFont(getTextButtonFont(button, button.getHeight()));
+
+    juce::Colour textColor =
+        button.findColour(button.getToggleState()
+                              ? juce::TextButton::textColourOnId
+                              : juce::TextButton::textColourOffId);
+    g.setColour(textColor);
+
+    const int yIndent = juce::jmin(4, button.proportionOfHeight(0.3f));
+    const int cornerSize =
+        juce::jmin(button.getHeight(), button.getWidth()) / 2;
+    const int fontHeight = juce::roundToInt(g.getCurrentFont().getHeight() * 0.6f);
+    const int leftIndent =
+        juce::jmin(fontHeight, 2 + cornerSize / (button.isConnectedOnLeft() ? 4 : 2));
+    const int rightIndent = juce::jmin(
+        fontHeight, 2 + cornerSize / (button.isConnectedOnRight() ? 4 : 2));
+    const int textWidth = button.getWidth() - leftIndent - rightIndent;
+
+    if (textWidth > 0)
+      g.drawFittedText(button.getButtonText(), leftIndent, yIndent, textWidth,
+                       button.getHeight() - yIndent * 2,
+                       juce::Justification::centred, 2);
+  }
+
+  juce::Font getTextButtonFont(juce::TextButton&, int /*buttonHeight*/) override {
+    return Theme::Type::button();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rotary slider (encoders)
+  // ---------------------------------------------------------------------------
+  void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
+                        float sliderPos, float rotaryStartAngle,
+                        float rotaryEndAngle, juce::Slider& slider) override {
+    auto bounds =
+        juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
+                               static_cast<float>(width), static_cast<float>(height))
+            .reduced(2.0f);
+    const auto radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f;
+    const auto cx = bounds.getCentreX();
+    const auto cy = bounds.getCentreY();
+    const float toAngle =
+        rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
+    const float trackThickness = juce::jmax(3.0f, radius * 0.12f);
+    const float trackRadius = radius - trackThickness * 0.5f;
+
+    // Outer track ring
+    {
+      juce::Path track;
+      track.addCentredArc(cx, cy, trackRadius, trackRadius, 0.0f,
+                          rotaryStartAngle, rotaryEndAngle, true);
+      g.setColour(Theme::Colors::stroke);
+      g.strokePath(track, juce::PathStrokeType(trackThickness,
+                                               juce::PathStrokeType::curved,
+                                               juce::PathStrokeType::rounded));
+    }
+
+    // Active arc
+    if (slider.isEnabled()) {
+      juce::Path arc;
+      arc.addCentredArc(cx, cy, trackRadius, trackRadius, 0.0f,
+                        rotaryStartAngle, toAngle, true);
+      g.setColour(accent);
+      g.strokePath(arc, juce::PathStrokeType(trackThickness,
+                                             juce::PathStrokeType::curved,
+                                             juce::PathStrokeType::rounded));
+    }
+
+    // Knob disc with subtle radial gradient
+    const float knobRadius = trackRadius - trackThickness * 1.2f;
+    if (knobRadius > 1.0f) {
+      juce::Rectangle<float> knob(cx - knobRadius, cy - knobRadius,
+                                  knobRadius * 2.0f, knobRadius * 2.0f);
+
+      // Faux shadow under knob
+      g.setColour(juce::Colours::black.withAlpha(0.35f));
+      g.fillEllipse(knob.translated(0.0f, 1.5f));
+
+      juce::ColourGradient grad(Theme::Colors::bgPanelRaised.brighter(0.15f),
+                                cx, cy - knobRadius * 0.6f,
+                                Theme::Colors::bgPanelDown, cx,
+                                cy + knobRadius, false);
+      g.setGradientFill(grad);
+      g.fillEllipse(knob);
+
+      g.setColour(Theme::Colors::strokeStrong);
+      g.drawEllipse(knob, 1.0f);
+
+      // Inner top highlight
+      g.setColour(juce::Colours::white.withAlpha(0.06f));
+      g.drawEllipse(knob.reduced(1.0f), 1.0f);
+
+      // Indicator line from center to edge
+      juce::Path tick;
+      const float tickLen = knobRadius * 0.85f;
+      const float tickInner = knobRadius * 0.25f;
+      tick.startNewSubPath(cx + std::cos(toAngle - juce::MathConstants<float>::halfPi) * tickInner,
+                           cy + std::sin(toAngle - juce::MathConstants<float>::halfPi) * tickInner);
+      tick.lineTo(cx + std::cos(toAngle - juce::MathConstants<float>::halfPi) * tickLen,
+                  cy + std::sin(toAngle - juce::MathConstants<float>::halfPi) * tickLen);
+      g.setColour(Theme::Colors::textPrimary);
+      g.strokePath(tick, juce::PathStrokeType(2.0f,
+                                              juce::PathStrokeType::curved,
+                                              juce::PathStrokeType::rounded));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Linear slider (volume faders)
+  // ---------------------------------------------------------------------------
+  void drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height,
+                        float sliderPos, float minSliderPos, float maxSliderPos,
+                        const juce::Slider::SliderStyle style,
+                        juce::Slider& slider) override {
+    juce::ignoreUnused(minSliderPos, maxSliderPos);
+
+    if (style == juce::Slider::LinearVertical ||
+        style == juce::Slider::LinearBarVertical) {
+      const float trackWidth = 4.0f;
+      const float cx = x + width * 0.5f;
+      juce::Rectangle<float> track(cx - trackWidth * 0.5f,
+                                   static_cast<float>(y) + 2.0f, trackWidth,
+                                   static_cast<float>(height) - 4.0f);
+      g.setColour(Theme::Colors::stroke);
+      g.fillRoundedRectangle(track, trackWidth * 0.5f);
+
+      // Filled portion (above thumb)
+      juce::Rectangle<float> fill(track.getX(), sliderPos, trackWidth,
+                                  track.getBottom() - sliderPos);
+      g.setColour(accent.withAlpha(0.85f));
+      g.fillRoundedRectangle(fill, trackWidth * 0.5f);
+
+      // Pill thumb
+      const float thumbW = 16.0f;
+      const float thumbH = 6.0f;
+      juce::Rectangle<float> thumb(cx - thumbW * 0.5f, sliderPos - thumbH * 0.5f,
+                                   thumbW, thumbH);
+      g.setColour(juce::Colours::black.withAlpha(0.4f));
+      g.fillRoundedRectangle(thumb.translated(0.0f, 1.0f), thumbH * 0.5f);
+      g.setColour(Theme::Colors::textPrimary);
+      g.fillRoundedRectangle(thumb, thumbH * 0.5f);
+      g.setColour(Theme::Colors::strokeStrong);
+      g.drawRoundedRectangle(thumb, thumbH * 0.5f, 1.0f);
+    } else if (style == juce::Slider::LinearHorizontal ||
+               style == juce::Slider::LinearBar) {
+      const float trackHeight = 4.0f;
+      const float cy = y + height * 0.5f;
+      juce::Rectangle<float> track(static_cast<float>(x) + 2.0f,
+                                   cy - trackHeight * 0.5f,
+                                   static_cast<float>(width) - 4.0f, trackHeight);
+      g.setColour(Theme::Colors::stroke);
+      g.fillRoundedRectangle(track, trackHeight * 0.5f);
+
+      juce::Rectangle<float> fill(track.getX(), track.getY(),
+                                  sliderPos - track.getX(), trackHeight);
+      g.setColour(accent.withAlpha(0.85f));
+      g.fillRoundedRectangle(fill, trackHeight * 0.5f);
+
+      const float thumbW = 6.0f;
+      const float thumbH = 16.0f;
+      juce::Rectangle<float> thumb(sliderPos - thumbW * 0.5f, cy - thumbH * 0.5f,
+                                   thumbW, thumbH);
+      g.setColour(juce::Colours::black.withAlpha(0.4f));
+      g.fillRoundedRectangle(thumb.translated(1.0f, 0.0f), thumbW * 0.5f);
+      g.setColour(Theme::Colors::textPrimary);
+      g.fillRoundedRectangle(thumb, thumbW * 0.5f);
+      g.setColour(Theme::Colors::strokeStrong);
+      g.drawRoundedRectangle(thumb, thumbW * 0.5f, 1.0f);
+    } else {
+      juce::LookAndFeel_V4::drawLinearSlider(g, x, y, width, height, sliderPos,
+                                             minSliderPos, maxSliderPos, style,
+                                             slider);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Combo box
+  // ---------------------------------------------------------------------------
+  void drawComboBox(juce::Graphics& g, int width, int height, bool /*isDown*/,
+                    int /*buttonX*/, int /*buttonY*/, int /*buttonW*/,
+                    int /*buttonH*/, juce::ComboBox& box) override {
+    auto bounds = juce::Rectangle<float>(0.0f, 0.0f,
+                                         static_cast<float>(width),
+                                         static_cast<float>(height))
+                      .reduced(0.5f);
+    Theme::drawSoftPanel(g, bounds,
+                         box.findColour(juce::ComboBox::backgroundColourId),
+                         box.findColour(juce::ComboBox::outlineColourId),
+                         Theme::Metrics::radiusChip, false);
+
+    // Arrow
+    const float arrowSize = 8.0f;
+    const float ax = width - 14.0f;
+    const float ay = height * 0.5f;
+    juce::Path arrow;
+    arrow.startNewSubPath(ax - arrowSize * 0.5f, ay - 2.0f);
+    arrow.lineTo(ax, ay + 3.0f);
+    arrow.lineTo(ax + arrowSize * 0.5f, ay - 2.0f);
+    g.setColour(box.findColour(juce::ComboBox::arrowColourId));
+    g.strokePath(arrow, juce::PathStrokeType(1.5f,
+                                             juce::PathStrokeType::curved,
+                                             juce::PathStrokeType::rounded));
+  }
+
+  juce::Font getComboBoxFont(juce::ComboBox&) override { return Theme::Type::body(); }
+  juce::Font getPopupMenuFont() override
+  {
+      return Theme::Type::sans(15.0f);
+  }
+  juce::Font getLabelFont(juce::Label&) override { return Theme::Type::body(); }
+
+  // ---------------------------------------------------------------------------
+  // Popup menus
+  // ---------------------------------------------------------------------------
+  void drawPopupMenuBackground(juce::Graphics& g, int width,
+                               int height) override {
+      auto bounds = juce::Rectangle<int>(0, 0, width, height);
+
+      g.setColour(Theme::Colors::bgPanel);
+      g.fillRect(bounds);
+
+      g.setColour(Theme::Colors::strokeStrong);
+      g.drawRect(bounds, 1);
+  }
+
+  void getIdealPopupMenuItemSize(const juce::String& text,
+                                 bool isSeparator,
+                                 int standardMenuItemHeight,
+                                 int& idealWidth,
+                                 int& idealHeight) override
+  {
+      juce::LookAndFeel_V4::getIdealPopupMenuItemSize(
+          text, isSeparator, standardMenuItemHeight, idealWidth, idealHeight);
+
+      if (isSeparator)
+          idealHeight = juce::jmax(idealHeight, 8);
+      else
+          idealHeight = juce::jmax(idealHeight, 28);
+
+      idealWidth += 24;  // generous horizontal padding
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tabs
+  // ---------------------------------------------------------------------------
+  void drawTabButton(juce::TabBarButton& button, juce::Graphics& g,
+                     bool isMouseOver, bool /*isMouseDown*/) override {
+    auto bounds = button.getLocalBounds().toFloat();
+    const bool isFront = button.isFrontTab();
+
+    g.setColour(isFront ? Theme::Colors::bgPanel
+                        : (isMouseOver ? Theme::Colors::bgPanelHover
+                                       : Theme::Colors::bgBase));
+    g.fillRect(bounds);
+
+    g.setColour(isFront ? Theme::Colors::textPrimary
+                        : Theme::Colors::textSecondary);
+    g.setFont(Theme::Type::button());
+    g.drawFittedText(button.getButtonText(), bounds.toNearestInt(),
+                     juce::Justification::centred, 1);
+
+    if (isFront) {
+      g.setColour(accent);
+      g.fillRect(bounds.removeFromBottom(2.0f));
+    }
   }
 
  private:
   const SettingsManager& settingsManager;
+  juce::Colour accent;
+  juce::Colour accentAlt;
 };
 
 // Forward declaration for the DisplayManager
@@ -162,7 +544,9 @@ class MainComponent : public juce::AudioAppComponent,
   void handleTrackEditButtonClick(int trackIndex);
 
  private:
-  // Custom LookAndFeel for diagonal split buttons with rounded corners
+  // Modern diagonal split button: rounded corners, two-color diagonal split
+  // (click vs. hold-action color cues), 1px hairline stroke, subtle inner
+  // highlight.
   class DiagonalSplitButtonLookAndFeel : public juce::LookAndFeel_V4 {
    public:
     DiagonalSplitButtonLookAndFeel(juce::Colour leftColor,
@@ -170,50 +554,51 @@ class MainComponent : public juce::AudioAppComponent,
         : leftColour(leftColor), rightColour(rightColor) {}
 
     void drawButtonBackground(juce::Graphics& g, juce::Button& button,
-                              const juce::Colour& backgroundColour,
-                              bool shouldDrawButtonAsHighlighted,
-                              bool shouldDrawButtonAsDown) override {
-      auto bounds = button.getLocalBounds().toFloat().reduced(0.5f, 0.5f);
-      float cornerRadius = 5.0f;
+                              const juce::Colour& /*backgroundColour*/,
+                              bool isMouseOver, bool isButtonDown) override {
+      auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+      const float radius = Theme::Metrics::radiusButton;
 
-      // Create the rounded rectangle path that will be used for clipping
+      auto leftCol = leftColour;
+      auto rightCol = rightColour;
+      if (isButtonDown) {
+        leftCol = leftCol.darker(0.15f);
+        rightCol = rightCol.darker(0.15f);
+      } else if (isMouseOver) {
+        leftCol = leftCol.brighter(0.08f);
+        rightCol = rightCol.brighter(0.08f);
+      }
+
       juce::Path clipPath;
-      clipPath.addRoundedRectangle(bounds, cornerRadius);
-
-      // Save the current graphics state so we can restore it later
+      clipPath.addRoundedRectangle(bounds, radius);
       juce::Graphics::ScopedSaveState saveState(g);
-
-      // Apply the clipping path to ensure our triangles are constrained to the
-      // rounded rectangle
       g.reduceClipRegion(clipPath);
 
-      // Create a path for the left triangle (bottom-left to top-right diagonal)
       juce::Path leftTriangle;
       leftTriangle.startNewSubPath(bounds.getBottomLeft());
       leftTriangle.lineTo(bounds.getTopLeft());
       leftTriangle.lineTo(bounds.getTopRight());
-      leftTriangle.lineTo(bounds.getBottomLeft());
       leftTriangle.closeSubPath();
 
-      // Create a path for the right triangle
       juce::Path rightTriangle;
       rightTriangle.startNewSubPath(bounds.getBottomLeft());
       rightTriangle.lineTo(bounds.getTopRight());
       rightTriangle.lineTo(bounds.getBottomRight());
-      rightTriangle.lineTo(bounds.getBottomLeft());
       rightTriangle.closeSubPath();
 
-      // Fill the triangles with different colors
-      g.setColour(leftColour);
+      g.setColour(leftCol);
       g.fillPath(leftTriangle);
-
-      g.setColour(rightColour);
+      g.setColour(rightCol);
       g.fillPath(rightTriangle);
 
-      // Draw the outline - this will automatically be clipped to the rounded
-      // rectangle
-      g.setColour(juce::Colour(16, 16, 23));
-      g.drawRoundedRectangle(bounds, cornerRadius, 1.0f);
+      // Inner top highlight
+      g.setColour(juce::Colours::white.withAlpha(0.08f));
+      g.drawRoundedRectangle(bounds.reduced(1.0f), juce::jmax(1.0f, radius - 1.0f),
+                             1.0f);
+
+      // Outer hairline
+      g.setColour(Theme::Colors::strokeStrong);
+      g.drawRoundedRectangle(bounds, radius, 1.0f);
     }
 
    private:

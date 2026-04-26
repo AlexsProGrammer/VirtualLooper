@@ -2,6 +2,7 @@
 
 #include "../MainComponent.h"
 #include "InputController.h"
+#include "Theme.h"
 
 HeaderComponent::HeaderComponent(MainComponent& main) : mainComponent(main) {
   setupUIComponents();
@@ -44,8 +45,9 @@ void HeaderComponent::setupUIComponents() {
 
   inputEditLabel.setText("(FX BANK: HOLD)", juce::dontSendNotification);
   inputEditLabel.setJustificationType(juce::Justification::centred);
-  inputEditLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(),
-                                    10.0f, juce::Font::plain));
+  inputEditLabel.setFont(Theme::Type::mini());
+  inputEditLabel.setColour(juce::Label::textColourId,
+                           Theme::Colors::textSecondary);
   addAndMakeVisible(inputEditLabel);
 
   // Access SettingsManager via MainComponent (requires getter or friend access)
@@ -62,20 +64,27 @@ void HeaderComponent::setupUIComponents() {
 
   inputVolumeLabel.setText(" INPUT\nVOLUME", juce::dontSendNotification);
   inputVolumeLabel.setJustificationType(juce::Justification::centred);
-  inputVolumeLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(),
-                                      10.0f, juce::Font::plain));
+  inputVolumeLabel.setFont(Theme::Type::mini());
+  inputVolumeLabel.setColour(juce::Label::textColourId,
+                             Theme::Colors::textSecondary);
   addAndMakeVisible(inputVolumeLabel);
 
   // --- Center Section ---
+  // Make the TextEditor itself transparent; HeaderComponent::paint() draws
+  // the rounded gradient "display panel" behind it for the modern fluent look.
   displayBox.setMultiLine(true);
   displayBox.setReadOnly(true);
   displayBox.setColour(juce::TextEditor::backgroundColourId,
-                       juce::Colour::fromFloatRGBA(0.1f, 0.1f, 0.3f, 1.0f));
-  displayBox.setColour(juce::TextEditor::textColourId, juce::Colours::white);
+                       juce::Colours::transparentBlack);
+  displayBox.setColour(juce::TextEditor::outlineColourId,
+                       juce::Colours::transparentBlack);
+  displayBox.setColour(juce::TextEditor::focusedOutlineColourId,
+                       juce::Colours::transparentBlack);
+  displayBox.setColour(juce::TextEditor::textColourId, Theme::Colors::displayText);
   displayBox.setText("Memory01\nEffect Settings");
-  displayBox.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(),
-                                14.0f, juce::Font::plain));
+  displayBox.setFont(Theme::Type::display());
   displayBox.setJustification(juce::Justification::centred);
+  displayBox.setOpaque(false);
   addAndMakeVisible(displayBox);
 
   inputRouteKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
@@ -87,8 +96,9 @@ void HeaderComponent::setupUIComponents() {
 
   inputRouteLabel.setText("INPUT\nROUTE", juce::dontSendNotification);
   inputRouteLabel.setJustificationType(juce::Justification::centred);
-  inputRouteLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(),
-                                     10.0f, juce::Font::plain));
+  inputRouteLabel.setFont(Theme::Type::mini());
+  inputRouteLabel.setColour(juce::Label::textColourId,
+                            Theme::Colors::textSecondary);
   addAndMakeVisible(inputRouteLabel);
 
   menuButtonLeft.setButtonText("MENU");
@@ -127,8 +137,9 @@ void HeaderComponent::setupUIComponents() {
 
   outputLevelLabel.setText(" OUTPUT\nVOLUME", juce::dontSendNotification);
   outputLevelLabel.setJustificationType(juce::Justification::centred);
-  outputLevelLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(),
-                                      10.0f, juce::Font::plain));
+  outputLevelLabel.setFont(Theme::Type::mini());
+  outputLevelLabel.setColour(juce::Label::textColourId,
+                             Theme::Colors::textSecondary);
   addAndMakeVisible(outputLevelLabel);
 
   // trackFxKnob — same EncoderSlider pattern as inputFxKnob, but bound to
@@ -153,8 +164,9 @@ void HeaderComponent::setupUIComponents() {
 
   trackEditLabel.setText("(FX BANK: HOLD)", juce::dontSendNotification);
   trackEditLabel.setJustificationType(juce::Justification::centred);
-  trackEditLabel.setFont(juce::Font(juce::Font::getDefaultSansSerifFontName(),
-                                    10.0f, juce::Font::plain));
+  trackEditLabel.setFont(Theme::Type::mini());
+  trackEditLabel.setColour(juce::Label::textColourId,
+                           Theme::Colors::textSecondary);
   addAndMakeVisible(trackEditLabel);
 
   // Visualizers
@@ -183,7 +195,44 @@ void HeaderComponent::timerCallback() {
 }
 
 void HeaderComponent::paint(juce::Graphics& g) {
-  // Minimal painting if needed, mostly handled by child components
+  // Modern "fluent" display panel: deep indigo gradient with cyan inner
+  // highlight and a soft outer glow. The text is drawn by the TextEditor
+  // (transparent background) on top of this panel.
+  if (displayBox.isVisible()) {
+    auto bounds = displayBox.getBounds().toFloat();
+
+    // Soft outer glow
+    Theme::drawFauxShadow(g, bounds, Theme::Metrics::radiusDisplay, 2.0f, 0.45f);
+
+    // Gradient fill
+    juce::ColourGradient grad(Theme::Colors::displayBgTop,
+                              bounds.getCentreX(), bounds.getY(),
+                              Theme::Colors::displayBgBot,
+                              bounds.getCentreX(), bounds.getBottom(), false);
+    g.setGradientFill(grad);
+    g.fillRoundedRectangle(bounds, Theme::Metrics::radiusDisplay);
+
+    // Inner cyan highlight (top edge)
+    {
+      juce::Path clip;
+      clip.addRoundedRectangle(bounds.reduced(1.0f),
+                               Theme::Metrics::radiusDisplay - 1.0f);
+      juce::Graphics::ScopedSaveState s(g);
+      g.reduceClipRegion(clip);
+      juce::ColourGradient hl(Theme::Colors::displayGlow,
+                              bounds.getCentreX(), bounds.getY(),
+                              juce::Colours::transparentBlack,
+                              bounds.getCentreX(),
+                              bounds.getY() + bounds.getHeight() * 0.5f, false);
+      g.setGradientFill(hl);
+      g.fillRect(bounds.withHeight(bounds.getHeight() * 0.5f));
+    }
+
+    // Hairline border
+    g.setColour(Theme::Colors::strokeStrong);
+    g.drawRoundedRectangle(bounds, Theme::Metrics::radiusDisplay, 1.0f);
+  }
+
   double currentTime = juce::Time::getMillisecondCounterHiRes();
   constexpr double holdTimeMs = 500.0;
 
@@ -192,17 +241,9 @@ void HeaderComponent::paint(juce::Graphics& g) {
       double elapsed = currentTime - mouseDownTime;
       float percentComplete =
           juce::jmin(1.0f, static_cast<float>(elapsed / holdTimeMs));
-
-      juce::Colour flashColor;
-      if (percentComplete >= 1.0f) {
-        flashColor = juce::Colours::orange.withAlpha(0.7f);
-      } else {
-        flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
-      }
-
-      g.setColour(flashColor);
-      g.drawRoundedRectangle(button.getBounds().expanded(2).toFloat(), 8.0f,
-                             2.0f);
+      Theme::drawHoldOutline(g, button.getBounds().toFloat(), percentComplete,
+                             Theme::Colors::warn,
+                             Theme::Metrics::radiusButton, 2.0f);
     }
   };
 
@@ -340,7 +381,7 @@ void HeaderComponent::buttonStateChanged(juce::Button* button) {
     } else {
       // Reset color on release
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colour(16, 16, 23));
+                        Theme::Colors::bgPanelRaised);
       repaint();
     }
   } else if (button == &trackEditButton) {
@@ -349,7 +390,7 @@ void HeaderComponent::buttonStateChanged(juce::Button* button) {
     } else {
       // Reset color on release
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colour(16, 16, 23));
+                        Theme::Colors::bgPanelRaised);
       repaint();
     }
   } else if (button == &exitButton) {
@@ -358,7 +399,7 @@ void HeaderComponent::buttonStateChanged(juce::Button* button) {
     } else {
       // Reset color
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colour(16, 16, 23));
+                        Theme::Colors::bgPanelRaised);
       repaint();
     }
   }
@@ -442,7 +483,7 @@ void HeaderComponent::updateEffectControls() {
       if (!inputEditButton.isDown()) {
         inputEditButton.setColour(
             juce::TextButton::buttonColourId,
-            isEnabled ? juce::Colours::lime.darker() : juce::Colours::darkblue);
+            isEnabled ? Theme::Colors::success : Theme::Colors::bgPanelRaised);
       }
 
       inputFxKnob.setEnabled(true);
@@ -475,7 +516,7 @@ void HeaderComponent::updateEffectControls() {
   } else {
     if (!inputEditButton.isDown()) {
       inputEditButton.setColour(juce::TextButton::buttonColourId,
-                                juce::Colour(16, 16, 23));
+                                Theme::Colors::bgPanelRaised);
     }
     inputFxKnob.setEnabled(false);
   }
@@ -494,7 +535,7 @@ void HeaderComponent::updateEffectControls() {
       if (isEditMode) {
         if (!trackEditButton.isDown()) {
           trackEditButton.setColour(juce::TextButton::buttonColourId,
-                                    juce::Colours::lime.darker());
+                                    Theme::Colors::success);
         }
         trackFxKnob.setEnabled(true);
 
@@ -532,7 +573,7 @@ void HeaderComponent::updateEffectControls() {
   } else {
     if (!trackEditButton.isDown()) {
       trackEditButton.setColour(juce::TextButton::buttonColourId,
-                                juce::Colour(16, 16, 23));
+                                Theme::Colors::bgPanelRaised);
     }
     trackFxKnob.setEnabled(false);
   }
@@ -545,10 +586,10 @@ void HeaderComponent::updateEffectControls() {
 
   if (isInSettingsBaseM) {
     menuButtonLeft.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::orange.darker());
+                             Theme::Colors::warn.darker(0.2f));
   } else {
     menuButtonLeft.setColour(juce::TextButton::buttonColourId,
-                             juce::Colour(16, 16, 23));
+                             Theme::Colors::bgPanelRaised);
   }
 
   // --- Track Button Left Highlighting ---
@@ -558,10 +599,10 @@ void HeaderComponent::updateEffectControls() {
 
   if (isInTrackSettingsM) {
     trackButtonLeft.setColour(juce::TextButton::buttonColourId,
-                              juce::Colours::orange.darker());
+                              Theme::Colors::warn.darker(0.2f));
   } else {
     trackButtonLeft.setColour(juce::TextButton::buttonColourId,
-                              juce::Colour(16, 16, 23));
+                              Theme::Colors::bgPanelRaised);
   }
 
   // Refresh the 4 menu param knobs whenever effect controls change.

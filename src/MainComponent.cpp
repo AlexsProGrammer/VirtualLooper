@@ -408,16 +408,26 @@ void MainComponent::paint(juce::Graphics& g) {
   // Set component name for identification by LoopTrackComponent
   setName("MainComponent");
 
-  g.fillAll(
-      getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
-  g.setColour(juce::Colours::white);
-  // g.setFont (15.0f);
-  // g.drawFittedText ("Hello MainComponent!", getLocalBounds(),
-  // juce::Justification::centred, 1);
+  // Subtle vertical gradient background instead of flat fill
+  {
+    auto bounds = getLocalBounds().toFloat();
+    juce::ColourGradient bg(Theme::Colors::bgBase, bounds.getCentreX(),
+                            bounds.getY(),
+                            Theme::Colors::bgBase.darker(0.2f),
+                            bounds.getCentreX(), bounds.getBottom(), false);
+    g.setGradientFill(bg);
+    g.fillRect(bounds);
+  }
 
-  // create juce func for button void to udpate appearnce
-  // auto drawButtonHoldEffect = [&](juce::Button* button, juce::int64
-  // buttonMouseDownTime) {
+  // Hairline separator under the top console area (just under the encoder row)
+  {
+    g.setColour(Theme::Colors::stroke);
+    int sepY = headerComponent != nullptr
+                   ? headerComponent->getBottom() + 4
+                   : 230;
+    g.fillRect(juce::Rectangle<int>(8, sepY, getWidth() - 16, 1));
+  }
+
   auto drawButtonHoldEffect = [&](juce::Button& button, bool isBeingHeld,
                                   juce::int64 buttonMouseDownTime) {
     if (isBeingHeld) {
@@ -425,42 +435,25 @@ void MainComponent::paint(juce::Graphics& g) {
       float holdMs = (float)(getHoldTime() * 1000.0f);
       float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
 
-      auto bounds = button.getBounds();
+      auto bounds = button.getBounds().toFloat();
+      Theme::drawHoldOutline(g, bounds, percentComplete, Theme::Colors::warn,
+                             Theme::Metrics::radiusButton, 2.0f);
 
-      // Change color based on hold progress
-      juce::Colour flashColor;
-      if (percentComplete >= 1.0f) {
-        // Use orange when fully held
-        flashColor = juce::Colours::orange.withAlpha(0.7f);
-      } else {
-        // Gradually turn orange during hold
-        flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
-      }
-
-      // Draw highlight effect around the button with rounded corners
-      g.setColour(flashColor);
-      g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
-
-      // Change button color gradually to orange
       if (percentComplete < 1.0f) {
         button.setColour(juce::TextButton::buttonColourId,
-                         juce::Colour(16, 16, 23)
-                             .interpolatedWith(juce::Colours::orange.darker(),
-                                               percentComplete));
+                         Theme::Colors::bgPanelRaised.interpolatedWith(
+                             Theme::Colors::warn.darker(0.2f),
+                             percentComplete * 0.85f));
       } else {
-        // Use orange when fully held
         button.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::orange.darker());
+                         Theme::Colors::warn.darker(0.2f));
       }
-
-      // Animation is driven by the VBlank/timer tick, not from within paint().
     }
   };
 
   // Draw Input and Track A B C D buttons
   updateButtonAppearanceFromState();
 
-  // Add button hold highlighting animation on top of base colors
   auto drawFXButtonHoldHighlight = [&](juce::Button& button, bool isBeingHeld,
                                        juce::int64 mouseDownTime) {
     if (isBeingHeld) {
@@ -468,32 +461,21 @@ void MainComponent::paint(juce::Graphics& g) {
       float holdMs = (float)(getHoldTime() * 1000.0f);
       float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
 
-      auto bounds = button.getBounds();
+      auto bounds = button.getBounds().toFloat();
+      const auto holdColor = Theme::Colors::accentAlt;
+      Theme::drawHoldOutline(g, bounds, percentComplete, holdColor,
+                             Theme::Metrics::radiusButton, 2.0f);
 
-      // Change color based on hold progress
-      juce::Colour flashColor;
-      if (percentComplete >= 1.0f) {
-        flashColor = juce::Colours::purple;
-      } else {
-        flashColor = juce::Colours::red.interpolatedWith(juce::Colours::purple,
-                                                         percentComplete);
-      }
-
-      // Draw highlight effect around the button with rounded corners
-      g.setColour(flashColor);
-      g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 8.0f, 2.0f);
-
-      // Change button color gradually from red to purple during hold
+      // Smoothly transition from danger (red, action-imminent) to accentAlt
+      // (violet, alternate-action confirmed) during the hold gesture.
       juce::Colour buttonColor;
       if (percentComplete < 1.0f) {
-        buttonColor = juce::Colours::red.interpolatedWith(juce::Colours::purple,
-                                                          percentComplete);
+        buttonColor = Theme::Colors::danger.interpolatedWith(holdColor,
+                                                             percentComplete);
       } else {
-        buttonColor = juce::Colours::purple;
+        buttonColor = holdColor;
       }
       button.setColour(juce::TextButton::buttonColourId, buttonColor);
-
-      // Animation is driven by the VBlank/timer tick, not from within paint().
     }
   };
 
@@ -2184,17 +2166,17 @@ void MainComponent::updateAllStartStopButtonColor() {
 
   // Set the button color based on the current state
   if (anyTrackActive) {
-    // One or more tracks are playing - use bright green
+    // One or more tracks are playing - filled accent (success)
     allStartStopButton.setColour(juce::TextButton::buttonColourId,
-                                 juce::Colours::lime.darker());
+                                 Theme::Colors::success);
   } else if (anyTrackHasContent) {
-    // No tracks playing, but at least one has content - use dark blue
+    // No tracks playing, but at least one has content - info accent
     allStartStopButton.setColour(juce::TextButton::buttonColourId,
-                                 juce::Colours::darkblue);
+                                 Theme::Colors::info.withAlpha(0.85f));
   } else {
-    // All tracks are empty - use default color
+    // All tracks are empty - default raised surface
     allStartStopButton.setColour(juce::TextButton::buttonColourId,
-                                 juce::Colour(16, 16, 23));
+                                 Theme::Colors::bgPanelRaised);
   }
 }
 
@@ -2413,7 +2395,7 @@ void MainComponent::handleTapTempo() {
 
   // Provide visual feedback
   tapTempoButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::orange);
+                           Theme::Colors::warn);
   juce::Timer::callAfterDelay(100, [this]() {
     tapTempoButton.setColour(
         juce::TextButton::buttonColourId,
@@ -2613,7 +2595,7 @@ void MainComponent::handleInputFxButtonHold(juce::Button* button,
   if (headerComponent) headerComponent->updateDisplay();
 
   // Visual feedback - set to purple and maintain it
-  button->setColour(juce::TextButton::buttonColourId, juce::Colours::purple);
+  button->setColour(juce::TextButton::buttonColourId, Theme::Colors::accentAlt);
 
   // Update all buttons to reflect current state
   juce::Timer::callAfterDelay(10, [this]() {
@@ -2693,8 +2675,8 @@ void MainComponent::handleTrackFxButtonClick(juce::Button* button,
 
   if (headerComponent) headerComponent->updateDisplay();
 
-  // Visual feedback - set to red and maintain it
-  button->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+  // Visual feedback - selected effect uses the accent color (was red)
+  button->setColour(juce::TextButton::buttonColourId, Theme::Colors::accent);
 
   // Update all buttons to reflect current state
   juce::Timer::callAfterDelay(10, [this]() {
@@ -2780,7 +2762,7 @@ void MainComponent::handleTrackFxButtonHold(juce::Button* button,
   if (headerComponent) headerComponent->updateDisplay();
 
   // Visual feedback - set to purple and maintain it
-  button->setColour(juce::TextButton::buttonColourId, juce::Colours::purple);
+  button->setColour(juce::TextButton::buttonColourId, Theme::Colors::accentAlt);
 
   // Update all buttons to reflect current state
   juce::Timer::callAfterDelay(10, [this]() {
@@ -2827,10 +2809,10 @@ bool MainComponent::isEffectActive(const juce::String& effectName,
 }
 
 void MainComponent::updateButtonAppearanceFromState() {
-  // Define base colors for different states
-  juce::Colour baseButtonColor = juce::Colour(16, 16, 23);
-  juce::Colour redActiveColor = juce::Colours::red.darker(0.7f);
-  juce::Colour purpleActiveColor = juce::Colours::purple.darker(0.7f);
+  // Modern palette mapping (replaces old red/purple/dark-blue scheme).
+  juce::Colour baseButtonColor = Theme::Colors::bgPanelRaised;
+  juce::Colour redActiveColor = Theme::Colors::accent;
+  juce::Colour purpleActiveColor = Theme::Colors::accentAlt;
 
   // Check if we're in any effects menu
   bool isInEffectsMenu =
@@ -2943,7 +2925,7 @@ void MainComponent::updateButtonAppearanceFromState() {
     }
 
     if (isBeingHeld) {
-      buttonColor = juce::Colours::purple;
+      buttonColor = Theme::Colors::accentAlt;
       button.setColour(juce::TextButton::buttonColourId, buttonColor);
 
       // Reset any custom lookAndFeel when being held
@@ -2954,10 +2936,10 @@ void MainComponent::updateButtonAppearanceFromState() {
       return;
     }
 
-    // For clicked effects that are active in current menu, show red
+    // For clicked effects that are active in current menu, show accent
     if (isCurrentlySelected) {
       if (currentEffect == clickEffectName) {
-        buttonColor = juce::Colours::red;
+        buttonColor = Theme::Colors::accent;
         button.setColour(juce::TextButton::buttonColourId, buttonColor);
 
         // Reset any custom lookAndFeel when selected
@@ -2967,7 +2949,7 @@ void MainComponent::updateButtonAppearanceFromState() {
         }
         return;
       } else if (currentEffect == holdEffectName) {
-        buttonColor = juce::Colours::purple;
+        buttonColor = Theme::Colors::accentAlt;
         button.setColour(juce::TextButton::buttonColourId, buttonColor);
 
         // Reset any custom lookAndFeel when selected
@@ -3059,14 +3041,14 @@ void MainComponent::updateButtonAppearanceFromState() {
             "tempo") {
       // If we're editing the tempo value, highlight the tap tempo button
       tapTempoButton.setColour(juce::TextButton::buttonColourId,
-                               juce::Colours::orange.darker());
+                               Theme::Colors::warn.darker(0.2f));
     } else {
       tapTempoButton.setColour(juce::TextButton::buttonColourId,
-                               juce::Colour(16, 16, 23));
+                               Theme::Colors::bgPanelRaised);
     }
   } else {
     tapTempoButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colour(16, 16, 23));
+                             Theme::Colors::bgPanelRaised);
   }
 
   // Update metronome button appearance
@@ -3361,13 +3343,13 @@ void MainComponent::updateMetronomeButtonColor() {
   bool isActive = audioEngine.isMetronomeActive();
 
   if (isActive) {
-    // Active - use lime green
+    // Active - use success accent
     metronomeStartStopButton.setColour(juce::TextButton::buttonColourId,
-                                       juce::Colours::lime.darker(0.7f));
+                                       Theme::Colors::success.darker(0.3f));
   } else {
-    // Inactive - use default
+    // Inactive - panel base
     metronomeStartStopButton.setColour(juce::TextButton::buttonColourId,
-                                       juce::Colour(16, 16, 23));
+                                       Theme::Colors::bgPanelRaised);
   }
 }
 

@@ -14,31 +14,54 @@
 
 #include "../MainComponent.h"  // Add this include to fix MainComponent errors
 #include "MenuStateManager.h"
+#include "Theme.h"
 
 // Initialize the static vector to store all track components
 std::vector<LoopTrackComponent*> LoopTrackComponent::allTracks;
 
-// Add custom look and feel for round buttons
+// Modern round/pill button look: rounded fill with subtle radial gradient,
+// hairline border, and soft inner top highlight. Used by the round Undo and
+// Stop buttons.
 class RoundButtonLookAndFeel : public juce::LookAndFeel_V4 {
  public:
   void drawButtonBackground(juce::Graphics& g, juce::Button& button,
                             const juce::Colour& backgroundColour,
                             bool /* isMouseOverButton */,
                             bool /* isButtonDown */) override {
-    // Use button's internal state instead of the parameters
-    bool isOver = button.isOver();
-    bool isDown = button.isDown();
+    const bool isOver = button.isOver();
+    const bool isDown = button.isDown();
 
-    float brightnessOffset = isDown ? 0.1f : (isOver ? 0.1f : 0.0f);
     auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
-    auto buttonColor = isDown ? backgroundColour.darker(brightnessOffset)
-                              : backgroundColour.brighter(brightnessOffset);
+    auto baseColor = backgroundColour;
+    if (isDown)
+      baseColor = baseColor.darker(0.15f);
+    else if (isOver)
+      baseColor = baseColor.brighter(0.08f);
 
-    g.setColour(buttonColor);
-    g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
+    const float radius = bounds.getHeight() * 0.5f;
 
-    g.setColour(buttonColor.darker());
-    g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, 1.0f);
+    // Faux drop shadow
+    g.setColour(juce::Colours::black.withAlpha(0.35f));
+    g.fillRoundedRectangle(bounds.translated(0.0f, 1.5f), radius);
+
+    // Radial gradient body
+    juce::ColourGradient grad(baseColor.brighter(0.12f),
+                              bounds.getCentreX(),
+                              bounds.getY() + bounds.getHeight() * 0.25f,
+                              baseColor.darker(0.18f),
+                              bounds.getCentreX(), bounds.getBottom(), false);
+    grad.isRadial = true;
+    g.setGradientFill(grad);
+    g.fillRoundedRectangle(bounds, radius);
+
+    // Hairline border
+    g.setColour(Theme::Colors::strokeStrong);
+    g.drawRoundedRectangle(bounds, radius, 1.0f);
+
+    // Inner top highlight
+    g.setColour(juce::Colours::white.withAlpha(0.12f));
+    g.drawRoundedRectangle(bounds.reduced(1.0f),
+                           juce::jmax(1.0f, radius - 1.0f), 1.0f);
   }
 };
 
@@ -84,17 +107,18 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
   // Initialize track label
   trackLabel.setText("Track " + juce::String(trackIndex + 1),
                      juce::dontSendNotification);
-  trackLabel.setFont(juce::Font({}, 16.0f, juce::Font::bold));
+  trackLabel.setFont(juce::Font({}, 14.0f, juce::Font::bold));
   trackLabel.setJustificationType(juce::Justification::centredLeft);
-  trackLabel.setColour(juce::Label::textColourId, juce::Colours::white);
+  trackLabel.setColour(juce::Label::textColourId, Theme::Colors::textPrimary);
   addAndMakeVisible(trackLabel);
 
   // Initialize edit button
   editButton.setButtonText("Edit");
   editButton.addListener(this);
   editButton.setColour(juce::TextButton::buttonColourId,
-                       juce::Colour(16, 16, 23));
-  editButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+                       Theme::Colors::bgPanelRaised);
+  editButton.setColour(juce::TextButton::textColourOffId,
+                       Theme::Colors::textPrimary);
   editButton.addMouseListener(this, false);
   addAndMakeVisible(editButton);
 
@@ -102,8 +126,9 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
   fxButton.setButtonText("FX");
   fxButton.addListener(this);
   fxButton.setColour(juce::TextButton::buttonColourId,
-                     juce::Colour(16, 16, 23));
-  fxButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+                     Theme::Colors::bgPanelRaised);
+  fxButton.setColour(juce::TextButton::textColourOffId,
+                     Theme::Colors::textPrimary);
   fxButton.addMouseListener(this, false);  // Add this to monitor mouse events
   addAndMakeVisible(fxButton);
 
@@ -114,9 +139,6 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
                             ? 0.8
                             : audioEngine.getTrackVolume(trackIndex));
   volumeSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  volumeSlider.setColour(juce::Slider::trackColourId,
-                         juce::Colour(100, 100, 100));
-  volumeSlider.setColour(juce::Slider::thumbColourId, juce::Colours::white);
   volumeSlider.addListener(this);
   addAndMakeVisible(volumeSlider);
 
@@ -124,8 +146,9 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
   undoButton.setButtonText("U");  // Undo
   undoButton.addListener(this);
   undoButton.setColour(juce::TextButton::buttonColourId,
-                       juce::Colours::orangered);
-  undoButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+                       Theme::Colors::warn.darker(0.15f));
+  undoButton.setColour(juce::TextButton::textColourOffId,
+                       Theme::Colors::textPrimary);
   undoButton.setEnabled(
       false);  // Initially disabled until a track has an overdub to undo
   undoButton.addMouseListener(this, false);  // Add this to monitor mouse events
@@ -135,8 +158,9 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
   stopButton.setButtonText("Stop");
   stopButton.addListener(this);
   stopButton.setColour(juce::TextButton::buttonColourId,
-                       juce::Colours::darkred);
-  stopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+                       Theme::Colors::danger.darker(0.2f));
+  stopButton.setColour(juce::TextButton::textColourOffId,
+                       Theme::Colors::textPrimary);
   stopButton.addMouseListener(this, false);  // Add this to monitor mouse events
   addAndMakeVisible(stopButton);
 
@@ -144,15 +168,17 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
   loopButton.setButtonText("REC");
   loopButton.addListener(this);
   loopButton.setColour(juce::TextButton::buttonColourId,
-                       juce::Colours::darkgrey);  // Start with grey color
-  loopButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+                       Theme::Colors::bgPanelRaised);
+  loopButton.setColour(juce::TextButton::textColourOffId,
+                       Theme::Colors::textPrimary);
   addAndMakeVisible(loopButton);
 
   // Initialize length label
   lengthLabel.setText("", juce::dontSendNotification);
-  lengthLabel.setFont(juce::Font(12.0f));
+  lengthLabel.setFont(Theme::Type::readout());
   lengthLabel.setJustificationType(juce::Justification::centredRight);
-  lengthLabel.setColour(juce::Label::textColourId, juce::Colours::white);
+  lengthLabel.setColour(juce::Label::textColourId,
+                        Theme::Colors::textSecondary);
   addAndMakeVisible(lengthLabel);
 
   // Initialize track number label (new large number label)
@@ -161,7 +187,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
   trackNumberLabel.setFont(juce::Font({}, 36.0f, juce::Font::bold));
   trackNumberLabel.setJustificationType(juce::Justification::centredLeft);
   trackNumberLabel.setColour(juce::Label::textColourId,
-                             juce::Colours::white.withAlpha(0.6f));
+                             Theme::Colors::textMuted);
   addAndMakeVisible(trackNumberLabel);
 
   // Force clear track on startup to ensure proper initial state
@@ -176,7 +202,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
   currentState = TrackState::Empty;
   loopButton.setButtonText("REC");
   loopButton.setColour(juce::TextButton::buttonColourId,
-                       juce::Colours::darkgrey);
+                       Theme::Colors::bgPanelRaised);
 
   // Update UI based on current state
   updateTrackState();
@@ -297,7 +323,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
         audioEngine.clearTrack(trackIndex);
         currentState = TrackState::Empty;
         loopButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::darkgrey);
+                             Theme::Colors::bgPanelRaised);
         loopButton.setButtonText("REC");
         repaint();
 
@@ -326,12 +352,22 @@ LoopTrackComponent::~LoopTrackComponent() {
 
 //==============================================================================
 void LoopTrackComponent::paint(juce::Graphics& g) {
-  // Fill the background
-  g.fillAll(juce::Colour(50, 50, 50));
+  auto bounds = getLocalBounds().toFloat().reduced(2.0f);
 
-  // Draw a border
-  g.setColour(juce::Colours::grey);
-  g.drawRect(getLocalBounds(), 1);
+  // Modern panel background with hairline border + faux shadow
+  Theme::drawFauxShadow(g, bounds, Theme::Metrics::radiusPanel, 2.0f, 0.35f);
+  Theme::drawSoftPanel(g, bounds, Theme::Colors::bgPanel,
+                       Theme::Colors::stroke, Theme::Metrics::radiusPanel,
+                       true);
+
+  // 2px wide colored top accent strip indicating track state
+  {
+    juce::Path topStrip;
+    auto stripBounds = bounds.withHeight(3.0f).reduced(8.0f, 0.0f);
+    topStrip.addRoundedRectangle(stripBounds, 1.5f);
+    g.setColour(getStateColour().withAlpha(0.85f));
+    g.fillPath(topStrip);
+  }
 
   // Draw the loop button with its progress indicator
   drawLoopButton(g);
@@ -340,61 +376,40 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
   if (isStopButtonBeingHeld) {
     auto elapsed = juce::Time::currentTimeMillis() - stopButtonMouseDownTime;
     float holdMs = (float)(getHoldTime() * 1000.0f);
-    float percentComplete =
-        jmin(1.0f, static_cast<float>(elapsed) / holdMs);  // 2 seconds
+    float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
 
     auto bounds = stopButton.getBounds();
-
-    // Change color based on hold progress
-    juce::Colour flashColor;
-    if (percentComplete >= 1.0f) {
-      // Use orange when fully held (after 2 seconds)
-      flashColor = juce::Colours::orange.withAlpha(0.7f);
-    } else {
-      // Gradually turn red during hold
-      flashColor = juce::Colours::red.withAlpha(percentComplete * 0.7f);
-    }
-
-    // Draw a circular highlight effect around the stop button that matches the
-    // button shape
-    g.setColour(flashColor);
-
-    // Calculate the circle parameters (centered on button with a bit more
-    // radius)
     float centerX = bounds.getCentreX();
     float centerY = bounds.getCentreY();
-    float radius =
-        bounds.getWidth() * 0.5f + 3.0f;  // Slightly larger than the button
+    float radius = bounds.getWidth() * 0.5f + 4.0f;
 
-    // Draw the circular highlight
-    g.drawEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2,
-                  2.0f);
+    // Faded ring + progress arc using the unified palette
+    const auto color = (percentComplete >= 1.0f) ? Theme::Colors::warn
+                                                 : Theme::Colors::danger;
+    g.setColour(color.withAlpha(0.25f + 0.55f * percentComplete));
+    g.drawEllipse(centerX - radius, centerY - radius, radius * 2.0f,
+                  radius * 2.0f, 2.0f);
 
-    // Optional: Draw a progress arc around the button
     if (percentComplete < 1.0f) {
       juce::Path arcPath;
-      float startAngle = -juce::MathConstants<float>::halfPi;  // Start at top
+      float startAngle = -juce::MathConstants<float>::halfPi;
       float endAngle =
           startAngle + juce::MathConstants<float>::twoPi * percentComplete;
-
-      arcPath.addArc(centerX - radius, centerY - radius, radius * 2, radius * 2,
-                     startAngle, endAngle, true);
-
+      arcPath.addArc(centerX - radius, centerY - radius, radius * 2.0f,
+                     radius * 2.0f, startAngle, endAngle, true);
+      g.setColour(color);
       g.strokePath(arcPath, juce::PathStrokeType(2.5f));
     }
 
-    // Optional: Change button color gradually to red/orange
     if (percentComplete < 1.0f) {
       stopButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::darkred.interpolatedWith(
-                               juce::Colours::red, percentComplete));
+                           Theme::Colors::danger.darker(0.2f).interpolatedWith(
+                               Theme::Colors::danger, percentComplete));
     } else {
-      // Use orange when fully held to indicate it's ready to clear
       stopButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::orange.darker());
+                           Theme::Colors::warn.darker(0.2f));
     }
 
-    // Force repaint to update the highlight effect
     if (percentComplete < 1.0f) repaint();
   }
 
@@ -403,58 +418,24 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
     auto elapsed = juce::Time::currentTimeMillis() - editButtonMouseDownTime;
     float holdMs = (float)(getHoldTime() * 1000.0f);
     float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+    auto bounds = editButton.getBounds().toFloat();
 
-    auto bounds = editButton.getBounds();
+    // Fluent fill + outline using the accent color
+    g.setColour(Theme::Colors::accent.withAlpha(percentComplete * 0.45f));
+    g.fillRoundedRectangle(bounds, Theme::Metrics::radiusButton);
+    Theme::drawHoldOutline(g, bounds, percentComplete, Theme::Colors::accent,
+                           Theme::Metrics::radiusButton, 2.0f);
 
-    // Change color based on hold progress
-    juce::Colour flashColor;
-    if (percentComplete >= 1.0f) {
-      // Use light blue when fully held
-      flashColor = juce::Colours::lightblue.withAlpha(0.7f);
-    } else {
-      // Gradually turn blue during hold
-      flashColor = juce::Colours::blue.withAlpha(percentComplete * 0.7f);
-    }
-
-    // First draw the background fill that gradually changes opacity
-    juce::Colour fillColor;
-    if (percentComplete >= 1.0f) {
-      // Solid background when fully held
-      fillColor = juce::Colours::lightblue.darker(0.2f).withAlpha(0.8f);
-    } else {
-      // Background with increasing opacity during hold
-      fillColor = juce::Colours::blue.withAlpha(percentComplete * 0.4f);
-    }
-
-    // Fill background with progress color
-    g.setColour(fillColor);
-    g.fillRoundedRectangle(bounds.toFloat(), 6.0f);
-
-    // Draw highlight border effect around the button with rounded corners
-    g.setColour(flashColor);
-    g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 6.0f, 2.0f);
-
-    // Change button text color for better contrast when background changes
-    editButton.setColour(
-        juce::TextButton::textColourOffId,
-        percentComplete > 0.7f ? juce::Colours::white : juce::Colours::white);
-
-    // Change button color to match the highlight effect
     if (percentComplete < 1.0f) {
-      // Gradually change color from base color to blue darker
-      juce::Colour baseColor =
-          juce::Colour(16, 16, 23);  // Match MainComponent's dark color
-      juce::Colour targetColor = juce::Colours::blue.darker(0.2f);
-      editButton.setColour(
-          juce::TextButton::buttonColourId,
-          baseColor.interpolatedWith(targetColor, percentComplete));
-    } else {
-      // Use blue when fully held
       editButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::blue.darker());
+                           Theme::Colors::bgPanelRaised.interpolatedWith(
+                               Theme::Colors::accent.darker(0.2f),
+                               percentComplete));
+    } else {
+      editButton.setColour(juce::TextButton::buttonColourId,
+                           Theme::Colors::accent.darker(0.1f));
     }
 
-    // Force repaint to update the animation
     if (percentComplete < 1.0f) repaint();
   }
 
@@ -463,58 +444,23 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
     auto elapsed = juce::Time::currentTimeMillis() - fxButtonMouseDownTime;
     float holdMs = (float)(getHoldTime() * 1000.0f);
     float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+    auto bounds = fxButton.getBounds().toFloat();
 
-    auto bounds = fxButton.getBounds();
+    g.setColour(Theme::Colors::accentAlt.withAlpha(percentComplete * 0.45f));
+    g.fillRoundedRectangle(bounds, Theme::Metrics::radiusButton);
+    Theme::drawHoldOutline(g, bounds, percentComplete, Theme::Colors::accentAlt,
+                           Theme::Metrics::radiusButton, 2.0f);
 
-    // Change color based on hold progress
-    juce::Colour flashColor;
-    if (percentComplete >= 1.0f) {
-      // Use orange when fully held
-      flashColor = juce::Colours::orange.withAlpha(0.7f);
-    } else {
-      // Gradually turn orange during hold
-      flashColor = juce::Colours::orange.withAlpha(percentComplete * 0.7f);
-    }
-
-    // First draw the background fill that gradually changes opacity
-    juce::Colour fillColor;
-    if (percentComplete >= 1.0f) {
-      // Solid background when fully held
-      fillColor = juce::Colours::orange.darker(0.2f).withAlpha(0.8f);
-    } else {
-      // Background with increasing opacity during hold
-      fillColor = juce::Colours::orange.withAlpha(percentComplete * 0.4f);
-    }
-
-    // Fill background with progress color
-    g.setColour(fillColor);
-    g.fillRoundedRectangle(bounds.toFloat(), 6.0f);
-
-    // Draw highlight border effect around the button with rounded corners
-    g.setColour(flashColor);
-    g.drawRoundedRectangle(bounds.expanded(2).toFloat(), 6.0f, 2.0f);
-
-    // Change button text color for better contrast when background changes
-    fxButton.setColour(
-        juce::TextButton::textColourOffId,
-        percentComplete > 0.7f ? juce::Colours::white : juce::Colours::white);
-
-    // Change button color to match the highlight effect
     if (percentComplete < 1.0f) {
-      // Gradually change color from base color to orange darker
-      juce::Colour baseColor =
-          juce::Colour(16, 16, 23);  // Match MainComponent's dark color
-      juce::Colour targetColor = juce::Colours::orange.darker(0.2f);
-      fxButton.setColour(
-          juce::TextButton::buttonColourId,
-          baseColor.interpolatedWith(targetColor, percentComplete));
-    } else {
-      // Use orange when fully held
       fxButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::orange.darker());
+                         Theme::Colors::bgPanelRaised.interpolatedWith(
+                             Theme::Colors::accentAlt.darker(0.2f),
+                             percentComplete));
+    } else {
+      fxButton.setColour(juce::TextButton::buttonColourId,
+                         Theme::Colors::accentAlt.darker(0.1f));
     }
 
-    // Force repaint to update the animation
     if (percentComplete < 1.0f) repaint();
   }
 
@@ -525,58 +471,35 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
     float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
     auto bounds = undoButton.getBounds();
 
-    // Use brighter colors for better visibility
-    juce::Colour flashColor;
-    if (percentComplete >= 1.0f) {
-      // Use bright white when fully held for more visibility
-      flashColor = juce::Colours::white;
-
-      // Also draw text "RESET" when fully held
-      g.setColour(juce::Colours::black);
-      g.setFont(juce::Font(10.0f, juce::Font::bold));
-      g.drawText("R", bounds, juce::Justification::centred, true);
-    } else {
-      // Gradually turn brighter during hold - start with yellow for visibility
-      flashColor = juce::Colours::purple.darker(0.3f).withAlpha(
-          0.3f + percentComplete * 0.7f);
-    }
-
-    // Draw a more prominent effect
-    g.setColour(flashColor);
-
-    // Calculate the circle parameters (centered on button with a bit more
-    // radius)
+    const auto color = Theme::Colors::accentAlt;
     float centerX = bounds.getCentreX();
     float centerY = bounds.getCentreY();
-    float radius = bounds.getWidth() * 0.5f + 5.0f;  // Larger radius
+    float radius = bounds.getWidth() * 0.5f + 5.0f;
 
-    // Fill with glow for more visibility
-    g.setColour(flashColor.withAlpha(0.3f));
-    g.fillEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2);
+    // Soft glow fill
+    g.setColour(color.withAlpha(0.25f + percentComplete * 0.4f));
+    g.fillEllipse(centerX - radius, centerY - radius, radius * 2.0f,
+                  radius * 2.0f);
 
-    // Draw the circular highlight with thicker stroke
-    g.setColour(flashColor);
-    g.drawEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2,
-                  3.0f);
+    g.setColour(color.withAlpha(0.6f + 0.4f * percentComplete));
+    g.drawEllipse(centerX - radius, centerY - radius, radius * 2.0f,
+                  radius * 2.0f, 2.0f);
 
-    // Draw a progress arc around the button
-    if (percentComplete < 1.0f) {
-      g.setColour(juce::Colours::white.withAlpha(0.5f));
-
-      // Create a path for the arc
+    if (percentComplete >= 1.0f) {
+      g.setColour(Theme::Colors::textOnAccent);
+      g.setFont(Theme::Type::button());
+      g.drawText("R", bounds, juce::Justification::centred, true);
+    } else {
       juce::Path arcPath;
-      float startAngle =
-          -juce::MathConstants<float>::halfPi;  // Start at 12 o'clock
+      float startAngle = -juce::MathConstants<float>::halfPi;
       float endAngle =
           startAngle + percentComplete * juce::MathConstants<float>::twoPi;
-
-      arcPath.addArc(centerX - radius, centerY - radius, radius * 2, radius * 2,
-                     startAngle, endAngle, true);
-
+      arcPath.addArc(centerX - radius, centerY - radius, radius * 2.0f,
+                     radius * 2.0f, startAngle, endAngle, true);
+      g.setColour(Theme::Colors::textPrimary.withAlpha(0.5f));
       g.strokePath(arcPath, juce::PathStrokeType(2.0f));
     }
 
-    // Force repaint to update the hold effect animation
     if (percentComplete < 1.0f) repaint();
   }
 
@@ -626,79 +549,65 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
         menuManager->paramsActuallyDifferFromMaster(trackIndex, currentEffect);
   }
 
-  // Draw the fx button with appropriate colors
+  // Draw the fx button with appropriate colors (palette-based)
+  // Mapping:
+  //   selected + custom params      -> accent (cyan)
+  //   selected + standard params    -> success (green)
+  //   blink (custom)                -> accent pulse
+  //   blink (standard)              -> success pulse
+  //   compatible + enabled + custom -> accent
+  //   compatible + enabled          -> success
+  //   compatible + custom only      -> accentAlt (violet)
+  //   compatible (idle)             -> info
+  //   not compatible                -> bgPanelRaised
   if (isSelected) {
-    // If track is selected for parameter editing
     if (trulyHasCustomParams) {
-      // Red for selected with custom parameters
-      fxButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+      fxButton.setColour(juce::TextButton::buttonColourId,
+                         Theme::Colors::accent);
     } else {
-      // Green for selected with standard parameters
-      fxButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
+      fxButton.setColour(juce::TextButton::buttonColourId,
+                         Theme::Colors::success);
     }
   } else if (isBlinkingFX) {
-    // If track is in blinking edit mode, alternate between colors
-    blinkCounter = (blinkCounter + 1) % 20;  // Adjust speed
+    blinkCounter = (blinkCounter + 1) % 20;
     bool isLightPhase = (blinkCounter < 10);
 
     if (trulyHasCustomParams) {
-      // Red blinking for custom parameters
-      juce::Colour blinkColor =
-          isLightPhase ? juce::Colours::red : juce::Colours::red.darker(0.3f);
+      auto base = Theme::Colors::accent;
+      auto blinkColor = isLightPhase ? base : base.darker(0.3f);
       fxButton.setColour(juce::TextButton::buttonColourId, blinkColor);
     } else {
-      // Green blinking for standard parameters
-      juce::Colour baseColor = isEffectActive
-                                   ? juce::Colours::lime
-                                   : juce::Colours::lime.withBrightness(0.6f);
-      juce::Colour blinkColor =
-          isLightPhase ? baseColor : baseColor.darker(0.3f);
+      auto base = isEffectActive ? Theme::Colors::success
+                                 : Theme::Colors::success.withBrightness(0.6f);
+      auto blinkColor = isLightPhase ? base : base.darker(0.3f);
       fxButton.setColour(juce::TextButton::buttonColourId, blinkColor);
     }
   } else if (isCompatible) {
     if (isSelectionMode) {
-      // In selection mode:
       if (effectEnabled) {
-        if (trulyHasCustomParams) {
-          // Red for enabled with custom parameters
-          fxButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::red);
-        } else {
-          // Green for enabled with standard parameters
-          fxButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::lime);
-        }
+        fxButton.setColour(juce::TextButton::buttonColourId,
+                           trulyHasCustomParams ? Theme::Colors::accent
+                                                : Theme::Colors::success);
       } else {
-        if (trulyHasCustomParams) {
-          // Purple for custom parameters but not enabled
-          fxButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::purple);
-        } else {
-          // Dark blue for standard parameters and not enabled
-          fxButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::darkblue);
-        }
+        fxButton.setColour(juce::TextButton::buttonColourId,
+                           trulyHasCustomParams ? Theme::Colors::accentAlt
+                                                : Theme::Colors::info);
       }
     } else {
-      // Outside selection mode
       if (trulyHasCustomParams && effectEnabled) {
-        // Pink for tracks with custom parameters and effect enabled
         fxButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::red);
+                           Theme::Colors::accent);
       } else if (effectEnabled) {
-        // Green for effect enabled but using standard parameters
         fxButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::lime);
+                           Theme::Colors::success);
       } else {
-        // Dark blue for compatible but not enabled
         fxButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::darkblue);
+                           Theme::Colors::info);
       }
     }
   } else {
-    // Not compatible track (dark grey)
     fxButton.setColour(juce::TextButton::buttonColourId,
-                       juce::Colour(16, 16, 23));
+                       Theme::Colors::bgPanelRaised);
   }
 
   // Add to the paint method, after the button color setting:
@@ -708,10 +617,10 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
     float centerY = fxButton.getY() + 8;
     float radius = 4.0f;
 
-    g.setColour(isEffectActive ? juce::Colours::blue
-                               : juce::Colours::darkslategrey);
+    g.setColour(isEffectActive ? Theme::Colors::accent
+                               : Theme::Colors::textMuted);
     g.fillEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2);
-    g.setColour(juce::Colours::white);
+    g.setColour(Theme::Colors::textPrimary.withAlpha(0.85f));
     g.drawEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2,
                   1.0f);
   }
@@ -766,37 +675,37 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
 
   if (blinkingEdit) {
     if (editButtonSelected) {
-      // Selected: solid lime green or custom red
+      // Selected: solid success or accent (custom)
       if (!customSetting)
         editButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::limegreen);
+                             Theme::Colors::success);
       else
         editButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::red);
+                             Theme::Colors::accent);
     } else if (customSetting) {
-      // Custom setting: blink red
+      // Custom setting: blink accent
       if ((juce::Time::getMillisecondCounter() / 300) % 2 == 0)
         editButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::red.darker(0.3f));
+                             Theme::Colors::accent.darker(0.3f));
       else
         editButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::red.darker(0.7f));
+                             Theme::Colors::accent.darker(0.7f));
     } else {
-      // Not selected: blink lime green
+      // Not selected: blink success
       if ((juce::Time::getMillisecondCounter() / 300) % 2 == 0)
         editButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::limegreen.darker(0.3f));
+                             Theme::Colors::success.darker(0.3f));
       else
         editButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::limegreen.darker(0.7f));
+                             Theme::Colors::success.darker(0.7f));
     }
   } else {
     if (customSetting)
       editButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::red.darker(0.7f));
+                           Theme::Colors::accent.darker(0.7f));
     else
       editButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colour(16, 16, 23));
+                           Theme::Colors::bgPanelRaised);
   }
 
   // Flash reset effect for edit button
@@ -839,7 +748,7 @@ void LoopTrackComponent::drawLoopButton(juce::Graphics& g) {
   float endAngleBg = startAngle + totalArcAngle;
 
   // Grey arch background
-  g.setColour(juce::Colours::darkgrey.withAlpha(0.5f));
+  g.setColour(Theme::Colors::strokeStrong.withAlpha(0.55f));
 
   juce::Path arcbgPath;
   arcbgPath.addArc(ringBounds.toFloat().getX(), ringBounds.toFloat().getY(),
@@ -851,15 +760,23 @@ void LoopTrackComponent::drawLoopButton(juce::Graphics& g) {
 
   // Draw progress arc
   if (currentState != TrackState::Empty) {
-    // Draw the progress arc
-    g.setColour(getStateColour().withAlpha(0.5f));
+    // Outer glow
+    g.setColour(getStateColour().withAlpha(0.15f));
+    juce::Path glowPath;
+    glowPath.addArc(ringBounds.toFloat().getX(), ringBounds.toFloat().getY(),
+                    ringBounds.toFloat().getWidth(),
+                    ringBounds.toFloat().getHeight(), startAngle, endAngle,
+                    true);
+    g.strokePath(glowPath,
+                 juce::PathStrokeType(static_cast<float>(padding) + 4.0f));
 
+    // Main arc
+    g.setColour(getStateColour().withAlpha(0.85f));
     juce::Path arcPath;
     arcPath.addArc(ringBounds.toFloat().getX(), ringBounds.toFloat().getY(),
                    ringBounds.toFloat().getWidth(),
                    ringBounds.toFloat().getHeight(), startAngle, endAngle,
                    true);
-
     g.strokePath(arcPath, juce::PathStrokeType(static_cast<float>(padding)));
   }
 
@@ -869,20 +786,20 @@ void LoopTrackComponent::drawLoopButton(juce::Graphics& g) {
 juce::Colour LoopTrackComponent::getStateColour() const {
   switch (currentState) {
     case TrackState::Recording:
-      return juce::Colours::red;
+      return Theme::Colors::danger;       // REC: red
 
     case TrackState::Overdubbing:
-      return juce::Colours::yellow;
+      return Theme::Colors::warn;          // DUB: yellow/amber
 
     case TrackState::Playing:
-      return juce::Colours::green;
+      return Theme::Colors::success;       // PLAY: green
 
     case TrackState::Stopped:
-      return juce::Colours::orange;
+      return Theme::Colors::accent.withAlpha(0.85f);  // Stopped: muted accent
 
     case TrackState::Empty:
     default:
-      return juce::Colours::darkgrey;
+      return Theme::Colors::textMuted;     // Empty: muted grey
   }
 }
 
@@ -1147,13 +1064,13 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
         juce::Time::currentTimeMillis() - stopButtonMouseDownTime;
     isStopButtonBeingHeld = false;
     stopButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::darkred);
+                         Theme::Colors::danger.darker(0.2f));
     repaint();
 
     if (holdDuration >= holdMs && currentState != TrackState::Empty) {
       // Show a brief flash confirmation that track was cleared
       stopButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::red.brighter(0.3f));
+                           Theme::Colors::danger.brighter(0.2f));
       startTimer(33);  // ~30 Hz – halves message-thread load vs 20 ms
 
       // Clear the track
@@ -1163,7 +1080,7 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
       // Schedule a reset of the button color after a short delay
       juce::Timer::callAfterDelay(300, [this]() {
         stopButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::darkred);
+                             Theme::Colors::danger.darker(0.2f));
         repaint();
       });
     } else {
@@ -1182,7 +1099,7 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
 
     // Reset edit button appearance
     editButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colour(16, 16, 23));
+                         Theme::Colors::bgPanelRaised);
     repaint();
 
     // If held for hold duration or longer, show track settings dialog
@@ -1197,13 +1114,13 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
     // Reset fx button appearance based on selection state
     if (isSelected)
       fxButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::purple);
+                         Theme::Colors::accentAlt);
     else if (isCompatible)
       fxButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::darkblue);
+                         Theme::Colors::info);
     else
       fxButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colour(16, 16, 23));
+                         Theme::Colors::bgPanelRaised);
 
     repaint();
 
@@ -1224,7 +1141,7 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
     } catch (...) {
       // Fallback to a safe color if appearance update fails
       undoButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::orangered);
+                           Theme::Colors::warn.darker(0.15f));
     }
 
     repaint();
@@ -1265,19 +1182,19 @@ void LoopTrackComponent::mouseExit(const juce::MouseEvent& event) {
     // Cancel the long-press if mouse leaves the button
     isStopButtonBeingHeld = false;
     stopButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::darkred);
+                         Theme::Colors::danger.darker(0.2f));
     repaint();
   } else if (event.eventComponent == &editButton && isEditButtonBeingHeld) {
     // Cancel the long-press if mouse leaves the button
     isEditButtonBeingHeld = false;
     editButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colour(16, 16, 23));
+                         Theme::Colors::bgPanelRaised);
     repaint();
   } else if (event.eventComponent == &fxButton && isFXButtonBeingHeld) {
     // Cancel the long-press if mouse leaves the button
     isFXButtonBeingHeld = false;
     fxButton.setColour(juce::TextButton::buttonColourId,
-                       juce::Colour(16, 16, 23));
+                       Theme::Colors::bgPanelRaised);
     repaint();
   } else if (event.eventComponent == &undoButton && isUndoButtonBeingHeld) {
     // Cancel the long-press if mouse leaves the button
@@ -1487,7 +1404,7 @@ void LoopTrackComponent::handleLoopButtonClick() {
         currentState = TrackState::Recording;
         loopButton.setButtonText("REC");
         loopButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::red);
+                             Theme::Colors::danger);
         // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ":
         // Started recording");
       } else {
@@ -1503,7 +1420,7 @@ void LoopTrackComponent::handleLoopButtonClick() {
       currentState = TrackState::Playing;
       loopButton.setButtonText("PLAY");
       loopButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::green);
+                           Theme::Colors::success);
       // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Early
       // stopping recording");
       break;
@@ -1517,7 +1434,7 @@ void LoopTrackComponent::handleLoopButtonClick() {
         currentState = TrackState::Overdubbing;
         loopButton.setButtonText("DUB");
         loopButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::yellow);
+                             Theme::Colors::warn);
         // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ":
         // Started overdubbing");
       }
@@ -1529,7 +1446,7 @@ void LoopTrackComponent::handleLoopButtonClick() {
       currentState = TrackState::Playing;
       loopButton.setButtonText("PLAY");
       loopButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::green);
+                           Theme::Colors::success);
       // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ":
       // Stopped overdubbing");
       break;
@@ -1540,7 +1457,7 @@ void LoopTrackComponent::handleLoopButtonClick() {
       currentState = TrackState::Playing;
       loopButton.setButtonText("PLAY");
       loopButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::green);
+                           Theme::Colors::success);
       // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ":
       // Resumed playing from stopped state");
       break;
@@ -1686,27 +1603,27 @@ void LoopTrackComponent::updateTrackState() {
   if (isRecording && !isPlaying) {
     currentState = TrackState::Recording;
     loopButton.setButtonText("REC");
-    loopButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+    loopButton.setColour(juce::TextButton::buttonColourId, Theme::Colors::danger);
   } else if (isOverdubbing || (isRecording && isPlaying)) {
     currentState = TrackState::Overdubbing;
     loopButton.setButtonText("DUB");
     loopButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::yellow);
+                         Theme::Colors::warn);
   } else if (!isRecording && isPlaying) {
     currentState = TrackState::Playing;
     loopButton.setButtonText("PLAY");
     loopButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::green);
+                         Theme::Colors::success);
   } else if (hasContent) {
     currentState = TrackState::Stopped;
     loopButton.setButtonText("PLAY");
     loopButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::orange);
+                         Theme::Colors::warn);
   } else {
     currentState = TrackState::Empty;
     loopButton.setButtonText("REC");
     loopButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::darkgrey);
+                         Theme::Colors::bgPanelRaised);
   }
 
   // If state changed, trigger repaint and log the change
@@ -1967,13 +1884,13 @@ void LoopTrackComponent::setSelected(bool selected) {
 
   // Update button appearance based on selection state
   if (isSelected) {
-    fxButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lime);
+    fxButton.setColour(juce::TextButton::buttonColourId, Theme::Colors::success);
   } else if (isCompatible) {
     fxButton.setColour(juce::TextButton::buttonColourId,
-                       juce::Colours::darkblue);
+                       Theme::Colors::info);
   } else {
     fxButton.setColour(juce::TextButton::buttonColourId,
-                       juce::Colour(16, 16, 23));
+                       Theme::Colors::bgPanelRaised);
   }
 
   repaint();
@@ -1986,10 +1903,10 @@ void LoopTrackComponent::setCompatible(bool compatible) {
   if (!isSelected) {
     if (isCompatible) {
       fxButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::darkblue);
+                         Theme::Colors::info);
     } else {
       fxButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colour(16, 16, 23));
+                         Theme::Colors::bgPanelRaised);
     }
   }
 
@@ -2055,15 +1972,15 @@ void LoopTrackComponent::showTrackSettingsDialog() {
     SettingsPanel() {
       // Set dark background color matching the app
       setColour(juce::ResizableWindow::backgroundColourId,
-                juce::Colour(40, 40, 40));
+                Theme::Colors::bgBase);
     }
 
     void paint(juce::Graphics& g) override {
       // Fill with dark background matching other windows in the app
-      g.fillAll(juce::Colour(40, 40, 40));
+      g.fillAll(Theme::Colors::bgBase);
 
       // Add subtle gradient
-      juce::ColourGradient gradient(juce::Colour(50, 50, 50), 0, 0,
+      juce::ColourGradient gradient(Theme::Colors::bgPanel, 0, 0,
                                     juce::Colour(35, 35, 35), 0, getHeight(),
                                     false);
       g.setGradientFill(gradient);
@@ -2090,7 +2007,7 @@ void LoopTrackComponent::showTrackSettingsDialog() {
   loopLengthSlider->setColour(juce::Slider::textBoxTextColourId,
                               juce::Colours::white);
   loopLengthSlider->setColour(juce::Slider::trackColourId,
-                              juce::Colour(100, 100, 100));
+                              Theme::Colors::strokeStrong);
   loopLengthSlider->setColour(juce::Slider::thumbColourId,
                               juce::Colours::white);
   content->addAndMakeVisible(loopLengthSlider);
@@ -2115,7 +2032,7 @@ void LoopTrackComponent::showTrackSettingsDialog() {
   panSlider->setTextValueSuffix("");
   panSlider->setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
   panSlider->setColour(juce::Slider::trackColourId,
-                       juce::Colour(100, 100, 100));
+                       Theme::Colors::strokeStrong);
   panSlider->setColour(juce::Slider::thumbColourId, juce::Colours::white);
   content->addAndMakeVisible(panSlider);
 
@@ -2136,7 +2053,7 @@ void LoopTrackComponent::showTrackSettingsDialog() {
   // Add clear track button
   auto* clearButton = new juce::TextButton("Clear Track");
   clearButton->setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::darkred);
+                         Theme::Colors::danger.darker(0.2f));
   clearButton->setColour(juce::TextButton::textColourOffId,
                          juce::Colours::white);
   content->addAndMakeVisible(clearButton);
@@ -2144,7 +2061,7 @@ void LoopTrackComponent::showTrackSettingsDialog() {
   // Add apply button for saving settings
   auto* applyButton = new juce::TextButton("Apply Settings");
   applyButton->setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::green.darker());
+                         Theme::Colors::success.darker(0.25f));
   applyButton->setColour(juce::TextButton::textColourOffId,
                          juce::Colours::white);
   content->addAndMakeVisible(applyButton);
@@ -2262,7 +2179,7 @@ void LoopTrackComponent::showTrackSettingsDialog() {
   // Assign content to dialog and set options
   options.content.setOwned(content);
   options.dialogBackgroundColour =
-      juce::Colour(40, 40, 40);  // Match app background
+      Theme::Colors::bgBase;  // Match app background
   options.escapeKeyTriggersCloseButton = true;
   options.useNativeTitleBar = true;
   options.resizable = false;
@@ -2297,7 +2214,7 @@ void LoopTrackComponent::timerCallback() {
     currentState = TrackState::Overdubbing;
     loopButton.setButtonText("DUB");
     loopButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colours::yellow);
+                         Theme::Colors::warn);
     repaint();
 
     // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) +
@@ -2395,22 +2312,22 @@ void LoopTrackComponent::timerCallback() {
     if (editButtonSelected) {
       // Selected for editing -> Steady Red (or distinct color)
       editButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colours::red.darker(0.2f));
+                           Theme::Colors::danger.darker(0.2f));
     } else {
       // Just blinking (in menu but not selected)
       blinkCounter++;
       if ((blinkCounter / 15) % 2 == 0) {
         editButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colours::lime.darker(0.4f));
+                             Theme::Colors::success.darker(0.4f));
       } else {
         editButton.setColour(juce::TextButton::buttonColourId,
-                             juce::Colour(16, 16, 23));
+                             Theme::Colors::bgPanelRaised);
       }
     }
   } else if (!isEditButtonBeingHeld && !hasCustomSettings && !flashEditEffect) {
     // Reset color if not holding, not flashing, and not active
     editButton.setColour(juce::TextButton::buttonColourId,
-                         juce::Colour(16, 16, 23));
+                         Theme::Colors::bgPanelRaised);
   }
 
   isProcessingTimer_ = false;
@@ -2545,14 +2462,14 @@ void LoopTrackComponent::updateUndoButtonAppearance() {
 
   if (hasCustomEffectParams) {
     juce::Colour baseColor = audioEngine.canUndoTrack(trackIndex)
-                                 ? juce::Colours::orange
-                                 : juce::Colours::purple;
+                                 ? Theme::Colors::warn
+                                 : Theme::Colors::accentAlt;
 
     undoButton.setColour(juce::TextButton::buttonColourId, baseColor);
   } else {
     juce::Colour baseColor = audioEngine.canUndoTrack(trackIndex)
-                                 ? juce::Colours::orangered
-                                 : juce::Colour(16, 16, 23);
+                                 ? Theme::Colors::warn.darker(0.15f)
+                                 : Theme::Colors::bgPanelRaised;
 
     undoButton.setColour(juce::TextButton::buttonColourId, baseColor);
   }
@@ -2666,15 +2583,15 @@ void LoopTrackComponent::showVisualFeedbackForButton(juce::Button* button,
                         juce::Colours::blue.darker());
     } else {
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colour(16, 16, 23));
+                        Theme::Colors::bgPanelRaised);
     }
   } else if (button == &fxButton) {
     if (pressed) {
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colours::orange.darker());
+                        Theme::Colors::warn.darker(0.2f));
     } else {
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colour(16, 16, 23));
+                        Theme::Colors::bgPanelRaised);
     }
   } else if (button == &loopButton) {
     if (pressed) {
@@ -2686,18 +2603,18 @@ void LoopTrackComponent::showVisualFeedbackForButton(juce::Button* button,
   } else if (button == &stopButton) {
     if (pressed) {
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colours::darkred.darker());
+                        Theme::Colors::danger.darker(0.4f));
     } else {
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colours::darkred);
+                        Theme::Colors::danger.darker(0.2f));
     }
   } else if (button == &undoButton) {
     if (pressed) {
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colours::orangered.darker());
+                        Theme::Colors::warn.darker(0.4f));
     } else {
       button->setColour(juce::TextButton::buttonColourId,
-                        juce::Colours::orangered);
+                        Theme::Colors::warn.darker(0.15f));
     }
   }
   repaint();
@@ -2803,7 +2720,7 @@ void LoopTrackComponent::resetTrackSettingsToMaster() {
     repaint();
     juce::Timer::callAfterDelay(200, [this]() {
       editButton.setColour(juce::TextButton::buttonColourId,
-                           juce::Colour(16, 16, 23));
+                           Theme::Colors::bgPanelRaised);
       flashEditEffect = false;
       repaint();
     });
