@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include "AdvancedAudioVisualizerComponent.h"
+#include "EncoderSlider.h"
 
 // Forward references
 class MainComponent;
@@ -12,69 +13,11 @@ class HeaderComponent : public juce::Component,
                         public juce::Slider::Listener,
                         public juce::Timer {
  public:
-  // A juce::Slider subclass repurposed as a relative rotary encoder. Drag
-  // motion and the mouse wheel are converted to *pixel deltas* and forwarded
-  // via onPixelDelta(); the slider's own value is used purely for visual
-  // rotation and wraps freely so the knob keeps spinning regardless of how
-  // the host interprets the deltas. This avoids the wide-range / clamping /
-  // dead-zone problems we hit when the slider value tried to double as both
-  // visual and logical state.
-  class EncoderSlider : public juce::Slider {
-   public:
-    std::function<void(float pixelDelta)> onPixelDelta;
-
-    EncoderSlider() {
-      setSliderStyle(juce::Slider::RotaryVerticalDrag);
-      setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-      setRange(0.0, 1.0, 0.0);
-      setRotaryParameters(0.0f, juce::MathConstants<float>::twoPi, false);
-      setVelocityBasedMode(false);
-      setScrollWheelEnabled(true);
-    }
-
-    void mouseDown(const juce::MouseEvent& e) override {
-      lastY_ = e.position.y;
-      // Intentionally do NOT call juce::Slider::mouseDown — we don't want the
-      // base class to anchor a value-from-drag relationship.
-    }
-
-    void mouseDrag(const juce::MouseEvent& e) override {
-      const float dy = lastY_ - e.position.y;  // up = positive
-      lastY_ = e.position.y;
-      if (dy != 0.0f && onPixelDelta) onPixelDelta(dy);
-    }
-
-    void mouseUp(const juce::MouseEvent&) override {
-      // No base call — see mouseDown comment.
-    }
-
-    void mouseWheelMove(const juce::MouseEvent& e,
-                        const juce::MouseWheelDetails& wheel) override {
-      // Treat one wheel notch (~|deltaY| = 1.0 on most platforms) as a
-      // ~12-pixel encoder rotation. This keeps wheel feel consistent with
-      // dragging.
-      const float dy = wheel.deltaY;
-      if (dy == 0.0f) {
-        juce::Slider::mouseWheelMove(e, wheel);
-        return;
-      }
-      constexpr float WHEEL_PIXELS_PER_UNIT = 12.0f;
-      if (onPixelDelta) onPixelDelta(dy * WHEEL_PIXELS_PER_UNIT);
-    }
-
-    // Spin the visual rotation by `pixelDelta`, wrapping into [0,1) so the
-    // knob keeps turning forever in either direction (no clamp). Caller is
-    // responsible for invoking this when it wants the visual to follow the
-    // encoder gesture (vs. tracking a parameter value).
-    void rotateVisualBy(float pixelDelta) {
-      double v = getValue() + pixelDelta * 0.003;
-      v -= std::floor(v);  // wrap to [0,1)
-      setValue(v, juce::dontSendNotification);
-    }
-
-   private:
-    float lastY_ = 0.0f;
-  };
+  // EncoderSlider was previously nested here; it's been promoted to its own
+  // header so MainComponent's menuKnob1..4 can reuse the same type without
+  // depending on HeaderComponent's full interface. The alias keeps existing
+  // code that referred to HeaderComponent::EncoderSlider working.
+  using EncoderSlider = ::EncoderSlider;
 
   explicit HeaderComponent(MainComponent& mainComponent);
   ~HeaderComponent() override;
@@ -179,6 +122,17 @@ class HeaderComponent : public juce::Component,
   // method accumulates them and dispatches per-parameter-type (Enum / Bool
   // / Int / Float) using the same tick logic as valueKnob.
   void onFxKnobEncoderDelta(bool isInputFx, float pixelDelta);
+
+  // Encoder handler for menuKnob1..4 (owned by MainComponent for layout
+  // reasons). Each knob is bound to the next non-main parameter of the
+  // currently-active effect: knob 1 → first non-main param, knob 2 →
+  // second, etc. Slots without a matching parameter are visually disabled.
+  // Knob index is 0..3.
+  void onMenuKnobEncoderDelta(int knobIndex, float pixelDelta);
+
+  // Refresh menuKnob1..4 visual position, label, and enabled state from
+  // the current menu mode + selected effect. Called by updateEffectControls.
+  void updateMenuKnobControls();
 
   void setMenuButtonColor(juce::Colour colour);
 

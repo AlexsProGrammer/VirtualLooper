@@ -6,6 +6,7 @@
 #include "KeybindingManager.h"
 #include "SettingsManager.h"
 #include "UI/AdvancedAudioVisualizerComponent.h"
+#include "UI/EncoderSlider.h"
 #include "UI/InputController.h"
 #include "UI/LoopTrackComponent.h"
 #include "UI/MenuStateManager.h"
@@ -264,10 +265,15 @@ class MainComponent : public juce::AudioAppComponent,
   juce::TextButton allStartStopButton;
   juce::TextButton undoRedoButton;
 
-  juce::Slider menuKnob1;
-  juce::Slider menuKnob2;
-  juce::Slider menuKnob3;
-  juce::Slider menuKnob4;
+  // menuKnob1..4 are EncoderSliders bound at runtime to the first 4 non-main
+  // parameters of the currently-selected effect (input or track). They live
+  // in MainComponent because their visual position is in the middle button
+  // row, but the binding/encoder logic is owned by HeaderComponent — see
+  // HeaderComponent::onMenuKnobEncoderDelta and updateMenuKnobControls.
+  EncoderSlider menuKnob1;
+  EncoderSlider menuKnob2;
+  EncoderSlider menuKnob3;
+  EncoderSlider menuKnob4;
 
   juce::TextButton tapTempoButton;
   juce::TextButton metronomeStartStopButton;

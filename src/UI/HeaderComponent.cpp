@@ -563,6 +563,9 @@ void HeaderComponent::updateEffectControls() {
     trackButtonLeft.setColour(juce::TextButton::buttonColourId,
                               juce::Colour(16, 16, 23));
   }
+
+  // Refresh the 4 menu param knobs whenever effect controls change.
+  updateMenuKnobControls();
 }
 void HeaderComponent::sliderValueChanged(juce::Slider* slider) {
   auto& audioEngine = mainComponent.audioEngine;
@@ -955,7 +958,231 @@ void HeaderComponent::onFxKnobEncoderDelta(bool isInputFx, float pixelDelta) {
   displayBox.setText(mainComponent.getDisplayText());
 }
 
+// =====================================================================
+// menuKnob1..4 — bind to the first 4 non-main parameters of the active
+// effect. Activation tracks inputFxKnob/trackFxKnob: enabled while a
+// matching effect is selected (and, for track effects, edit mode active).
 
+namespace {
+// Resolve which effect (if any) the menuKnobs should bind to right now.
+// Returns: effectName, isInputFx, and whether the knobs should be active.
+struct MenuKnobContext {
+  juce::String effectName;
+  bool isInputFx = false;
+  bool active = false;
+};
+
+MenuKnobContext resolveMenuKnobContext(const MenuStateManager& menu,
+                                       bool trackEffectInEditMode) {
+  using MM = MenuStateManager::MenuMode;
+  MenuKnobContext ctx;
+
+  const bool isInputMode = (menu.currentMode == MM::InputFxList ||
+                            menu.currentMode == MM::InputFxEdit ||
+                            menu.currentMode == MM::InputFxParamValue);
+  const bool isTrackMode = (menu.currentMode == MM::TrackFxList ||
+                            menu.currentMode == MM::TrackFxEdit ||
+                            menu.currentMode == MM::TrackFxParamValue);
+
+  if (isInputMode && !menu.inputEffects.isEmpty()) {
+    const int idx = juce::jlimit(0, menu.inputEffects.size() - 1,
+                                 menu.currentEffectIndex);
+    ctx.effectName = menu.inputEffects[idx];
+    ctx.isInputFx = true;
+    ctx.active = ctx.effectName.isNotEmpty();
+  } else if (isTrackMode && trackEffectInEditMode) {
+    // Mirror trackFxKnob: only active in edit mode (selection mode keeps the
+    // track FX knob disabled, so the menuKnobs follow suit).
+    ctx.effectName = menu.getCurrentEffectName();
+    ctx.isInputFx = false;
+    ctx.active = ctx.effectName.isNotEmpty();
+  }
+  return ctx;
+}
+
+// Look up the parameter index of the Nth (0-based) non-main parameter of an
+// effect. Returns -1 if the effect doesn't have that many non-main params.
+int nthNonMainParamIndex(const MenuStateManager::EffectInfo& info, int n) {
+  int seen = 0;
+  for (int i = 0; i < (int)info.parameters.size(); ++i) {
+    if (info.parameters[i].isMain) continue;
+    if (seen == n) return i;
+    ++seen;
+  }
+  return -1;
+}
+}  // namespace
+
+void HeaderComponent::updateMenuKnobControls() {
+  auto& menu = mainComponent.getMenuStateManager();
+  const bool editMode = mainComponent.isCurrentTrackEffectInEditMode();
+  const auto ctx = resolveMenuKnobContext(menu, editMode);
+
+  std::array<EncoderSlider*, 4> knobs = {
+      &mainComponent.menuKnob1, &mainComponent.menuKnob2,
+      &mainComponent.menuKnob3, &mainComponent.menuKnob4};
+
+  if (!ctx.active) {
+    // No effect selected (or wrong menu mode) — disable everything so the
+    // user can see the knobs aren't doing anything.
+    for (auto* k : knobs) {
+      k->setEnabled(false);
+      k->setValue(0.0, juce::dontSendNotification);
+    }
+    return;
+  }
+
+  const auto& info = menu.getEffectInfo(ctx.effectName);
+
+  for (int i = 0; i < 4; ++i) {
+    const int paramIdx = nthNonMainParamIndex(info, i);
+    if (paramIdx < 0) {
+      // Fewer than i+1 non-main params exist for this effect — leave this
+      // slot empty (disabled, zeroed) so the user knows it's inactive.
+      knobs[i]->setEnabled(false);
+      knobs[i]->setValue(0.0, juce::dontSendNotification);
+      continue;
+    }
+
+    const auto& paramInfo = info.parameters[paramIdx];
+    knobs[i]->setEnabled(true);
+
+    // Read current normalized value from the active param store. For Enums,
+    // the store holds the raw index — convert to a [0,1] visual position.
+    float visual = 0.0f;
+    const auto& params = menu.getEffectParams(ctx.effectName, ctx.isInputFx);
+    const float stored = params.params[paramIdx];
+    if (paramInfo.type == MenuStateManager::ParamType::Enum) {
+      const int n = paramInfo.enumValues.size();
+      if (n > 1) {
+        const int idx = juce::jlimit(0, n - 1, static_cast<int>(stored));
+        visual = static_cast<float>(idx) / (n - 1);
+      }
+    } else {
+      visual = juce::jlimit(0.0f, 1.0f, stored);
+    }
+    knobs[i]->setValue(visual, juce::dontSendNotification);
+  }
+}
+
+void HeaderComponent::onMenuKnobEncoderDelta(int knobIndex, float pixelDelta) {
+  if (pixelDelta == 0.0f) return;
+  if (knobIndex < 0 || knobIndex > 3) return;
+
+  auto& menu = mainComponent.getMenuStateManager();
+  const bool editMode = mainComponent.isCurrentTrackEffectInEditMode();
+  const auto ctx = resolveMenuKnobContext(menu, editMode);
+  if (!ctx.active) return;  // safety — shouldn't fire when knob is disabled.
+
+  const auto& info = menu.getEffectInfo(ctx.effectName);
+  const int paramIdx = nthNonMainParamIndex(info, knobIndex);
+  if (paramIdx < 0) return;
+  const auto& paramInfo = info.parameters[paramIdx];
+
+  std::array<EncoderSlider*, 4> knobs = {
+      &mainComponent.menuKnob1, &mainComponent.menuKnob2,
+      &mainComponent.menuKnob3, &mainComponent.menuKnob4};
+  auto& knob = *knobs[knobIndex];
+
+  // Continuous-visual model — same as onFxKnobEncoderDelta. The visual
+  // glides smoothly with the cursor; the discrete stored value is derived
+  // from the new visual position.
+  constexpr float NORM_PER_PIXEL = 1.0f / 200.0f;
+  const float curVis = static_cast<float>(knob.getValue());
+  const float newVis = juce::jlimit(
+      0.0f, 1.0f,
+      curVis + pixelDelta * currentEncoderSensitivity() * NORM_PER_PIXEL);
+  if (newVis != curVis)
+    knob.setValue(newVis, juce::dontSendNotification);
+
+  const auto& params = menu.getEffectParams(ctx.effectName, ctx.isInputFx);
+  const float currentStored = params.params[paramIdx];
+  float newStored = currentStored;
+  bool changed = false;
+
+  switch (paramInfo.type) {
+    case MenuStateManager::ParamType::Enum: {
+      const int n = paramInfo.enumValues.size();
+      if (n <= 0) return;
+      const int newIdx =
+          (n > 1) ? juce::jlimit(0, n - 1, juce::roundToInt(newVis * (n - 1)))
+                  : 0;
+      const int curIdx =
+          juce::jlimit(0, n - 1, static_cast<int>(currentStored));
+      if (newIdx != curIdx) {
+        newStored = static_cast<float>(newIdx);
+        changed = true;
+      }
+      break;
+    }
+    case MenuStateManager::ParamType::Boolean: {
+      const float target = (newVis >= 0.5f) ? 1.0f : 0.0f;
+      if (target != currentStored) {
+        newStored = target;
+        changed = true;
+      }
+      break;
+    }
+    case MenuStateManager::ParamType::Int:
+    case MenuStateManager::ParamType::Float:
+    default: {
+      const float minV = paramInfo.minValue;
+      const float maxV = paramInfo.maxValue;
+      float stepV = paramInfo.stepValue;
+      const bool isInt = paramInfo.type == MenuStateManager::ParamType::Int;
+      if (!(stepV > 0.0f)) stepV = isInt ? 1.0f : 0.01f;
+      const float range = juce::jmax(stepV, maxV - minV);
+      const int rawSteps = juce::jmax(1, juce::roundToInt(range / stepV));
+      const int snappedIdx =
+          juce::jlimit(0, rawSteps, juce::roundToInt(newVis * rawSteps));
+      const float snappedNorm =
+          (rawSteps > 0) ? static_cast<float>(snappedIdx) / rawSteps : 0.0f;
+      if (std::abs(snappedNorm - currentStored) > 1.0e-6f) {
+        newStored = snappedNorm;
+        changed = true;
+      }
+      break;
+    }
+  }
+
+  if (!changed) {
+    displayBox.setText(mainComponent.getDisplayText());
+    return;
+  }
+
+  // Commit. We update both the audio engine and the menu's cached param
+  // store, because updateMenuKnobControls() reads the cache on every UI
+  // tick — if the cache stays stale the knob would visually snap back to
+  // its old value, blocking any motion.
+  // (applyEffectParamValue() can't be reused here: it only writes the
+  // *main* param into the cache via setEffectMainParamValue, so non-main
+  // params would never be persisted.)
+  auto& audioEngine = mainComponent.audioEngine;
+  if (ctx.isInputFx) {
+    menu.getEffectParamsMutable(ctx.effectName, true).params[paramIdx] =
+        newStored;
+    audioEngine.setNamedEffectParameter(ctx.effectName, paramIdx, newStored);
+  } else {
+    const int currentEditingTrack = menu.getCurrentEditingTrack();
+    if (editMode && currentEditingTrack >= 0) {
+      menu.setTrackSpecificParams(currentEditingTrack, ctx.effectName,
+                                  paramIdx, newStored);
+      audioEngine.setTrackNamedEffectParameter(
+          currentEditingTrack, ctx.effectName, paramIdx, newStored);
+    } else {
+      for (int t = 0; t < 5; ++t) {
+        if (mainComponent.loopTracks[t] == nullptr) continue;
+        if (menu.paramsActuallyDifferFromMaster(t, ctx.effectName)) continue;
+        audioEngine.setTrackNamedEffectParameter(t, ctx.effectName, paramIdx,
+                                                 newStored);
+      }
+      menu.getEffectParamsMutable(ctx.effectName, false).params[paramIdx] =
+          newStored;
+    }
+  }
+
+  displayBox.setText(mainComponent.getDisplayText());
+}
 
 void HeaderComponent::resetValueKnobEncoder() {
   rotationAccumulator_ = 0.0f;

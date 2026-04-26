@@ -92,6 +92,17 @@ MainComponent::MainComponent()
 
   // Initialize loop tracks
   initializeLoopTracks();
+
+  // Ensure menuKnobs are in front of headerComponent in z-order. The
+  // headerComponent is added AFTER setupUIComponents (which adds the knobs),
+  // so it ends up with a higher z-order and would otherwise intercept mouse
+  // events in any overlapping region. Bringing the knobs to the front fixes
+  // this without changing how any other component behaves.
+  menuKnob1.toFront(false);
+  menuKnob2.toFront(false);
+  menuKnob3.toFront(false);
+  menuKnob4.toFront(false);
+
   // Update UI to reflect the initial state
   resized();
 
@@ -260,26 +271,26 @@ void MainComponent::setupUIComponents() {
   undoRedoButton.setButtonText("UNDO/\nREDO");
   addAndMakeVisible(undoRedoButton);
 
-  menuKnob1.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  menuKnob1.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  menuKnob1.setRange(0.0, 1.0, 0.01);
-  menuKnob1.setValue(0.5);
-  addAndMakeVisible(menuKnob1);
-  menuKnob2.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  menuKnob2.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  menuKnob2.setRange(0.0, 1.0, 0.01);
-  menuKnob2.setValue(0.5);
-  addAndMakeVisible(menuKnob2);
-  menuKnob3.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  menuKnob3.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  menuKnob3.setRange(0.0, 1.0, 0.01);
-  menuKnob3.setValue(0.5);
-  addAndMakeVisible(menuKnob3);
-  menuKnob4.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-  menuKnob4.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-  menuKnob4.setRange(0.0, 1.0, 0.01);
-  menuKnob4.setValue(0.5);
-  addAndMakeVisible(menuKnob4);
+  // menuKnob1..4 — EncoderSliders bound at runtime to the first 4 non-main
+  // parameters of the active effect. Layout lives here in MainComponent
+  // (middle button row); encoder logic is owned by HeaderComponent so it
+  // can reuse the same dispatch as inputFxKnob/trackFxKnob. Knobs start
+  // disabled and are enabled by HeaderComponent::updateMenuKnobControls().
+  auto setupMenuKnob = [this](EncoderSlider& knob, int knobIndex) {
+    knob.setRotaryParameters(juce::MathConstants<float>::pi * 1.25f,
+                             juce::MathConstants<float>::pi * 2.75f, true);
+    knob.setValue(0.0, juce::dontSendNotification);
+    knob.setEnabled(false);
+    knob.onPixelDelta = [this, knobIndex](float dy) {
+      if (headerComponent != nullptr)
+        headerComponent->onMenuKnobEncoderDelta(knobIndex, dy);
+    };
+    addAndMakeVisible(knob);
+  };
+  setupMenuKnob(menuKnob1, 0);
+  setupMenuKnob(menuKnob2, 1);
+  setupMenuKnob(menuKnob3, 2);
+  setupMenuKnob(menuKnob4, 3);
 
   tapTempoButton.setButtonText("TAP\nTEMPO");
   addAndMakeVisible(tapTempoButton);
@@ -596,7 +607,6 @@ void MainComponent::resized() {
       totalArea.removeFromTop(middleSectionHeight).reduced(margin);
 
   int buttonRowY = middleSectionBounds.getY();
-  int knobRowY = buttonRowY + margin - 60;
 
   // Left side buttons - A B C D
   inputFxButtonA.setBounds(middleSectionBounds.getX(), buttonRowY,
@@ -642,19 +652,33 @@ void MainComponent::resized() {
   trackFxButtonD.setBounds(trackFxButtonC.getRight() + margin, buttonRowY,
                            buttonSizeSmall, buttonSizeSmall);
 
-  // Position knobs with proper spacing in the middle
-  int centerX = getWidth() / 2;
-  int knobSpacing = 60;  // adjust as needed
+  // Position knobs directly beneath the display. The display lives inside
+  // headerComponent, so we read its position in MainComponent coordinates.
+  // After headerComponent->setBounds() above has been called and headerComponent
+  // has done a resized(), getBoundsInParent() gives us the right rectangle.
+  // We trigger a synchronous layout pass on the header so the displayBox
+  // bounds are up-to-date before we read them here.
+  if (headerComponent != nullptr) headerComponent->resized();
+  juce::Rectangle<int> displayBounds =
+      (headerComponent != nullptr)
+          ? headerComponent->getDisplayBox().getBoundsInParent()
+          : juce::Rectangle<int>(getWidth() / 2 - 100, 30, 200, 80);
+  // Convert from headerComponent-local to MainComponent-local coords.
+  displayBounds.translate(
+      headerComponent != nullptr ? headerComponent->getX() : 0,
+      headerComponent != nullptr ? headerComponent->getY() : 0);
 
-  // Calculate positions based on knob centers rather than left edges
-  menuKnob1.setBounds(centerX - knobSpacing * 1.5 - knobSizeSmall / 2, knobRowY,
-                      knobSizeSmall, knobSizeSmall);
-  menuKnob2.setBounds(centerX - knobSpacing * 0.5 - knobSizeSmall / 2, knobRowY,
-                      knobSizeSmall, knobSizeSmall);
-  menuKnob3.setBounds(centerX + knobSpacing * 0.5 - knobSizeSmall / 2, knobRowY,
-                      knobSizeSmall, knobSizeSmall);
-  menuKnob4.setBounds(centerX + knobSpacing * 1.5 - knobSizeSmall / 2, knobRowY,
-                      knobSizeSmall, knobSizeSmall);
+  const int displayCentreX = displayBounds.getCentreX();
+  const int knobGap = 6;   // gap between display bottom and knob top
+  const int knobTop = displayBounds.getBottom() + knobGap;
+  const int gapBetween = 8;  // gap between adjacent knobs
+  // Place 4 knobs symmetrically around the display centre.
+  // Centre of knob i (0-based) = displayCentreX + (i - 1.5) * step.
+  const int step = knobSizeSmall + gapBetween;
+  menuKnob1.setBounds(displayCentreX - 3 * step / 2 - knobSizeSmall / 2, knobTop, knobSizeSmall, knobSizeSmall);
+  menuKnob2.setBounds(displayCentreX - 1 * step / 2 - knobSizeSmall / 2, knobTop, knobSizeSmall, knobSizeSmall);
+  menuKnob3.setBounds(displayCentreX + 1 * step / 2 - knobSizeSmall / 2, knobTop, knobSizeSmall, knobSizeSmall);
+  menuKnob4.setBounds(displayCentreX + 3 * step / 2 - knobSizeSmall / 2, knobTop, knobSizeSmall, knobSizeSmall);
 
   // Add loop tracks in a bottom section with enhanced error checking
   auto loopTrackArea = totalArea.reduced(margin);
