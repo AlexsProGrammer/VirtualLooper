@@ -97,6 +97,76 @@ sudo dnf install dotnet-sdk-9.0
    - Select CMakeLists.txt in src/ fodler
    - Click Build/Run/Debug in VSCode 
 
+### Windows (Windows 11)
+
+Follow these steps to set up and build VirtualLooper on a Windows 11 machine.
+
+Prerequisites
+
+- Visual Studio 2022 or 2023 with the "Desktop development with C++" workload. Make sure to include the MSVC toolset, the Windows 10/11 SDK and the C++ CMake tools component.
+- CMake (project requires CMake >= 3.15; use the latest stable release when possible)
+- Ninja (recommended generator) or use the Visual Studio generator
+- Git
+- JUCE: clone into `lib/JUCE` (see commands below)
+- ASIO SDK (for ASIO support) — download from Steinberg and place the SDK `common` folder at `D:\asiosdk\common` to match the project's CMake include paths, or update the include path in [CMakeLists.txt](CMakeLists.txt)
+- Optional: ASIO4ALL (for consumer audio interfaces), JACK2 (if you plan to use JACK; CMake currently expects `C:\Program Files\JACK2\include`)
+
+Install common tools (example using Chocolatey from an elevated PowerShell):
+
+```powershell
+choco install -y git cmake ninja
+```
+
+Or download and install CMake and Ninja from their official sites.
+
+Get JUCE
+
+From the repository root, clone JUCE into `lib/JUCE`:
+
+```powershell
+# from repo root
+git clone https://github.com/juce-framework/JUCE.git lib/JUCE
+```
+
+If you prefer a shallow clone to save bandwidth, add `--depth 1`.
+
+ASIO SDK
+
+The Asio SDK must be downloaded from Steinberg (registration required). Extract the SDK and copy the `common` folder into `D:\asiosdk\common` (or update the Windows `include_directories` line in [CMakeLists.txt](CMakeLists.txt) to point at your chosen location).
+
+Configure and build (PowerShell)
+
+```powershell
+# from repo root
+cmake -S . -B build -G "Ninja" -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+# run the app
+.\build\bin\JUCELoopStation.exe
+```
+
+Using VS Code (CMake Tools)
+
+- Install the extensions `ms-vscode.cpptools` and `ms-vscode.cmake-tools`.
+- Open the project folder in VS Code.
+- Command Palette -> `CMake: Select a Kit` -> choose your Visual Studio kit (e.g., Visual Studio 17 2022 - x64).
+- Command Palette -> `CMake: Configure` -> choose the `Ninja` generator.
+- Use `CMake: Build` to compile the selected configuration.
+
+Troubleshooting
+
+- If CMake cannot find JUCE, ensure `lib/JUCE` exists and contains a `CMakeLists.txt`.
+- If the ASIO SDK is installed elsewhere, either move the SDK `common` folder to `D:\asiosdk\common` or update the include path in [CMakeLists.txt](CMakeLists.txt).
+- To temporarily disable ASIO or JACK, edit [src/CMakeLists.txt](src/CMakeLists.txt) and set `JUCE_ASIO=0` or `JUCE_JACK=0`.
+
+Windows microphone permission
+
+- Allow microphone access: Settings -> Privacy & security -> Microphone -> Allow desktop apps to access the microphone.
+
+Next steps
+
+- After building, run `build\\bin\\JUCELoopStation.exe` to start the app.
+- If you want, I can add a PowerShell setup script to automate the cloning and configure/build steps.
+
 ## Contributing
 
 Your contributions are welcome! If you'd like to contribute, please follow these steps:
