@@ -40,6 +40,12 @@ public:
         flush thread. Safe to call from any thread. */
     void saveSettings();
 
+    /** Non-blocking: signals the background thread to stop and write.
+        Call as early as possible on close (e.g. from closeButtonPressed)
+        so the thread has time to finish before flushSync() is called from
+        the destructor. Safe to call from any thread. */
+    void beginShutdown();
+
     /** Blocking: flushes any pending settings to disk immediately.
         Call once from application shutdown before tearing down services. */
     void flushSync();

@@ -133,8 +133,12 @@ class EffectsProcessor {
  public:
   void setTrackMode(bool isTrack) { isTrackProcessor = isTrack; }
 
-  // Map of named effects
+  // Map of named effects and its guard.
+  // effectEnabled is written on the message thread (enableNamedEffect) and read
+  // on the audio callback thread (process / processTrackEffects). std::map is
+  // not thread-safe, so all accesses must hold effectEnabledLock.
   std::map<juce::String, bool> effectEnabled;
+  mutable juce::CriticalSection effectEnabledLock;
 
   // Modern effects
   std::unique_ptr<VirtualLoopStationEffects::GranularDelayEffect>

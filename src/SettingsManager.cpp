@@ -40,12 +40,25 @@ SettingsManager::~SettingsManager()
     flushSync();
 }
 
-void SettingsManager::flushSync()
+void SettingsManager::beginShutdown()
 {
-    // Ask the background thread to exit, then wait briefly for it to do so.
+    // Signal the background thread to stop and wake it immediately so it can
+    // write any pending state and exit on its own. This is non-blocking: the
+    // caller does not wait. Call this as early as possible on close so that
+    // the thread finishes before the destructor's flushSync() runs.
     signalThreadShouldExit();
     notify();
-    stopThread (2000);
+}
+
+void SettingsManager::flushSync()
+{
+    // Signal exit in case beginShutdown() was not called earlier.
+    signalThreadShouldExit();
+    notify();
+    // 500 ms is ample: notify() wakes the thread immediately if it is sleeping
+    // in its debounce wait(). The only remaining time is the actual file write,
+    // which is a small XML document and typically completes in < 50 ms.
+    stopThread (500);
 
     // Final, synchronous flush — guaranteed to run on the caller's thread.
     // juce::PropertiesFile::saveIfNeeded() is internally locked, so this is

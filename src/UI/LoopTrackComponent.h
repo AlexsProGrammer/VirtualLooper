@@ -274,6 +274,8 @@ private:
     juce::uint32 lastLoopButtonClickTime = 0; // Track button clicks
     bool isManualStateChange = false; // Protect manual state changes
     int stateChangeProtectionCount = 0; // Counter to gradually remove protection
+    bool isProcessingTimer_ = false;  // Per-instance re-entrancy guard (was: static)
+    MenuStateManager::MenuMode lastMenuMode_ = MenuStateManager::MenuMode::None; // Gate updateEffectsCompatibility()
 
     //==============================================================================
     // Keybinding

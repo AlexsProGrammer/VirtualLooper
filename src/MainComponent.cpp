@@ -453,8 +453,7 @@ void MainComponent::paint(juce::Graphics& g) {
                          juce::Colours::orange.darker());
       }
 
-      // Force repaint for animation if not complete
-      if (percentComplete < 1.0f) repaint();
+      // Animation is driven by the VBlank/timer tick, not from within paint().
     }
   };
 
@@ -494,8 +493,7 @@ void MainComponent::paint(juce::Graphics& g) {
       }
       button.setColour(juce::TextButton::buttonColourId, buttonColor);
 
-      // Force repaint for animation if not complete
-      if (percentComplete < 1.0f) repaint();
+      // Animation is driven by the VBlank/timer tick, not from within paint().
     }
   };
 

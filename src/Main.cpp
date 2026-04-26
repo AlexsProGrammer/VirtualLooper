@@ -189,10 +189,24 @@ class JUCELoopStationApplication : public juce::JUCEApplication {
 #endif
 
       setVisible(true);
+
+#if JUCE_LINUX
+      // On Linux/X11 the window manager does not automatically deliver mouse
+      // events to a newly mapped window until the pointer enters its bounds or
+      // focus is explicitly granted. Request focus asynchronously (after the
+      // native peer has been fully realized) so buttons respond immediately
+      // without the user having to move the window first.
+      juce::MessageManager::callAsync([this]() { toFront(true); });
+#endif
     }
 
     void closeButtonPressed() override {
-      // Triggered when the user presses the close button
+      // Signal the settings flush thread to start writing immediately so it
+      // has the maximum time to finish before the destructor's flushSync()
+      // calls stopThread(). This makes shutdown feel instant to the user.
+      if (auto* mainComp = dynamic_cast<MainComponent*>(getContentComponent()))
+        mainComp->getSettingsManager().beginShutdown();
+
       JUCEApplication::getInstance()->systemRequestedQuit();
     }
 

@@ -183,7 +183,7 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
   updatePlaybackPosition();
 
   // Start a timer to check for loop completion for auto-transition
-  startTimer(20);  // Check every 20ms for smooth transitions
+  startTimer(33);  // ~30 Hz – halves message-thread load vs 20 ms
 
   // After clearing track, force empty tracks to not be compatible
   if (!audioEngine.hasContent(trackIndex)) setCompatible(false);
@@ -1154,7 +1154,7 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
       // Show a brief flash confirmation that track was cleared
       stopButton.setColour(juce::TextButton::buttonColourId,
                            juce::Colours::red.brighter(0.3f));
-      startTimer(20);  // Make sure timer is running for visual updates
+      startTimer(33);  // ~30 Hz – halves message-thread load vs 20 ms
 
       // Clear the track
       audioEngine.clearTrack(trackIndex);
@@ -2272,13 +2272,11 @@ void LoopTrackComponent::showTrackSettingsDialog() {
 }
 
 void LoopTrackComponent::timerCallback() {
-  // Use a flag to prevent reentrant calls
-  static bool isProcessingTimer = false;
+  // Per-instance re-entrancy guard (was a static local, which is shared
+  // across all 5 LoopTrackComponent instances and therefore incorrect).
+  if (isProcessingTimer_) return;
 
-  // Avoid reentrant timer calls
-  if (isProcessingTimer) return;
-
-  isProcessingTimer = true;
+  isProcessingTimer_ = true;
 
   // Gradually decrease protection counter
   if (stateChangeProtectionCount > 0) {
@@ -2353,43 +2351,25 @@ void LoopTrackComponent::timerCallback() {
       updateTrackState();
     }
 
-    // Always check for effects compatibility changes (e.g. menu exit)
-    updateEffectsCompatibility();
+    // Only re-run updateEffectsCompatibility() when the menu mode has actually
+    // changed. Running it every tick (250×/s across 5 tracks) causes unnecessary
+    // parent-chain walks, dynamic_casts and repaints.
+    if (menuManager != nullptr && menuManager->currentMode != lastMenuMode_) {
+      lastMenuMode_ = menuManager->currentMode;
+      updateEffectsCompatibility();
+    }
   }
 
   // Always update the playback position for visual feedback
   updatePlaybackPosition();
 
-  // Update audio visualizer with actual track audio level
+  // Update audio visualizer with actual track audio level.
+  // Push a single scalar RMS level rather than a synthetic 512-sample rand()
+  // buffer: this removes 512 rand() calls + pushBuffer() from every tick,
+  // saving significant message-thread time across all 5 tracks.
   if (audioVisualizer != nullptr) {
-    // Get the real-time audio level from the engine
     float realLevel = audioEngine.getTrackRealAudioLevel(trackIndex);
-
-    // Create a small dummy buffer with this level for the visualizer
-    const int numSamples = 512;
-    float samples[numSamples];
-
-    // Fill the buffer with the actual level (applying volume)
-    for (int i = 0; i < numSamples; ++i) {
-      // Use a small amount of variation to make visualization more natural
-      float randomVariation =
-          1.0f + (static_cast<float>(rand()) / RAND_MAX - 0.5f) * 0.1f;
-      samples[i] = realLevel * randomVariation;
-    }
-
-    // Create pointers array for the visualizer
-    const float* channels[1] = {samples};
-
-    // Push to the visualizer
-    audioVisualizer->pushBuffer(channels, 1, numSamples);
-
-    // Debug output for levels if they're significant
-    if (realLevel > 0.05f && currentState != TrackState::Empty) {
-      // We have audio but visualizer isn't showing it - log the level
-      // Uncomment this for debugging:
-      // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + " level:
-      // " + juce::String(realLevel));
-    }
+    audioVisualizer->pushLevelFromAudioThread(realLevel);
   }
 
   // Update undo button enablement based on whether the track can be undone
@@ -2433,7 +2413,7 @@ void LoopTrackComponent::timerCallback() {
                          juce::Colour(16, 16, 23));
   }
 
-  isProcessingTimer = false;
+  isProcessingTimer_ = false;
 }
 
 bool LoopTrackComponent::anyTracksSelected() const {
