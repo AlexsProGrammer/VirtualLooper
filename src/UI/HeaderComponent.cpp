@@ -1047,21 +1047,42 @@ void HeaderComponent::updateMenuKnobControls() {
     const auto& paramInfo = info.parameters[paramIdx];
     knobs[i]->setEnabled(true);
 
-    // Read current normalized value from the active param store. For Enums,
-    // the store holds the raw index — convert to a [0,1] visual position.
-    float visual = 0.0f;
+    // Sync the knob visual to the stored value — but for Enum and Bool, only
+    // override if the current visual already maps to a *different* step than
+    // what's stored. If the current visual maps to the same step, we leave
+    // it alone so any accumulated drag overshoot (toward the next step) is
+    // preserved across UI ticks. Without this, the ~50ms tick resets the
+    // visual to the exact step centre and the user has to race the timer,
+    // making Enum/Bool feel unresponsive. Int and Float are normalized so
+    // their stored value already equals the visual — no overshoot is lost.
     const auto& params = menu.getEffectParams(ctx.effectName, ctx.isInputFx);
     const float stored = params.params[paramIdx];
+
     if (paramInfo.type == MenuStateManager::ParamType::Enum) {
       const int n = paramInfo.enumValues.size();
       if (n > 1) {
-        const int idx = juce::jlimit(0, n - 1, static_cast<int>(stored));
-        visual = static_cast<float>(idx) / (n - 1);
+        const int storedIdx = juce::jlimit(0, n - 1, static_cast<int>(stored));
+        const float curVis = static_cast<float>(knobs[i]->getValue());
+        const int curIdx = juce::jlimit(0, n - 1,
+                                        juce::roundToInt(curVis * (n - 1)));
+        // Only reset the visual when it maps to the wrong step (e.g. after
+        // an external parameter change or initial sync).
+        if (curIdx != storedIdx)
+          knobs[i]->setValue(static_cast<float>(storedIdx) / (n - 1),
+                             juce::dontSendNotification);
       }
+    } else if (paramInfo.type == MenuStateManager::ParamType::Boolean) {
+      const bool storedOn = (stored >= 0.5f);
+      const float curVis = static_cast<float>(knobs[i]->getValue());
+      const bool curOn = (curVis >= 0.5f);
+      // Same principle: preserve overshoot toward the toggle point.
+      if (curOn != storedOn)
+        knobs[i]->setValue(storedOn ? 1.0f : 0.0f, juce::dontSendNotification);
     } else {
-      visual = juce::jlimit(0.0f, 1.0f, stored);
+      // Float / Int: stored value is already normalized, lossless to write.
+      knobs[i]->setValue(juce::jlimit(0.0f, 1.0f, stored),
+                         juce::dontSendNotification);
     }
-    knobs[i]->setValue(visual, juce::dontSendNotification);
   }
 }
 
