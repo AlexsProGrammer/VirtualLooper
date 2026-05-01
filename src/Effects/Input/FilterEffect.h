@@ -245,8 +245,7 @@ class FilterEffect : public BaseEffect {
   //==========================================================================
   // Constants
   //==========================================================================
-  static constexpr float FIXED_RESONANCE =
-      1.0f / std::sqrt(2.0f);  // Butterworth Q = 0.707
+  static constexpr float FIXED_RESONANCE = 1.0f / juce::MathConstants<float>::sqrt2; // Butterworth Q = 0.707
 
   //==========================================================================
   // DSP Components
