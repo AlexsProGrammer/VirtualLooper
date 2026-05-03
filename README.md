@@ -171,6 +171,21 @@ sudo apt install -y dotnet-sdk-9.0
    - Click Build/Run/Debug in VSCode
    - If any errors occur (eg linking) delete the build folder and try again
 
+3. **Build:**
+
+   - Windows:
+   ```bash
+   cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+   cmake --build build --config Release -- /m
+   ```
+
+   - macOS/Linux:
+   ```bash
+   rm -rf build
+   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+   cmake --build build -- -j$(nproc)
+   ```
+
 ## Contributing
 
 Your contributions are welcome! If you'd like to contribute, please follow these steps:
