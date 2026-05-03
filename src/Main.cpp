@@ -16,6 +16,11 @@
 #include "MainComponent.h"
 #include "Tests/TestRunner.h"
 
+#if JUCE_WINDOWS
+  #include <dwmapi.h>
+  #pragma comment(lib, "dwmapi.lib")
+#endif
+
 //==============================================================================
 class JUCELoopStationApplication : public juce::JUCEApplication {
  public:
@@ -186,9 +191,30 @@ class JUCELoopStationApplication : public juce::JUCEApplication {
       setResizable(true, true);
       setResizeLimits(700, 500, 10000, 10000);  // 1000; 650
       centreWithSize(1024, 700);
+      
+      // Enable dark mode for the window wrapper (title bar, minimize/maximize/close)
+      // This needs to be called after the window is realized (after setVisible)
 #endif
 
       setVisible(true);
+
+#if JUCE_WINDOWS
+      // Enable dark mode for the window wrapper AFTER it's realized
+      // Use a message callback to ensure the window peer has been created
+      juce::MessageManager::callAsync([this]()
+      {
+          if (auto peer = getPeer())
+          {
+              if (auto hwnd = (HWND)peer->getNativeHandle())
+              {
+                  // DWMWA_USE_IMMERSIVE_DARK_MODE = 20 for Windows 10/11
+                  // This makes the title bar, minimize/maximize/close buttons follow dark mode
+                  BOOL useDarkMode = TRUE;
+                  ::DwmSetWindowAttribute(hwnd, 20, &useDarkMode, sizeof(useDarkMode));
+              }
+          }
+      });
+#endif
 
 #if JUCE_LINUX
       // On Linux/X11 the window manager does not automatically deliver mouse
