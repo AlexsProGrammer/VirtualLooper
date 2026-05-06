@@ -74,8 +74,14 @@ sudo apt install -y libwebkit2gtk-4.1-dev libgtk-3-dev
 
 # Package tools (for creating DEB/RPM)
 sudo apt install -y ruby ruby-dev build-essential rpm
-sudo gem install --user-install fpm
-export PATH="$PATH:$HOME/.gem/ruby/*/bin"  # Add to ~/.bashrc for persistence
+gem install --user-install fpm
+# Find your Ruby version
+RUBY_VERSION=$(ls ~/.local/share/gem/ruby/ | head -1)
+# Add to PATH (do this for current session)
+export PATH="$PATH:$HOME/.local/share/gem/ruby/$RUBY_VERSION/bin"
+# Add permanently to ~/.bashrc
+echo "export PATH=\"\$PATH:\$HOME/.local/share/gem/ruby/$RUBY_VERSION/bin\"" >> ~/.bashrc
+source ~/.bashrc
 
 # AppImage tools
 sudo apt install -y appimagetool appimage-builder
@@ -212,6 +218,28 @@ ldd build/bin/VirtualLooper  # Check runtime dependencies
 
 ## Creating Distributable Packages
 
+### Package Folder Structure
+
+All release packages are organized in a `package/` folder at the project root, suitable for uploading and releasing:
+
+```
+package/
+├── win/
+│   ├── VirtualLooper-0.5.2-win64-portable/
+│   │   ├── VirtualLooper.exe
+│   │   └── assets/
+│   └── VirtualLooper-0.5.2-win64.exe          (NSIS installer)
+└── linux/
+    ├── VirtualLooper-0.5.2-x86_64/            (AppImage bundle)
+    │   ├── VirtualLooper-0.5.2-x86_64.AppImage
+    │   ├── virtuallooper.png
+    │   └── virtuallooper.desktop
+    ├── virtuallooper_0.5.2_amd64.deb          (Debian package)
+    └── virtuallooper-0.5.2-1.el8.x86_64.rpm   (RPM package)
+```
+
+The `package/` folder is in `.gitignore` and ready for distributing release versions.
+
 ### Windows Packages
 
 #### Portable ZIP
@@ -229,9 +257,9 @@ cmake --build build --config Release
 
 ```powershell
 # Using PowerShell
-mkdir dist
-copy build\bin\Release\VirtualLooper.exe dist\
-xcopy /E /I assets dist\assets
+mkdir -Force package\win\VirtualLooper-0.5.2-win64-portable
+copy build\bin\Release\VirtualLooper.exe package\win\VirtualLooper-0.5.2-win64-portable\
+xcopy /E /I assets package\win\VirtualLooper-0.5.2-win64-portable\assets
 ```
 
 **Step 3: Find and Copy Required DLLs (if necessary)**
@@ -243,12 +271,12 @@ Most JUCE applications compile statically or link against system runtime. Check:
 dumpbin /DEPENDENTS build\bin\Release\VirtualLooper.exe
 ```
 
-If external DLLs are needed (e.g., `libjack.dll`, `msvcr120.dll`), copy them to `dist/`.
+If external DLLs are needed (e.g., `libjack.dll`, `msvcr120.dll`), copy them to `package\win\VirtualLooper-0.5.2-win64-portable\`.
 
 **Step 4: Create ZIP**
 
 ```powershell
-Compress-Archive -Path dist\* -DestinationPath VirtualLooper-0.5.2-win64-portable.zip
+Compress-Archive -Path package\win\VirtualLooper-0.5.2-win64-portable\* -DestinationPath package\win\VirtualLooper-0.5.2-win64-portable.zip
 ```
 
 **Distribution**: Users extract the ZIP and run `VirtualLooper.exe`.
@@ -280,7 +308,13 @@ cd build
 cpack -G NSIS
 ```
 
-This creates `VirtualLooper-0.5.2-win64.exe` in the `build/` directory.
+Move the installer to the package folder:
+
+```powershell
+move VirtualLooper-0.5.2-win64.exe ..\package\win\
+```
+
+Output: `package/win/VirtualLooper-0.5.2-win64.exe`
 
 **Step 4: (Optional) Manual NSIS Script**
 
@@ -326,6 +360,7 @@ Compile with:
 
 ```bash
 makensis installer.nsi
+move VirtualLooper-Setup-0.5.2.exe package\win\
 ```
 
 **Distribution**: Users download and run the `.exe` installer.
@@ -349,60 +384,65 @@ cmake --build build -- -j$(nproc)
 **Step 2: Create AppDir Structure**
 
 ```bash
-mkdir -p AppDir/usr/bin
-mkdir -p AppDir/usr/share/applications
-mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
+mkdir -p package/linux/AppDir/usr/bin
+mkdir -p package/linux/AppDir/usr/share/applications
+mkdir -p package/linux/AppDir/usr/share/icons/hicolor/256x256/apps
+mkdir -p package/linux/VirtualLooper-0.5.2-x86_64
 
 # Copy executable
-cp build/bin/VirtualLooper AppDir/usr/bin/
+cp build/bin/VirtualLooper package/linux/AppDir/usr/bin/
 
 # Copy icon
-cp assets/logo.png AppDir/usr/share/icons/hicolor/256x256/apps/virtuallooper.png
+cp assets/logo.png package/linux/AppDir/usr/share/icons/hicolor/256x256/apps/virtuallooper.png
 ```
 
 **Step 3: Create .desktop File**
 
 ```bash
-cat > AppDir/usr/share/applications/virtuallooper.desktop <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=VirtualLooper
-Comment=Cross-platform audio looper
-Exec=VirtualLooper
-Icon=virtuallooper
-Categories=Audio;AudioVideo;
-Terminal=false
-EOF
+# Copy the shared .desktop file
+cp virtuallooper.desktop package/linux/AppDir/usr/share/applications/
 ```
 
 **Step 4: Download AppImage Tools**
 
 ```bash
+mkdir -p package/linux/tools
 # Download linuxdeploy and appimagetool
 wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
 chmod +x linuxdeploy-x86_64.AppImage
+mv linuxdeploy-x86_64.AppImage package/linux/tools/
 
 wget https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
 chmod +x appimagetool-x86_64.AppImage
+mv appimagetool-x86_64.AppImage package/linux/tools/
 ```
 
 **Step 5: Bundle into AppImage**
 
 ```bash
 # Using linuxdeploy to collect dependencies
-./linuxdeploy-x86_64.AppImage \
-  --appdir AppDir \
-  --desktop-file AppDir/usr/share/applications/virtuallooper.desktop \
-  --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/virtuallooper.png \
+./package/linux/tools/linuxdeploy-x86_64.AppImage \
+  --appdir package/linux/AppDir \
+  --desktop-file package/linux/AppDir/usr/share/applications/virtuallooper.desktop \
+  --icon-file package/linux/AppDir/usr/share/icons/hicolor/256x256/apps/virtuallooper.png \
   --output appimage
 
 # Or manually with appimagetool
-./appimagetool-x86_64.AppImage AppDir VirtualLooper-0.5.2-x86_64.AppImage
+./package/linux/tools/appimagetool-x86_64.AppImage package/linux/AppDir VirtualLooper-0.5.2-x86_64.AppImage
 ```
 
-**Result**: `VirtualLooper-0.5.2-x86_64.AppImage` — a self-contained executable.
+**Step 6: Move to Package Folder**
 
-**Distribution**: Users download the `.AppImage`, make it executable (`chmod +x`), and run it.
+```bash
+# Move AppImage and supporting files to release package folder
+cp VirtualLooper-0.5.2-x86_64.AppImage package/linux/VirtualLooper-0.5.2-x86_64/
+cp assets/logo.png package/linux/VirtualLooper-0.5.2-x86_64/virtuallooper.png
+cp package/linux/AppDir/usr/share/applications/virtuallooper.desktop package/linux/VirtualLooper-0.5.2-x86_64/
+```
+
+**Result**: `package/linux/VirtualLooper-0.5.2-x86_64/` — contains AppImage, icon, and .desktop file.
+
+**Distribution**: Users download from `package/linux/VirtualLooper-0.5.2-x86_64/`, make the `.AppImage` executable (`chmod +x`), and run it.
 
 **Testing on Different Distros**: AppImages should work on Ubuntu 18.04+, Fedora 30+, Arch, etc., provided the kernel and glibc are compatible.
 
@@ -419,9 +459,10 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/
 cmake --build build -- -j$(nproc)
 cd build
 cpack -G DEB
+mv VirtualLooper-0.5.2-Linux.deb ../package/linux/virtuallooper_0.5.2_amd64.deb
 ```
 
-Output: `VirtualLooper-0.5.2-Linux.deb`
+Output: `package/linux/virtuallooper_0.5.2_amd64.deb`
 
 **Option B: Using fpm (quick, no CMake install rules needed)**
 
@@ -430,7 +471,18 @@ Output: `VirtualLooper-0.5.2-Linux.deb`
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -- -j$(nproc)
 
-# Create DEB with fpm
+# Create staging directory with proper structure
+mkdir -p /tmp/virtuallooper-deb-stage/usr/local/bin
+mkdir -p /tmp/virtuallooper-deb-stage/usr/share/applications
+mkdir -p /tmp/virtuallooper-deb-stage/usr/share/icons
+
+# Copy files to staging directory
+cp build/bin/VirtualLooper /tmp/virtuallooper-deb-stage/usr/local/bin/
+cp virtuallooper.desktop /tmp/virtuallooper-deb-stage/usr/share/applications/
+cp assets/logo.png /tmp/virtuallooper-deb-stage/usr/share/icons/virtuallooper.png
+
+# Create DEB with fpm from staging directory
+mkdir -p package/linux
 fpm -s dir -t deb \
   -n virtuallooper \
   -v 0.5.2 \
@@ -438,46 +490,78 @@ fpm -s dir -t deb \
   --description "Cross-platform audio looper" \
   --url "https://github.com/AlexsdeG/VirtualLooper" \
   --license MIT \
-  -C build \
-  bin/VirtualLooper=/usr/local/bin/VirtualLooper \
-  ../assets/logo.png=/usr/share/icons/virtuallooper.png
+  -C /tmp/virtuallooper-deb-stage \
+  usr/local/bin/VirtualLooper \
+  usr/share/applications/virtuallooper.desktop \
+  usr/share/icons/virtuallooper.png
 
-# Create .desktop entry manually in the package or post-install script
+# Move to package folder
+mv virtuallooper_0.5.2_amd64.deb package/linux/
+
+# Clean up staging directory
+rm -rf /tmp/virtuallooper-deb-stage
 ```
 
-**Install on target system:**
-
+**After installation on target system:**
 ```bash
-sudo dpkg -i virtuallooper_0.5.2_amd64.deb
-# or
-sudo apt install ./virtuallooper_0.5.2_amd64.deb
+sudo dpkg -i package/linux/virtuallooper_0.5.2_amd64.deb
+# App will appear in start menu and can be launched from application menu
 ```
 
 ---
 
 #### RPM Package
 
-For Fedora/RHEL/CentOS distributions.
+For Fedora/RHEL/CentOS distributions. **Note:** RPM packages can be created on Debian/Ubuntu/Mint systems using `fpm`, though they are primarily intended for Red Hat-based distros.
 
-**Option A: Using CPack**
+**Option A: Using CPack (Fedora/RHEL only)**
+
+CPack with RPM generator is only available on Fedora/RHEL systems.
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build build -- -j$(nproc)
 cd build
 cpack -G RPM
+mv VirtualLooper-0.5.2-Linux.rpm ../package/linux/
 ```
 
-Output: `VirtualLooper-0.5.2-Linux.rpm`
+Output: `package/linux/VirtualLooper-0.5.2-Linux.rpm`
 
-**Option B: Using fpm**
+**Option B: Using fpm (Works on Ubuntu/Debian/Mint to create Fedora RPM)**
+
+This approach allows creating RPM packages on Debian-based systems like Ubuntu and Linux Mint for distribution to Fedora/RHEL users.
+
+**Prerequisites on Ubuntu/Debian/Mint:**
+```bash
+sudo apt install -y ruby ruby-dev build-essential rpm
+gem install --user-install fpm
+
+# Set up PATH for current session
+RUBY_VERSION=$(ls ~/.local/share/gem/ruby/ | head -1)
+export PATH="$PATH:$HOME/.local/share/gem/ruby/$RUBY_VERSION/bin"
+
+# Verify fpm works
+fpm --version
+```
+
+**Build and create RPM:**
 
 ```bash
 # Build first
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -- -j$(nproc)
 
-# Create RPM with fpm
+# Create staging directory with proper structure
+mkdir -p /tmp/virtuallooper-rpm-stage/usr/local/bin
+mkdir -p /tmp/virtuallooper-rpm-stage/usr/share/icons
+
+# Copy files to staging directory
+cp build/bin/VirtualLooper /tmp/virtuallooper-rpm-stage/usr/local/bin/
+cp assets/logo.png /tmp/virtuallooper-rpm-stage/usr/share/icons/virtuallooper.png
+
+# Create RPM with fpm from staging directory
+mkdir -p package/linux
 fpm -s dir -t rpm \
   -n virtuallooper \
   -v 0.5.2 \
@@ -485,17 +569,23 @@ fpm -s dir -t rpm \
   --description "Cross-platform audio looper" \
   --url "https://github.com/AlexsdeG/VirtualLooper" \
   --license MIT \
-  -C build \
-  bin/VirtualLooper=/usr/local/bin/VirtualLooper \
-  ../assets/logo.png=/usr/share/icons/virtuallooper.png
+  -C /tmp/virtuallooper-rpm-stage \
+  usr/local/bin/VirtualLooper \
+  usr/share/icons/virtuallooper.png
+
+# Move to package folder
+mv virtuallooper-0.5.2-1.x86_64.rpm package/linux/
+
+# Clean up staging directory
+rm -rf /tmp/virtuallooper-rpm-stage
 ```
 
-**Install on target system:**
+**Install on target Fedora/RHEL system:**
 
 ```bash
-sudo dnf install virtuallooper-0.5.2-1.el8.x86_64.rpm
+sudo dnf install package/linux/virtuallooper-0.5.2-1.x86_64.rpm
 # or
-sudo rpm -ivh virtuallooper-0.5.2-1.el8.x86_64.rpm
+sudo rpm -ivh package/linux/virtuallooper-0.5.2-1.x86_64.rpm
 ```
 
 ---
@@ -525,7 +615,8 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 cd build
 cpack -G NSIS
-# Installer: VirtualLooper-0.5.2-win64.exe
+move VirtualLooper-0.5.2-win64.exe ..\package\win\
+# Installer: package/win/VirtualLooper-0.5.2-win64.exe
 ```
 
 ### Linux AppImage
@@ -534,6 +625,7 @@ cpack -G NSIS
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -- -j$(nproc)
 # Then follow AppImage steps above
+# Output: package/linux/VirtualLooper-0.5.2-x86_64/
 ```
 
 ### Linux DEB
@@ -543,7 +635,8 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/
 cmake --build build -- -j$(nproc)
 cd build
 cpack -G DEB
-# Package: VirtualLooper-0.5.2-Linux.deb
+mv VirtualLooper-0.5.2-Linux.deb ../package/linux/virtuallooper_0.5.2_amd64.deb
+# Package: package/linux/virtuallooper_0.5.2_amd64.deb
 ```
 
 ### Linux RPM
@@ -553,7 +646,8 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/
 cmake --build build -- -j$(nproc)
 cd build
 cpack -G RPM
-# Package: VirtualLooper-0.5.2-Linux.rpm
+mv VirtualLooper-0.5.2-Linux.rpm ../package/linux/
+# Package: package/linux/VirtualLooper-0.5.2-Linux.rpm
 ```
 
 ---
@@ -566,6 +660,8 @@ cpack -G RPM
 | Missing libraries on Linux | Run `ldd build/bin/VirtualLooper` and install missing `-dev` packages |
 | NSIS not found on Windows | Install NSIS or add to PATH |
 | CPack generator not available | Ensure CMake is up to date; check required tools are installed |
+| fpm not found on Linux | Install via `gem install --user-install fpm`. Find your Ruby version: `ls ~/.local/share/gem/ruby/`. Add to PATH: `export PATH="$PATH:$HOME/.local/share/gem/ruby/X.X.X/bin"` (replace X.X.X with your version). Add to `~/.bashrc` for persistence: `echo 'export PATH="$PATH:$HOME/.local/share/gem/ruby/X.X.X/bin"' >> ~/.bashrc` |
+| DEB package installs but app not in start menu | Ensure `.desktop` file is created and packaged in `/usr/share/applications/` directory. The DEB Option B instructions include this; if using CPack, add a post-install script to create the `.desktop` entry |
 | AppImage fails on target | Check kernel version and GLIBC compatibility; test on representative distro |
 | Permission denied (Linux) | Run `chmod +x AppDir/usr/bin/VirtualLooper` or `chmod +x *.AppImage` |
 
