@@ -1,8 +1,27 @@
+<div align="center">
+
+<img src="assets/logo.png" width="120" alt="VirtualLooper Logo" />
+
 # VirtualLooper
 
-[![GitHub Stars](https://img.shields.io/github/stars/AlexsdeG/VirtualLooper?style=social)](https://github.com/AlexsdeG/VirtualLooper)
-[![GitHub Forks](https://img.shields.io/github/forks/AlexsdeG/VirtualLooper?style=social)](https://github.com/AlexsdeG/VirtualLooper)
-[![License](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
+**Professional dual-deck DJ application built with C++17 and the JUCE framework.**
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.5.2-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=c%2B%2B&logoColor=white" alt="C++17" />
+  <img src="https://img.shields.io/static/v1?style=flat-square&message=JUCE&color=222222&logo=JUCE&logoColor=8DC63F&label=" alt="JUCE" />
+  <img src="https://img.shields.io/badge/build-CMake%203.25%2B-064F8C?style=flat-square&logo=cmake&logoColor=white" alt="CMake" />
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-informational?style=flat-square" alt="Platforms" />
+  <img src="https://img.shields.io/github/license/dubstep-warrior/DJDecks?style=flat-square&color=5D6D7E" alt="License" />
+</p>
+
+</div>
+
+
+<center>
+  <img src="./VirtualLooper.png" alt="App Screenshot">
+</center>
+
 
 ## Overview
 
