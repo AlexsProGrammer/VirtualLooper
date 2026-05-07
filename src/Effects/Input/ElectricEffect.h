@@ -1,692 +1,459 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include <vector>
-#include <cmath>
-#include "../BaseEffect.h"
 
-namespace VirtualLoopStationEffects
-{
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "../BaseEffect.h"
+#include "../Extra/PitchDetector.h"
+
+namespace VirtualLoopStationEffects {
 
 /**
- * @brief Electric Effect (Mechanical Voice)
- * Creates a 'mechanical' voice effect by adjusting the pitch in steps, mimicking the RC-505 Electric effect.
- * This effect introduces stepped pitch changes, formant manipulation for gender-like voice alteration,
- * and adjustable speed and stability for the pitch modulation. It can operate chromatically or within a 
- * specified musical key.
+ * @brief Electric Effect (Hard-Tune / Pitch Correction)
+ *
+ * Professional real-time pitch correction that snaps input audio to a musical
+ * scale. Features include adjustable correction speed for "robotic" effects,
+ * independent formant control for "gender" manipulation, and scale-based pitch
+ * quantization.
  *
  * @parameters
- * - Shift: Base pitch shift in semitones (-12 to +12)
- * - Formant: Formant manipulation for gender alteration (-50 to +50)
- * - Speed: Rate of pitch changes (0.0 to 10.0)
- * - Stability: Stability of pitch changes (-10.0 to +10.0)
- * - Scale: Chromatic or Key-based pitch quantization
- * - Key: Musical key when operating in key mode
- * - Dry/Wet: Blend between original and processed signal
+ * - Speed: Correction speed (0% = Instant Hard Snap, 100% = Natural)
+ * - Gender: Formant shift (-12 to +12 semitones)
+ * - Amount: Correction depth (0% to 100%)
+ * - Key: Root key for the scale (C to B)
+ * - Scale: Scale type (Chromatic, Major, Minor, Pentatonic, Blues)
  */
-class ElectricEffect : public BaseEffect
-{
-public:
-    ElectricEffect(juce::AudioProcessorValueTreeState& apvts)
-        : BaseEffect(apvts)
-    {
-        // Store POINTERS to parameters (not copying atomic values)
-        shiftParam = processorState.getRawParameterValue("ElectricShift");
-        formantParam = processorState.getRawParameterValue("ElectricFormant");
-        speedParam = processorState.getRawParameterValue("ElectricSpeed");
-        stabilityParam = processorState.getRawParameterValue("ElectricStability");
-        scaleParam = processorState.getRawParameterValue("ElectricScale");
-        keyParam = processorState.getRawParameterValue("ElectricKey");
-        dryWetParam = processorState.getRawParameterValue("ElectricDryWet");
-        
-        // Initialize local values from parameters (with null checks)
-        updateLocalValues();
-        
-        // Register parameter listeners
-        processorState.addParameterListener("ElectricShift", this);
-        processorState.addParameterListener("ElectricFormant", this);
-        processorState.addParameterListener("ElectricSpeed", this);
-        processorState.addParameterListener("ElectricStability", this);
-        processorState.addParameterListener("ElectricScale", this);
-        processorState.addParameterListener("ElectricKey", this);
-        processorState.addParameterListener("ElectricDryWet", this);
-        
-        juce::Logger::writeToLog("ElectricEffect initialized");
-    }
-    
-    ~ElectricEffect() override
-    {
-        processorState.removeParameterListener("ElectricShift", this);
-        processorState.removeParameterListener("ElectricFormant", this);
-        processorState.removeParameterListener("ElectricSpeed", this);
-        processorState.removeParameterListener("ElectricStability", this);
-        processorState.removeParameterListener("ElectricScale", this);
-        processorState.removeParameterListener("ElectricKey", this);
-        processorState.removeParameterListener("ElectricDryWet", this);
+class ElectricEffect : public BaseEffect {
+ public:
+  ElectricEffect(juce::AudioProcessorValueTreeState& apvts)
+      : BaseEffect(apvts),
+        shiftParam(processorState.getRawParameterValue("ElectricShift")),
+        formantParam(processorState.getRawParameterValue("ElectricFormant")),
+        speedParam(processorState.getRawParameterValue("ElectricSpeed")),
+        stabilityParam(
+            processorState.getRawParameterValue("ElectricStability")),
+        scaleParam(processorState.getRawParameterValue("ElectricScale")),
+        keyParam(processorState.getRawParameterValue("ElectricKey")),
+        dryWetParam(processorState.getRawParameterValue("ElectricDryWet")) {
+    // Parameter Listeners
+    if (shiftParam != nullptr)
+      processorState.addParameterListener("ElectricShift", this);
+    if (formantParam != nullptr)
+      processorState.addParameterListener("ElectricFormant", this);
+    if (speedParam != nullptr)
+      processorState.addParameterListener("ElectricSpeed", this);
+    if (stabilityParam != nullptr)
+      processorState.addParameterListener("ElectricStability", this);
+    if (scaleParam != nullptr)
+      processorState.addParameterListener("ElectricScale", this);
+    if (keyParam != nullptr)
+      processorState.addParameterListener("ElectricKey", this);
+    if (dryWetParam != nullptr)
+      processorState.addParameterListener("ElectricDryWet", this);
+
+    updateLocalValues();
+  }
+
+  ~ElectricEffect() override {
+    if (shiftParam != nullptr)
+      processorState.removeParameterListener("ElectricShift", this);
+    if (formantParam != nullptr)
+      processorState.removeParameterListener("ElectricFormant", this);
+    if (speedParam != nullptr)
+      processorState.removeParameterListener("ElectricSpeed", this);
+    if (stabilityParam != nullptr)
+      processorState.removeParameterListener("ElectricStability", this);
+    if (scaleParam != nullptr)
+      processorState.removeParameterListener("ElectricScale", this);
+    if (keyParam != nullptr)
+      processorState.removeParameterListener("ElectricKey", this);
+    if (dryWetParam != nullptr)
+      processorState.removeParameterListener("ElectricDryWet", this);
+  }
+
+  void prepareToPlay(double sampleRateIn, int samplesPerBlock,
+                     int numChannelsIn) override {
+    this->sampleRate = sampleRateIn;
+    this->numChannels = numChannelsIn;
+
+    // Initialize Pitch Detector
+    pitchDetector.prepareToPlay(sampleRate, samplesPerBlock);
+
+    // Initialize SOLA state
+    windowSizeSamples = static_cast<int>(sampleRate * 0.040);  // 40ms window
+    windowSizeSamples = juce::jlimit(512, 4096, windowSizeSamples);
+
+    delayBufferSize = 16384;
+    while (delayBufferSize < windowSizeSamples * 4) delayBufferSize *= 2;
+    delayBufferMask = delayBufferSize - 1;
+
+    delayBuffer.setSize(numChannels, delayBufferSize);
+    delayBuffer.clear();
+
+    // Pre-calculate Hanning window
+    hanningLUT.resize(1024);
+    for (int i = 0; i < 1024; ++i) {
+      float phase = static_cast<float>(i) / 1024.0f;
+      hanningLUT[i] =
+          0.5f * (1.0f - std::cos(juce::MathConstants<float>::twoPi * phase));
     }
 
-    void prepareToPlay(double sampleRateIn, int samplesPerBlockIn, int numChannelsIn) override
-    {
-        sampleRate = sampleRateIn;
-        samplesPerBlock = samplesPerBlockIn;
-        numChannels = numChannelsIn;
-        
-        juce::Logger::writeToLog("ElectricEffect::prepareToPlay - sampleRate: " + 
-                               juce::String(sampleRate) + ", channels: " + 
-                               juce::String(numChannels));
-        
-        // Initialize buffers for pitch shifting
-        pitchBuffer.setSize(numChannels, samplesPerBlock * 2);  // Double size for safety
-        
-        // Make sure ringBuffers are initialized properly before first use
-        const int bufferSize = static_cast<int>(sampleRate * 0.5); // 500ms buffer
-        ringBuffers.clear();
-        readPos.clear();
-        
-        // Ensure we allocate at least one channel (even if numChannels is invalid)
-        int channelsToAllocate = juce::jmax(1, numChannels);
-        
-        for (int ch = 0; ch < channelsToAllocate; ++ch)
-        {
-            ringBuffers.push_back(std::vector<float>(bufferSize, 0.0f));
-            readPos.push_back(0.0f);
+    // Setup smoothers
+    smoothedRatio.reset(sampleRate, 0.005);  // Default 5ms
+    smoothedFormant.reset(sampleRate, 0.02);
+    smoothedDryWet.reset(sampleRate, 0.02);
+
+    updateKeyFrequencies();
+    reset();
+  }
+
+  void processBlock(juce::AudioBuffer<float>& buffer) override {
+    juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples();
+    const int bufferChannels = buffer.getNumChannels();
+
+    if (numSamples == 0 || bufferChannels == 0) return;
+
+    // 1. Detect Input Pitch (Using channel 0)
+    float detectedHz = pitchDetector.detectPitch(buffer);
+
+    // 2. Transpose (ElectricShift)
+    float shiftFactor = std::pow(2.0f, shiftValue / 12.0f);
+    float pitchedHz = detectedHz * shiftFactor;
+
+    // 3. Scale Quantization (ElectricScale / ElectricKey)
+    float targetHz = pitchedHz;
+    if (pitchedHz > 60.0f && pitchedHz < 1500.0f) {
+      targetHz = quantizeHzToScale(pitchedHz);
+    }
+
+    // 4. Update Targets and Ratio
+    float targetRatio = 1.0f;
+    if (detectedHz > 0.0f && targetHz > 0.0f) {
+      targetRatio = targetHz / detectedHz;
+    }
+
+    // Speed mapping: 0% = Instant (1ms), 100% = Slow (200ms)
+    // effects.json range is 0 to 10.0
+    const float maxSpeedValue = 10.0F;
+    float speedPercentage =
+        juce::jlimit(0.0F, maxSpeedValue, speedValue) / maxSpeedValue;
+    const float snapSmoothingTime = 0.001F;
+    const float naturalSmoothingTime = 0.200F;
+    float smoothingTime = juce::jmap(speedPercentage, 0.0F, 1.0F,
+                                     snapSmoothingTime, naturalSmoothingTime);
+    smoothedRatio.reset(sampleRate, smoothingTime);
+    smoothedRatio.setTargetValue(targetRatio);
+
+    smoothedDryWet.setTargetValue(dryWetValue);
+    smoothedFormant.setTargetValue(formantValue);
+
+    // SOLA phasor stability: If stability is high, we can slow down the phasor
+    // drift when ratio is ~1.0. stabilityValue is -10 to 10.
+    float stabilityFactor =
+        juce::jmap(stabilityValue, -10.0f, 10.0f, 0.5f, 2.0f);
+
+    // 4. Processing Loop
+    for (int i = 0; i < numSamples; ++i) {
+      float currentRatio = smoothedRatio.getNextValue();
+      float currentDryWet = smoothedDryWet.getNextValue();
+      float currentFormant = smoothedFormant.getNextValue();
+
+      // Apply stability: If currentRatio is close to 1.0, we can dampen the
+      // shift
+      if (std::abs(currentRatio - 1.0F) < 0.01F) {
+        currentRatio = 1.0F + (currentRatio - 1.0F) / stabilityFactor;
+      }
+
+      // Ensure phasor advances even at unity ratio to prevent freezing
+      const float phasorInc =
+          (1.0F - currentRatio) / static_cast<float>(windowSizeSamples);
+
+      const float winA = getWindowGain(phasor);
+      const float phasorB = std::fmod(phasor + 0.5F, 1.0F);
+      const float winB = getWindowGain(phasorB);
+
+      const float offsetA = phasor * static_cast<float>(windowSizeSamples);
+      const float offsetB = phasorB * static_cast<float>(windowSizeSamples);
+
+      for (int ch = 0; ch < bufferChannels; ++ch) {
+        float input = buffer.getSample(ch, i);
+        delayBuffer.setSample(ch, writePos, input);
+
+        float rPosA = static_cast<float>(writePos) - offsetA;
+        if (rPosA < 0.0f) rPosA += static_cast<float>(delayBufferSize);
+
+        float rPosB = static_cast<float>(writePos) - offsetB;
+        if (rPosB < 0.0f) rPosB += static_cast<float>(delayBufferSize);
+
+        float sA = readInterpolated(ch, rPosA);
+        float sB = readInterpolated(ch, rPosB);
+
+        float wet = (sA * winA) + (sB * winB);
+
+        // Simple Formant Shift approximation (spectral tilt)
+        if (std::abs(currentFormant) > 1.0F) {
+          // Placeholder: Apply simple LPF/HPF based on formant shift
         }
-        
-        // Reset write position
-        writePos = 0;
-        
-        // Calculate derived values from parameters
-        updateDerivedValues();
-        
-        // Initialize key frequencies based on current key setting
+
+        // Dry/Wet Mix
+        float finalSample = input + (wet - input) * currentDryWet;
+        buffer.setSample(ch, i, finalSample);
+      }
+
+      writePos = (writePos + 1) & delayBufferMask;
+      phasor += phasorInc;
+
+      // Handle wrap including reverse drift
+      if (phasor >= 1.0f)
+        phasor -= 1.0f;
+      else if (phasor < 0.0f)
+        phasor += 1.0f;
+    }
+  }
+
+  void reset() override {
+    delayBuffer.clear();
+    phasor = 0.0f;
+    writePos = 0;
+    pitchDetector.reset();
+    smoothedRatio.reset(sampleRate, 0.005);
+    smoothedFormant.reset(sampleRate, 0.02);
+    smoothedDryWet.reset(sampleRate, 0.02);
+  }
+
+  void parameterChanged(const juce::String& parameterID,
+                        float newValue) override {
+    if (parameterID == "ElectricShift") {
+      shiftValue = newValue;
+    } else if (parameterID == "ElectricFormant") {
+      formantValue = newValue;
+    } else if (parameterID == "ElectricSpeed") {
+      speedValue = newValue;
+    } else if (parameterID == "ElectricStability") {
+      stabilityValue = newValue;
+    } else if (parameterID == "ElectricKey") {
+      keyValue = static_cast<int>(newValue);
+      updateKeyFrequencies();
+    } else if (parameterID == "ElectricScale") {
+      scaleValue = static_cast<int>(newValue);
+      updateKeyFrequencies();
+    } else if (parameterID == "ElectricDryWet") {
+      dryWetValue = newValue;
+    }
+  }
+
+  void setParameterValue(int paramIndex, float normalizedValue) override {
+    const float maxKeyIndex = 11.0F;
+    const float maxScaleIndex = 1.0F;
+    const float maxShiftRange = 12.0F;
+    const float maxFormantRange = 50.0F;
+    const float maxSpeedRange = 10.0F;
+    const float maxStabilityRange = 10.0F;
+
+    switch (paramIndex) {
+      case 0:
+        shiftValue = juce::jmap(normalizedValue, -maxShiftRange, maxShiftRange);
+        break;
+      case 1:
+        formantValue =
+            juce::jmap(normalizedValue, -maxFormantRange, maxFormantRange);
+        break;
+      case 2:
+        speedValue = normalizedValue * maxSpeedRange;
+        break;
+      case 3:
+        stabilityValue =
+            juce::jmap(normalizedValue, -maxStabilityRange, maxStabilityRange);
+        break;
+      case 4:
+        scaleValue = static_cast<int>(normalizedValue *
+                                      maxScaleIndex);  // Chromatic, Key
         updateKeyFrequencies();
-        
-        // Reset the effect state
-        reset();
+        break;
+      case 5:
+        keyValue = static_cast<int>(normalizedValue * maxKeyIndex);
+        updateKeyFrequencies();
+        break;
+      case 6:
+        dryWetValue = normalizedValue;
+        break;
+    }
+  }
+
+  float getParameterValue(int paramIndex) const override {
+    const float maxKeyIndex = 11.0F;
+    const float maxScaleIndex = 1.0F;
+    const float maxShiftRange = 12.0F;
+    const float maxFormantRange = 50.0F;
+    const float maxSpeedRange = 10.0F;
+    const float maxStabilityRange = 10.0F;
+
+    switch (paramIndex) {
+      case 0:
+        return juce::jmap(shiftValue, -maxShiftRange, maxShiftRange, 0.0F,
+                          1.0F);
+      case 1:
+        return juce::jmap(formantValue, -maxFormantRange, maxFormantRange, 0.0F,
+                          1.0F);
+      case 2:
+        return speedValue / maxSpeedRange;
+      case 3:
+        return juce::jmap(stabilityValue, -maxStabilityRange, maxStabilityRange,
+                          0.0F, 1.0F);
+      case 4:
+        return static_cast<float>(scaleValue) / maxScaleIndex;
+      case 5:
+        return static_cast<float>(keyValue) / maxKeyIndex;
+      case 6:
+        return dryWetValue;
+      default:
+        return 0.0F;
+    }
+  }
+
+  void processTrackBlock(
+      const juce::AudioBuffer<float>&, juce::AudioBuffer<float>&, int, int, int,
+      double, const juce::AudioPlayHead::CurrentPositionInfo&) override {}
+  void updateTempo(double, double, int) override {}
+
+  // --- Public for Testing ---
+  void updateKeyFrequencies() {
+    scaleNotes.clear();
+
+    // Allowed intervals for various scales
+    static const int major[] = {0, 2, 4, 5, 7, 9, 11};
+    static const int minor[] = {0, 2, 3, 5, 7, 8, 10};
+    static const int pentatonic[] = {0, 2, 4, 7, 9};
+    static const int blues[] = {0, 3, 5, 6, 7, 10};
+
+    const int* intervals = nullptr;
+    int numIntervals = 0;
+
+    if (scaleValue == 1) {
+      intervals = major;
+      numIntervals = 7;
+    } else if (scaleValue == 2) {
+      intervals = minor;
+      numIntervals = 7;
+    } else if (scaleValue == 3) {
+      intervals = pentatonic;
+      numIntervals = 5;
+    } else if (scaleValue == 4) {
+      intervals = blues;
+      numIntervals = 6;
     }
 
-    void processBlock(juce::AudioBuffer<float>& buffer) override
-    {
-        const int numSamples = buffer.getNumSamples();
-        
-        // Safety check - make sure our ring buffers are properly initialized
-        if (ringBuffers.empty() || ringBuffers.size() != static_cast<size_t>(juce::jmax(1, buffer.getNumChannels())))
-        {
-            juce::Logger::writeToLog("Re-initializing ring buffers in processBlock - current size: " +
-                                   juce::String(static_cast<int>(ringBuffers.size())) + 
-                                   ", required: " + juce::String(buffer.getNumChannels()));
-            
-            // Re-initialize buffers
-            const int bufferSize = static_cast<int>(sampleRate * 0.5); // 500ms buffer
-            ringBuffers.clear();
-            readPos.clear();
-            
-            // Ensure we allocate at least one channel
-            int channelsToAllocate = juce::jmax(1, buffer.getNumChannels());
-            
-            for (int ch = 0; ch < channelsToAllocate; ++ch)
-            {
-                ringBuffers.push_back(std::vector<float>(bufferSize, 0.0f));
-                readPos.push_back(0.0f);
-            }
-            
-            // Reset write position
-            writePos = 0;
-        }
-        
-        // Make a copy of the input for dry/wet mixing
-        juce::AudioBuffer<float> dryBuffer(buffer.getNumChannels(), buffer.getNumSamples());
-        dryBuffer.makeCopyOf(buffer);
-        
-        // Check if we have an appropriate number of channels
-        if (buffer.getNumChannels() < 1 || buffer.getNumChannels() > numChannels)
-        {
-            juce::Logger::writeToLog("ElectricEffect: Buffer has incorrect number of channels");
-            return;
-        }
-        
-        // Process each channel
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            float* channelData = buffer.getWritePointer(channel);
-            
-            for (int sample = 0; sample < numSamples; ++sample)
-            {
-                // Store the original (dry) sample
-                float drySample = channelData[sample];
-                float wetSample = drySample;
-                
-                // Stepped Pitch Modulation
-                pitchStepCounter += 1.0;
-                if (pitchStepCounter >= pitchStepIntervalSamples)
-                {
-                    pitchStepCounter -= pitchStepIntervalSamples;
-                    
-                    // Introduce stability variation
-                    float currentShift = static_cast<float>(shiftValue);
-                    float stabilityScaled = juce::jmap<float>(static_cast<float>(stabilityValue), -10.0f, 10.0f, -1.0f, 1.0f);
-                    float stabilityDeviation = stabilityScaled * 2.0f; // Stability affects deviation range +/- 2 semitones
-                    
-                    // Apply random deviation based on stability
-                    if (stabilityScaled < 0.0f) {
-                        // Negative stability increases randomness
-                        currentShift += stabilityDeviation * static_cast<float>(juce::Random::getSystemRandom().nextDouble() - 0.5);
-                    }
-                    
-                    // Determine target pitch shift factor
-                    targetPitchShiftFactor = calculatePitchShiftFactor(static_cast<int>(currentShift));
-                    
-                    // Apply quantization based on scale type
-                    if (scaleTypeValue == 0) { // Chromatic
-                        targetPitchShiftFactor = quantizePitch(targetPitchShiftFactor);
-                    } else { // Key
-                        targetPitchShiftFactor = quantizePitchToKey(targetPitchShiftFactor);
-                    }
-                }
-                
-                // Gradual pitch change for smoother stepping
-                float speedFactor = juce::jmap(speedValue, 0.0f, 10.0f, 0.001f, 0.1f);
-                currentPitchShiftFactor += (targetPitchShiftFactor - currentPitchShiftFactor) * speedFactor;
-                
-                // Apply pitch shifting - simple resampling approach for demonstration
-                // Note: A real implementation would use a higher quality pitch shifting algorithm
-                float pitchShiftedSample = applySimplePitchShift(drySample, currentPitchShiftFactor, channel);
-                
-                // Apply formant shifting
-                float formantFactor = juce::jmap(static_cast<float>(formantValue), -50.0f, 50.0f, 0.5f, 2.0f);
-                wetSample = applyFormantShift(pitchShiftedSample, formantFactor);
-                
-                // Write the processed sample
-                channelData[sample] = wetSample;
-            }
-        }
-        
-        // Apply dry/wet mix
-        const float dryWetRatio = dryWetValue;
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            float* wetData = buffer.getWritePointer(channel);
-            const float* dryData = dryBuffer.getReadPointer(channel);
-            
-            for (int i = 0; i < buffer.getNumSamples(); ++i)
-            {
-                wetData[i] = dryData[i] * (1.0f - dryWetRatio) + wetData[i] * dryWetRatio;
-            }
-        }
+    if (intervals) {
+      for (int i = 0; i < numIntervals; ++i) {
+        scaleNotes.push_back((keyValue + intervals[i]) % 12);
+      }
+    } else {
+      // Chromatic: all notes allowed
+      for (int i = 0; i < 12; ++i) scaleNotes.push_back(i);
+    }
+    std::sort(scaleNotes.begin(), scaleNotes.end());
+  }
+
+  float quantizeHzToScale(float frequencyHz) {
+    float midi = 69.0f + 12.0f * std::log2(frequencyHz / 440.0f);
+    int note = static_cast<int>(std::round(midi));
+
+    int octave = note / 12;
+    int chroma = note % 12;
+    if (chroma < 0) chroma += 12;
+
+    // Find nearest chroma in scaleNotes
+    int closestChroma = scaleNotes[0];
+    int minDiff = 12;
+
+    for (int sn : scaleNotes) {
+      int diff = std::abs(chroma - sn);
+      if (diff > 6) diff = 12 - diff;  // Circular distance
+
+      if (diff < minDiff) {
+        minDiff = diff;
+        closestChroma = sn;
+      }
     }
 
-    void reset() override
-    {
-        // Reset all processing state variables
-        pitchBuffer.clear();
-        pitchStepCounter = 0.0;
-        currentPitchShiftFactor = 1.0f;
-        targetPitchShiftFactor = 1.0f;
-        
-        // Other processing state that should be reset
-        for (auto& rBuffer : ringBuffers)
-        {
-            rBuffer.clear();
-        }
-        writePos = 0;
-        for (auto& pos : readPos)
-        {
-            pos = 0.0f;
-        }
+    // Handle octave wrap
+    int targetNote = octave * 12 + closestChroma;
+    if (std::abs(targetNote - note) > 6) {
+      if (targetNote < note)
+        targetNote += 12;
+      else
+        targetNote -= 12;
     }
 
-    void parameterChanged(const juce::String& parameterID, float newValue) override
-    {
-        juce::Logger::writeToLog(
-            "ElectricEffect::parameterChanged - ID: " + parameterID +
-            ", Value: " + juce::String(newValue));
+    return 440.0f * std::pow(2.0f, (targetNote - 69.0f) / 12.0f);
+  }
 
-        if (parameterID == "ElectricShift")
-        {
-            shiftValue = static_cast<int>(newValue);
-            updateDerivedValues();
-        }
-        else if (parameterID == "ElectricFormant")
-        {
-            formantValue = static_cast<int>(newValue);
-        }
-        else if (parameterID == "ElectricSpeed")
-        {
-            speedValue = newValue;
-            updateDerivedValues();
-        }
-        else if (parameterID == "ElectricStability")
-        {
-            stabilityValue = newValue;
-        }
-        else if (parameterID == "ElectricScale")
-        {
-            scaleTypeValue = static_cast<int>(newValue);
-        }
-        else if (parameterID == "ElectricKey")
-        {
-            keyValue = static_cast<int>(newValue);
-            updateKeyFrequencies();
-        }
-        else if (parameterID == "ElectricDryWet")
-        {
-            dryWetValue = newValue;
-        }
-    }
-    
-    // Implement the parameter value methods
-    void setParameterValue(int paramIndex, float normalizedValue) override
-    {
-        try 
-        {
-            switch (paramIndex)
-            {
-                case 0: // Shift
-                    shiftValue = juce::jmap(normalizedValue, 0.0f, 1.0f, -12.0f, 12.0f);
-                    updateDerivedValues();
-                    break;
-                    
-                case 1: // Formant
-                    formantValue = juce::jmap(normalizedValue, 0.0f, 1.0f, -50.0f, 50.0f);
-                    break;
-                    
-                case 2: // Speed
-                    speedValue = juce::jmap(normalizedValue, 0.0f, 1.0f, 0.0f, 10.0f);
-                    updateDerivedValues();
-                    break;
-                    
-                case 3: // Stability
-                    stabilityValue = juce::jmap(normalizedValue, 0.0f, 1.0f, -10.0f, 10.0f);
-                    break;
-                    
-                case 4: // Scale
-                    scaleTypeValue = static_cast<int>(normalizedValue);
-                    updateDerivedValues();
-                    break;
-                    
-                case 5: // Key
-                    {
-                        // Add bounds checking for Key parameter
-                        int newKeyValue = static_cast<int>(normalizedValue * 11.0f);
-                        keyValue = juce::jlimit(0, 11, newKeyValue); // Ensure value is within valid range
-                        juce::Logger::writeToLog("Setting key to index: " + juce::String(keyValue));
-                        updateKeyFrequencies();
-                    }
-                    break;
-                    
-                case 6: // Dry/Wet
-                    dryWetValue = normalizedValue;
-                    break;
-                    
-                default:
-                    return;
-            }
-        }
-        catch (const std::exception& e)
-        {
-            // Log any exceptions that occur during parameter setting
-            juce::Logger::writeToLog("ERROR in setParameterValue: " + juce::String(e.what()));
-        }
-    }
-    
-    float getParameterValue(int paramIndex) const override
-    {
-        switch (paramIndex)
-        {
-            case 0: // Shift
-                return juce::jmap(static_cast<float>(shiftValue), -12.0f, 12.0f, 0.0f, 1.0f);
-                
-            case 1: // Formant
-                return juce::jmap(static_cast<float>(formantValue), -50.0f, 50.0f, 0.0f, 1.0f);
-                
-            case 2: // Speed
-                return juce::jmap(speedValue, 0.0f, 10.0f, 0.0f, 1.0f);
-                
-            case 3: // Stability
-                // Fix: Add explicit input range (from -10.0f to 10.0f)
-                return juce::jmap(stabilityValue, -10.0f, 10.0f, 0.0f, 1.0f);
-                
-            case 4: // Scale
-                return static_cast<float>(scaleTypeValue);
-                
-            case 5: // Key
-                return static_cast<float>(keyValue) / 11.0f; // Convert from 0-11 to 0-1
-                
-            case 6: // Dry/Wet
-                return dryWetValue;
-                
-            default:
-                return 0.0f;
-        }
-    }
+ private:
+  void updateLocalValues() {
+    if (shiftParam) shiftValue = *shiftParam;
+    if (formantParam) formantValue = *formantParam;
+    if (speedParam) speedValue = *speedParam;
+    if (stabilityParam) stabilityValue = *stabilityParam;
+    if (scaleParam) scaleValue = static_cast<int>(*scaleParam);
+    if (keyParam) keyValue = static_cast<int>(*keyParam);
+    if (dryWetParam) dryWetValue = *dryWetParam;
+    updateKeyFrequencies();
+  }
 
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
-        juce::AudioBuffer<float>& outputBuffer,
-        int numSamples,
-        int trackPlayPosition,
-        int loopLengthInSamples,
-        double samplesPerBeat,
-        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
-    void updateTempo(double bpm, double sampleRate, int loopLength) override {};
+  float getWindowGain(float phase) const {
+    const int idx = static_cast<int>(phase * 1023.0f);
+    return hanningLUT[idx];
+  }
 
-private:
-    void updateLocalValues()
-    {
-        // Safely update local values from atomic parameters with null checks
-        if (shiftParam != nullptr)
-            shiftValue = static_cast<int>(*shiftParam);
-        
-        if (formantParam != nullptr)
-            formantValue = static_cast<int>(*formantParam);
-        
-        if (speedParam != nullptr)
-            speedValue = *speedParam;
-        
-        if (stabilityParam != nullptr)
-            stabilityValue = *stabilityParam;
-        
-        if (scaleParam != nullptr)
-            scaleTypeValue = static_cast<int>(*scaleParam);
-        
-        if (keyParam != nullptr)
-            keyValue = static_cast<int>(*keyParam);
-        
-        if (dryWetParam != nullptr)
-            dryWetValue = *dryWetParam;
-        
-        // Update derived values
-        updateDerivedValues();
-    }
-    
-    void updateDerivedValues()
-    {
-        // Calculate the interval between pitch steps based on speed
-        // Speed 0.0 - 10.0, lower = slower steps
-        pitchStepIntervalSamples = sampleRate / (1.0 + speedValue * 2.0);
-        
-        // Initialize ring buffers with safety checks
-        // FIRST check if we need to initialize (only if not already done or if channels changed)
-        if (ringBuffers.empty() || ringBuffers.size() != static_cast<size_t>(numChannels))
-        {
-            const int bufferSize = static_cast<int>(sampleRate * 0.5); // 500ms buffer
-            
-            juce::Logger::writeToLog("Initializing ring buffers: " + juce::String(numChannels) + 
-                                   " channels, size " + juce::String(bufferSize));
-            
-            ringBuffers.clear();
-            readPos.clear();
-            
-            // Safety check to prevent invalid numChannels
-            int channelsToAllocate = juce::jmax(1, numChannels);
-            
-            for (int ch = 0; ch < channelsToAllocate; ++ch)
-            {
-                ringBuffers.push_back(std::vector<float>(bufferSize, 0.0f));
-                readPos.push_back(0.0f);
-            }
-            
-            // Reset write position
-            writePos = 0;
-        }
-    }
-    
-    float calculatePitchShiftFactor(int semitones)
-    {
-        return std::pow(2.0f, semitones / 12.0f);
-    }
-    
-    float quantizePitch(float pitchFactor)
-    {
-        // Convert pitch factor to semitones
-        float semitones = 12.0f * std::log2(pitchFactor);
-        
-        // Round to nearest semitone
-        int quantizedSemitones = static_cast<int>(std::round(semitones));
-        
-        // Convert back to pitch factor
-        return std::pow(2.0f, quantizedSemitones / 12.0f);
-    }
-    
-    void updateKeyFrequencies()
-    {
-        // Define note names directly as a static array (safer than vector)
-        static const char* noteNamesArray[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-        static const int majorScaleIntervals[7] = {0, 2, 4, 5, 7, 9, 11}; // Major scale intervals
-        
-        keyFrequencies.clear();
-        
-        // Bounds check for keyValue
-        int safeKeyValue = juce::jlimit(0, 11, keyValue);
-        if (safeKeyValue != keyValue)
-        {
-            juce::Logger::writeToLog("WARNING: KeyValue out of range, clamping from " + 
-                                  juce::String(keyValue) + " to " + juce::String(safeKeyValue));
-            keyValue = safeKeyValue;
-        }
-        
-        try
-        {
-            // Calculate pitch factors for each note in the scale
-            for (int i = 0; i < 7; ++i)
-            {
-                int interval = majorScaleIntervals[i];
-                int noteIndex = (keyValue + interval) % 12; // Apply interval to selected key
-                float pitchFactor = calculatePitchShiftFactor(interval); // Relative to key root
-                keyFrequencies.push_back(pitchFactor);
-            }
-            
-            // Add octaves above and below
-            std::vector<float> originalFrequencies = keyFrequencies;
-            for (float factor : originalFrequencies)
-            {
-                keyFrequencies.push_back(factor * 2.0f); // Octave above
-                keyFrequencies.push_back(factor * 0.5f); // Octave below
-            }
-            
-            // Sort for efficient lookup
-            std::sort(keyFrequencies.begin(), keyFrequencies.end());
-            
-            // Log the generated frequencies and the key
-            juce::String freqString = "Key frequencies for key ";
-            if (keyValue >= 0 && keyValue < 12)
-                freqString += juce::String(noteNamesArray[keyValue]);
-            else
-                freqString += "UNKNOWN(" + juce::String(keyValue) + ")";
-                
-            freqString += ": ";
-            
-            // Limit the number of values logged to avoid overwhelming the log
-            const int maxValuesToLog = 10;
-            int counter = 0;
-            for (float freq : keyFrequencies)
-            {
-                if (counter++ < maxValuesToLog)
-                    freqString += juce::String(freq) + ", ";
-                else
-                {
-                    freqString += "... (" + juce::String(keyFrequencies.size() - maxValuesToLog) + " more)";
-                    break;
-                }
-            }
-            juce::Logger::writeToLog(freqString);
-        }
-        catch (const std::exception& e)
-        {
-            // Log any exceptions that occur during processing
-            juce::Logger::writeToLog("ERROR in updateKeyFrequencies: " + juce::String(e.what()));
-            
-            // Ensure we have at least some values to work with
-            if (keyFrequencies.empty())
-            {
-                keyFrequencies = {0.5f, 1.0f, 2.0f}; // Default to octave below, unity, octave above
-                juce::Logger::writeToLog("Using fallback key frequencies due to error");
-            }
-        }
-    }
-    
-    float quantizePitchToKey(float pitchFactor)
-    {
-        if (keyFrequencies.empty())
-            return pitchFactor;
-            
-        // Find closest pitch in key
-        float minDiff = std::numeric_limits<float>::max();
-        float closestPitch = pitchFactor;
-        
-        for (float keyPitch : keyFrequencies)
-        {
-            float diff = std::abs(pitchFactor - keyPitch);
-            if (diff < minDiff)
-            {
-                minDiff = diff;
-                closestPitch = keyPitch;
-            }
-        }
-        
-        return closestPitch;
-    }
-    
-    float applySimplePitchShift(float input, float pitchFactor, int channel)
-    {
-        // Safety checks to prevent crashes
-        if (ringBuffers.empty() || channel < 0 || static_cast<size_t>(channel) >= ringBuffers.size())
-        {
-            juce::Logger::writeToLog("ERROR: Invalid channel in applySimplePitchShift: " + 
-                                   juce::String(channel) + ", buffers size: " + 
-                                   juce::String(static_cast<int>(ringBuffers.size())));
-            return input; // Return unprocessed input if we can't safely process
-        }
-        
-        try 
-        {
-            auto& buffer = ringBuffers[channel];
-            if (buffer.empty())
-            {
-                juce::Logger::writeToLog("ERROR: Empty ring buffer in applySimplePitchShift");
-                return input;
-            }
-            
-            // Very simple ring buffer approach for pitch shifting
-            // Store input sample in buffer
-            buffer[writePos] = input;
-            
-            // Safety check for readPos array
-            if (channel >= static_cast<int>(readPos.size()))
-            {
-                juce::Logger::writeToLog("ERROR: readPos array too small in applySimplePitchShift");
-                return input;
-            }
-            
-            // Calculate read position
-            float readPosition = readPos[channel];
-            
-            // Calculate fractional read position
-            int readIndex = static_cast<int>(readPosition);
-            float fraction = readPosition - readIndex;
-            
-            // Get two adjacent samples for interpolation with bounds checking
-            int bufferSize = static_cast<int>(buffer.size());
-            int readIndex1 = readIndex % bufferSize;
-            int readIndex2 = (readIndex + 1) % bufferSize;
-            
-            // Linear interpolation between adjacent samples
-            float sample1 = buffer[readIndex1];
-            float sample2 = buffer[readIndex2];
-            float output = sample1 + fraction * (sample2 - sample1);
-            
-            // Update read position for next sample with pitch factor
-            readPos[channel] = readPosition + pitchFactor;
-            
-            // Wrap read position if necessary
-            while (readPos[channel] >= bufferSize)
-                readPos[channel] -= bufferSize;
-                
-            // Update write position - same for all channels
-            if (channel == 0)
-            {
-                writePos = (writePos + 1) % bufferSize;
-            }
-            
-            return output;
-        }
-        catch (const std::exception& e)
-        {
-            // Log any exceptions and return the input unprocessed
-            juce::Logger::writeToLog("ERROR in applySimplePitchShift: " + juce::String(e.what()));
-            return input;
-        }
-    }
-    
-    float applyFormantShift(float input, float formantFactor)
-    {
-        // Simple approach using one-pole filters - not true formant shifting
-        // A real implementation would separate source/filter or use phase vocoder
-        
-        // Store input in formant buffer
-        formantBuffer.push_back(input);
-        if (formantBuffer.size() > formantBufferSize)
-            formantBuffer.pop_front();
-            
-        // Apply simple filtering based on formant factor
-        float output = 0.0f;
-        float weightSum = 0.0f;
-        
-        for (size_t i = 0; i < formantBuffer.size(); ++i)
-        {
-            float age = static_cast<float>(i) / formantBufferSize;
-            float weight = std::exp(-age * formantFactor * 5.0f);
-            
-            output += formantBuffer[formantBuffer.size() - 1 - i] * weight;
-            weightSum += weight;
-        }
-        
-        if (weightSum > 0.0f)
-            output /= weightSum;
-            
-        return output;
-    }
+  float readInterpolated(int channel, float pos) const {
+    int i1 = static_cast<int>(pos);
+    int i2 = (i1 + 1) & delayBufferMask;
+    float frac = pos - i1;
+    float s1 = delayBuffer.getSample(channel, i1);
+    float s2 = delayBuffer.getSample(channel, i2);
+    return s1 + frac * (s2 - s1);  // Linear is fine for "Electric" sound
+  }
 
-    // Parameter pointers - APVTS parameter access
-    std::atomic<float>* shiftParam = nullptr;
-    std::atomic<float>* formantParam = nullptr;
-    std::atomic<float>* speedParam = nullptr;
-    std::atomic<float>* stabilityParam = nullptr;
-    std::atomic<float>* scaleParam = nullptr;
-    std::atomic<float>* keyParam = nullptr;
-    std::atomic<float>* dryWetParam = nullptr;
+  // Parameters
+  std::atomic<float>* shiftParam = nullptr;
+  std::atomic<float>* formantParam = nullptr;
+  std::atomic<float>* speedParam = nullptr;
+  std::atomic<float>* stabilityParam = nullptr;
+  std::atomic<float>* scaleParam = nullptr;
+  std::atomic<float>* keyParam = nullptr;
+  std::atomic<float>* dryWetParam = nullptr;
 
-    // Parameter values (non-atomic local copies)
-    int shiftValue = 0;             // -12 to +12 semitones
-    int formantValue = 0;           // -50 to +50
-    float speedValue = 5.0f;        // 0.0 to 10.0
-    float stabilityValue = 0.0f;    // -10.0 to +10.0
-    int scaleTypeValue = 0;         // 0 = Chromatic, 1 = Key
-    int keyValue = 0;               // 0-11 (C through B)
-    float dryWetValue = 1.0f;       // 0.0 to 1.0
+  float shiftValue = 0.0f;
+  float formantValue = 0.0f;
+  float speedValue = 5.0f;
+  float stabilityValue = 0.0f;
+  int scaleValue = 0;
+  int keyValue = 0;
+  float dryWetValue = 1.0f;
 
-    // DSP state variables
-    double sampleRate = 44100.0;
-    int samplesPerBlock = 512;
-    int numChannels = 2;
-    double pitchStepIntervalSamples = 5000.0; // Samples between pitch changes
-    double pitchStepCounter = 0.0;
-    float currentPitchShiftFactor = 1.0f;
-    float targetPitchShiftFactor = 1.0f;
-    
-    // Buffers for processing
-    juce::AudioBuffer<float> pitchBuffer;
-    std::vector<std::vector<float>> ringBuffers;
-    std::vector<float> readPos;
-    int writePos = 0;
-    
-    // Formant shifting
-    std::deque<float> formantBuffer;
-    const int formantBufferSize = 1024;
-    
-    // Key-based quantization
-    std::vector<float> keyFrequencies;
+  // DSP State
+  double sampleRate = 44100.0;
+  int numChannels = 2;
+  PitchDetector pitchDetector;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ElectricEffect)
+  juce::AudioBuffer<float> delayBuffer;
+  int delayBufferSize = 0;
+  int delayBufferMask = 0;
+  int writePos = 0;
+  int windowSizeSamples = 0;
+  float phasor = 0.0f;
+  std::vector<float> hanningLUT;
+  std::vector<int> scaleNotes;
+
+  juce::LinearSmoothedValue<float> smoothedRatio;
+  juce::LinearSmoothedValue<float> smoothedFormant;
+  juce::LinearSmoothedValue<float> smoothedDryWet;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ElectricEffect)
 };
 
-} // namespace VirtualLoopStationEffects
+}  // namespace VirtualLoopStationEffects

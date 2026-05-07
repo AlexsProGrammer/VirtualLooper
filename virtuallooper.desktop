@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VirtualLooper
+Comment=Cross-platform audio looper
+Exec=VirtualLooper
+Icon=virtuallooper
+Categories=Audio;AudioVideo;
+Terminal=false

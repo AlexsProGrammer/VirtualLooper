@@ -1,67 +1,42 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "../BaseEffect.h" // Assuming BaseEffect.h is in the same directory or include path
+#include "../BaseEffect.h"
+#include <vector>
+
+namespace VirtualLoopStationTrackEffects {
 
 /**
- * @class VinylFlickEffect
- * @brief Implements a vinyl flick/scratch effect for a JUCE audio application.
+ * @brief Turntable physics vinyl flick/scratch effect.
  *
- * Simulates the sound of manipulating a vinyl record on a turntable by dynamically
- * adjusting the playback speed based on the 'FlickAmount' parameter. It creates
- * a transient slowdown followed by a return to normal speed.
+ * Simulates manipulating a vinyl record by applying a velocity impulse that
+ * decays via friction, creating scratch, tape-stop, and backspin effects.
+ * Uses a ring buffer with 4-point Lagrange interpolation for click-free
+ * varispeed playback including reverse.
  *
- * Inherits from BaseEffect to integrate with a potential effects framework.
+ * Parameters:
+ * - Velocity (float -4..+4): Playback speed impulse. 1.0 = normal.
+ * - Friction (float 0.01..1.0): Return-to-normal speed (inertia/drag).
+ * - Brake (float 0..1): Hand-on-record stop force.
+ * - Mix (float 0..100): Dry/wet blend.
  */
 class VinylFlickEffect : public BaseEffect
 {
 public:
-    /**
-     * @brief Constructor.
-     * @param apvts Reference to the application's AudioProcessorValueTreeState for parameter handling.
-     */
-    VinylFlickEffect(juce::AudioProcessorValueTreeState& apvts);
+    enum ParamIndex { VelocityIdx = 0, FrictionIdx, BrakeIdx, MixIdx, NumParams };
 
-    /**
-     * @brief Destructor. Cleans up resources and listeners.
-     */
+    VinylFlickEffect(juce::AudioProcessorValueTreeState& apvts);
     ~VinylFlickEffect() override;
 
-    //--------------------------------------------------------------------------
-    // BaseEffect overrides
-    //--------------------------------------------------------------------------
-
-    /**
-     * @brief Prepares the effect for playback.
-     * Initializes internal buffers, resampling components, and state variables.
-     * @param sampleRate The current sample rate.
-     * @param samplesPerBlock The maximum number of samples expected per block.
-     * @param numChannels The number of audio channels.
-     */
     void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
-
-    /**
-     * @brief Processes a block of audio samples.
-     * Applies the vinyl flick effect by dynamically adjusting the resampling ratio.
-     * @param buffer The audio buffer to process in place.
-     */
     void processBlock(juce::AudioBuffer<float>& buffer) override;
-
-    /**
-     * @brief Resets the internal state of the effect.
-     * Clears buffers and resets the state machine and smoothed rate.
-     */
     void reset() override;
 
-    /**
-     * @brief Callback invoked when a linked parameter changes.
-     * Updates the internal 'flickAmount' when the "FlickAmount" parameter changes.
-     * @param parameterID The ID string of the changed parameter.
-     * @param newValue The new value of the parameter.
-     */
     void parameterChanged(const juce::String& parameterID, float newValue) override;
+    void setParameterValue(int paramIndex, float normalizedValue) override;
+    float getParameterValue(int paramIndex) const override;
 
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
+    void processTrackBlock(const juce::AudioBuffer<float>& fullLoopBuffer,
         juce::AudioBuffer<float>& outputBuffer,
         int numSamples,
         int trackPlayPosition,
@@ -71,44 +46,92 @@ public:
     void updateTempo(double bpm, double sampleRate, int loopLength) override;
 
 private:
-    //--------------------------------------------------------------------------
-    // Private Members
-    //--------------------------------------------------------------------------
+    // Varispeed engine: directly tracks the velocity parameter value.
+    // Higher friction = snappier response (less platter inertia).
+    // Lower friction = heavy turntable feel with gradual speed changes.
+    struct TurntablePhysics {
+        float currentRate = 1.0f;
+        float targetRate  = 1.0f;
 
-    // Parameter ID
-    const juce::String flickAmountParamID = "FlickAmount";
+        // Knob position becomes the target speed directly
+        void setTargetRate(float v) { targetRate = v; }
 
-    // Parameter Storage (Thread-safe)
-    juce::Atomic<float> flickAmount { 0.0f };
+        // alpha: per-sample smoothing coefficient (0.001 = sluggish, 0.5 = instant)
+        float getNextRate(float alpha) {
+            currentRate += (targetRate - currentRate) * alpha;
+            if (std::abs(targetRate - currentRate) < 1.0e-4f)
+                currentRate = targetRate;
+            return currentRate;
+        }
 
-    // Audio Processing Components
-    std::unique_ptr<juce::MemoryAudioSource> memorySource;
-    std::unique_ptr<juce::ResamplingAudioSource> resampler;
-    juce::AudioBuffer<float> internalBuffer; // Temporary buffer for MemoryAudioSource
-
-    // Playback Rate Smoothing
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedRate;
-    static constexpr float RATE_SMOOTHING_TIME_SECS = 0.02f; // Short smoothing for responsiveness
-
-    // Effect State Machine
-    enum class FlickState
-    {
-        Idle,
-        SlowingDown,
-        Returning
+        void reset() { currentRate = 1.0f; targetRate = 1.0f; }
     };
-    FlickState currentState { FlickState::Idle };
-    int samplesInCurrentState { 0 };
-    int flickHalfDurationSamples { 0 }; // Calculated in prepareToPlay
 
-    // Configuration
-    static constexpr float FLICK_DURATION_MS = 100.0f; // Total duration of the flick effect (50ms down, 50ms up)
-    static constexpr float FLICK_DEPTH_MULTIPLIER = 0.6f; // How much slowdown (0.0 to 1.0). 0.5 = half speed at max flickAmount.
-    static constexpr float MIN_FLICK_AMOUNT_THRESHOLD = 0.01f; // Ignore flick amounts below this
+    // 4-point Lagrange interpolation from a loop buffer
+    float getInterpolatedSample(const float* data, int loopLen, double pos) const;
 
-    // Current Audio Format
-    double currentSampleRate { 0.0 };
-    int currentNumChannels { 0 };
+    static int nextPowerOfTwo(int v);
+
+    // Parameter pointers (from APVTS)
+    std::atomic<float>* velocityParam = nullptr;
+    std::atomic<float>* frictionParam = nullptr;
+    std::atomic<float>* brakeParam = nullptr;
+    std::atomic<float>* mixParam = nullptr;
+
+    // Local parameter values
+    float velocityValue = 1.0f;
+    float frictionValue = 0.15f;
+    float brakeValue = 0.0f;
+
+    // DSP state
+    double sampleRate_ = 44100.0;
+    int numChannels_ = 2;
+
+    // Ring buffer (always-on recording, power-of-2 size)
+    juce::AudioBuffer<float> ringBuffer_;
+    int ringBufferSize_ = 0;
+    int ringBufferMask_ = 0;
+    int writePos_ = 0;
+
+    // Varispeed read head (fractional)
+    double readPos_ = 0.0;
+    bool readPosInitialized_ = false;
+
+    // Physics engine
+    TurntablePhysics physics_;
+
+    // Pre-computed per-sample work buffers (allocated once in prepareToPlay)
+    std::vector<float> ratesBuffer_;
+    std::vector<float> mixBuffer_;
+
+    // Smoothed mix
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMix_;
+
+    // DC blocker (1st-order HPF at ~20Hz)
+    struct DCBlocker {
+        float x1 = 0.0f, y1 = 0.0f;
+        float coeff = 0.0f;
+
+        void prepare(double sampleRate) {
+            // R = 1 - (2*pi*fc/fs), fc=20Hz
+            coeff = 1.0f - (2.0f * juce::MathConstants<float>::pi * 20.0f
+                            / static_cast<float>(sampleRate));
+            x1 = 0.0f;
+            y1 = 0.0f;
+        }
+
+        float process(float x) {
+            y1 = coeff * y1 + x - x1;
+            x1 = x;
+            return y1;
+        }
+
+        void reset() { x1 = 0.0f; y1 = 0.0f; }
+    };
+    // One DC blocker per channel
+    std::vector<DCBlocker> dcBlockers_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VinylFlickEffect)
 };
+
+} // namespace VirtualLoopStationTrackEffects

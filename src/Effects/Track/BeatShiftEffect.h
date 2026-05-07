@@ -1,45 +1,53 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "../../LoopTrack.h" 
 #include "../BaseEffect.h"
-#include <map>
-#include <vector>
+#include <array>
 
 namespace VirtualLoopStationTrackEffects {
 
 /**
  * @brief BeatShift Effect.
  * Shifts the playback of the track forward or backward by a rhythmic division of the beat.
+ * Uses crossfade smoothing for click-free transitions when changing shift amount.
  *
- * @parameters
- * - Type: Sets the direction of the shift. 'Future' jumps forward in time, 'Past' jumps backward.
- * - Shift: Sets the rhythmic amount by which the playback position is shifted.
- *   'Thru' disables the effect. Other values represent note durations
- *   (quarter, eighth, sixteenth, thirty-second notes, and their triplet variations).
+ * Parameters:
+ * - Type (enum): Future / Past — direction of the time shift
+ * - Shift (enum): Thru, 1/4, 1/8, 1/16, 1/32, 1/8T, 1/16T, 1/32T — rhythmic amount
+ * - Mix (float 0-100): Dry/wet blend
  */
 class BeatShiftEffect : public BaseEffect
 {
 public:
+    // Parameter indices for setParameterValue / getParameterValue
+    enum ParamIndex { TypeIdx = 0, ShiftIdx, MixIdx, NumParams };
+
+    // Shift amount enum matching AudioEngine registration order
+    enum ShiftAmount {
+        Thru = 0,
+        Quarter,    // 1/4
+        Eighth,     // 1/8
+        Sixteenth,  // 1/16
+        ThirtySecond, // 1/32
+        EighthT,    // 1/8T (triplet)
+        SixteenthT, // 1/16T (triplet)
+        ThirtySecondT, // 1/32T (triplet)
+        NumShiftAmounts
+    };
+
     BeatShiftEffect(juce::AudioProcessorValueTreeState& apvts);
-    
+    ~BeatShiftEffect() override;
+
     void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override;
     void processBlock(juce::AudioBuffer<float>& buffer) override;
     void reset() override;
-    
+
     // Parameter handling
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     void setParameterValue(int paramIndex, float normalizedValue) override;
     float getParameterValue(int paramIndex) const override;
-    
-    // BeatShift-specific methods
-    void setTempo(double bpm);
-    void setAssociatedTrack(LoopTrack* track, int index) { 
-        associatedTrack = track; 
-        trackIndex = index; 
-    }
 
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
+    void processTrackBlock(const juce::AudioBuffer<float>& fullLoopBuffer,
         juce::AudioBuffer<float>& outputBuffer,
         int numSamples,
         int trackPlayPosition,
@@ -47,52 +55,50 @@ public:
         double samplesPerBeat,
         const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override;
     void updateTempo(double bpm, double sampleRate, int loopLength) override;
-    
-private:
-    void updateLocalValues();
-    void updateBeatDivision();
-    void updateSamplesPerBeat();
-    double getBeatPosition() const;
 
-    // --- Add these for buffer-based shifting ---
-    int shiftInSamples = 0;           // How many samples to shift
-    bool needsToApplyShift = false;   // Set true when enabling or changing params
-    
-    // Parameter pointers
+    void onEffectEnabled();
+
+private:
+    int calculateShiftSamples(int shiftIndex, int loopLengthInSamples) const;
+    static int wrapPosition(int pos, int loopLength);
+
+    // Fraction-of-loop for each ShiftAmount enum value
+    static constexpr std::array<double, NumShiftAmounts> kDivisionFractions = {
+        0.0,          // Thru
+        1.0 / 4.0,    // 1/4
+        1.0 / 8.0,    // 1/8
+        1.0 / 16.0,   // 1/16
+        1.0 / 32.0,   // 1/32
+        1.0 / 6.0,    // 1/8T (triplet eighth = 1/3 of half = 1/6)
+        1.0 / 12.0,   // 1/16T (triplet sixteenth = 1/12)
+        1.0 / 24.0    // 1/32T (triplet thirty-second = 1/24)
+    };
+
+    // Crossfade constant
+    static constexpr float kCrossfadeMs = 5.0f;
+
+    // Parameter pointers (from APVTS)
     std::atomic<float>* typeParam = nullptr;
     std::atomic<float>* shiftParam = nullptr;
-    
-    // Parameter values
-    float typeValue = 0.0f;
-    float shiftValue = 0.0f;
-    juce::String currentDivision = "Thru";
-    
-    // Beat division mappings
-    std::map<juce::String, double> beatDivisionValues{
-        {"Thru", 0.0},
-        {"1/32", 1.0 / 32.0},
-        {"1/16", 1.0 / 16.0},
-        {"1/8",  1.0 / 8.0},
-        {"1/4",  1.0 / 4.0},
-        {"1/2",  1.0 / 2.0}
-    };
-    std::vector<juce::String> shiftAmountValues{
-        "Thru", "1/32", "1/16", "1/8", "1/4", "1/2"
-    };
+    std::atomic<float>* mixParam = nullptr;
+
+    // Local parameter values
+    float typeValue = 0.0f;       // 0 = Future, 1 = Past
+    int currentShiftIndex = 0;    // ShiftAmount enum index
     
     // DSP state
-    double sampleRate = 44100.0;
-    int numChannels = 2;
-    double currentTempo = 120.0;
-    int samplesPerBeat = 0;
-    
-    // Track reference
-    LoopTrack* associatedTrack = nullptr;
-    int trackIndex = -1;
-    
-    // Effect state tracking
-    double lastBeatPosition = -1.0;
-    bool lastShiftApplied = false;
+    double sampleRate_ = 44100.0;
+    int numChannels_ = 2;
+    int crossfadeSamples_ = 0;    // kCrossfadeMs converted to samples
+
+    // Shift state
+    int currentShiftInSamples_ = 0;
+    int previousShiftInSamples_ = 0;
+    bool isCrossfading_ = false;
+    int crossfadeCounter_ = 0;
+
+    // Smoothed mix parameter
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMix_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BeatShiftEffect)
 };

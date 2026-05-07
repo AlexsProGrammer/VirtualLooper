@@ -14,6 +14,7 @@
 
 //==============================================================================
 SettingsManager::SettingsManager()
+    : juce::Thread ("SettingsFlush")
 {
     // Set up properties file options
     juce::PropertiesFile::Options options = getPropertiesFileOptions();
@@ -26,11 +27,72 @@ SettingsManager::SettingsManager()
     {
         createDefaultSettings();
     }
+
+    // Start the debounced background flush thread.
+    // Low priority — disk I/O should never steal time from the UI or audio.
+    startThread (juce::Thread::Priority::low);
 }
 
 SettingsManager::~SettingsManager()
 {
-    saveSettings();
+    // Ensure any dirty state is written before the object is destroyed.
+    // flushSync() is idempotent and cheap if nothing is pending.
+    flushSync();
+}
+
+void SettingsManager::beginShutdown()
+{
+    // Signal the background thread to stop and wake it immediately so it can
+    // write any pending state and exit on its own. This is non-blocking: the
+    // caller does not wait. Call this as early as possible on close so that
+    // the thread finishes before the destructor's flushSync() runs.
+    signalThreadShouldExit();
+    notify();
+}
+
+void SettingsManager::flushSync()
+{
+    // Signal exit in case beginShutdown() was not called earlier.
+    signalThreadShouldExit();
+    notify();
+    // 500 ms is ample: notify() wakes the thread immediately if it is sleeping
+    // in its debounce wait(). The only remaining time is the actual file write,
+    // which is a small XML document and typically completes in < 50 ms.
+    stopThread (500);
+
+    // Final, synchronous flush — guaranteed to run on the caller's thread.
+    // juce::PropertiesFile::saveIfNeeded() is internally locked, so this is
+    // safe even if the background thread raced with us.
+    if (properties != nullptr)
+        properties->saveIfNeeded();
+}
+
+void SettingsManager::run()
+{
+    // Debounced disk-flush loop. Wakes on notify(), sleeps for debounceMs
+    // to coalesce bursts of setValue() calls, then writes once.
+    while (! threadShouldExit())
+    {
+        // Sleep until a save is requested (or forever). notify() unblocks.
+        wait (-1);
+
+        if (threadShouldExit())
+            break;
+
+        // Debounce: wait a little longer so rapid bursts collapse into one
+        // disk write. wait(ms) returns early if notify() is called again.
+        wait (debounceMs);
+
+        if (threadShouldExit())
+            break;
+
+        // Consume the flag and persist. PropertiesFile is internally locked.
+        if (saveRequested.exchange (false, std::memory_order_acq_rel))
+        {
+            if (properties != nullptr)
+                properties->saveIfNeeded();
+        }
+    }
 }
 
 //==============================================================================
@@ -108,7 +170,11 @@ void SettingsManager::loadSettings()
 
 void SettingsManager::saveSettings()
 {
-    properties->save();
+    // Non-blocking: mark dirty and wake the background flush thread.
+    // The thread will debounce (~500 ms) then persist to disk off the
+    // caller's thread, so UI code never stalls on file I/O.
+    saveRequested.store (true, std::memory_order_release);
+    notify();
 }
 
 //==============================================================================

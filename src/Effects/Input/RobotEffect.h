@@ -1,451 +1,496 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <atomic>
+#include <cmath>
+#include <vector>
+#include <memory>
+
 #include "../BaseEffect.h"
 
-namespace VirtualLoopStationEffects
-{
+namespace VirtualLoopStationEffects {
 
-/**
- * @brief Robot Voice Effect.
- * Creates a cyber-robot voice effect that transforms input voice to sound like a robot.
- * Inspired by the Roland RC-505, this effect provides pitch control, formant manipulation,
- * and two different algorithm modes.
- *
- * @parameters
- * - Note: The fixed pitch for the robot voice (C to B)
- * - Formant: Adjustment for vocal characteristics (-1.0 to 1.0)
- * - Mode: Algorithm selection (Mode 1: Classic, Mode 2: Modern)
- * - Dry/Wet: Mix between original and processed signal (0.0 to 1.0)
- */
-class RobotEffect : public BaseEffect
-{
-public:
-    RobotEffect(juce::AudioProcessorValueTreeState& apvts)
-        : BaseEffect(apvts)
-    {
-        // Store parameter pointers - don't copy atomic values
-        noteParam = processorState.getRawParameterValue("RobotNote");
-        formantParam = processorState.getRawParameterValue("RobotFormant");
-        modeParam = processorState.getRawParameterValue("RobotMode");
-        dryWetParam = processorState.getRawParameterValue("RobotDryWet");
-        
-        // Initialize cached values with null checks
-        updateLocalValues(false); // Important: pass false to avoid calling updateFilters before prepareToPlay
-        
-        // Register parameter listeners
-        processorState.addParameterListener("RobotNote", this);
-        processorState.addParameterListener("RobotFormant", this);
-        processorState.addParameterListener("RobotMode", this);
-        processorState.addParameterListener("RobotDryWet", this);
-        
-        juce::Logger::writeToLog("RobotEffect initialized");
+class RobotEffect : public BaseEffect {
+ public:
+  enum class RobotMode { Vocoder = 0, RingMod = 1, PitchFix = 2 };
+
+  explicit RobotEffect(juce::AudioProcessorValueTreeState& apvts)
+      : BaseEffect(apvts),
+        noteParam(processorState.getRawParameterValue("RobotNote")),
+        formantParam(processorState.getRawParameterValue("RobotFormant")),
+        modeParam(processorState.getRawParameterValue("RobotMode")),
+        widthParam(processorState.getRawParameterValue("RobotWidth")),
+        releaseParam(processorState.getRawParameterValue("RobotRelease")),
+        dryWetParam(processorState.getRawParameterValue("RobotDryWet")) {
+    
+    if (noteParam) processorState.addParameterListener("RobotNote", this);
+    if (formantParam) processorState.addParameterListener("RobotFormant", this);
+    if (modeParam) processorState.addParameterListener("RobotMode", this);
+    if (widthParam) processorState.addParameterListener("RobotWidth", this);
+    if (releaseParam) processorState.addParameterListener("RobotRelease", this);
+    if (dryWetParam) processorState.addParameterListener("RobotDryWet", this);
+
+    updateLocalValues();
+  }
+
+  ~RobotEffect() override {
+    if (noteParam) processorState.removeParameterListener("RobotNote", this);
+    if (formantParam) processorState.removeParameterListener("RobotFormant", this);
+    if (modeParam) processorState.removeParameterListener("RobotMode", this);
+    if (widthParam) processorState.removeParameterListener("RobotWidth", this);
+    if (releaseParam) processorState.removeParameterListener("RobotRelease", this);
+    if (dryWetParam) processorState.removeParameterListener("RobotDryWet", this);
+  }
+
+  void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override {
+    sampleRate = sampleRateIn;
+    numChannels = numChannelsIn;
+    
+    // Smoothers
+    smoothedNote.reset(sampleRate, 0.05); // 50ms
+    smoothedWidth.reset(sampleRate, 0.05);
+    smoothedMix.reset(sampleRate, 0.02); // 20ms
+    
+    smoothedNote.setCurrentAndTargetValue(currentNote);
+    smoothedWidth.setCurrentAndTargetValue(currentWidth);
+    smoothedMix.setCurrentAndTargetValue(currentDryWet);
+
+    // Dry buffer
+    dryBuffer.setSize(numChannels, samplesPerBlock);
+
+    // Carriers
+    carriers.clear();
+    for (int i = 0; i < numChannels; ++i) {
+      auto osc = std::make_unique<juce::dsp::Oscillator<float>>([](float x) { return std::sin(x); }, 256);
+      juce::dsp::ProcessSpec spec;
+      spec.sampleRate = sampleRate;
+      spec.maximumBlockSize = static_cast<juce::uint32>(samplesPerBlock);
+      spec.numChannels = 1;
+      osc->prepare(spec);
+      carriers.push_back(std::move(osc));
     }
     
-    ~RobotEffect() override
-    {
-        processorState.removeParameterListener("RobotNote", this);
-        processorState.removeParameterListener("RobotFormant", this);
-        processorState.removeParameterListener("RobotMode", this);
-        processorState.removeParameterListener("RobotDryWet", this);
+    // Vocoder Setup (16 bands)
+    modulatorFilters.clear();
+    carrierFilters.clear();
+    envelopeFollowers.clear();
+    modulatorFilters.resize(static_cast<size_t>(numChannels));
+    carrierFilters.resize(static_cast<size_t>(numChannels));
+    envelopeFollowers.resize(static_cast<size_t>(numChannels));
+    
+    const int numBands = 16;
+    float minFreq = 80.0f;
+    float maxFreq = 8000.0f;
+    for (int ch = 0; ch < numChannels; ++ch) {
+      for (int i = 0; i < numBands; ++i) {
+        float freq = minFreq * std::pow(maxFreq / minFreq, static_cast<float>(i) / static_cast<float>(numBands - 1));
+        auto q = 4.0f; // Narrow bands
+        
+        auto modFilter = std::make_unique<juce::dsp::IIR::Filter<float>>();
+        auto carFilter = std::make_unique<juce::dsp::IIR::Filter<float>>();
+        
+        auto coeffs = juce::dsp::IIR::Coefficients<float>::makeBandPass(sampleRate, freq, q);
+        modFilter->coefficients = coeffs;
+        carFilter->coefficients = coeffs;
+        
+        modulatorFilters[static_cast<size_t>(ch)].push_back(std::move(modFilter));
+        carrierFilters[static_cast<size_t>(ch)].push_back(std::move(carFilter));
+        
+        auto env = std::make_unique<juce::dsp::BallisticsFilter<float>>();
+        juce::dsp::ProcessSpec envSpec;
+        envSpec.sampleRate = sampleRate;
+        envSpec.maximumBlockSize = static_cast<juce::uint32>(samplesPerBlock);
+        envSpec.numChannels = 1;
+        env->prepare(envSpec);
+        env->setAttackTime(10.0f);
+        env->setReleaseTime(currentReleaseMs);
+        envelopeFollowers[static_cast<size_t>(ch)].push_back(std::move(env));
+      }
     }
 
-    void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override
-    {
-        sampleRate = sampleRateIn;
-        numChannels = numChannelsIn;
+    // FFT Setup for PitchFix
+    fft = std::make_unique<juce::dsp::FFT>(fftOrder);
+    
+    windowFunction.resize(static_cast<size_t>(fftSize));
+    for (int i = 0; i < fftSize; ++i) {
+      windowFunction[static_cast<size_t>(i)] =
+          0.5f * (1.0f - std::cos(juce::MathConstants<float>::twoPi *
+                                  static_cast<float>(i) /
+                                  static_cast<float>(fftSize)));
+    }
         
-        juce::Logger::writeToLog("RobotEffect::prepareToPlay - sampleRate: " + 
-                               juce::String(sampleRate) + ", channels: " + 
-                               juce::String(numChannels));
-        
-        // Create and prepare the filter that will be used for processing
-        bandpassFilters.clear();
-        for (int i = 0; i < numChannels; ++i)
-        {
-            bandpassFilters.add(new juce::IIRFilter());
-            bandpassFilters[i]->reset();
-        }
-        
-        // Initialize the formant filters
-        formantFilters.clear();
-        for (int i = 0; i < 3; ++i)
-        {
-            formantFilters.add(new juce::IIRFilter());
-            formantFilters[i]->reset();
-        }
-        
-        // Create an oscillator for pitch control
-        oscillator = std::make_unique<juce::dsp::Oscillator<float>>(
-            [](float x) { return std::sin(x); }  // Sine wave function
-        );
-        
-        juce::dsp::ProcessSpec spec;
-        spec.sampleRate = sampleRate;
-        spec.maximumBlockSize = samplesPerBlock;
-        spec.numChannels = numChannels;
-        oscillator->prepare(spec);
-        
-        // Initialize the delay buffer for formant processing
-        delayBufferSize = static_cast<int>(sampleRate * 0.05); // 50ms delay buffer
-        delayBuffer.setSize(numChannels, delayBufferSize);
-        delayBuffer.clear();
-        delayWritePosition = 0;
-        
-        // Initialize the ring modulator for robot effect
-        modulator = std::make_unique<juce::dsp::Oscillator<float>>(
-            [](float x) { return std::sin(x); }  // Sine wave function
-        );
-        modulator->prepare(spec);
-        
-        // Now it's safe to update the filters with the current parameter values
-        updateFilters();
-        
-        // Reset the effect
-        reset();
+    inputFifo.resize(static_cast<size_t>(numChannels));
+    outputFifo.resize(static_cast<size_t>(numChannels));
+    fifoIndex.resize(static_cast<size_t>(numChannels), 0);
+    fftWorkspace.resize(static_cast<size_t>(fftSize * 2), 0.0f);
+    
+    for (int ch = 0; ch < numChannels; ++ch) {
+      inputFifo[static_cast<size_t>(ch)].resize(static_cast<size_t>(fftSize), 0.0f);
+      outputFifo[static_cast<size_t>(ch)].resize(static_cast<size_t>(fftSize), 0.0f);
     }
     
-    void processBlock(juce::AudioBuffer<float>& buffer) override
-    {
-        // Make a copy of the dry signal for later mixing
-        juce::AudioBuffer<float> dryBuffer(buffer.getNumChannels(), buffer.getNumSamples());
-        dryBuffer.makeCopyOf(buffer);
-        
-        // Get the target frequency for the selected note
-        float targetFrequency = getFrequencyForNote(currentNoteIndex);
-        
-        // Process according to the current mode
-        if (currentMode == 0) // Mode 1: Classic robot voice
-        {
-            processMode1(buffer, targetFrequency);
-        }
-        else // Mode 2: Modern robot voice
-        {
-            processMode2(buffer, targetFrequency);
-        }
-        
-        // Apply dry/wet mix
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            float* wetData = buffer.getWritePointer(channel);
-            const float* dryData = dryBuffer.getReadPointer(channel);
-            
-            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-            {
-                wetData[sample] = dryData[sample] * (1.0f - dryWetValue) + 
-                                 wetData[sample] * dryWetValue;
-            }
-        }
+    lastMode = currentMode;
+    initializeOscillators(currentMode);
+
+    reset();
+  }
+
+  void processBlock(juce::AudioBuffer<float>& buffer) override {
+    juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples();
+    const int numCh = buffer.getNumChannels();
+
+    if (numSamples == 0 || numCh == 0) return;
+
+    // Check if mode changed to re-init oscillators safely
+    if (lastMode != currentMode) {
+      initializeOscillators(currentMode);
+      lastMode = currentMode;
+    }
+
+    // Ensure dry buffer size
+    if (dryBuffer.getNumSamples() < numSamples || dryBuffer.getNumChannels() < numCh) {
+      dryBuffer.setSize(numCh, numSamples, false, false, true);
+    }
+
+    // Copy dry signal
+    for (int ch = 0; ch < numCh; ++ch) {
+      dryBuffer.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+    }
+
+    // Smooth parameters
+    smoothedNote.setTargetValue(currentNote);
+    smoothedWidth.setTargetValue(currentWidth);
+    smoothedMix.setTargetValue(currentDryWet);
+    
+    if (currentMode == RobotMode::PitchFix) {
+      processPitchFix(buffer);
+    } else if (currentMode == RobotMode::RingMod) {
+      processRingMod(buffer);
+    } else {
+      processVocoder(buffer);
     }
     
-    void reset() override
-    {
-        // Reset all filters
-        for (auto filter : bandpassFilters)
-        {
-            if (filter != nullptr) {
-                filter->reset();
-            }
-        }
-        
-        for (auto filter : formantFilters)
-        {
-            if (filter != nullptr) {
-                filter->reset();
-            }
-        }
-        
-        // Reset the oscillator and modulator
-        if (oscillator)
-            oscillator->reset();
-        
-        if (modulator)
-            modulator->reset();
-        
-        // Clear delay buffer
-        delayBuffer.clear();
-        delayWritePosition = 0;
+    // Soft Limiter and Mix
+    for (int i = 0; i < numSamples; ++i) {
+      float mix = smoothedMix.getNextValue();
+      for (int ch = 0; ch < numCh; ++ch) {
+        float processed = softLimit(buffer.getSample(ch, i));
+        float dry = dryBuffer.getSample(ch, i);
+        buffer.setSample(ch, i, dry + (processed - dry) * mix);
+      }
     }
+  }
 
-    void setParameterValue(int paramIndex, float normalizedValue) override
-    {
-        juce::Logger::writeToLog(
-            "RobotEffect::setParameterValue - Index: " +
-            juce::String(paramIndex) + ", Value: " + juce::String(normalizedValue));
-
-        try {
-            switch (paramIndex) {
-                case 0: // Note parameter
-                    currentNoteIndex = static_cast<int>(normalizedValue); // Already in 0-11 for C-B   // old: * 11.0f + 0.5f); // 0-11 for C-B
-                    juce::Logger::writeToLog("Note index set to: " + juce::String(currentNoteIndex));
-                    updateFilters();
-                    break;
-                    
-                case 1: // Formant parameter
-                    formantValue = juce::jmap(normalizedValue, -1.0f, 1.0f); // Map 0-1 to -1 to 1
-                    juce::Logger::writeToLog("Formant value set to: " + juce::String(formantValue));
-                    updateFilters();
-                    break;
-                    
-                case 2: // Mode parameter
-                    currentMode = static_cast<int>(normalizedValue + 0.5f); // 0 or 1
-                    juce::Logger::writeToLog("Mode set to: " + juce::String(currentMode));
-                    break;
-                    
-                case 3: // Dry/Wet parameter
-                    dryWetValue = normalizedValue; // Already 0-1 range
-                    juce::Logger::writeToLog("Dry/Wet set to: " + juce::String(dryWetValue));
-                    break;
-                    
-                default:
-                    juce::Logger::writeToLog("WARNING: Unknown parameter index: " + juce::String(paramIndex));
-                    return;
-            }
-
-            juce::Logger::writeToLog(
-                "RobotEffect::setParameterValue - END - Successfully set parameter");
-        } catch (std::exception& e) {
-            juce::Logger::writeToLog("ERROR in setParameterValue: " + juce::String(e.what()));
-        }
-    }
-
-    float getParameterValue(int paramIndex) const override
-    {
-        switch (paramIndex) {
-            case 0: // Note parameter
-                return static_cast<float>(currentNoteIndex) / 11.0f; // Convert from 0-11 to 0-1
-                
-            case 1: // Formant parameter
-                return juce::jmap(formantValue, -1.0f, 1.0f, 0.0f, 1.0f); // Convert from -1-1 to 0-1
-                
-            case 2: // Mode parameter
-                return static_cast<float>(currentMode); // Already 0-1 (0 or 1)
-                
-            case 3: // Dry/Wet parameter
-                return dryWetValue; // Already 0-1 range
-                
-            default:
-                return 0.0f;
-        }
-    }
-
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
-        juce::AudioBuffer<float>& outputBuffer,
-        int numSamples,
-        int trackPlayPosition,
-        int loopLengthInSamples,
-        double samplesPerBeat,
-        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
-    void updateTempo(double bpm, double sampleRate, int loopLength) override {};
-
-private:
-    void parameterChanged(const juce::String& parameterID, float newValue) override
-    {
-        juce::Logger::writeToLog(
-            "RobotEffect::parameterChanged - ID: " + parameterID +
-            ", Value: " + juce::String(newValue));
-
-        if (parameterID == "RobotNote")
-        {
-            currentNoteIndex = static_cast<int>(newValue);
-            updateFilters();
-        }
-        else if (parameterID == "RobotFormant")
-        {
-            formantValue = newValue;
-            updateFilters();
-        }
-        else if (parameterID == "RobotMode")
-        {
-            currentMode = static_cast<int>(newValue);
-        }
-        else if (parameterID == "RobotDryWet")
-        {
-            dryWetValue = newValue;
-        }
-    }
-
-    void updateLocalValues(bool updateFiltersFlag = true)
-    {
-        // Safely update local values from atomic parameters with null checks
-        if (noteParam) currentNoteIndex = static_cast<int>(*noteParam);
-        if (formantParam) formantValue = *formantParam;
-        if (modeParam) currentMode = static_cast<int>(*modeParam);
-        if (dryWetParam) dryWetValue = *dryWetParam;
-        
-        // Update derived values only if requested and we're ready
-        if (updateFiltersFlag && sampleRate > 0.0)
-        {
-            updateFilters();
-        }
+  void reset() override {
+    for (auto& osc : carriers) {
+      if (osc) osc->reset();
     }
     
-    void updateFilters()
-    {
-        if (sampleRate <= 0.0 || bandpassFilters.isEmpty() || formantFilters.isEmpty())
-            return;
-        
-        // Get the target frequency for the selected note
-        float targetFrequency = getFrequencyForNote(currentNoteIndex);
-        
-        // Update bandpass filters for the robot effect
-        for (auto filter : bandpassFilters)
-        {
-            if (filter != nullptr) {
-                filter->setCoefficients(juce::IIRCoefficients::makeBandPass(
-                    sampleRate, targetFrequency, 1.0f));
-            }
-        }
-        
-        // Define formant frequencies based on formantValue
-        // Higher formantValue = higher formants (more feminine)
-        // Lower formantValue = lower formants (more masculine)
-        float formantShift = juce::jmap(formantValue, -1.0f, 1.0f, 0.7f, 1.3f);
-        
-        // Set up formant filters for different vowel sounds
-        // These are simplified formant regions for robotic speech
-        float f1 = 500.0f * formantShift;  // First formant region
-        float f2 = 1500.0f * formantShift; // Second formant region
-        float f3 = 2500.0f * formantShift; // Third formant region
-        
-        if (formantFilters[0] != nullptr)
-            formantFilters[0]->setCoefficients(juce::IIRCoefficients::makeBandPass(sampleRate, f1, 0.5f));
-        
-        if (formantFilters[1] != nullptr)
-            formantFilters[1]->setCoefficients(juce::IIRCoefficients::makeBandPass(sampleRate, f2, 0.5f));
-        
-        if (formantFilters[2] != nullptr)
-            formantFilters[2]->setCoefficients(juce::IIRCoefficients::makeBandPass(sampleRate, f3, 0.5f));
-        
-        // Set oscillator frequency for the selected note
-        if (oscillator)
-            oscillator->setFrequency(targetFrequency);
-        
-        // Set modulator frequency for the robot effect
-        if (modulator)
-            modulator->setFrequency(targetFrequency * 0.5f); // Modulate at half the note frequency
+    for (size_t ch = 0; ch < modulatorFilters.size(); ++ch) {
+      for (auto& filter : modulatorFilters[ch]) if (filter) filter->reset();
+    }
+    for (size_t ch = 0; ch < carrierFilters.size(); ++ch) {
+      for (auto& filter : carrierFilters[ch]) if (filter) filter->reset();
+    }
+    for (size_t ch = 0; ch < envelopeFollowers.size(); ++ch) {
+      for (auto& env : envelopeFollowers[ch]) if (env) env->reset();
     }
     
-    void processMode1(juce::AudioBuffer<float>& buffer, float targetFrequency)
-    {
-        // Mode 1: Classic robot voice - Ring modulation + bandpass
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            float* channelData = buffer.getWritePointer(channel);
-            
-            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-            {
-                // Apply ring modulation for the robotic quality
-                float modulationValue = modulator->processSample(0.0f); // Generate carrier signal
-                channelData[sample] *= modulationValue; // Multiply with the carrier
-                
-                // Apply bandpass filter for the fixed pitch
-                if (channel < bandpassFilters.size() && bandpassFilters[channel] != nullptr)
-                    channelData[sample] = bandpassFilters[channel]->processSingleSampleRaw(channelData[sample]);
-            }
-        }
-        
-        // Apply formant filtering (same for both modes)
-        applyFormantFiltering(buffer);
+    for (size_t ch = 0; ch < inputFifo.size(); ++ch) {
+      std::fill(inputFifo[ch].begin(), inputFifo[ch].end(), 0.0f);
+    }
+    for (size_t ch = 0; ch < outputFifo.size(); ++ch) {
+      std::fill(outputFifo[ch].begin(), outputFifo[ch].end(), 0.0f);
+    }
+    for (size_t ch = 0; ch < fifoIndex.size(); ++ch) {
+      fifoIndex[ch] = 0;
     }
     
-    void processMode2(juce::AudioBuffer<float>& buffer, float targetFrequency)
-    {
-        // Mode 2: Modern robot voice - Oscillator-based synthesis with formant preservation
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            float* channelData = buffer.getWritePointer(channel);
-            
-            for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-            {
-                // Extract envelope of the input signal
-                float inputLevel = std::abs(channelData[sample]);
-                envelopeFollower = 0.9f * envelopeFollower + 0.1f * inputLevel;
-                
-                // Generate carrier at the target frequency
-                float carrierValue = oscillator->processSample(0.0f);
-                
-                // Modulate the carrier with the input envelope
-                channelData[sample] = carrierValue * envelopeFollower * 1.5f;
-            }
-        }
-        
-        // Apply formant filtering (same for both modes)
-        applyFormantFiltering(buffer);
-    }
-    
-    void applyFormantFiltering(juce::AudioBuffer<float>& buffer)
-    {
-        // Create a temporary buffer for formant processing
-        juce::AudioBuffer<float> tempBuffer(buffer.getNumChannels(), buffer.getNumSamples());
-        tempBuffer.clear();
-        
-        // Apply parallel formant filters
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            float* outputData = tempBuffer.getWritePointer(channel);
-            const float* inputData = buffer.getReadPointer(channel);
-            
-            for (int formantIndex = 0; formantIndex < formantFilters.size(); ++formantIndex)
-            {
-                auto filter = formantFilters[formantIndex];
-                if (filter != nullptr) {
-                    for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-                    {
-                        // Process through each formant filter and add to output
-                        outputData[sample] += filter->processSingleSampleRaw(inputData[sample]) / formantFilters.size();
-                    }
-                }
-            }
-        }
-        
-        // Copy the formant-processed signal back to the main buffer
-        buffer.makeCopyOf(tempBuffer);
-    }
-    
-    float getFrequencyForNote(int noteIndex) const
-    {
-        // Convert note index (0-11) to frequency
-        // A4 = 440Hz, note 9 (A)
-        const float A4 = 440.0f;
-        const float semitoneRatio = std::pow(2.0f, 1.0f / 12.0f);
-        
-        // Calculate semitones from A4
-        int semitonesFromA4 = noteIndex - 9;
-        
-        // Calculate frequency
-        return A4 * std::pow(semitoneRatio, semitonesFromA4);
-    }
+    smoothedNote.setCurrentAndTargetValue(currentNote);
+    smoothedWidth.setCurrentAndTargetValue(currentWidth);
+    smoothedMix.setCurrentAndTargetValue(currentDryWet);
+  }
 
-    // Parameter pointers
-    std::atomic<float>* noteParam = nullptr;
-    std::atomic<float>* formantParam = nullptr;
-    std::atomic<float>* modeParam = nullptr;
-    std::atomic<float>* dryWetParam = nullptr;
+  void setParameterValue(int paramIndex, float normalizedValue) override {
+    switch (paramIndex) {
+      case 0:
+        currentMode = static_cast<RobotMode>(static_cast<int>(std::round(normalizedValue * 2.0f)));
+        break;
+      case 1:
+        currentNote = juce::jmap(normalizedValue, 36.0f, 84.0f);
+        smoothedNote.setTargetValue(currentNote);
+        break;
+      case 2:
+        currentDryWet = normalizedValue;
+        smoothedMix.setTargetValue(currentDryWet);
+        break;
+    }
+  }
 
-    // Parameter values
-    int currentNoteIndex = 0;      // 0-11 (C to B)
-    float formantValue = 0.0f;     // -1.0 to 1.0
-    int currentMode = 0;           // 0 or 1 (Mode 1 or Mode 2)
-    float dryWetValue = 1.0f;      // 0.0 to 1.0
+  float getParameterValue(int paramIndex) const override {
+    switch (paramIndex) {
+      case 0: return static_cast<float>(currentMode) / 2.0f;
+      case 1: return juce::jmap(currentNote, 36.0f, 84.0f, 0.0f, 1.0f);
+      case 2: return currentDryWet;
+      default: return 0.0f;
+    }
+  }
 
-    // DSP components
-    double sampleRate = 44100.0;
-    int numChannels = 2;
-    juce::OwnedArray<juce::IIRFilter> bandpassFilters;
-    juce::OwnedArray<juce::IIRFilter> formantFilters;
-    std::unique_ptr<juce::dsp::Oscillator<float>> oscillator;
-    std::unique_ptr<juce::dsp::Oscillator<float>> modulator;
+  void processTrackBlock(const juce::AudioBuffer<float>&, juce::AudioBuffer<float>&, int, int, int, double, const juce::AudioPlayHead::CurrentPositionInfo&) override {}
+  void updateTempo(double, double, int) override {}
+
+  void updateLocalValues() {
+    if (noteParam) currentNote = *noteParam;
+    if (formantParam) currentFormant = *formantParam;
+    if (modeParam) currentMode = static_cast<RobotMode>(static_cast<int>(*modeParam));
+    if (widthParam) currentWidth = *widthParam;
+    if (releaseParam) currentReleaseMs = *releaseParam;
+    if (dryWetParam) currentDryWet = *dryWetParam;
+
+    smoothedNote.setTargetValue(currentNote);
+    smoothedWidth.setTargetValue(currentWidth);
+    smoothedMix.setTargetValue(currentDryWet);
+    updateEnvelopeRelease();
+  }
+
+  void parameterChanged(const juce::String& parameterID, float newValue) override {
+    if (parameterID == "RobotNote") {
+      currentNote = newValue;
+      smoothedNote.setTargetValue(currentNote);
+    } else if (parameterID == "RobotFormant") {
+      currentFormant = newValue;
+    } else if (parameterID == "RobotMode") {
+      currentMode = static_cast<RobotMode>(static_cast<int>(newValue));
+    } else if (parameterID == "RobotWidth") {
+      currentWidth = newValue;
+      smoothedWidth.setTargetValue(currentWidth);
+    } else if (parameterID == "RobotRelease") {
+      currentReleaseMs = newValue;
+      updateEnvelopeRelease();
+    } else if (parameterID == "RobotDryWet") {
+      currentDryWet = newValue;
+      smoothedMix.setTargetValue(currentDryWet);
+    }
+  }
+
+ private:
+
+  void updateEnvelopeRelease() {
+    for (int ch = 0; ch < numChannels; ++ch) {
+      if (static_cast<size_t>(ch) < envelopeFollowers.size()) {
+        for (auto& env : envelopeFollowers[static_cast<size_t>(ch)]) {
+          if (env) env->setReleaseTime(currentReleaseMs);
+        }
+      }
+    }
+  }
+
+  void initializeOscillators(RobotMode mode) {
+    for (auto& osc : carriers) {
+      if (!osc) continue;
+      if (mode == RobotMode::Vocoder) {
+        osc->initialise([](float x) { return x / juce::MathConstants<float>::pi - 1.0f; }); // Sawtooth
+      } else {
+        osc->initialise([](float x) { return std::sin(x); }); // Sine
+      }
+    }
+  }
+
+  float getFrequencyForNote(float noteNumber) const {
+    return 440.0f * std::pow(2.0f, (noteNumber - 69.0f) / 12.0f);
+  }
+
+  float softLimit(float sample) const {
+    const float threshold = 0.95f;
+    if (std::abs(sample) > threshold) {
+      float sign = (sample > 0.0f) ? 1.0f : -1.0f;
+      float excess = std::abs(sample) - threshold;
+      return sign * (threshold + std::tanh(excess * 5.0f) * (1.0f - threshold));
+    }
+    return sample;
+  }
+
+  // === Processing Methods ===
+
+  void processRingMod(juce::AudioBuffer<float>& buffer) {
+    const int numSamples = buffer.getNumSamples();
+    const int numCh = buffer.getNumChannels();
+
+    for (int i = 0; i < numSamples; ++i) {
+      float note = smoothedNote.getNextValue();
+      float width = smoothedWidth.getNextValue();
+      
+      float baseFreq = getFrequencyForNote(note);
+
+      for (int ch = 0; ch < numCh; ++ch) {
+        if (static_cast<size_t>(ch) >= carriers.size() || !carriers[static_cast<size_t>(ch)]) continue;
+
+        float detune = (ch == 0) ? -width : width;
+        float freqMult = std::pow(2.0f, (detune * 0.2f) / 12.0f);
+        carriers[static_cast<size_t>(ch)]->setFrequency(baseFreq * freqMult);
+
+        float carrierSample = carriers[static_cast<size_t>(ch)]->processSample(0.0f);
+        float inputSample = buffer.getSample(ch, i);
+        buffer.setSample(ch, i, inputSample * carrierSample);
+      }
+    }
+  }
+
+  void processVocoder(juce::AudioBuffer<float>& buffer) {
+    const int numSamples = buffer.getNumSamples();
+    const int numCh = buffer.getNumChannels();
+
+    for (int i = 0; i < numSamples; ++i) {
+      float note = smoothedNote.getNextValue();
+      float width = smoothedWidth.getNextValue();
+      float baseFreq = getFrequencyForNote(note);
+
+      for (int ch = 0; ch < numCh; ++ch) {
+        if (static_cast<size_t>(ch) >= carriers.size() || !carriers[static_cast<size_t>(ch)]) continue;
+        if (static_cast<size_t>(ch) >= modulatorFilters.size()) continue;
+
+        float detune = (ch == 0) ? -width : width;
+        float freqMult = std::pow(2.0f, (detune * 0.2f) / 12.0f);
+        carriers[static_cast<size_t>(ch)]->setFrequency(baseFreq * freqMult);
+
+        float carrierSample = carriers[static_cast<size_t>(ch)]->processSample(0.0f);
+        float inputSample = buffer.getSample(ch, i);
+        float outputSample = 0.0f;
+
+        const size_t numBands = modulatorFilters[static_cast<size_t>(ch)].size();
+        for (size_t b = 0; b < numBands; ++b) {
+          float modBand = modulatorFilters[static_cast<size_t>(ch)][b]->processSample(inputSample);
+          float envVal = envelopeFollowers[static_cast<size_t>(ch)][b]->processSample(0, std::abs(modBand));
+          float carBand = carrierFilters[static_cast<size_t>(ch)][b]->processSample(carrierSample);
+          
+          outputSample += carBand * envVal;
+        }
+
+        // Output normalization for 16 bands
+        // Applying 10x makeup gain because narrow bands + sawtooth carrier result in low energy
+        buffer.setSample(ch, i, outputSample * 10.0f);
+      }
+    }
+  }
+
+  void processPitchFix(juce::AudioBuffer<float>& buffer) {
+    const int numSamples = buffer.getNumSamples();
+    const int numCh = buffer.getNumChannels();
+
+    for (int ch = 0; ch < numCh; ++ch) {
+      if (static_cast<size_t>(ch) >= inputFifo.size()) continue;
+      
+      float* channelData = buffer.getWritePointer(ch);
+      
+      for (int i = 0; i < numSamples; ++i) {
+        int idx = fifoIndex[static_cast<size_t>(ch)];
+        inputFifo[static_cast<size_t>(ch)][fftSize - hopSize + idx] = channelData[i];
+        
+        // Output from OLA buffer
+        channelData[i] = outputFifo[static_cast<size_t>(ch)][static_cast<size_t>(idx)];
+        
+        fifoIndex[static_cast<size_t>(ch)]++;
+        
+        if (fifoIndex[static_cast<size_t>(ch)] >= hopSize) {
+          // Process FFT Frame
+          processFFTFrame(ch);
+          
+          // Shift FIFO
+          std::copy(inputFifo[static_cast<size_t>(ch)].begin() + hopSize, inputFifo[static_cast<size_t>(ch)].end(), inputFifo[static_cast<size_t>(ch)].begin());
+          std::fill(inputFifo[static_cast<size_t>(ch)].end() - hopSize, inputFifo[static_cast<size_t>(ch)].end(), 0.0f);
+          
+          std::copy(outputFifo[static_cast<size_t>(ch)].begin() + hopSize, outputFifo[static_cast<size_t>(ch)].end(), outputFifo[static_cast<size_t>(ch)].begin());
+          std::fill(outputFifo[static_cast<size_t>(ch)].end() - hopSize, outputFifo[static_cast<size_t>(ch)].end(), 0.0f);
+          
+          fifoIndex[static_cast<size_t>(ch)] = 0;
+        }
+      }
+    }
     
-    // State variables
-    float envelopeFollower = 0.0f;
-    
-    // Delay buffer for formant processing
-    juce::AudioBuffer<float> delayBuffer;
-    int delayBufferSize = 0;
-    int delayWritePosition = 0;
+    // Advance smoothers for PitchFix since we didn't call getNextValue per sample
+    smoothedNote.skip(numSamples);
+    smoothedWidth.skip(numSamples);
+  }
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RobotEffect)
+  void processFFTFrame(int ch) {
+    std::fill(fftWorkspace.begin(), fftWorkspace.end(), 0.0f);
+    
+    // Window input
+    for (int i = 0; i < fftSize; ++i) {
+      fftWorkspace[static_cast<size_t>(i)] = inputFifo[static_cast<size_t>(ch)][static_cast<size_t>(i)] * windowFunction[static_cast<size_t>(i)];
+    }
+    
+    // Forward FFT
+    fft->performRealOnlyForwardTransform(fftWorkspace.data());
+    
+    // Zero phase for Robot effect (Monotone buzz)
+    const int numBins = fftSize / 2 + 1;
+    for (int i = 0; i < numBins; ++i) {
+      float re = fftWorkspace[static_cast<size_t>(2 * i)];
+      float im = fftWorkspace[static_cast<size_t>(2 * i + 1)];
+      float mag = std::sqrt(re * re + im * im);
+      
+      // PitchFix magic: set phase to 0
+      fftWorkspace[static_cast<size_t>(2 * i)] = mag;
+      fftWorkspace[static_cast<size_t>(2 * i + 1)] = 0.0f;
+    }
+    
+    // Inverse FFT
+    fft->performRealOnlyInverseTransform(fftWorkspace.data());
+    
+    // OLA with window scaling
+    const float overlapScale = 2.0f / 3.0f; // For Hanning 75% overlap
+    for (int i = 0; i < fftSize; ++i) {
+      outputFifo[static_cast<size_t>(ch)][static_cast<size_t>(i)] += fftWorkspace[static_cast<size_t>(i)] * windowFunction[static_cast<size_t>(i)] * overlapScale;
+    }
+  }
+
+  // Parameters
+  std::atomic<float>* noteParam = nullptr;
+  std::atomic<float>* formantParam = nullptr;
+  std::atomic<float>* modeParam = nullptr;
+  std::atomic<float>* widthParam = nullptr;
+  std::atomic<float>* releaseParam = nullptr;
+  std::atomic<float>* dryWetParam = nullptr;
+
+  float currentNote = 60.0f;
+  float currentFormant = 0.0f;
+  RobotMode currentMode = RobotMode::Vocoder;
+  RobotMode lastMode = RobotMode::Vocoder;
+  float currentWidth = 0.0f;
+  float currentReleaseMs = 50.0f;
+  float currentDryWet = 1.0f;
+
+  juce::LinearSmoothedValue<float> smoothedNote;
+  juce::LinearSmoothedValue<float> smoothedWidth;
+  juce::LinearSmoothedValue<float> smoothedMix;
+
+  // DSP
+  double sampleRate = 44100.0;
+  int numChannels = 2;
+  
+  std::vector<std::unique_ptr<juce::dsp::Oscillator<float>>> carriers;
+  
+  // Vocoder State
+  std::vector<std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>>> modulatorFilters;
+  std::vector<std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>>> carrierFilters;
+  std::vector<std::vector<std::unique_ptr<juce::dsp::BallisticsFilter<float>>>> envelopeFollowers;
+  
+  // FFT PitchFix State
+  static constexpr int fftOrder = 10;
+  static constexpr int fftSize = 1 << fftOrder;
+  static constexpr int hopSize = fftSize / 4;
+  std::unique_ptr<juce::dsp::FFT> fft;
+  std::vector<float> windowFunction;
+  std::vector<std::vector<float>> inputFifo;
+  std::vector<std::vector<float>> outputFifo;
+  std::vector<float> fftWorkspace;
+  std::vector<int> fifoIndex;
+
+  juce::AudioBuffer<float> dryBuffer;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RobotEffect)
 };
 
-} // namespace VirtualLoopStationEffects
+}  // namespace VirtualLoopStationEffects

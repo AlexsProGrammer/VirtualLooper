@@ -8,7 +8,7 @@ juce_add_gui_app(JUCELoopStation
     COMPANY_COPYRIGHT "Copyright © 2025 Pro-Grammer"
     COMPANY_WEBSITE "https://pro-grammer.de"
     COMPANY_EMAIL "info@pro-grammer.de"
-    VERSION "0.5.0"
+    VERSION "0.5.2"
     ICON_BIG "${CMAKE_SOURCE_DIR}/assets/logo.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "VirtualLooper requires microphone access for audio recording."
@@ -25,7 +25,7 @@ target_compile_definitions(JUCELoopStation
     JUCE_DISPLAY_SPLASH_SCREEN=1
     JUCE_REPORT_APP_USAGE=0
     JUCE_STRICT_REFCOUNTEDPOINTER=1
-    JUCE_JACK=1
+    JUCE_JACK=0
     JUCE_WASAPI=1
     JUCE_ASIO=1
 
@@ -63,14 +63,22 @@ target_sources(JUCELoopStation PRIVATE
     
     # UI Components
     UI/LoopTrackComponent.cpp
+    UI/HeaderComponent.cpp
     # UI/EffectsPanel.cpp
     UI/SettingsWindow.cpp
     UI/MenuStateManager.cpp
     UI/KeybindingsTab.cpp
+    UI/InputController.cpp
     UI/OscillatorComponent.cpp
+    
+    # Tests
+    Tests/TestRunner.cpp
+    Tests/EffectTests/ElectricEffectTests.cpp
+    # Tests/TestSuite.h (header only)
 
     Effects/Extra/OLAPitchShifter.cpp
     Effects/Extra/PhaseVocoderPitchShifter.cpp
+    Effects/Extra/PitchDetector.cpp
 
     Effects/Input/DelayEffect.cpp
     Effects/Input/PanningDelayEffect.cpp
@@ -79,8 +87,8 @@ target_sources(JUCELoopStation PRIVATE
     Effects/Input/VoCoderEffect.cpp
 
     Effects/Track/BeatRepeatEffect.cpp
-    Effects/Track/TrackBeatRepeatEffect.cpp
     Effects/Track/BeatShiftEffect.cpp
+    Effects/Track/VinylFlickEffect.cpp
 )
 
 # Add include directories

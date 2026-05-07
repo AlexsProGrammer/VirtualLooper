@@ -1,8 +1,27 @@
+<div align="center">
+
+<img src="assets/logo.png" width="120" alt="VirtualLooper Logo" />
+
 # VirtualLooper
 
-[![GitHub Stars](https://img.shields.io/github/stars/AlexsdeG/VirtualLooper?style=social)](https://github.com/AlexsdeG/VirtualLooper)
-[![GitHub Forks](https://img.shields.io/github/forks/AlexsdeG/VirtualLooper?style=social)](https://github.com/AlexsdeG/VirtualLooper)
-[![License](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
+**Professional dual-deck DJ application built with C++17 and the JUCE framework.**
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.5.2-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=c%2B%2B&logoColor=white" alt="C++17" />
+  <img src="https://img.shields.io/static/v1?style=flat-square&message=JUCE&color=222222&logo=JUCE&logoColor=8DC63F&label=" alt="JUCE" />
+  <img src="https://img.shields.io/badge/build-CMake%203.25%2B-064F8C?style=flat-square&logo=cmake&logoColor=white" alt="CMake" />
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-informational?style=flat-square" alt="Platforms" />
+  <img src="https://img.shields.io/github/license/dubstep-warrior/DJDecks?style=flat-square&color=5D6D7E" alt="License" />
+</p>
+
+</div>
+
+
+<center>
+  <img src="./VirtualLooper.png" alt="App Screenshot">
+</center>
+
 
 ## Overview
 
@@ -57,30 +76,103 @@ VirtualLooper/
 
 ### Prerequisites
 
+#### Win/Mac/Linux
+
 - [JUCE Framework](https://github.com/juce-framework/JUCE)
-- [CMake](https://cmake.org/)
-- A C++ compiler (e.g., Visual Studio for Windows, Xcode for macOS, or GCC/Clang for Linux)
-- All dependencies from 
+- [CMake](https://cmake.org/) 
 - [Ninja](https://github.com/ninja-build/ninja)
-- [JACK2](https://jackaudio.org/downloads/)
-   Linux: 
-   ```bash 
-   sudo dnf install jackd qjackctl
-   sudo dnf install jack-audio-connection-kit-devel
-   ```
-- [AsioSDK](https://www.steinberg.net/de/developers/)
+- [JACK2](https://jackaudio.org/downloads/) - Only for Win/Mac (Jack on Linux is installed via cli)
+- [AsioSDK](https://www.steinberg.net/developers/asiosdk-open/)
+- A C++ compiler (e.g., Visual Studio for Windows, Xcode for macOS, or GCC/Clang for Linux)
 - **Attention**: Update CMakeLists.txt in root with correct include paths
 
-**Linux:**
+<details>
+<summary>Linux Install</summary>
+
+#### JUCE
+- Download .zip from website
+- Extract it
+- Move it to root/lib/JUCE
+
+#### Cmake
+- Download .sh from website
+
 ```bash
-sudo dnf update
-sudo dnf install gcc-c++ git make libX11-devel mesa-libGL-devel alsa-lib-devel freetype-devel libXext-devel
-sudo dnf install cmake
+chmod +x ~/Downloads/cmake-4.xx.x-linux-x86_64.sh
+sudo ./cmake-4.xx.x-linux-x86_64.sh
+sudo mv ~/Downloads/cmake-4.xx.x-linux-x86_64 /opt/cmake
+
+sudo ln -sf /opt/cmake/bin/cmake /usr/local/bin/cmake
+sudo ln -sf /opt/cmake/bin/ccmake /usr/local/bin/ccmake
+sudo ln -sf /opt/cmake/bin/cmake-gui /usr/local/bin/cmake-gui
+```
+
+#### Ninja
+- Download ninja-linux.zip from website
+- Extract it
+
+```bash
+chmod +x ~/Downloads/ninja
+sudo mv ~/Downloads/ninja /usr/local/bin/
+```
+
+#### AsioSDK
+- Download .zip from website
+- Extract folder
+
+```bash
+sudo mv ~/Downloads/ASIOSDK /usr/include/asiosdk
+```
+---
+</details>
+
+<details>
+<summary>Fedora Additional Packages</summary>
+
+```bash
+# 1. System & Build Tools (Compiler, CMake, Git)
+sudo dnf install gcc-c++ cmake make git
+
+# 2. Graphics & Windowing (X11, OpenGL, Fonts)
+sudo dnf install libX11-devel libXext-devel libXrandr-devel mesa-libGL-devel freetype-devel
+
+# 3. Audio Stack (ALSA & JACK2)
+sudo dnf install alsa-lib-devel jackd2 qjackctl jack-audio-connection-kit-devel
+
+# 4. UI Frameworks (GTK3 & WebKit)
+sudo dnf install gtk3-devel webkit2gtk3-devel
+
+# 5. Networking & Web
 sudo dnf install libcurl-devel
-sudo dnf install webkit2gtk3-devel gtk3-devel
-sudo dnf install libXrandr-devel
+
+# 6. Runtime Environments
 sudo dnf install dotnet-sdk-9.0
 ```
+</details>
+
+<details>
+<summary>Ubuntu Additional Packages</summary>
+
+```bash
+# 1. System-Update
+sudo apt update && sudo apt upgrade -y
+
+# 2. Grundlegende Build-Tools und CMake
+sudo apt install -y build-essential cmake ninja-build git
+
+# 3. Grafik & System Bibliotheken (Korrektur für mesa-libGL & X11)
+sudo apt install -y libx11-dev libxext-dev libxrandr-dev libfreetype6-dev libgl1-mesa-dev
+
+# 4. Audio Stack (ALSA & JACK2)
+sudo apt install -y libasound2-dev libcurl4-openssl-dev jackd2 qjackctl libjack-jackd2-dev
+
+# 5. UI-Bibliotheken (WICHTIG: 4.1 statt 4.0 für Mint 22/Ubuntu 24.04)
+sudo apt install -y libwebkit2gtk-4.1-dev libgtk-3-dev
+
+# 6. .NET SDK 9.0
+sudo apt install -y dotnet-sdk-9.0
+```
+</details>
 
 ### Installation
 
@@ -94,8 +186,24 @@ sudo dnf install dotnet-sdk-9.0
 2. **Open in VSCode:**
 
    Open the cloned repository with VSCode
-   - Select CMakeLists.txt in src/ fodler
-   - Click Build/Run/Debug in VSCode 
+   - Select CMakeLists.txt in src/ folder
+   - Click Build/Run/Debug in VSCode
+   - If any errors occur (eg linking) delete the build folder and try again
+
+3. **Build:**
+
+   - Windows:
+   ```bash
+   cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+   cmake --build build --config Release -- /m
+   ```
+
+   - macOS/Linux:
+   ```bash
+   rm -rf build
+   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+   cmake --build build -- -j$(nproc)
+   ```
 
 ### Windows (Windows 11)
 

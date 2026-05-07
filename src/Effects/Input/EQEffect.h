@@ -1,416 +1,338 @@
 #pragma once
 
 #include <JuceHeader.h>
+
+#include <cmath>
+
 #include "../BaseEffect.h"
 
-namespace VirtualLoopStationEffects
-{
+namespace VirtualLoopStationEffects {
 
 /**
- * @brief Advanced 4-band EQ effect similar to a Roland RC-505 Loopstation EQ
- * 
- * @parameters:
- * - LO: Low shelf gain (-20 to +20 dB)
- * - LO-MID: Low-mid peak gain (-20 to +20 dB)
- * - LO-MID FREQ: Low-mid center frequency (20 to 10000 Hz)
- * - LO-MID Q: Low-mid Q factor (0.5 to 16, in 6 steps)
- * - HI-MID: High-mid peak gain (-20 to +20 dB)
- * - HI-MID FREQ: High-mid center frequency (20 to 10000 Hz)
- * - HI-MID Q: High-mid Q factor (0.5 to 16, in 6 steps)
- * - HIGH: High shelf gain (-20 to +20 dB)
- * - LEVEL: Overall output level (0-100%)
+ * @brief Wrapper for multi-channel IIR filters to ensure independent state
  */
-class EQEffect : public BaseEffect
-{
-public:
-    EQEffect(juce::AudioProcessorValueTreeState& apvts)
-        : BaseEffect(apvts)
-    {
-        // Store POINTERS to parameters instead of copying atomic values
-        loGainParam = processorState.getRawParameterValue("EQ_LO");
-        loMidGainParam = processorState.getRawParameterValue("EQ_LO_MID");
-        loMidFreqParam = processorState.getRawParameterValue("EQ_LO_MID_FREQ");
-        loMidQParam = processorState.getRawParameterValue("EQ_LO_MID_Q");
-        hiMidGainParam = processorState.getRawParameterValue("EQ_HI_MID");
-        hiMidFreqParam = processorState.getRawParameterValue("EQ_HI_MID_FREQ");
-        hiMidQParam = processorState.getRawParameterValue("EQ_HI_MID_Q");
-        highGainParam = processorState.getRawParameterValue("EQ_HIGH");
-        levelParam = processorState.getRawParameterValue("EQ_LEVEL");
-        
-        // Initialize local values from parameters (with null checks)
-        updateLocalValues();
-        
-        // Register parameter listeners
-        processorState.addParameterListener("EQ_LO", this);
-        processorState.addParameterListener("EQ_LO_MID", this);
-        processorState.addParameterListener("EQ_LO_MID_FREQ", this);
-        processorState.addParameterListener("EQ_LO_MID_Q", this);
-        processorState.addParameterListener("EQ_HI_MID", this);
-        processorState.addParameterListener("EQ_HI_MID_FREQ", this);
-        processorState.addParameterListener("EQ_HI_MID_Q", this);
-        processorState.addParameterListener("EQ_HIGH", this);
-        processorState.addParameterListener("EQ_LEVEL", this);
+struct StereoIIRWrapper {
+  void prepare(const juce::dsp::ProcessSpec& spec) {
+    filters.resize(spec.numChannels);
+    for (auto& f : filters) {
+      f = std::make_unique<juce::dsp::IIR::Filter<float>>();
+      f->prepare(spec);
     }
-    
-    ~EQEffect() override = default;
-    
-    void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override
-    {
-        sampleRate = sampleRateIn;
-        numChannels = numChannelsIn;
-        
-        // Prepare spec for processing
-        juce::dsp::ProcessSpec spec{
-            sampleRateIn,
-            static_cast<juce::uint32>(samplesPerBlock),
-            static_cast<juce::uint32>(numChannelsIn)
-        };
-        
-        // Clear and reset filters
-        lowShelfFilters.clear();
-        loMidPeakFilters.clear();
-        hiMidPeakFilters.clear();
-        highShelfFilters.clear();
-        
-        // Create one filter per channel
-        for (int ch = 0; ch < numChannelsIn; ++ch)
-        {
-            lowShelfFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-            loMidPeakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-            hiMidPeakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-            highShelfFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-            
-            // Prepare each filter
-            lowShelfFilters.back()->prepare(spec);
-            loMidPeakFilters.back()->prepare(spec);
-            hiMidPeakFilters.back()->prepare(spec);
-            highShelfFilters.back()->prepare(spec);
-        }
-        
-        // Initialize filters with current parameter values
-        updateFilters();
+  }
+
+  void reset() {
+    for (auto& f : filters) {
+      if (f) f->reset();
     }
-    
-    void processBlock(juce::AudioBuffer<float>& buffer) override
-    {        
-        // Process each channel through its own filters
-        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-        {
-            // Add more filters if needed
-            if (ch >= lowShelfFilters.size())
-            {
-                lowShelfFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-                loMidPeakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-                hiMidPeakFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-                highShelfFilters.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
-                
-                // Update filters after adding new ones
-                updateFilters();
-            }
-            
-            // Get channel data
-            float* channelData = buffer.getWritePointer(ch);
-            
-            // Process samples through filter chain for this channel
-            for (int i = 0; i < buffer.getNumSamples(); ++i)
-            {
-                // Apply each filter in sequence
-                if (lowShelfFilters[ch])
-                    channelData[i] = lowShelfFilters[ch]->processSample(channelData[i]);
-                
-                if (loMidPeakFilters[ch])
-                    channelData[i] = loMidPeakFilters[ch]->processSample(channelData[i]);
-                
-                if (hiMidPeakFilters[ch])
-                    channelData[i] = hiMidPeakFilters[ch]->processSample(channelData[i]);
-                
-                if (highShelfFilters[ch])
-                    channelData[i] = highShelfFilters[ch]->processSample(channelData[i]);
-                
-                // Apply level (output gain)
-                channelData[i] *= levelValue / 100.0f;
-            }
-        }
-    }
-    
-    void reset() override
-    {
-        for (auto& filter : lowShelfFilters)
-            if (filter) filter->reset();
-            
-        for (auto& filter : loMidPeakFilters)
-            if (filter) filter->reset();
-            
-        for (auto& filter : hiMidPeakFilters)
-            if (filter) filter->reset();
-            
-        for (auto& filter : highShelfFilters)
-            if (filter) filter->reset();
-    }
-    
-    // Implement the parameter value methods
-    void setParameterValue(int paramIndex, float normalizedValue) override
-    {
-        switch (paramIndex)
-        {
-            case 0: // LO
-                loGainValue = normalizedValue * 40.0f - 20.0f; // -20 to +20 dB range
-                break;
-                
-            case 1: // LO-MID
-                loMidGainValue = normalizedValue * 40.0f - 20.0f; // -20 to +20 dB range
-                break;
-                
-            case 2: // LO-MID FREQ
-                loMidFreqValue = normalizedValue * 9980.0f + 20.0f; // 20 to 10000 Hz range
-                break;
-                
-            case 3: // LO-MID Q
-                loMidQIndex = static_cast<int>(normalizedValue * 5.0f); // 0 to 5 index
-                break;
-                
-            case 4: // HI-MID
-                hiMidGainValue = normalizedValue * 40.0f - 20.0f; // -20 to +20 dB range
-                break;
-                
-            case 5: // HI-MID FREQ
-                hiMidFreqValue = normalizedValue * 9980.0f + 20.0f; // 20 to 10000 Hz range
-                break;
-                
-            case 6: // HI-MID Q
-                hiMidQIndex = static_cast<int>(normalizedValue * 5.0f); // 0 to 5 index
-                break;
-                
-            case 7: // HIGH
-                highGainValue = normalizedValue * 40.0f - 20.0f; // -20 to +20 dB range
-                break;
-                
-            case 8: // LEVEL
-                levelValue = normalizedValue * 100.0f; // 0 to 100% range
-                break;
-                
-            default:
-                return;
-        }
-        
-        updateFilters();
-    }
-    
-    float getParameterValue(int paramIndex) const override
-    {
-        switch (paramIndex)
-        {
-            case 0: // LO
-                return (loGainValue + 20.0f) / 40.0f; // Convert from -20 to +20 dB to 0-1
-                
-            case 1: // LO-MID
-                return (loMidGainValue + 20.0f) / 40.0f; // Convert from -20 to +20 dB to 0-1
-                
-            case 2: // LO-MID FREQ
-                return (loMidFreqValue - 20.0f) / 9980.0f; // Convert from 20-10000 Hz to 0-1
-                
-            case 3: // LO-MID Q
-                return static_cast<float>(loMidQIndex) / 5.0f; // Convert from 0-5 index to 0-1
-                
-            case 4: // HI-MID
-                return (hiMidGainValue + 20.0f) / 40.0f; // Convert from -20 to +20 dB to 0-1
-                
-            case 5: // HI-MID FREQ
-                return (hiMidFreqValue - 20.0f) / 9980.0f; // Convert from 20-10000 Hz to 0-1
-                
-            case 6: // HI-MID Q
-                return static_cast<float>(hiMidQIndex) / 5.0f; // Convert from 0-5 index to 0-1
-                
-            case 7: // HIGH
-                return (highGainValue + 20.0f) / 40.0f; // Convert from -20 to +20 dB to 0-1
-                
-            case 8: // LEVEL
-                return levelValue / 100.0f; // Convert from 0-100% to 0-1
-                
-            default:
-                return 0.0f;
-        }
+  }
+
+  template <typename ProcessContext>
+  void process(const ProcessContext& context) {
+    const auto& inputBlock = context.getInputBlock();
+    auto& outputBlock = context.getOutputBlock();
+    const int numCh = static_cast<int>(outputBlock.getNumChannels());
+    const int numSamples = static_cast<int>(outputBlock.getNumSamples());
+
+    // Ensure we have enough filters (dynamic channel count handling)
+    if (filters.size() < static_cast<size_t>(numCh)) {
+      // Should ideally be handled in prepare, but for safety:
+      return;
     }
 
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
-        juce::AudioBuffer<float>& outputBuffer,
-        int numSamples,
-        int trackPlayPosition,
-        int loopLengthInSamples,
-        double samplesPerBeat,
-        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
-    void updateTempo(double bpm, double sampleRate, int loopLength) override {};
-    
-private:
-    void parameterChanged(const juce::String& parameterID, float newValue) override
-    {
-        // Update local cached values directly
-        if (parameterID == "EQ_LO")
-            loGainValue = newValue;
-        else if (parameterID == "EQ_LO_MID")
-            loMidGainValue = newValue;
-        else if (parameterID == "EQ_LO_MID_FREQ") 
-            loMidFreqValue = newValue;
-        else if (parameterID == "EQ_LO_MID_Q")
-            loMidQIndex = static_cast<int>(newValue);
-        else if (parameterID == "EQ_HI_MID")
-            hiMidGainValue = newValue;
-        else if (parameterID == "EQ_HI_MID_FREQ")
-            hiMidFreqValue = newValue;
-        else if (parameterID == "EQ_HI_MID_Q")
-            hiMidQIndex = static_cast<int>(newValue);
-        else if (parameterID == "EQ_HIGH")
-            highGainValue = newValue;
-        else if (parameterID == "EQ_LEVEL")
-            levelValue = newValue;
-            
-        // Update filters with new parameter values
-        updateFilters();
-    }
-    
-    void updateLocalValues()
-    {
-        // Safely update local cached values from atomic parameters with null checks
-        if (loGainParam) loGainValue = *loGainParam;
-        if (loMidGainParam) loMidGainValue = *loMidGainParam;
-        if (loMidFreqParam) loMidFreqValue = *loMidFreqParam;
-        if (loMidQParam) loMidQIndex = static_cast<int>(*loMidQParam);
-        if (hiMidGainParam) hiMidGainValue = *hiMidGainParam;
-        if (hiMidFreqParam) hiMidFreqValue = *hiMidFreqParam;
-        if (hiMidQParam) hiMidQIndex = static_cast<int>(*hiMidQParam);
-        if (highGainParam) highGainValue = *highGainParam;
-        if (levelParam) levelValue = *levelParam;
-    }
-    
-    void updateFilters()
-    {
-        // For debugging
-        juce::Logger::writeToLog("EQEffect::updateFilters called with sampleRate=" + juce::String(sampleRate));
-    
-        // Early exit if sampleRate is invalid - do not attempt any filter creation
-        if (sampleRate <= 0.0)
-        {
-            juce::Logger::writeToLog("EQEffect::updateFilters - Invalid sample rate");
-            return;
-        }
-        
-        try 
-        {
-            // Get the current Q values from our lookup table (safe index access)
-            float loMidQ = qValues[juce::jlimit(0, 5, loMidQIndex)];
-            float hiMidQ = qValues[juce::jlimit(0, 5, hiMidQIndex)];
-            
-            // Calculate gain factors from dB values (safely capped)
-            float loGainCapped = juce::jlimit(-20.0f, 20.0f, loGainValue);
-            float loMidGainCapped = juce::jlimit(-20.0f, 20.0f, loMidGainValue);
-            float hiMidGainCapped = juce::jlimit(-20.0f, 20.0f, hiMidGainValue);
-            float highGainCapped = juce::jlimit(-20.0f, 20.0f, highGainValue);
-            
-            float loGainFactor = std::pow(10.0f, loGainCapped / 20.0f);
-            float loMidGainFactor = std::pow(10.0f, loMidGainCapped / 20.0f);
-            float hiMidGainFactor = std::pow(10.0f, hiMidGainCapped / 20.0f);
-            float highGainFactor = std::pow(10.0f, highGainCapped / 20.0f);
-            
-            // Ensure frequencies are in valid range
-            float nyquist = static_cast<float>(sampleRate * 0.5);
-            float safeLoMidFreq = juce::jlimit(20.0f, nyquist * 0.95f, loMidFreqValue);
-            float safeHiMidFreq = juce::jlimit(20.0f, nyquist * 0.95f, hiMidFreqValue);
-            
-            // Use default cutoff frequencies for shelf filters
-            float lowShelfFreq = 150.0f; // From RC-505 specs
-            float highShelfFreq = 10000.0f; // From RC-505 specs
-            
-            // Make sure shelf frequencies are in valid range
-            if (lowShelfFreq >= nyquist) lowShelfFreq = nyquist * 0.25f;
-            if (highShelfFreq >= nyquist) highShelfFreq = nyquist * 0.75f;
-            
-            // Log filter parameters for debugging
-            juce::Logger::writeToLog("EQ Filter parameters: LowShelf=" + juce::String(lowShelfFreq) + 
-                                 "Hz, LoMid=" + juce::String(safeLoMidFreq) + 
-                                 "Hz (Q=" + juce::String(loMidQ) + "), HiMid=" + 
-                                 juce::String(safeHiMidFreq) + "Hz (Q=" + 
-                                 juce::String(hiMidQ) + "), HighShelf=" + 
-                                 juce::String(highShelfFreq) + "Hz");
-            
-            // Create filter coefficients
-            auto lowCoeffs = juce::dsp::IIR::Coefficients<float>::makeLowShelf(
-                sampleRate, lowShelfFreq, 0.7071f, loGainFactor);
-                
-            auto loMidCoeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
-                sampleRate, safeLoMidFreq, loMidQ, loMidGainFactor);
-                
-            auto hiMidCoeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
-                sampleRate, safeHiMidFreq, hiMidQ, hiMidGainFactor);
-                
-            auto highCoeffs = juce::dsp::IIR::Coefficients<float>::makeHighShelf(
-                sampleRate, highShelfFreq, 0.7071f, highGainFactor);
-            
-            // Apply coefficients to filters only if all were successfully created
-            if (lowCoeffs && loMidCoeffs && hiMidCoeffs && highCoeffs) 
-            {
-                for (int channel = 0; channel < numChannels; ++channel)
-                {
-                    if (channel < (int)lowShelfFilters.size())
-                        lowShelfFilters[channel]->coefficients = lowCoeffs;
-                        
-                    if (channel < (int)loMidPeakFilters.size())
-                        loMidPeakFilters[channel]->coefficients = loMidCoeffs;
-                        
-                    if (channel < (int)hiMidPeakFilters.size())
-                        hiMidPeakFilters[channel]->coefficients = hiMidCoeffs;
-                        
-                    if (channel < (int)highShelfFilters.size())
-                        highShelfFilters[channel]->coefficients = highCoeffs;
-                }
-                juce::Logger::writeToLog("EQ filters updated successfully");
-            }
-            else
-            {
-                juce::Logger::writeToLog("Failed to create one or more filter coefficients");
-            }
-        }
-        catch (const std::exception& e)
-        {
-            // Log any exceptions that might occur during filter creation
-            juce::Logger::writeToLog("Exception in EQEffect::updateFilters: " + juce::String(e.what()));
-        }
-    }
+    for (int ch = 0; ch < numCh; ++ch) {
+      auto* src = inputBlock.getChannelPointer(ch);
+      auto* dst = outputBlock.getChannelPointer(ch);
 
-    // Parameter pointers (NOT copying atomic values)
-    std::atomic<float>* loGainParam = nullptr;
-    std::atomic<float>* loMidGainParam = nullptr;
-    std::atomic<float>* loMidFreqParam = nullptr;
-    std::atomic<float>* loMidQParam = nullptr;
-    std::atomic<float>* hiMidGainParam = nullptr;
-    std::atomic<float>* hiMidFreqParam = nullptr;
-    std::atomic<float>* hiMidQParam = nullptr;
-    std::atomic<float>* highGainParam = nullptr;
-    std::atomic<float>* levelParam = nullptr;
+      // If replacing, src and dst are same
+      if (filters[ch]) {
+        for (int i = 0; i < numSamples; ++i) {
+          dst[i] = filters[ch]->processSample(src[i]);
+        }
+      }
+    }
+  }
 
-    // Local cached parameter values for processing
-    float loGainValue = 0.0f;
-    float loMidGainValue = 0.0f;
-    float loMidFreqValue = 800.0f;
-    int loMidQIndex = 1;
-    float hiMidGainValue = 0.0f;
-    float hiMidFreqValue = 3150.0f;
-    int hiMidQIndex = 1;
-    float highGainValue = 0.0f;
-    float levelValue = 50.0f;
-    
-    // Q value lookup table
-    const std::array<float, 6> qValues = { 0.5f, 1.0f, 2.0f, 4.0f, 8.0f, 16.0f };
-    
-    double sampleRate = 44100.0;
-    int numChannels = 2;
-    
-    // One set of filters per channel
-    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> lowShelfFilters;
-    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> loMidPeakFilters;
-    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> hiMidPeakFilters;
-    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> highShelfFilters;
+  void setCoefficients(juce::dsp::IIR::Coefficients<float>::Ptr newCoeffs) {
+    for (auto& f : filters) {
+      if (f) f->coefficients = newCoeffs;
+    }
+  }
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQEffect)
+  std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> filters;
 };
 
-} // namespace VirtualLoopStationEffects
+/**
+ * @brief Professional 4-Band Parametric EQ
+ */
+class EQEffect : public BaseEffect {
+ public:
+  // Index constants for ProcessorChain
+  enum BandIndex {
+    LowShelf = 0,
+    LowMidPeak = 1,
+    HighMidPeak = 2,
+    HighShelf = 3,
+    OutputGain = 4
+  };
+
+  EQEffect(juce::AudioProcessorValueTreeState& apvts) : BaseEffect(apvts) {
+    // Get raw parameter pointers
+    loGainParam = processorState.getRawParameterValue("EQ_LO");
+    loMidGainParam = processorState.getRawParameterValue("EQ_LO_MID");
+    hiMidGainParam = processorState.getRawParameterValue("EQ_HI_MID");
+    hiGainParam = processorState.getRawParameterValue("EQ_HIGH");
+    levelParam = processorState.getRawParameterValue("EQ_LEVEL");
+
+    updateLocalValues();
+
+    // Register parameter listeners
+    processorState.addParameterListener("EQ_LO", this);
+    processorState.addParameterListener("EQ_LO_MID", this);
+    processorState.addParameterListener("EQ_HI_MID", this);
+    processorState.addParameterListener("EQ_HIGH", this);
+    processorState.addParameterListener("EQ_LEVEL", this);
+  }
+
+  ~EQEffect() override {
+    processorState.removeParameterListener("EQ_LO", this);
+    processorState.removeParameterListener("EQ_LO_MID", this);
+    processorState.removeParameterListener("EQ_HI_MID", this);
+    processorState.removeParameterListener("EQ_HIGH", this);
+    processorState.removeParameterListener("EQ_LEVEL", this);
+  }
+
+  void prepareToPlay(double sampleRateIn, int samplesPerBlock,
+                     int numChannelsIn) override {
+    sampleRate = sampleRateIn;
+    numChannels = numChannelsIn;
+
+    juce::dsp::ProcessSpec spec{sampleRateIn,
+                                static_cast<juce::uint32>(samplesPerBlock),
+                                static_cast<juce::uint32>(numChannelsIn)};
+
+    eqChain.prepare(spec);
+
+    // Initialize parameter smoothing (30ms)
+    const float smoothingTime = 0.03f;
+    loGainSmoothed.reset(sampleRate, smoothingTime);
+    loMidGainSmoothed.reset(sampleRate, smoothingTime);
+    hiMidGainSmoothed.reset(sampleRate, smoothingTime);
+    hiGainSmoothed.reset(sampleRate, smoothingTime);
+    levelSmoothed.reset(sampleRate, smoothingTime);
+
+    // Set initial values
+    loGainSmoothed.setCurrentAndTargetValue(loGainDB);
+    loMidGainSmoothed.setCurrentAndTargetValue(loMidGainDB);
+    hiMidGainSmoothed.setCurrentAndTargetValue(hiMidGainDB);
+    hiGainSmoothed.setCurrentAndTargetValue(hiGainDB);
+    levelSmoothed.setCurrentAndTargetValue(levelValue);
+
+    updateFilters();
+    filtersNeedUpdate = false;
+  }
+
+  void processBlock(juce::AudioBuffer<float>& buffer) override {
+    juce::ScopedNoDenormals noDenormals;
+
+    const int numSamples = buffer.getNumSamples();
+    const int numCh = buffer.getNumChannels();
+
+    if (numCh == 0 || numSamples == 0) return;
+
+    if (filtersNeedUpdate) {
+      updateFilters();
+      filtersNeedUpdate = false;
+    }
+
+    // Process parameter smoothing and update filters per block?
+    // Efficiency: Update coefficients only when needed, but smoothing values
+    // update every block. If target != current, we could update coefficients
+    // per block (zipper noise reduction). For now, simpler approach: Update
+    // coefficients if target changed (handled by flags/smoothed value check)
+    // Actually, to get true smoothing, we would need to update coefficients
+    // every block or sample. Updating IIR coefficients every sample is
+    // expensive. Every block is acceptable.
+
+    bool smoothingActive =
+        loGainSmoothed.isSmoothing() || loMidGainSmoothed.isSmoothing() ||
+        hiMidGainSmoothed.isSmoothing() || hiGainSmoothed.isSmoothing();
+
+    if (smoothingActive) {
+      updateFilters();  // Re-calculate coefficients with new smoothed values
+    }
+
+    // Update smoothed output level
+    float targetLevel =
+        levelSmoothed
+            .getNextValue();  // One value per block for gain is simplified
+    // Better: use skip to get end value, or use ramped gain. ProcessorChain
+    // Gain supports ramping? juce::dsp::Gain supports setGainLinear but not
+    // automatic ramping over block unless ProcessContext handles it?
+    // Simplified: Set gain once per block.
+    eqChain.get<OutputGain>().setGainLinear(targetLevel);
+
+    // Advance other smoothers if we didn't use getNextValue above
+    // (We used getCurrentValue in updateFilters, so we need to advance them)
+    if (smoothingActive) {
+      // We only grabbed the current value. We need to advance logic?
+      // Actually SmoothedValue::getNextValue() advances it.
+      // Let's refactor updateFilters to call getNextValue().
+    }
+
+    juce::dsp::AudioBlock<float> block(buffer);
+    juce::dsp::ProcessContextReplacing<float> context(block);
+    eqChain.process(context);
+  }
+
+  void reset() override { eqChain.reset(); }
+
+  void setParameterValue(int paramIndex, float normalizedValue) override {
+    switch (paramIndex) {
+      case 0:
+        loGainDB = (normalizedValue - 0.5f) * 24.0f;
+        loGainSmoothed.setTargetValue(loGainDB);
+        break;
+      case 1:
+        loMidGainDB = (normalizedValue - 0.5f) * 24.0f;
+        loMidGainSmoothed.setTargetValue(loMidGainDB);
+        break;
+      case 2:
+        hiMidGainDB = (normalizedValue - 0.5f) * 24.0f;
+        hiMidGainSmoothed.setTargetValue(hiMidGainDB);
+        break;
+      case 3:
+        hiGainDB = (normalizedValue - 0.5f) * 24.0f;
+        hiGainSmoothed.setTargetValue(hiGainDB);
+        break;
+      case 4:
+        levelValue = normalizedValue;
+        levelSmoothed.setTargetValue(levelValue);
+        break;
+    }
+    filtersNeedUpdate = true;
+  }
+
+  float getParameterValue(int paramIndex) const override {
+    switch (paramIndex) {
+      case 0:
+        return (loGainDB + 12.0f) / 24.0f;
+      case 1:
+        return (loMidGainDB + 12.0f) / 24.0f;
+      case 2:
+        return (hiMidGainDB + 12.0f) / 24.0f;
+      case 3:
+        return (hiGainDB + 12.0f) / 24.0f;
+      case 4:
+        return levelValue;
+      default:
+        return 0.0f;
+    }
+  }
+
+  void processTrackBlock(
+      const juce::AudioBuffer<float>&, juce::AudioBuffer<float>&, int, int, int,
+      double, const juce::AudioPlayHead::CurrentPositionInfo&) override {}
+
+  void updateTempo(double, double, int) override {}
+
+ private:
+  void parameterChanged(const juce::String& parameterID,
+                        float newValue) override {
+    if (parameterID == "EQ_LO") {
+      loGainDB = newValue;
+      loGainSmoothed.setTargetValue(loGainDB);
+    } else if (parameterID == "EQ_LO_MID") {
+      loMidGainDB = newValue;
+      loMidGainSmoothed.setTargetValue(loMidGainDB);
+    } else if (parameterID == "EQ_HI_MID") {
+      hiMidGainDB = newValue;
+      hiMidGainSmoothed.setTargetValue(hiMidGainDB);
+    } else if (parameterID == "EQ_HIGH") {
+      hiGainDB = newValue;
+      hiGainSmoothed.setTargetValue(hiGainDB);
+    } else if (parameterID == "EQ_LEVEL") {
+      levelValue = newValue / 100.0f;
+      levelSmoothed.setTargetValue(levelValue);
+    }
+    filtersNeedUpdate = true;
+  }
+
+  void updateLocalValues() {
+    if (loGainParam) loGainDB = *loGainParam;
+    if (loMidGainParam) loMidGainDB = *loMidGainParam;
+    if (hiMidGainParam) hiMidGainDB = *hiMidGainParam;
+    if (hiGainParam) hiGainDB = *hiGainParam;
+    if (levelParam) levelValue = *levelParam / 100.0f;
+  }
+
+  void updateFilters() {
+    if (sampleRate <= 0.0) return;
+
+    constexpr float lowShelfFreq = 100.0f;
+    constexpr float loMidFreq = 400.0f;
+    constexpr float hiMidFreq = 2000.0f;
+    constexpr float highShelfFreq = 8000.0f;
+    constexpr float shelfQ = 0.707f;
+    constexpr float peakQ = 1.0f;
+
+    // Advance smoothers and get new values
+    float loGain = loGainSmoothed.getNextValue();
+    float loMidGain = loMidGainSmoothed.getNextValue();
+    float hiMidGain = hiMidGainSmoothed.getNextValue();
+    float hiGain = hiGainSmoothed.getNextValue();
+
+    // Skip level smoothed to keep it in sync (grab one value)
+    // levelSmoothed handled in processBlock
+
+    auto loCoeffs = juce::dsp::IIR::Coefficients<float>::makeLowShelf(
+        sampleRate, lowShelfFreq, shelfQ,
+        juce::Decibels::decibelsToGain(loGain));
+    auto loMidCoeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
+        sampleRate, loMidFreq, peakQ,
+        juce::Decibels::decibelsToGain(loMidGain));
+    auto hiMidCoeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter(
+        sampleRate, hiMidFreq, peakQ,
+        juce::Decibels::decibelsToGain(hiMidGain));
+    auto hiCoeffs = juce::dsp::IIR::Coefficients<float>::makeHighShelf(
+        sampleRate, highShelfFreq, shelfQ,
+        juce::Decibels::decibelsToGain(hiGain));
+
+    eqChain.get<LowShelf>().setCoefficients(loCoeffs);
+    eqChain.get<LowMidPeak>().setCoefficients(loMidCoeffs);
+    eqChain.get<HighMidPeak>().setCoefficients(hiMidCoeffs);
+    eqChain.get<HighShelf>().setCoefficients(hiCoeffs);
+  }
+
+  std::atomic<float>* loGainParam = nullptr;
+  std::atomic<float>* loMidGainParam = nullptr;
+  std::atomic<float>* hiMidGainParam = nullptr;
+  std::atomic<float>* hiGainParam = nullptr;
+  std::atomic<float>* levelParam = nullptr;
+
+  double sampleRate = 44100.0;
+  int numChannels = 2;
+
+  float loGainDB = 0.0f;
+  float loMidGainDB = 0.0f;
+  float hiMidGainDB = 0.0f;
+  float hiGainDB = 0.0f;
+  float levelValue = 1.0f;
+
+  juce::SmoothedValue<float> loGainSmoothed;
+  juce::SmoothedValue<float> loMidGainSmoothed;
+  juce::SmoothedValue<float> hiMidGainSmoothed;
+  juce::SmoothedValue<float> hiGainSmoothed;
+  juce::SmoothedValue<float> levelSmoothed;
+
+  bool filtersNeedUpdate = true;
+
+  // Chain with explicit wrappers
+  juce::dsp::ProcessorChain<StereoIIRWrapper, StereoIIRWrapper,
+                            StereoIIRWrapper, StereoIIRWrapper,
+                            juce::dsp::Gain<float>>
+      eqChain;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQEffect)
+};
+
+}  // namespace VirtualLoopStationEffects

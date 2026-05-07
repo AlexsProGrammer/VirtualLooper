@@ -1,98 +1,83 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "../BaseEffect.h"
 #include <juce_dsp/juce_dsp.h>
 
-namespace VirtualLoopStationEffects
-{
+#include "../BaseEffect.h"
 
-/**
- * @brief Delay Effect.
- * Adds a delayed sound to the direct sound, giving the sound greater depth or creating special effects.
- *
- * @parameters
- * - Time: Delay time in milliseconds (1ms - 2000ms).
- * - Feedback: Number of delay repeats (1-16).
- * - DirectLevel: Volume of original, undelayed sound (0-100%).
- * - LowCutFreq: Cutoff frequency for a low-cut filter (FLAT or frequency options).
- * - HighCutFreq: Cutoff frequency for a high-cut filter (FLAT or frequency options).
- * - EffectLevel: Volume of the delayed sound (0-120%).
- *
- * @usage
- * Creates echo-like repetitions of the audio signal with control over tone via filters.
- */
-class DelayEffect : public BaseEffect
-{
-public:
-    DelayEffect(juce::AudioProcessorValueTreeState& apvts);
-    ~DelayEffect() override = default;
+namespace VirtualLoopStationEffects {
 
-    void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
-    void processBlock(juce::AudioBuffer<float>& buffer) override;
-    void reset() override;
-    
-    void setParameterValue(int paramIndex, float normalizedValue) override;
-    float getParameterValue(int paramIndex) const override;
+class DelayEffect : public BaseEffect {
+ public:
+  DelayEffect(juce::AudioProcessorValueTreeState& apvts);
+  ~DelayEffect() override = default;
 
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
-        juce::AudioBuffer<float>& outputBuffer,
-        int numSamples,
-        int trackPlayPosition,
-        int loopLengthInSamples,
-        double samplesPerBeat,
-        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
-    void updateTempo(double bpm, double sampleRate, int loopLength) override {};
+  void prepareToPlay(double sampleRate, int samplesPerBlock,
+                     int numChannels) override;
+  void processBlock(juce::AudioBuffer<float>& buffer) override;
+  void reset() override;
 
-private:
-    void parameterChanged(const juce::String& parameterID, float newValue) override;
-    void updateLocalValues();
-    
-    void updateDelayTime(float timeInMilliseconds);
-    void updateFeedback(int feedback);
-    void updateLowCutFilter(const juce::String& frequencyString);
-    void updateHighCutFilter(const juce::String& frequencyString);
-    float getLinearGainFromPercentage(float percentage);
-    float getCutoffFrequencyFromString(const juce::String& frequencyString);
+  void setParameterValue(int paramIndex, float normalizedValue) override;
+  float getParameterValue(int paramIndex) const override;
 
-    // Parameter pointers
-    std::atomic<float>* delayTimeParam = nullptr;
-    std::atomic<float>* feedbackParam = nullptr;
-    std::atomic<float>* directLevelParam = nullptr;
-    std::atomic<float>* lowCutFreqParam = nullptr;
-    std::atomic<float>* highCutFreqParam = nullptr;
-    std::atomic<float>* effectLevelParam = nullptr;
+  // We do not strictly need processTrackBlock for the core delay interpolation
+  // unless we want perfect sample-accurate sync, but usually standard
+  // processBlock with tempo info is sufficient. However, to match Slicer
+  // architecture, we can keep it available.
+  void processTrackBlock(
+      const juce::AudioBuffer<float>& inputBuffer,
+      juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      const juce::AudioPlayHead::CurrentPositionInfo& posInfo)
+      override;  // Empty impl or usage if needed
 
-    // Parameter values
-    juce::AudioBuffer<float> delayBuffer;
-    int writeHead = 0;
-    double sampleRate = 44100.0;
-    int numChannels = 2;
-    int delayBufferLength = 0;
-    int delayTimeInSamples = 0;
-    
-    float delayTimeMs = 200.0f;
-    int feedbackValue = 8;
-    float feedbackLevel = 0.5f;
-    float directLevel = 1.0f;
-    float effectLevel = 0.5f;
-    
-    juce::dsp::StateVariableTPTFilter<float> lowCutFilter;
-    juce::dsp::StateVariableTPTFilter<float> highCutFilter;
-    
-    juce::String lowCutFreqString = "FLAT";
-    juce::String highCutFreqString = "FLAT";
+  void updateTempo(double bpm, double sampleRate, int loopLength) override;
 
-    enum FilterType
-    {
-        flat,
-        frequency
-    };
+ private:
+  void parameterChanged(const juce::String& parameterID,
+                        float newValue) override;
+  void updateLocalValues();
+  void updateDelayLineProperties();
 
-    FilterType lowCutFilterType = flat;
-    FilterType highCutFilterType = flat;
+  // DSP Objects
+  juce::dsp::DelayLine<float,
+                       juce::dsp::DelayLineInterpolationTypes::Lagrange3rd>
+      delayLine;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DelayEffect)
+  // Feedback path filters (Stereo)
+  std::array<juce::dsp::FirstOrderTPTFilter<float>, 2> feedbackFilters;
+
+  // Smoothed Parameters
+  juce::SmoothedValue<float> smoothedTimeMs;
+  juce::SmoothedValue<float> smoothedFeedback;
+  juce::SmoothedValue<float> smoothedMix;
+  juce::SmoothedValue<float> smoothedDampFreq;
+  juce::SmoothedValue<float>
+      smoothedStereoWidth;  // 0.0=Mono/Normal, 1.0=Wide/PingPong
+
+  // State
+  double currentSampleRate = 44100.0;
+  double currentBPM = 120.0;
+
+  // Parameter Local Values
+  float targetTimeMs = 375.0f;
+  int syncMode = 2;  // 1/4 default
+  float feedback = 0.3f;
+  float mix = 0.4f;
+  float dampFreq = 5000.0f;
+  float stereoWidth = 0.0f;
+
+  // Parameter Pointers
+  std::atomic<float>* timeParam = nullptr;
+  std::atomic<float>* syncParam = nullptr;  // Choice Index
+  std::atomic<float>* feedbackParam = nullptr;
+  std::atomic<float>* mixParam = nullptr;
+  std::atomic<float>* dampParam = nullptr;
+  std::atomic<float>* stereoParam = nullptr;
+
+  double getSyncedTimeMs();
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DelayEffect)
 };
 
-} // namespace VirtualLoopStationEffects
+}  // namespace VirtualLoopStationEffects

@@ -1,6 +1,9 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <atomic>
+
+#include "Theme.h"
 
 class AdvancedAudioVisualizerComponent : public juce::Component,
                                          public juce::Timer
@@ -18,6 +21,7 @@ public:
           peakHoldTime(0),
           peakHoldDuration(15)
     {
+        pendingLevel.store(0.0f, std::memory_order_relaxed);
         startTimerHz(30); // update at 30Hz
     }
 
@@ -32,7 +36,6 @@ public:
         // Strict safety checks - return early if any data is invalid
         if (channelData == nullptr || numChannels <= 0 || numSamples <= 0)
         {
-            DBG("Invalid buffer data");
             return;
         }
 
@@ -57,22 +60,22 @@ public:
             }
         }
 
-        // Only update levels if we processed any valid samples
         if (validSamplesProcessed > 0)
         {
-            // Calculate RMS
-            float rms = std::sqrt(sumOfSquares / validSamplesProcessed);
-            
-            // Update current level with smoothing
-            currentLevel = 0.7f * currentLevel + 0.3f * rms;
-            
-            // Update peak level
-            if (currentLevel > peakLevel)
-            {
-                peakLevel = currentLevel;
-                peakHoldTime = peakHoldDuration;
-            }
+            const float rms = std::sqrt(sumOfSquares / validSamplesProcessed);
+            // Real-time safe: publish RMS for the UI-thread timer to consume.
+            pendingLevel.store(rms, std::memory_order_relaxed);
         }
+    }
+
+    /**
+     * Real-time safe: may be called from the audio thread.
+     * Publishes a pre-computed level (e.g. scaled RMS) without allocating,
+     * locking or repainting. The UI-thread timerCallback() will consume it.
+     */
+    void pushLevelFromAudioThread(float rms) noexcept
+    {
+        pendingLevel.store(rms, std::memory_order_relaxed);
     }
     
     // Update the level directly (used for monitoring existing signals)
@@ -133,106 +136,105 @@ public:
 
     void paint(juce::Graphics& g) override
     {
-        // Background
-        g.fillAll(juce::Colours::black.withAlpha(0.3f));
-
         auto bounds = getLocalBounds().toFloat();
+
+        // Background panel: subtle inset look
+        g.setColour(Theme::Colors::bgPanelDown);
+        g.fillRoundedRectangle(bounds, Theme::Metrics::radiusChip);
+        g.setColour(Theme::Colors::stroke);
+        g.drawRoundedRectangle(bounds.reduced(0.5f),
+                               Theme::Metrics::radiusChip, 1.0f);
+
         const int totalBars = juce::jmax(1, numBars);  // Ensure at least 1 bar
 
-        // Compute bar width based on total available width and spacing.
         float totalSpacing = barSpacing * (totalBars - 1);
         float barWidth = (bounds.getWidth() - totalSpacing) / static_cast<float>(totalBars);
         float componentHeight = bounds.getHeight() - (showDbLabel ? 15.0f : 0.0f);
 
-        // --- GUARD: skip painting if too small ---
         if (componentHeight <= 2.0f || barWidth <= 1.0f)
             return;
 
-        // Compute fill height for the current level
-        float fillHeight = juce::jlimit(0.0f, componentHeight, currentLevel * componentHeight * 2.0f); // *2 for better visibility with typical audio levels
+        float fillHeight = juce::jlimit(0.0f, componentHeight, currentLevel * componentHeight * 2.0f);
 
-        // Calculate thresholds in terms of pixels
         float blueHeight = juce::jlimit(0.0f, jmax(0.0f, componentHeight), blueThreshold * componentHeight);
         float yellowHeight = juce::jlimit(0.0f, jmax(0.0f, componentHeight), yellowThreshold * componentHeight);
 
-        // For each bar, draw the outline and the filled segments
+        const float barRadius = juce::jmin(2.5f, barWidth * 0.45f);
+
         for (int i = 0; i < totalBars; ++i)
         {
             float x = bounds.getX() + i * (barWidth + barSpacing);
             juce::Rectangle<float> barRect(x, bounds.getY(), barWidth, componentHeight);
-            
-            // Draw empty bar background (dark grey outline)
-            g.setColour(juce::Colours::dimgrey);
-            g.drawRect(barRect, 1.0f);
-            
-            // Draw filled segments if fillHeight > 0
+
+            // Empty bar background (subtle pill)
+            g.setColour(Theme::Colors::stroke.withAlpha(0.35f));
+            g.fillRoundedRectangle(barRect, barRadius);
+
             if (fillHeight > 0)
             {
-                // Calculate bar-specific height to create a gradient effect
                 float barFillFactor = powf((i + 1.0f) / totalBars, 0.7f);
                 float thisBarFillHeight = fillHeight * barFillFactor;
-                
-                // Blue part: from bottom up to min(blueHeight, fillHeight)
-                float blueFill = juce::jmin(thisBarFillHeight, blueHeight);
-                if (blueFill > 0)
+
+                // Green segment
+                float greenFill = juce::jmin(thisBarFillHeight, blueHeight);
+                if (greenFill > 0)
                 {
-                    juce::Rectangle<float> blueRect(x, bounds.getY() + componentHeight - blueFill, barWidth, blueFill);
-                    g.setColour(juce::Colours::blue);
-                    g.fillRect(blueRect);
+                    juce::Rectangle<float> r(x, bounds.getY() + componentHeight - greenFill, barWidth, greenFill);
+                    g.setColour(Theme::Colors::success);
+                    g.fillRoundedRectangle(r, barRadius);
                 }
-                
-                // Yellow part: if fillHeight exceeds blueHeight, fill up to min(yellowHeight, fillHeight)
+
+                // Yellow/warn segment
                 if (thisBarFillHeight > blueHeight)
                 {
                     float yellowFill = juce::jmin(thisBarFillHeight, yellowHeight) - blueHeight;
                     if (yellowFill > 0)
                     {
-                        juce::Rectangle<float> yellowRect(x, bounds.getY() + componentHeight - (blueHeight + yellowFill), barWidth, yellowFill);
-                        g.setColour(juce::Colours::yellow);
-                        g.fillRect(yellowRect);
+                        juce::Rectangle<float> r(x, bounds.getY() + componentHeight - (blueHeight + yellowFill), barWidth, yellowFill);
+                        g.setColour(Theme::Colors::warn);
+                        g.fillRoundedRectangle(r, barRadius);
                     }
                 }
-                
-                // Red part: if fillHeight exceeds yellowHeight, fill remaining portion.
+
+                // Danger/red segment
                 if (thisBarFillHeight > yellowHeight)
                 {
                     float redFill = thisBarFillHeight - yellowHeight;
                     if (redFill > 0)
                     {
-                        // Position red rectangle directly above the yellow section
                         float redY = bounds.getY() + componentHeight - yellowHeight - redFill;
-                        juce::Rectangle<float> redRect(x, redY, barWidth, redFill);
-                        g.setColour(juce::Colours::red);
-                        g.fillRect(redRect);
+                        juce::Rectangle<float> r(x, redY, barWidth, redFill);
+                        g.setColour(Theme::Colors::danger);
+                        g.fillRoundedRectangle(r, barRadius);
                     }
                 }
             }
         }
-        
+
         // Draw peak indicator
         if (peakLevel > 0.001f)
         {
             float peakY = bounds.getY() + componentHeight - (peakLevel * componentHeight * 2.0f);
             peakY = juce::jlimit(bounds.getY(), bounds.getY() + componentHeight - 2, peakY);
-            
-            g.setColour(juce::Colours::white);
+
+            g.setColour(Theme::Colors::textPrimary.withAlpha(0.85f));
             g.drawLine(bounds.getX(), peakY, bounds.getRight(), peakY, 1.0f);
         }
-        
-        // Draw dB value at the bottom if enabled
+
+        // dB readout
         if (showDbLabel)
         {
             float db = getLevelInDecibels();
             juce::String dbText;
-            
+
             if (db <= -60.0f)
-                dbText = "-inf dB"; // Changed from "-∞ dB" to "-inf dB" for better display
+                dbText = "-inf dB";
             else
                 dbText = juce::String(db, 1) + " dB";
-                
-            g.setColour(juce::Colours::white);
-            g.setFont(11.0f);
-            g.drawText(dbText, bounds.getX(), bounds.getBottom() - 14, bounds.getWidth(), 14, 
+
+            g.setColour(Theme::Colors::textSecondary);
+            g.setFont(Theme::Type::mini());
+            g.drawText(dbText, bounds.getX(), bounds.getBottom() - 14, bounds.getWidth(), 14,
                        juce::Justification::centred, false);
         }
     }
@@ -244,16 +246,29 @@ public:
 
     void timerCallback() override
     {
+        // Consume any level published from the audio thread and smooth it in.
+        const float rms = pendingLevel.exchange(-1.0f, std::memory_order_relaxed);
+        if (rms >= 0.0f)
+        {
+            currentLevel = 0.7f * currentLevel + 0.3f * rms;
+            if (currentLevel > peakLevel)
+            {
+                peakLevel = currentLevel;
+                peakHoldTime = peakHoldDuration;
+            }
+        }
+
         // Handle peak level decay and hold time
         if (peakHoldTime > 0)
             peakHoldTime--;
         else if (peakLevel > 0.0f)
             peakLevel = juce::jmax(0.0f, peakLevel - peakDecayRate);
-            
+
         repaint();
     }
 
 private:
+    std::atomic<float> pendingLevel { 0.0f };
     int numBars;             // Total number of bars to display
     int barSpacing;          // Spacing between bars in pixels
     float currentLevel;      // Normalized level from 0.0 (quiet) to 1.0 (max)

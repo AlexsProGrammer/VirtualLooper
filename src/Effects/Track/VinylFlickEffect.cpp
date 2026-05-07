@@ -1,241 +1,304 @@
 #include "VinylFlickEffect.h"
+#include <cmath>
+#include <numeric>
 
+namespace VirtualLoopStationTrackEffects {
+
+//==============================================================================
 VinylFlickEffect::VinylFlickEffect(juce::AudioProcessorValueTreeState& apvts)
-    : BaseEffect(apvts) // Call base class constructor
+    : BaseEffect(apvts)
 {
-    // Get the initial value from the APVTS
-    auto* param = processorState.getRawParameterValue(flickAmountParamID);
-    if (param != nullptr)
-    {
-        flickAmount.store(param->load()); // Store initial value atomically
-    }
-    else
-    {
-         // Handle error: Parameter not found - set default?
-         flickAmount.store(0.5f); // Default from JSON if not found
-         DBG("WARNING: VinylFlickEffect - Parameter '" + flickAmountParamID + "' not found in APVTS. Using default.");
-    }
+    velocityParam = processorState.getRawParameterValue("VinylFlickVelocity");
+    frictionParam = processorState.getRawParameterValue("VinylFlickFriction");
+    brakeParam    = processorState.getRawParameterValue("VinylFlickBrake");
+    mixParam      = processorState.getRawParameterValue("VinylFlickMix");
 
+    if (velocityParam) velocityValue = velocityParam->load();
+    if (frictionParam) frictionValue = frictionParam->load();
+    if (brakeParam)    brakeValue    = brakeParam->load();
 
-    // Register as a listener for the specific parameter
-    processorState.addParameterListener(flickAmountParamID, this);
-
-    // Initial smoothing rate setup (will be reset in prepareToPlay)
-    smoothedRate.setCurrentAndTargetValue(1.0f);
+    processorState.addParameterListener("VinylFlickVelocity", this);
+    processorState.addParameterListener("VinylFlickFriction", this);
+    processorState.addParameterListener("VinylFlickBrake",    this);
+    processorState.addParameterListener("VinylFlickMix",      this);
 }
 
 VinylFlickEffect::~VinylFlickEffect()
 {
-    // Unregister listener
-    processorState.removeParameterListener(flickAmountParamID, this);
+    processorState.removeParameterListener("VinylFlickVelocity", this);
+    processorState.removeParameterListener("VinylFlickFriction", this);
+    processorState.removeParameterListener("VinylFlickBrake",    this);
+    processorState.removeParameterListener("VinylFlickMix",      this);
 }
 
+//==============================================================================
 void VinylFlickEffect::prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels)
 {
-    // Store current format
-    currentSampleRate = sampleRate;
-    currentNumChannels = numChannels;
+    sampleRate_ = sampleRate;
+    numChannels_ = numChannels;
 
-    // Resize internal buffer
-    internalBuffer.setSize(numChannels, samplesPerBlock);
-    internalBuffer.clear();
+    // Ring buffer: ~4 seconds, power-of-2 for fast wrapping
+    int desiredSize = static_cast<int>(sampleRate * 4.0);
+    int newSize = nextPowerOfTwo(desiredSize);
 
-    // Reset and configure SmoothedValue
-    smoothedRate.reset(sampleRate, RATE_SMOOTHING_TIME_SECS);
-    smoothedRate.setCurrentAndTargetValue(1.0f); // Start at normal speed
+    // Only (re)allocate the ring buffer if size / channel count actually
+    // changed. prepareToPlay may be invoked by the audio device on each
+    // start; avoiding the setSize() call here keeps the audio thread free
+    // of heap work and large memset's during routine starts.
+    if (ringBuffer_.getNumSamples() != newSize
+        || ringBuffer_.getNumChannels() != numChannels)
+    {
+        ringBuffer_.setSize(numChannels, newSize, false, true, true);
+    }
+    ringBuffer_.clear();
+    ringBufferSize_ = newSize;
+    ringBufferMask_ = ringBufferSize_ - 1;
+    writePos_ = 0;
+    readPos_ = 0.0;
+    readPosInitialized_ = false;
 
-    // Create initial (empty) MemoryAudioSource and ResamplingAudioSource
-    // We create new ones in processBlock as MemoryAudioSource holds pointer to data
-    memorySource = nullptr; // Ensure it's cleared
-    resampler = std::make_unique<juce::ResamplingAudioSource>(nullptr, false, numChannels); // Takes ownership later
-    resampler->prepareToPlay(samplesPerBlock, sampleRate);
+    // Pre-allocate work buffers only when they need to grow.
+    const size_t neededRates = static_cast<size_t>(juce::jmax(1, samplesPerBlock));
+    if (ratesBuffer_.size() < neededRates) ratesBuffer_.resize(neededRates);
+    if (mixBuffer_.size()   < neededRates) mixBuffer_.resize(neededRates);
 
-    // Calculate flick duration in samples
-    flickHalfDurationSamples = static_cast<int>(std::ceil((FLICK_DURATION_MS / 2.0) * sampleRate / 1000.0));
+    // Physics
+    physics_.reset();
 
-    // Reset state machine
-    currentState = FlickState::Idle;
-    samplesInCurrentState = 0;
+    // Smoothed mix (20ms ramp)
+    smoothedMix_.reset(sampleRate, 0.02);
+    float mixVal = mixParam ? mixParam->load() : 100.0f;
+    smoothedMix_.setCurrentAndTargetValue(mixVal * 0.01f);
 
-    reset(); // Ensure clean state
+    // DC blockers — one per channel (only grow, never shrink, to avoid
+    // reallocation on the audio thread).
+    if (dcBlockers_.size() < static_cast<size_t>(numChannels))
+        dcBlockers_.resize(static_cast<size_t>(numChannels));
+    for (auto& dc : dcBlockers_)
+    {
+        dc.prepare(sampleRate);
+        dc.reset();
+    }
+}
+
+void VinylFlickEffect::processBlock(juce::AudioBuffer<float>& /*buffer*/)
+{
+    // Track effect — all processing in processTrackBlock
 }
 
 void VinylFlickEffect::reset()
 {
-    internalBuffer.clear();
-    smoothedRate.setCurrentAndTargetValue(1.0f);
-    currentState = FlickState::Idle;
-    samplesInCurrentState = 0;
+    readPos_            = 0.0;
+    readPosInitialized_ = false;
+    physics_.reset();
+    smoothedMix_.setCurrentAndTargetValue(mixParam ? mixParam->load() * 0.01f : 1.0f);
 
-    // Resampler might hold internal state, resetting it is safer
-    if (resampler) {
-        resampler->reset();
-    }
+    for (auto& dc : dcBlockers_)
+        dc.reset();
 }
-
-void VinylFlickEffect::parameterChanged(const juce::String& parameterID, float newValue)
-{
-    if (parameterID == flickAmountParamID)
-    {
-        flickAmount.store(newValue); // Update atomic value
-    }
-}
-
-void VinylFlickEffect::processBlock(juce::AudioBuffer<float>& buffer)
-{
-    const int numSamples = buffer.getNumSamples();
-    const int numChans = buffer.getNumChannels();
-
-    // Ensure our internal buffer and components match channel count
-    // This handles cases where channel count might change dynamically (less common)
-    if (numChans != currentNumChannels || numSamples > internalBuffer.getNumSamples()) {
-        prepareToPlay(currentSampleRate, numSamples, numChans);
-    }
-
-    // Load the current flick amount atomically
-    const float currentFlickAmount = flickAmount.load();
-
-    // --- State Machine Logic ---
-    float targetSlowRate = 1.0f - (currentFlickAmount * FLICK_DEPTH_MULTIPLIER);
-    targetSlowRate = juce::jmax(0.01f, targetSlowRate); // Prevent zero or negative rate
-
-    switch (currentState)
-    {
-        case FlickState::Idle:
-            if (currentFlickAmount >= MIN_FLICK_AMOUNT_THRESHOLD)
-            {
-                // Start the flick: transition to slowing down
-                smoothedRate.setTargetValue(targetSlowRate);
-                currentState = FlickState::SlowingDown;
-                samplesInCurrentState = 0;
-                // DBG("VinylFlick: -> SlowingDown (Target: " << targetSlowRate << ")");
-            }
-            else
-            {
-                // Ensure we stay (or return smoothly) to normal speed if flick amount is low
-                smoothedRate.setTargetValue(1.0f);
-            }
-            break;
-
-        case FlickState::SlowingDown:
-            if (samplesInCurrentState >= flickHalfDurationSamples)
-            {
-                // Reached slowest point, start returning to normal
-                smoothedRate.setTargetValue(1.0f);
-                currentState = FlickState::Returning;
-                samplesInCurrentState = 0;
-                // DBG("VinylFlick: -> Returning");
-            }
-            // Allow flick to be cancelled/shortened if amount drops
-            else if (currentFlickAmount < MIN_FLICK_AMOUNT_THRESHOLD)
-            {
-                smoothedRate.setTargetValue(1.0f);
-                currentState = FlickState::Returning; // Go straight to returning phase
-                samplesInCurrentState = 0; // Reset counter for return phase duration
-                // DBG("VinylFlick: -> Returning (Cancelled)");
-            }
-            else
-            {
-                // Continue targeting the slow rate
-                smoothedRate.setTargetValue(targetSlowRate);
-                samplesInCurrentState += numSamples;
-            }
-            break;
-
-        case FlickState::Returning:
-            // Check if return phase is complete OR flick amount dropped low
-             if (samplesInCurrentState >= flickHalfDurationSamples || currentFlickAmount < MIN_FLICK_AMOUNT_THRESHOLD)
-            {
-                // Check if we are close enough to 1.0 to transition back to Idle
-                if (std::abs(smoothedRate.getCurrentValue() - 1.0f) < 0.001f || currentFlickAmount < MIN_FLICK_AMOUNT_THRESHOLD)
-                {
-                    smoothedRate.setCurrentAndTargetValue(1.0f); // Snap cleanly to 1.0
-                    currentState = FlickState::Idle;
-                    samplesInCurrentState = 0;
-                    // DBG("VinylFlick: -> Idle");
-                }
-                 else
-                 {
-                     // Still returning, keep target at 1.0
-                     smoothedRate.setTargetValue(1.0f);
-                     samplesInCurrentState += numSamples;
-                 }
-            }
-            else
-            {
-                // Still returning, keep target at 1.0
-                smoothedRate.setTargetValue(1.0f);
-                samplesInCurrentState += numSamples;
-            }
-            break;
-    }
-
-    // --- Audio Processing ---
-
-    // Get the smoothed rate for this block
-    // Using getCurrentValue() as getNextValue() advances internal state before skip()
-    const float currentRate = smoothedRate.getCurrentValue();
-
-    // OPTIMIZATION: If rate is very close to 1.0 and no flick is active, bypass resampling
-    if (currentState == FlickState::Idle && std::abs(currentRate - 1.0f) < 0.0001f)
-    {
-        smoothedRate.skip(numSamples); // Still need to advance the smoother
-        return; // No processing needed
-    }
-
-
-    // 1. Copy input buffer to internal buffer for the MemoryAudioSource
-    for (int ch = 0; ch < numChans; ++ch)
-    {
-        internalBuffer.copyFrom(ch, 0, buffer, ch, 0, numSamples);
-    }
-
-    // 2. Create a MemoryAudioSource wrapping the internal buffer
-    //    Using reset() on unique_ptr manages ownership correctly
-    memorySource.reset(new juce::MemoryAudioSource(internalBuffer, false)); // false = don't delete buffer data
-
-
-    // 3. Set the MemoryAudioSource as the input to the Resampler
-    resampler->setSource(memorySource.get(), 0, nullptr, false); // Don't delete source, false=don't take ownership
-
-
-    // 4. Set the resampling ratio for this block
-    resampler->setResamplingRatio(currentRate);
-
-
-    // 5. Prepare the output buffer structure
-    juce::AudioSourceChannelInfo audioSourceChannelInfo;
-    audioSourceChannelInfo.buffer = &buffer; // Process in place
-    audioSourceChannelInfo.startSample = 0;
-    audioSourceChannelInfo.numSamples = numSamples;
-    // buffer.clear(); // Clear buffer ONLY if resampler guarantees filling it, safer not to clear
-
-
-    // 6. Process the audio through the resampler
-    resampler->getNextAudioBlock(audioSourceChannelInfo);
-
-    // 7. Advance the SmoothedValue internal state
-    smoothedRate.skip(numSamples);
-
-     // Clean up source to release reference to internalBuffer before next block
-    resampler->setSource(nullptr);
-    memorySource.reset();
-}
-
 
 //==============================================================================
-void VinylFlickEffect::processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
+void VinylFlickEffect::parameterChanged(const juce::String& parameterID, float newValue)
+{
+    if      (parameterID == "VinylFlickVelocity") velocityValue = newValue;
+    else if (parameterID == "VinylFlickFriction") frictionValue = newValue;
+    else if (parameterID == "VinylFlickBrake")    brakeValue    = newValue;
+    else if (parameterID == "VinylFlickMix")
+        smoothedMix_.setTargetValue(newValue * 0.01f);
+}
+
+void VinylFlickEffect::setParameterValue(int paramIndex, float normalizedValue)
+{
+    switch (paramIndex)
+    {
+        case VelocityIdx: parameterChanged("VinylFlickVelocity", normalizedValue); break;
+        case FrictionIdx: parameterChanged("VinylFlickFriction", normalizedValue); break;
+        case BrakeIdx:    parameterChanged("VinylFlickBrake",    normalizedValue); break;
+        case MixIdx:      parameterChanged("VinylFlickMix",      normalizedValue); break;
+        default: break;
+    }
+}
+
+float VinylFlickEffect::getParameterValue(int paramIndex) const
+{
+    switch (paramIndex)
+    {
+        case VelocityIdx: return velocityValue;
+        case FrictionIdx: return frictionValue;
+        case BrakeIdx:    return brakeValue;
+        case MixIdx:      return mixParam ? mixParam->load() : 100.0f;
+        default: return 0.0f;
+    }
+}
+
+//==============================================================================
+void VinylFlickEffect::processTrackBlock(
+    const juce::AudioBuffer<float>& fullLoopBuffer,
     juce::AudioBuffer<float>& outputBuffer,
     int numSamples,
-    int trackPlayPosition, // Base playhead in inputBuffer for this block
-    int loopLengthInSamples, // Total length of the inputBuffer loop
-    double /*samplesPerBeat*/, // samplesPerBeat is now a member variable (samplesPerBeat_)
-    const juce::AudioPlayHead::CurrentPositionInfo& posInfo) // Real-time timing info
+    int trackPlayPosition,
+    int loopLengthInSamples,
+    double /*samplesPerBeat*/,
+    const juce::AudioPlayHead::CurrentPositionInfo& /*posInfo*/)
 {
+    if (loopLengthInSamples <= 0 || numSamples <= 0)
+        return;
 
+    const int numOutputChannels = outputBuffer.getNumChannels();
+    const int numInputChannels  = fullLoopBuffer.getNumChannels();
+    const int inputNumSamples   = fullLoopBuffer.getNumSamples();
+
+    if (numInputChannels <= 0 || inputNumSamples <= 0)
+        return;
+
+    // Ensure rate buffer is large enough. In practice prepareToPlay() sized
+    // it to the host block size, so this branch should be cold. If it ever
+    // fires we clamp to the pre-allocated capacity rather than allocating
+    // on the audio thread.
+    const int maxRates = static_cast<int>(ratesBuffer_.size());
+    if (maxRates < numSamples)
+    {
+        // Process only what we can safely handle without reallocating.
+        numSamples = maxRates;
+        if (numSamples <= 0)
+            return;
+    }
+
+    // --- Read latest param values directly from APVTS atomics each block.
+    //     This guarantees we never miss a knob move regardless of when
+    //     parameterChanged fires relative to processTrackBlock. ---
+    const float velocity = velocityParam ? velocityParam->load() : velocityValue;
+    const float friction = frictionParam ? frictionParam->load() : frictionValue;
+    const float brake    = brakeParam    ? brakeParam->load()    : brakeValue;
+    velocityValue = velocity;
+    frictionValue = friction;
+    brakeValue    = brake;
+
+    // --- Neutral re-sync ---
+    // When the knob is at 1.0 and the rate has fully settled, re-lock the
+    // scratch head to the transport. Any knob movement immediately scratches
+    // the audio at exactly the current play position.
+    const bool isNeutral = (std::abs(velocity - 1.0f) < 0.005f
+                            && brake < 0.01f
+                            && std::abs(physics_.currentRate - 1.0f) < 0.005f);
+    if (!readPosInitialized_ || isNeutral)
+    {
+        readPos_             = static_cast<double>(trackPlayPosition);
+        physics_.currentRate = 1.0f;
+        physics_.targetRate  = 1.0f;
+        readPosInitialized_  = true;
+    }
+
+    // --- Set physics target = velocity param (direct speed control).
+    //     Brake overrides to 0 (tape stop). ---
+    physics_.setTargetRate((brake > 0.01f) ? 0.0f : velocity);
+
+    // friction 0.01..1.0 maps to alpha 0.005..0.5 per sample.
+    // Higher friction = faster response; lower = heavy platter inertia.
+    const float alpha = juce::jlimit(0.005f, 0.5f, friction * 0.5f);
+
+    // --- Pre-compute per-sample rate array (once for L/R phase coherence) ---
+    for (int i = 0; i < numSamples; ++i)
+        ratesBuffer_[(size_t)i] = physics_.getNextRate(alpha);
+
+    // --- Pre-compute per-sample mix values outside the channel loop.
+    //     This avoids double-advancing the SmoothedValue for stereo signals. ---
+    for (int i = 0; i < numSamples; ++i)
+        mixBuffer_[(size_t)i] = smoothedMix_.getNextValue();
+
+    // Save readPos start for consistent multi-channel processing
+    const double startReadPos = readPos_;
+
+    for (int ch = 0; ch < numOutputChannels; ++ch)
+    {
+        const int    inCh  = juce::jmin(ch, numInputChannels - 1);
+        const float* loopData = fullLoopBuffer.getReadPointer(inCh);
+        const int    dcIdx = juce::jmin(ch, (int)dcBlockers_.size() - 1);
+        auto& dc = dcBlockers_[(size_t)dcIdx];
+
+        double chReadPos = startReadPos;
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            // Read loop audio at fractional scratch position
+            float wet = getInterpolatedSample(loopData, loopLengthInSamples, chReadPos);
+            wet = dc.process(wet);
+
+            // Advance scratch head at current rate
+            chReadPos += static_cast<double>(ratesBuffer_[(size_t)i]);
+            while (chReadPos >= static_cast<double>(loopLengthInSamples))
+                chReadPos -= static_cast<double>(loopLengthInSamples);
+            while (chReadPos < 0.0)
+                chReadPos += static_cast<double>(loopLengthInSamples);
+
+            // Blend: dry = prior-effect output, wet = scratch output
+            const float mix = mixBuffer_[(size_t)i];
+            const float dry = outputBuffer.getSample(ch, i);
+            outputBuffer.setSample(ch, i, dry * (1.0f - mix) + wet * mix);
+        }
+    }
+
+    // Advance global readPos using the same pre-computed rate array
+    readPos_ = startReadPos;
+    for (int i = 0; i < numSamples; ++i)
+        readPos_ += static_cast<double>(ratesBuffer_[(size_t)i]);
+    while (readPos_ >= static_cast<double>(loopLengthInSamples))
+        readPos_ -= static_cast<double>(loopLengthInSamples);
+    while (readPos_ < 0.0)
+        readPos_ += static_cast<double>(loopLengthInSamples);
 }
 
-void VinylFlickEffect::updateTempo(double bpm, double sampleRate, int loopLength)
+void VinylFlickEffect::updateTempo(double /*bpm*/, double /*sampleRate*/, int /*loopLength*/)
 {
-// Empty not needed
+    // Not tempo-dependent
 }
+
+//==============================================================================
+float VinylFlickEffect::getInterpolatedSample(const float* data, int loopLen, double pos) const
+{
+    const int wrapSize = juce::jmax(1, loopLen);
+
+    // 4-point Lagrange interpolation
+    int i0 = static_cast<int>(std::floor(pos)) - 1;
+    double frac = pos - std::floor(pos);
+
+    // Get 4 samples with loop wrap
+    float s[4];
+    for (int k = 0; k < 4; ++k)
+    {
+        int idx = (i0 + k) % wrapSize;
+        if (idx < 0)
+            idx += wrapSize;
+        s[k] = data[idx];
+    }
+
+    // Lagrange basis polynomials for points at x = -1, 0, 1, 2
+    // evaluated at x = frac
+    double f = frac;
+    double fm1 = f - 1.0;
+    double fm2 = f - 2.0;
+    double fp1 = f + 1.0;
+
+    float result = static_cast<float>(
+        s[0] * (-f * fm1 * fm2 / 6.0) +
+        s[1] * (fp1 * fm1 * fm2 / 2.0) +
+        s[2] * (-fp1 * f * fm2 / 2.0) +
+        s[3] * (fp1 * f * fm1 / 6.0)
+    );
+
+    return result;
+}
+
+int VinylFlickEffect::nextPowerOfTwo(int v)
+{
+    v--;
+    v |= v >> 1;
+    v |= v >> 2;
+    v |= v >> 4;
+    v |= v >> 8;
+    v |= v >> 16;
+    v++;
+    return v;
+}
+
+} // namespace VirtualLoopStationTrackEffects

@@ -1,88 +1,93 @@
 #pragma once
 
 #include <JuceHeader.h>
+
 #include <vector>
+
 #include "../BaseEffect.h"
 
-namespace VirtualLoopStationEffects
-{
+namespace VirtualLoopStationEffects {
 
 /**
  * @brief Chorus Effect.
- * Adds a slightly detuned sound to the original signal to create depth and breadth,
- * emulating the classic chorus effect found in the Boss RC-505 Loop Station.
+ * Implements a modulated delay line chorus effect based on the JUCE DSP
+ * Knowledge Base. Features Lagrange 3rd order interpolation for high fidelity
+ * and stereo spread control.
  *
  * @parameters
- * - Rate: Speed of modulation (0-100%)
- * - Depth: Amount of pitch modulation (0-100%)
- * - Direct Level: Volume of original signal (0-100%)
- * - Low Cut: High-pass filter frequency (FLAT or frequency options)
- * - High Cut: Low-pass filter frequency (FLAT or frequency options)
- * - Effect Level: Volume of chorus effect (0-100%)
- *
- * @usage
- * Adds richness and thickness to the sound by creating subtle variations in timing and pitch.
+ * - Rate: LFO Frequency (0.1 - 10.0 Hz)
+ * - Depth: Modulation intensity (0.0 - 1.0)
+ * - Centre: Base delay time (5.0 - 30.0 ms)
+ * - Mix: Dry/Wet mix (0.0 - 1.0)
+ * - Width: Stereo LFO phase offset (0.0 - 1.0)
+ * - Feedback: Feedback amount (0.0 - 0.9)
  */
-class ChorusEffect : public BaseEffect
-{
-public:
-    ChorusEffect(juce::AudioProcessorValueTreeState& apvts);
-    ~ChorusEffect() override = default;
+class ChorusEffect : public BaseEffect {
+ public:
+  ChorusEffect(juce::AudioProcessorValueTreeState& apvts);
+  ~ChorusEffect() override = default;
 
-    void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
-    void processBlock(juce::AudioBuffer<float>& buffer) override;
-    void reset() override;
-    
-    void setParameterValue(int paramIndex, float normalizedValue) override;
-    float getParameterValue(int paramIndex) const override;
+  void prepareToPlay(double sampleRate, int samplesPerBlock,
+                     int numChannels) override;
+  void processBlock(juce::AudioBuffer<float>& buffer) override;
+  void reset() override;
 
-    void processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
-        juce::AudioBuffer<float>& outputBuffer,
-        int numSamples,
-        int trackPlayPosition,
-        int loopLengthInSamples,
-        double samplesPerBeat,
-        const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
-    void updateTempo(double bpm, double sampleRate, int loopLength) override {};
+  void setParameterValue(int paramIndex, float normalizedValue) override;
+  float getParameterValue(int paramIndex) const override;
 
-private:
-    void parameterChanged(const juce::String& parameterID, float newValue) override;
-    void updateLocalValues();
-    
-    float getFrequencyFromString(const juce::String& freqString) const;
-    void updateFilters();
-    void updateLFOFrequency();
-    bool areFiltersInitialized() const;
+  // Unused abstract methods from BaseEffect
+  void processTrackBlock(
+      const juce::AudioBuffer<float>& inputBuffer,
+      juce::AudioBuffer<float>& outputBuffer, int numSamples,
+      int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      const juce::AudioPlayHead::CurrentPositionInfo& posInfo) override {};
+  void updateTempo(double bpm, double sampleRate, int loopLength) override {};
 
-    // Parameter pointers
-    std::atomic<float>* rateParam = nullptr;
-    std::atomic<float>* depthParam = nullptr;
-    std::atomic<float>* directLevelParam = nullptr;
-    std::atomic<float>* effectLevelParam = nullptr;
-    
-    // Parameter values
-    double sampleRate = 44100.0;
-    int numChannels = 2;
-    float rateValue = 50.0f;
-    float depthValue = 50.0f;
-    float directLevelValue = 100.0f;
-    float effectLevelValue = 50.0f;
-    
-    juce::String lowCutFreqString = "FLAT";
-    juce::String highCutFreqString = "FLAT";
-    
-    // Internal state
-    std::vector<std::unique_ptr<juce::dsp::DelayLine<float>>> delayLines;
-    std::vector<std::unique_ptr<juce::dsp::Oscillator<float>>> lfos;
-    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> lowCutFilters;
-    std::vector<std::unique_ptr<juce::dsp::IIR::Filter<float>>> highCutFilters;
-    
-    std::vector<float> lfoPhaseOffset;
-    float maxDelayInSeconds = 0.05f; // 50ms max delay
-    juce::dsp::ProcessSpec processSpec;
-    bool filtersReady = false;
+ private:
+  void parameterChanged(const juce::String& parameterID,
+                        float newValue) override;
+  void updateLocalValues();
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChorusEffect)
+  // Parameter pointers
+  std::atomic<float>* rateParam = nullptr;
+  std::atomic<float>* depthParam = nullptr;
+  std::atomic<float>* centreParam = nullptr;
+  std::atomic<float>* mixParam = nullptr;
+  std::atomic<float>* widthParam = nullptr;
+  std::atomic<float>* feedbackParam = nullptr;
+
+  // Cached Parameter values
+  float rateValue = 1.5f;
+  float depthValue = 0.25f;
+  float centreValue = 15.0f;
+  float mixValue = 0.5f;
+  float widthValue = 1.0f;
+  float feedbackValue = 0.0f;
+
+  // Smoothing
+  juce::LinearSmoothedValue<float> smoothedCentre;
+  juce::LinearSmoothedValue<float> smoothedDepth;
+  juce::LinearSmoothedValue<float> smoothedMix;
+  juce::LinearSmoothedValue<float> smoothedFeedback;
+
+  // DSP State
+  double currentSampleRate = 44100.0;
+  int numChannels = 2;  // Default to stereo
+
+  // Use Lagrange3rd for high quality interpolation as requested
+  using DelayLineType =
+      juce::dsp::DelayLine<float,
+                           juce::dsp::DelayLineInterpolationTypes::Lagrange3rd>;
+  std::vector<std::unique_ptr<DelayLineType>> delayLines;
+  std::vector<float>
+      feedbackStore;  // Store last output sample for feedback loop
+
+  float lfoPhase = 0.0f;  // 0..2PI
+
+  juce::dsp::ProcessSpec processSpec;
+  bool isPrepared = false;
+
+  JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChorusEffect)
 };
 
-} // namespace VirtualLoopStationEffects
+}  // namespace VirtualLoopStationEffects

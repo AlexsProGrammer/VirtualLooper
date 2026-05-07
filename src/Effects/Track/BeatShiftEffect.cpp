@@ -1,284 +1,245 @@
 #include "BeatShiftEffect.h"
-#include <cmath> // For std::round
+#include <cmath>
 
 namespace VirtualLoopStationTrackEffects {
-
-// Static parameter IDs matching the JSON configuration
-const juce::String paramTypeID = "BeatShiftType";
-const juce::String paramShiftAmountID = "BeatShiftAmount";
 
 BeatShiftEffect::BeatShiftEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts)
 {
-    // Store parameter pointers - don't copy atomic values
     typeParam = processorState.getRawParameterValue("BeatShiftType");
     shiftParam = processorState.getRawParameterValue("BeatShiftAmount");
-    
-    // Initialize cached values with null checks
-    updateLocalValues();
-    
+    mixParam = processorState.getRawParameterValue("BeatShiftMix");
+
+    // Initialize local values from APVTS
+    if (typeParam) typeValue = *typeParam;
+    if (shiftParam) currentShiftIndex = juce::jlimit(0, (int)NumShiftAmounts - 1,
+                                                      static_cast<int>(*shiftParam + 0.5f));
+
     // Register parameter listeners
     processorState.addParameterListener("BeatShiftType", this);
     processorState.addParameterListener("BeatShiftAmount", this);
-    
-    // Populate the map for converting index to beat division values
-    beatDivisionValues["Thru"] = 0.0;
-    beatDivisionValues["1/4"] = 0.25;     // Quarter note
-    beatDivisionValues["1/8"] = 0.125;    // Eighth note
-    beatDivisionValues["1/16"] = 0.0625;  // Sixteenth note
-    beatDivisionValues["1/32"] = 0.03125; // Thirty-second note
-    beatDivisionValues["1/8T"] = 0.1667;  // Eighth note triplet (1/3 of a beat)
-    beatDivisionValues["1/16T"] = 0.0833; // Sixteenth note triplet (1/6 of a beat)
-    beatDivisionValues["1/32T"] = 0.0417; // Thirty-second note triplet (1/12 of a beat)
-    
-    // Initialize shift amount string values in the correct order
-    shiftAmountValues.push_back("Thru");
-    shiftAmountValues.push_back("1/4");
-    shiftAmountValues.push_back("1/8");
-    shiftAmountValues.push_back("1/16");
-    shiftAmountValues.push_back("1/32");
-    shiftAmountValues.push_back("1/8T");
-    shiftAmountValues.push_back("1/16T");
-    shiftAmountValues.push_back("1/32T");
-    
-    juce::Logger::writeToLog("BeatShiftEffect initialized");
+    processorState.addParameterListener("BeatShiftMix", this);
 }
 
-void BeatShiftEffect::prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn)
+BeatShiftEffect::~BeatShiftEffect()
 {
-    sampleRate = sampleRateIn;
-    numChannels = numChannelsIn;
-    
-    juce::Logger::writeToLog("BeatShiftEffect::prepareToPlay - sampleRate: " + 
-                           juce::String(sampleRate) + ", channels: " + 
-                           juce::String(numChannels));
-    
-    // Reset the effect state
+    processorState.removeParameterListener("BeatShiftType", this);
+    processorState.removeParameterListener("BeatShiftAmount", this);
+    processorState.removeParameterListener("BeatShiftMix", this);
+}
+
+void BeatShiftEffect::prepareToPlay(double sampleRateIn, int /*samplesPerBlock*/, int numChannelsIn)
+{
+    sampleRate_ = sampleRateIn;
+    numChannels_ = numChannelsIn;
+
+    crossfadeSamples_ = std::max(1, static_cast<int>(kCrossfadeMs * 0.001 * sampleRate_));
+
+    smoothedMix_.reset(sampleRate_, 0.02); // 20ms smoothing
+    float mixVal = mixParam ? mixParam->load() : 100.0f;
+    smoothedMix_.setCurrentAndTargetValue(mixVal * 0.01f);
+
     reset();
-    
-    // Calculate initial samples per beat (will be updated when tempo changes)
-    updateSamplesPerBeat();
 }
 
-void BeatShiftEffect::processBlock(juce::AudioBuffer<float>& buffer)
+void BeatShiftEffect::processBlock(juce::AudioBuffer<float>& /*buffer*/)
 {
-    // This effect operates directly on the track's play position rather than
-    // processing audio buffers. See processTrack() method for the actual effect.
-    
-    // However, we still need to process any incoming audio buffer for monitoring
-    // during recording, etc. This is a passthrough as the effect doesn't change 
-    // audio data directly.
+    // Track effect — all processing happens in processTrackBlock
 }
 
 void BeatShiftEffect::reset()
 {
-    needsToApplyShift = true;
-    shiftInSamples = 0;
+    currentShiftInSamples_ = 0;
+    previousShiftInSamples_ = 0;
+    isCrossfading_ = false;
+    crossfadeCounter_ = 0;
 }
 
 void BeatShiftEffect::parameterChanged(const juce::String& parameterID, float newValue)
 {
-    juce::Logger::writeToLog(
-        "BeatShiftEffect::parameterChanged - ID: " + parameterID +
-        ", Value: " + juce::String(newValue));
-
     if (parameterID == "BeatShiftType")
     {
+        float oldType = typeValue;
         typeValue = newValue;
-        needsToApplyShift = true; // Trigger shift on next block
+
+        // Trigger crossfade if direction changed while shift is active
+        if (static_cast<int>(oldType + 0.5f) != static_cast<int>(newValue + 0.5f)
+            && currentShiftIndex != Thru)
+        {
+            previousShiftInSamples_ = currentShiftInSamples_;
+            isCrossfading_ = true;
+            crossfadeCounter_ = 0;
+        }
     }
     else if (parameterID == "BeatShiftAmount")
     {
-        int idx = static_cast<int>(newValue + 0.5f);
-        idx = juce::jlimit(0, (int)shiftAmountValues.size() - 1, idx);
-        shiftValue = (float)idx;
-        currentDivision = shiftAmountValues[idx];
-        needsToApplyShift = true;
+        int newIdx = juce::jlimit(0, (int)NumShiftAmounts - 1,
+                                  static_cast<int>(newValue + 0.5f));
+        if (newIdx != currentShiftIndex)
+        {
+            previousShiftInSamples_ = currentShiftInSamples_;
+            currentShiftIndex = newIdx;
+            isCrossfading_ = true;
+            crossfadeCounter_ = 0;
+        }
+    }
+    else if (parameterID == "BeatShiftMix")
+    {
+        smoothedMix_.setTargetValue(newValue * 0.01f);
     }
 }
 
 void BeatShiftEffect::setParameterValue(int paramIndex, float normalizedValue)
 {
-    juce::Logger::writeToLog(
-        "BeatShiftEffect::setParameterValue - Index: " +
-        juce::String(paramIndex) + ", Value: " + juce::String(normalizedValue));
-
-    juce::String paramID = "";
-    if (paramIndex == 0) paramID = "BeatShiftType";
-    else if (paramIndex == 1) paramID = "BeatShiftAmount";
-
-    if (!paramID.isEmpty())
+    switch (paramIndex)
     {
-        parameterChanged(paramID, normalizedValue); // Call the parameterChanged method directly
+        case TypeIdx:
+            parameterChanged("BeatShiftType", normalizedValue);
+            break;
+        case ShiftIdx:
+            parameterChanged("BeatShiftAmount", normalizedValue);
+            break;
+        case MixIdx:
+            parameterChanged("BeatShiftMix", normalizedValue);
+            break;
+        default:
+            break;
     }
-    // try {
-    //     switch (paramIndex) {
-    //         case 0: // Type parameter (Future/Past)
-    //             typeValue = normalizedValue; // 0 = Future, 1 = Past
-    //             juce::Logger::writeToLog("Type set to: " + (typeValue < 0.5f ? juce::String("Future") : juce::String("Past")));
-    //             break;
-                
-    //         case 1: // Shift parameter (Beat Division)
-    //             shiftValue = normalizedValue; // 0-1 range maps to different beat divisions
-    //             updateBeatDivision();
-    //             juce::Logger::writeToLog("Shift set to: " + currentDivision);
-    //             break;
-                
-    //         default:
-    //             juce::Logger::writeToLog("WARNING: Unknown parameter index: " + juce::String(paramIndex));
-    //             return;
-    //     }
-
-    //     // Reset shift state when parameters change
-    //     lastShiftApplied = false;
-    //     lastBeatPosition = -1.0;
-
-    //     juce::Logger::writeToLog(
-    //         "BeatShiftEffect::setParameterValue - END - Successfully set parameter");
-    // } catch (std::exception& e) {
-    //     juce::Logger::writeToLog("ERROR in setParameterValue: " + juce::String(e.what()));
-    // }
 }
 
 float BeatShiftEffect::getParameterValue(int paramIndex) const
 {
-    switch (paramIndex) {
-        case 0: // Type parameter
-            return typeValue; // Already normalized 0-1
-            
-        case 1: // Shift parameter
-            return shiftValue; // Already normalized 0-1
-            
+    switch (paramIndex)
+    {
+        case TypeIdx:
+            return typeValue;
+        case ShiftIdx:
+            return static_cast<float>(currentShiftIndex);
+        case MixIdx:
+            return mixParam ? mixParam->load() : 100.0f;
         default:
             return 0.0f;
     }
 }
 
-void BeatShiftEffect::setTempo(double bpm)
+void BeatShiftEffect::onEffectEnabled()
 {
-    if (bpm > 0.0)
-    {
-        currentTempo = bpm;
-        updateSamplesPerBeat();
-    }
+    // Reset crossfade state on activation so first block is clean
+    isCrossfading_ = false;
+    crossfadeCounter_ = 0;
+    previousShiftInSamples_ = 0;
 }
 
-void BeatShiftEffect::updateLocalValues()
+int BeatShiftEffect::calculateShiftSamples(int shiftIndex, int loopLengthInSamples) const
 {
-    // Safely update local values from atomic parameters with null checks
-    if (typeParam) typeValue = *typeParam;
-    if (shiftParam) shiftValue = *shiftParam;
-    
-    // Update derived values
-    updateBeatDivision();
+    if (shiftIndex <= 0 || shiftIndex >= NumShiftAmounts || loopLengthInSamples <= 0)
+        return 0;
+
+    double fraction = kDivisionFractions[static_cast<size_t>(shiftIndex)];
+    int shift = static_cast<int>(fraction * loopLengthInSamples + 0.5);
+    return juce::jlimit(0, loopLengthInSamples - 1, shift);
 }
 
-void BeatShiftEffect::updateBeatDivision()
+int BeatShiftEffect::wrapPosition(int pos, int loopLength)
 {
-    if (shiftAmountValues.size() <= 0)
-        return;
-    int index = static_cast<int>(std::round(shiftValue * (shiftAmountValues.size() - 1)));
-    index = juce::jlimit(0, (int)shiftAmountValues.size() - 1, index);
-    currentDivision = shiftAmountValues[index];
-    needsToApplyShift = true; // Always trigger shift on division change
-}
-
-void BeatShiftEffect::updateSamplesPerBeat()
-{
-    if (sampleRate > 0.0 && currentTempo > 0.0)
-    {
-        double secondsPerBeat = 60.0 / currentTempo;
-        samplesPerBeat = static_cast<int>(secondsPerBeat * sampleRate);
-        
-        juce::Logger::writeToLog("BeatShift samples per beat: " + 
-                              juce::String(samplesPerBeat) + 
-                              " (tempo: " + juce::String(currentTempo) + " BPM)");
-    }
-}
-
-double BeatShiftEffect::getBeatPosition() const
-{
-    // For a real implementation, this should get the current beat position
-    // from the transport or audio engine's master clock
-    
-    // Simplified calculation: determine beat position from play position
-    if (!associatedTrack)
-        return 0.0;
-        
-    int currentPosition = associatedTrack->getCurrentPlayPosition();
-    int loopLengthInSamples = associatedTrack->getLengthInSamples();
-    
-    if (loopLengthInSamples <= 0 || samplesPerBeat <= 0)
-        return 0.0;
-        
-    // Convert current position to beats
-    double beatPosition = static_cast<double>(currentPosition) / samplesPerBeat;
-    
-    return beatPosition;
+    pos %= loopLength;
+    if (pos < 0) pos += loopLength;
+    return pos;
 }
 
 //==============================================================================
-void BeatShiftEffect::processTrackBlock(const juce::AudioBuffer<float>& inputBuffer,
+void BeatShiftEffect::processTrackBlock(
+    const juce::AudioBuffer<float>& fullLoopBuffer,
     juce::AudioBuffer<float>& outputBuffer,
     int numSamples,
     int trackPlayPosition,
     int loopLengthInSamples,
     double /*samplesPerBeat*/,
-    const juce::AudioPlayHead::CurrentPositionInfo&)
+    const juce::AudioPlayHead::CurrentPositionInfo& /*posInfo*/)
 {
-    if (loopLengthInSamples <= 0)
+    if (loopLengthInSamples <= 0 || numSamples <= 0)
         return;
 
-    // Calculate shift amount in samples (if needed)
-    if (needsToApplyShift)
-    {
-        double divisionValue = 0.0;
-        auto it = beatDivisionValues.find(currentDivision);
-        if (it != beatDivisionValues.end())
-            divisionValue = it->second;
-        shiftInSamples = static_cast<int>(divisionValue * loopLengthInSamples + 0.5);
-        shiftInSamples = juce::jlimit(0, loopLengthInSamples, shiftInSamples);
-        needsToApplyShift = false;
-    }
-
     const int numOutputChannels = outputBuffer.getNumChannels();
-    const int numInputChannels = inputBuffer.getNumChannels();
+    const int numInputChannels = fullLoopBuffer.getNumChannels();
+    const int inputNumSamples = fullLoopBuffer.getNumSamples();
+
+    if (numInputChannels <= 0 || inputNumSamples <= 0)
+        return;
+
+    // Calculate current shift in samples
+    currentShiftInSamples_ = calculateShiftSamples(currentShiftIndex, loopLengthInSamples);
+
+    // Direction sign: Future = +offset, Past = -offset
+    const bool isFuture = (typeValue < 0.5f);
+    const int directedShift = isFuture ? currentShiftInSamples_ : -currentShiftInSamples_;
+
+    // Previous shift with the CURRENT direction (for crossfade source)
+    const int directedPrevShift = isFuture ? previousShiftInSamples_ : -previousShiftInSamples_;
 
     for (int sample = 0; sample < numSamples; ++sample)
     {
-        // Calculate the shifted position in the original loop buffer
-        int srcPos = trackPlayPosition + sample;
+        const int basePos = trackPlayPosition + sample;
 
-        if (currentDivision != "Thru" && shiftInSamples > 0)
+        // Calculate dry position (no shift)
+        const int dryPos = wrapPosition(basePos, loopLengthInSamples);
+
+        // Calculate shifted position
+        int shiftedPos = wrapPosition(basePos + directedShift, loopLengthInSamples);
+
+        // Bounds-check against actual buffer size
+        const int safeDryPos = juce::jlimit(0, inputNumSamples - 1, dryPos);
+        int safeShiftedPos = juce::jlimit(0, inputNumSamples - 1, shiftedPos);
+
+        // Handle crossfade between old and new shift positions
+        if (isCrossfading_ && crossfadeCounter_ < crossfadeSamples_)
         {
-            if (typeValue < 0.5f) // Future
-                srcPos = (srcPos + shiftInSamples) % loopLengthInSamples;
-            else // Past
+            // Old position (from previous shift)
+            int oldPos = wrapPosition(basePos + directedPrevShift, loopLengthInSamples);
+            int safeOldPos = juce::jlimit(0, inputNumSamples - 1, oldPos);
+
+            float fadeIn = static_cast<float>(crossfadeCounter_) / static_cast<float>(crossfadeSamples_);
+            float fadeOut = 1.0f - fadeIn;
+
+            for (int ch = 0; ch < numOutputChannels; ++ch)
             {
-                srcPos = (srcPos - shiftInSamples) % loopLengthInSamples;
-                if (srcPos < 0) srcPos += loopLengthInSamples;
+                int inCh = juce::jmin(ch, numInputChannels - 1);
+                float oldSample = fullLoopBuffer.getSample(inCh, safeOldPos);
+                float newSample = fullLoopBuffer.getSample(inCh, safeShiftedPos);
+                float crossfaded = oldSample * fadeOut + newSample * fadeIn;
+
+                // Mix: blend dry and shifted
+                float mix = smoothedMix_.getNextValue();
+                float drySample = fullLoopBuffer.getSample(inCh, safeDryPos);
+                outputBuffer.setSample(ch, sample, drySample * (1.0f - mix) + crossfaded * mix);
+            }
+
+            crossfadeCounter_++;
+            if (crossfadeCounter_ >= crossfadeSamples_)
+            {
+                isCrossfading_ = false;
+                previousShiftInSamples_ = currentShiftInSamples_;
             }
         }
         else
         {
-            srcPos = srcPos % loopLengthInSamples;
-        }
+            float mix = smoothedMix_.getNextValue();
 
-        // Bounds check (should always be valid, but just in case)
-        if (srcPos < 0 || srcPos >= inputBuffer.getNumSamples())
-            continue;
-
-        for (int ch = 0; ch < numOutputChannels; ++ch)
-        {
-            int inputCh = juce::jmin(ch, numInputChannels - 1);
-            outputBuffer.setSample(ch, sample, inputBuffer.getSample(inputCh, srcPos));
+            for (int ch = 0; ch < numOutputChannels; ++ch)
+            {
+                int inCh = juce::jmin(ch, numInputChannels - 1);
+                float drySample = fullLoopBuffer.getSample(inCh, safeDryPos);
+                float wetSample = fullLoopBuffer.getSample(inCh, safeShiftedPos);
+                outputBuffer.setSample(ch, sample, drySample * (1.0f - mix) + wetSample * mix);
+            }
         }
     }
 }
 
-void BeatShiftEffect::updateTempo(double bpm, double sampleRate, int loopLength)
+void BeatShiftEffect::updateTempo(double /*bpm*/, double /*sampleRate*/, int /*loopLength*/)
 {
-    // Empty not needed
+    // Not needed — shift is calculated as fraction of loopLengthInSamples
+    // which is passed directly to processTrackBlock
 }
 
 } // namespace VirtualLoopStationTrackEffects

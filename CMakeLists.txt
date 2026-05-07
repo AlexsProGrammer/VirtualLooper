@@ -39,10 +39,48 @@ elseif(APPLE)
     include_directories("/usr/local/include/asiosdk")
 elseif(UNIX)
     include_directories("/usr/include/jack")
-    include_directories("/usr/local/include/asiosdk")
+    include_directories("/usr/include/asiosdk")
 endif()
 
 # Enable JUCE. Do not use find_package to prevent mixing up with one globally installed.
 add_subdirectory(lib/JUCE)
 
 add_subdirectory(src)
+
+# ============================================================================
+# Install and Packaging Configuration
+# ============================================================================
+
+if(WIN32)
+    # Windows NSIS installer configuration
+    set(CPACK_GENERATOR "NSIS")
+    set(CPACK_PACKAGE_NAME "VirtualLooper")
+    set(CPACK_PACKAGE_VERSION "0.5.2")
+    set(CPACK_PACKAGE_VENDOR "Pro-Grammer")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "VirtualLooper - Cross-platform audio looper")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "VirtualLooper")
+    
+    # NSIS specific settings
+    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    set(CPACK_NSIS_CREATE_ICONS_EXTRA "CreateDirectory '$SMPROGRAMS\\\\$STARTMENU_FOLDER'\nCreateShortCut '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\VirtualLooper.lnk' '$INSTDIR\\\\bin\\\\VirtualLooper.exe'")
+    set(CPACK_NSIS_DELETE_ICONS_EXTRA "Delete '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\VirtualLooper.lnk'")
+    
+    # Install target
+    install(TARGETS JUCELoopStation
+        RUNTIME DESTINATION bin
+        COMPONENT applications
+    )
+    
+    # Install assets
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/assets/
+        DESTINATION assets
+        COMPONENT assets
+        PATTERN "*.json"
+        PATTERN "*.png"
+    )
+    
+    # Only package the things we actually want!
+    set(CPACK_COMPONENTS_ALL applications assets)
+    
+    include(CPack)
+endif()

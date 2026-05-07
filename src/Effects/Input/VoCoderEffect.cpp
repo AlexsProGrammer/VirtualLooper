@@ -1,551 +1,466 @@
 #include "VoCoderEffect.h"
+
+#include <algorithm>
 #include <cmath>
 
-namespace VirtualLoopStationEffects
-{
+namespace VirtualLoopStationEffects {
+
+namespace {
+constexpr float kMinBandFreq = 80.0f;
+constexpr float kMaxBandFreq = 8000.0f;
+constexpr float kPreEmphasisFreq = 2000.0f;
+constexpr float kPreEmphasisGainDb = 6.0f;
+// Empirical per-band makeup gain. Narrow bandpasses attenuate energy; summing
+// N of them doesn't recover unity. This keeps loudness roughly constant
+// across band counts.
+constexpr float kBandMakeupGain = 3.0f;
+}  // namespace
 
 VoCoderEffect::VoCoderEffect(juce::AudioProcessorValueTreeState& apvts)
-    : BaseEffect(apvts)
-{
-    // Store parameter pointers - don't copy atomic values
-    carrierSourceParam = processorState.getRawParameterValue("VoCoderCarrierSource");
-    toneParam = processorState.getRawParameterValue("VoCoderTone");
-    attackParam = processorState.getRawParameterValue("VoCoderAttack");
-    modSensitivityParam = processorState.getRawParameterValue("VoCoderModSensitivity");
-    balanceParam = processorState.getRawParameterValue("VoCoderBalance");
-    carrierThruParam = processorState.getRawParameterValue("VoCoderCarrierThru");
-    
-    // Initialize cached values with null checks
-    updateLocalValues();
-    
-    // Initialize filter arrays
-    bandpassFiltersModulator.resize(numBands);
-    bandpassFiltersCarrier.resize(numBands);
-    envelopeFollowers.resize(numBands, 0.0f);
-    envelopeSmoothing.resize(numBands, 0.0f);
-    
-    for (int i = 0; i < numBands; ++i)
-    {
-        bandpassFiltersModulator[i] = std::make_unique<juce::IIRFilter>();
-        bandpassFiltersCarrier[i] = std::make_unique<juce::IIRFilter>();
-    }
-    
-    // Initialize tone filter
-    toneFilter = std::make_unique<juce::IIRFilter>();
-    
-    // Initialize track buffers
-    for (int i = 0; i < 5; ++i)
-    {
-        trackBufferReady[i] = false;
-    }
-    
-    // Register parameter listeners
-    processorState.addParameterListener("VoCoderCarrierSource", this);
-    processorState.addParameterListener("VoCoderTone", this);
-    processorState.addParameterListener("VoCoderAttack", this);
-    processorState.addParameterListener("VoCoderModSensitivity", this);
-    processorState.addParameterListener("VoCoderBalance", this);
-    processorState.addParameterListener("VoCoderCarrierThru", this);
-    
-    juce::Logger::writeToLog("VoCoderEffect initialized");
+    : BaseEffect(apvts),
+      noiseRng(0xC0DEC0DE) {
+  carrierTrackParam = processorState.getRawParameterValue("VoCoderCarrierTrack");
+  bandsParam = processorState.getRawParameterValue("VoCoderBands");
+  formantParam = processorState.getRawParameterValue("VoCoderFormant");
+  attackParam = processorState.getRawParameterValue("VoCoderAttack");
+  releaseParam = processorState.getRawParameterValue("VoCoderRelease");
+  mixParam = processorState.getRawParameterValue("VoCoderMix");
+
+  updateLocalValuesFromAPVTS();
+
+  if (carrierTrackParam)
+    processorState.addParameterListener("VoCoderCarrierTrack", this);
+  if (bandsParam) processorState.addParameterListener("VoCoderBands", this);
+  if (formantParam)
+    processorState.addParameterListener("VoCoderFormant", this);
+  if (attackParam) processorState.addParameterListener("VoCoderAttack", this);
+  if (releaseParam)
+    processorState.addParameterListener("VoCoderRelease", this);
+  if (mixParam) processorState.addParameterListener("VoCoderMix", this);
+
+  for (int i = 0; i < kNumTracks; ++i) {
+    trackBufferReady[i] = false;
+    trackReadPosition[i] = 0;
+  }
+
+  juce::Logger::writeToLog("VoCoderEffect initialized");
 }
 
-VoCoderEffect::~VoCoderEffect()
-{
-    processorState.removeParameterListener("VoCoderCarrierSource", this);
-    processorState.removeParameterListener("VoCoderTone", this);
-    processorState.removeParameterListener("VoCoderAttack", this);
-    processorState.removeParameterListener("VoCoderModSensitivity", this);
-    processorState.removeParameterListener("VoCoderBalance", this);
-    processorState.removeParameterListener("VoCoderCarrierThru", this);
+VoCoderEffect::~VoCoderEffect() {
+  if (carrierTrackParam)
+    processorState.removeParameterListener("VoCoderCarrierTrack", this);
+  if (bandsParam) processorState.removeParameterListener("VoCoderBands", this);
+  if (formantParam)
+    processorState.removeParameterListener("VoCoderFormant", this);
+  if (attackParam) processorState.removeParameterListener("VoCoderAttack", this);
+  if (releaseParam)
+    processorState.removeParameterListener("VoCoderRelease", this);
+  if (mixParam) processorState.removeParameterListener("VoCoderMix", this);
 }
 
-void VoCoderEffect::prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn)
-{
-    sampleRate = sampleRateIn;
-    numChannels = numChannelsIn;
-    
-    juce::Logger::writeToLog("VoCoderEffect::prepareToPlay - sampleRate: " + 
-                           juce::String(sampleRate) + ", channels: " + 
-                           juce::String(numChannels));
-    
-    // Initialize audio buffers
-    carrierBuffer.setSize(numChannels, samplesPerBlock);
-    modulatorBuffer.setSize(numChannels, samplesPerBlock);
-    
-    // Initialize track buffers
-    for (auto& buffer : trackBuffers)
-    {
-        buffer.setSize(numChannels, samplesPerBlock);
-        buffer.clear();
+void VoCoderEffect::prepareToPlay(double sampleRateIn, int samplesPerBlock,
+                                  int numChannelsIn) {
+  sampleRate = sampleRateIn > 0.0 ? sampleRateIn : 44100.0;
+  numChannels = juce::jmax(1, numChannelsIn);
+  maxBlockSize = juce::jmax(1, samplesPerBlock);
+
+  // Smoothers
+  smoothedMix.reset(sampleRate, 0.025);       // 25 ms
+  smoothedFormant.reset(sampleRate, 0.050);   // 50 ms
+  smoothedMix.setCurrentAndTargetValue(mixValue);
+  smoothedFormant.setCurrentAndTargetValue(formantValue);
+
+  // Allocate filter/envelope arrays for max band count (we only use the first
+  // currentBands at a time). This avoids reallocation when Bands changes.
+  // Note: cannot use .assign(n, value) because inner vectors hold unique_ptr
+  // (non-copyable); we size the outer vector and fill channels below.
+  modulatorFilters.clear();
+  carrierFilters.clear();
+  envelopeFollowers.clear();
+  modulatorFilters.resize(static_cast<size_t>(numChannels));
+  carrierFilters.resize(static_cast<size_t>(numChannels));
+  envelopeFollowers.resize(static_cast<size_t>(numChannels));
+  preEmphasis.clear();
+
+  juce::dsp::ProcessSpec envSpec;
+  envSpec.sampleRate = sampleRate;
+  envSpec.maximumBlockSize = static_cast<juce::uint32>(maxBlockSize);
+  envSpec.numChannels = 1;
+
+  for (int ch = 0; ch < numChannels; ++ch) {
+    auto& modCh = modulatorFilters[static_cast<size_t>(ch)];
+    auto& carCh = carrierFilters[static_cast<size_t>(ch)];
+    auto& envCh = envelopeFollowers[static_cast<size_t>(ch)];
+    modCh.reserve(kMaxBands);
+    carCh.reserve(kMaxBands);
+    envCh.reserve(kMaxBands);
+    for (int b = 0; b < kMaxBands; ++b) {
+      modCh.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
+      carCh.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
+      auto env = std::make_unique<juce::dsp::BallisticsFilter<float>>();
+      env->prepare(envSpec);
+      env->setLevelCalculationType(
+          juce::dsp::BallisticsFilterLevelCalculationType::peak);
+      envCh.push_back(std::move(env));
     }
-    
-    // Update filter coefficients
-    updateFilters();
-    
-    // Reset the effect
-    reset();
+    preEmphasis.push_back(std::make_unique<juce::dsp::IIR::Filter<float>>());
+  }
+
+  // Pre-allocate work buffers sized to max block.
+  dryBuffer.setSize(numChannels, maxBlockSize, false, false, true);
+  carrierWorkBuffer.setSize(numChannels, maxBlockSize, false, false, true);
+  dryBuffer.clear();
+  carrierWorkBuffer.clear();
+
+  // Track buffer pointers — reset to null; set fresh each block.
+  for (auto& p : trackBufferPtrs) p = nullptr;
+  for (int i = 0; i < kNumTracks; ++i) {
+    trackBufferReady[i] = false;
+    trackReadPosition[i] = 0;
+  }
+
+  currentBands = juce::jlimit(kMinBands, kMaxBands, bandsValue);
+  currentFormant = formantValue;
+  rebuildFilterCoefficients();
+  updateEnvelopeTimes();
+  reset();
 }
 
-void VoCoderEffect::processBlock(juce::AudioBuffer<float>& buffer)
-{
-    // Make a copy of the input for dry/wet mixing
-    juce::AudioBuffer<float> dryBuffer(buffer.getNumChannels(), buffer.getNumSamples());
-    dryBuffer.makeCopyOf(buffer);
-    
-    // Set up modulator (input signal)
-    modulatorBuffer.makeCopyOf(buffer);
-    
-    // Determine carrier source and prepare carrier buffer
-    carrierBuffer.clear();
-    
-    bool hasCarrier = false;
-    
-    // Handle different carrier sources
-    if (carrierSourceValue >= TRACK1 && carrierSourceValue <= TRACK5)
-    {
-        // Use track as carrier
-        int trackIndex = carrierSourceValue - TRACK1;
-        if (trackIndex >= 0 && trackIndex < 5 && trackBufferReady[trackIndex])
-        {
-            // Copy the track audio to carrier buffer
-            carrierBuffer.makeCopyOf(trackBuffers[trackIndex]);
-            hasCarrier = true;
+void VoCoderEffect::reset() {
+  for (auto& channelFilters : modulatorFilters)
+    for (auto& f : channelFilters)
+      if (f) f->reset();
+  for (auto& channelFilters : carrierFilters)
+    for (auto& f : channelFilters)
+      if (f) f->reset();
+  for (auto& channelEnvs : envelopeFollowers)
+    for (auto& e : channelEnvs)
+      if (e) e->reset();
+  for (auto& f : preEmphasis)
+    if (f) f->reset();
+
+  dryBuffer.clear();
+  carrierWorkBuffer.clear();
+
+  smoothedMix.setCurrentAndTargetValue(mixValue);
+  smoothedFormant.setCurrentAndTargetValue(formantValue);
+}
+
+void VoCoderEffect::processBlock(juce::AudioBuffer<float>& buffer) {
+  juce::ScopedNoDenormals noDenormals;
+  const int numSamples = buffer.getNumSamples();
+  const int numCh = buffer.getNumChannels();
+  if (numSamples <= 0 || numCh <= 0) return;
+
+  // Resize buffers defensively if host changed block size (rare but safe).
+  if (dryBuffer.getNumSamples() < numSamples ||
+      dryBuffer.getNumChannels() < numCh) {
+    dryBuffer.setSize(numCh, numSamples, false, false, true);
+  }
+  if (carrierWorkBuffer.getNumSamples() < numSamples ||
+      carrierWorkBuffer.getNumChannels() < numCh) {
+    carrierWorkBuffer.setSize(numCh, numSamples, false, false, true);
+  }
+
+  // --- 1. Capture dry copy of input (modulator) ---
+  for (int ch = 0; ch < numCh; ++ch)
+    dryBuffer.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+
+  // --- 2. Rebuild filter coefficients if band count or formant changed ---
+  const int targetBands = juce::jlimit(kMinBands, kMaxBands, bandsValue);
+  smoothedFormant.setTargetValue(formantValue);
+  smoothedMix.setTargetValue(mixValue);
+
+  const float formantTarget = smoothedFormant.getCurrentValue();
+  const bool bandsChanged = (targetBands != currentBands);
+  const bool formantChanged =
+      std::abs(formantTarget - currentFormant) > 1.0e-3f;
+  if (bandsChanged || formantChanged) {
+    currentBands = targetBands;
+    currentFormant = formantTarget;
+    rebuildFilterCoefficients();
+  }
+
+  const int bandsInUse = currentBands;
+
+  // --- 3. Fetch carrier signal from the selected track buffer ---
+  const int carrierIdx = juce::jlimit(0, kNumTracks - 1, carrierTrackValue);
+  carrierWorkBuffer.clear(0, numSamples);
+  bool carrierHasAudio = false;
+
+  if (trackBufferReady[carrierIdx] &&
+      trackBufferPtrs[static_cast<size_t>(carrierIdx)] != nullptr) {
+    const auto& src = *trackBufferPtrs[static_cast<size_t>(carrierIdx)];
+    const int srcSamples = src.getNumSamples();
+    const int srcChans = src.getNumChannels();
+    if (srcSamples > 0 && srcChans > 0) {
+      int& readPos = trackReadPosition[carrierIdx];
+      if (readPos >= srcSamples) readPos = 0;
+      for (int ch = 0; ch < numCh; ++ch) {
+        const int srcCh = juce::jmin(ch, srcChans - 1);
+        const float* srcData = src.getReadPointer(srcCh);
+        float* dst = carrierWorkBuffer.getWritePointer(ch);
+        int pos = readPos;
+        for (int i = 0; i < numSamples; ++i) {
+          dst[i] = srcData[pos];
+          if (++pos >= srcSamples) pos = 0;
         }
+      }
+      readPos = (readPos + numSamples) % srcSamples;
+      carrierHasAudio =
+          carrierWorkBuffer.getMagnitude(0, numSamples) > 1.0e-5f;
     }
-    else
-    {
-        // For direct input carriers, use the input buffer
-        carrierBuffer.makeCopyOf(buffer);
-        hasCarrier = true;
+  }
+
+  // --- 4. If no carrier available, pass dry through (with smoothed mix ramp
+  // so we don't hear a discontinuity if the carrier comes back). When there
+  // is no carrier, wet == 0, so the output is just dry * dryGain; we still
+  // advance the mix smoother to keep it in sync.
+  if (!carrierHasAudio) {
+    for (int i = 0; i < numSamples; ++i) {
+      const float mixNow = juce::jlimit(0.0f, 1.0f, smoothedMix.getNextValue());
+      const float dryGain = std::sqrt(1.0f - mixNow);
+      for (int ch = 0; ch < numCh; ++ch) {
+        const float dry = dryBuffer.getSample(ch, i);
+        // Important: pass dry straight through (no attenuation) so the user
+        // keeps hearing their mic when the chosen carrier track is empty.
+        (void)dryGain;
+        buffer.setSample(ch, i, dry);
+      }
     }
-    
-    // If no carrier available, just apply dry/wet mix and return
-    if (!hasCarrier)
-    {
-        // Apply balance (dry/wet mix)
-        float wetMix = balanceValue / 100.0f;
-        float dryMix = 1.0f - wetMix;
-        
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            buffer.applyGain(channel, 0, buffer.getNumSamples(), dryMix);
-        }
-        
-        return;
+    return;
+  }
+
+  // --- 5. Per-sample vocoder processing ---
+  // Single pass: for each sample, run modulator & carrier through the per-band
+  // filter banks, gate carrier bands with the modulator envelopes, sum, limit,
+  // and mix with dry using an equal-power crossfade (smoothed).
+  const float noiseAmpScale = 0.05f;  // mild sibilance injection
+
+  for (int i = 0; i < numSamples; ++i) {
+    const float mixNow = juce::jlimit(0.0f, 1.0f, smoothedMix.getNextValue());
+    const float dryGain = std::sqrt(1.0f - mixNow);
+    const float wetGain = std::sqrt(mixNow);
+
+    for (int ch = 0; ch < numCh; ++ch) {
+      if (static_cast<size_t>(ch) >= modulatorFilters.size()) continue;
+      auto& modBank = modulatorFilters[static_cast<size_t>(ch)];
+      auto& carBank = carrierFilters[static_cast<size_t>(ch)];
+      auto& envBank = envelopeFollowers[static_cast<size_t>(ch)];
+      auto& preEmph = preEmphasis[static_cast<size_t>(ch)];
+
+      const float dry = dryBuffer.getSample(ch, i);
+      const float modSample = preEmph ? preEmph->processSample(dry) : dry;
+      const float carSample =
+          carrierWorkBuffer.getSample(ch, i) +
+          (noiseRng.nextFloat() * 2.0f - 1.0f) * noiseAmpScale *
+              std::abs(modSample);
+
+      float wet = 0.0f;
+      for (int b = 0; b < bandsInUse; ++b) {
+        const float modBand =
+            modBank[static_cast<size_t>(b)]->processSample(modSample);
+        const float env = envBank[static_cast<size_t>(b)]->processSample(
+            0, std::abs(modBand));
+        const float carBand =
+            carBank[static_cast<size_t>(b)]->processSample(carSample);
+        wet += carBand * env;
+      }
+      wet = softLimit(wet * kBandMakeupGain);
+
+      buffer.setSample(ch, i, dry * dryGain + wet * wetGain);
     }
-    
-    // Apply bandpass filters to both modulator and carrier
-    applyBandpassFilters(modulatorBuffer, bandpassFiltersModulator);
-    applyBandpassFilters(carrierBuffer, bandpassFiltersCarrier);
-    
-    // Calculate envelope followers from modulator
-    calculateEnvelopeFollowers(modulatorBuffer);
-    
-    // Apply gain modulation based on envelopes
-    applyGainStages(carrierBuffer);
-    
-    // Apply tone filter
-    applyToneFilter(carrierBuffer);
-    
-    // Apply balance (dry/wet mix)
-    float wetMix = balanceValue / 100.0f;
-    float dryMix = 1.0f - wetMix;
-    
-    // Mix the vocoded (carrier) signal with dry signal
-    buffer.clear();
-    
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        // Add dry signal
-        buffer.addFrom(channel, 0, dryBuffer, channel, 0, buffer.getNumSamples(), dryMix);
-        
-        // Add vocoded (carrier) signal
-        buffer.addFrom(channel, 0, carrierBuffer, channel, 0, buffer.getNumSamples(), wetMix);
-    }
-    
-    // Handle carrier thru if enabled (and applicable)
-    if (carrierThruEnabled && carrierSourceValue < TRACK1)
-    {
-        // For direct input carriers (not tracks), mix in some of the original carrier
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            buffer.addFrom(channel, 0, dryBuffer, channel, 0, buffer.getNumSamples(), 0.3f); // Add 30% of original input
-        }
-    }
+  }
 }
 
-void VoCoderEffect::reset()
-{
-    // Reset all filters
-    for (auto& filter : bandpassFiltersModulator)
-    {
-        if (filter != nullptr)
-            filter->reset();
-    }
-    
-    for (auto& filter : bandpassFiltersCarrier)
-    {
-        if (filter != nullptr)
-            filter->reset();
-    }
-    
-    if (toneFilter != nullptr)
-        toneFilter->reset();
-    
-    // Reset envelope followers
-    std::fill(envelopeFollowers.begin(), envelopeFollowers.end(), 0.0f);
-    std::fill(envelopeSmoothing.begin(), envelopeSmoothing.end(), 0.0f);
-    
-    // Clear buffers
-    carrierBuffer.clear();
-    modulatorBuffer.clear();
+void VoCoderEffect::setTrackAudioBuffer(
+    int trackIndex, const juce::AudioBuffer<float>& trackBuffer) {
+  if (trackIndex < 0 || trackIndex >= kNumTracks) return;
+  const int n = trackBuffer.getNumSamples();
+  const int c = trackBuffer.getNumChannels();
+  if (n <= 0 || c <= 0) {
+    trackBufferPtrs[static_cast<size_t>(trackIndex)] = nullptr;
+    trackBufferReady[trackIndex] = false;
+    return;
+  }
+  trackBufferPtrs[static_cast<size_t>(trackIndex)] = &trackBuffer;
+  trackBufferReady[trackIndex] = true;
+  // Clamp read position in case source shrank.
+  if (trackReadPosition[trackIndex] >= n) trackReadPosition[trackIndex] = 0;
 }
 
-void VoCoderEffect::parameterChanged(const juce::String& parameterID, float newValue)
-{
-    juce::Logger::writeToLog(
-        "VoCoderEffect::parameterChanged - ID: " + parameterID +
-        ", Value: " + juce::String(newValue));
-
-    if (parameterID == "VoCoderCarrierSource")
-    {
-        carrierSourceValue = static_cast<int>(newValue);
-    }
-    else if (parameterID == "VoCoderTone")
-    {
-        toneValue = static_cast<int>(newValue);
-        updateFilters();
-    }
-    else if (parameterID == "VoCoderAttack")
-    {
-        attackValue = static_cast<int>(newValue);
-    }
-    else if (parameterID == "VoCoderModSensitivity")
-    {
-        modSensitivityValue = static_cast<int>(newValue);
-    }
-    else if (parameterID == "VoCoderBalance")
-    {
-        balanceValue = static_cast<int>(newValue);
-    }
-    else if (parameterID == "VoCoderCarrierThru")
-    {
-        carrierThruEnabled = newValue > 0.5f;
-    }
+void VoCoderEffect::parameterChanged(const juce::String& parameterID,
+                                     float newValue) {
+  if (parameterID == "VoCoderCarrierTrack") {
+    carrierTrackValue = juce::jlimit(0, kNumTracks - 1,
+                                     static_cast<int>(std::round(newValue)));
+  } else if (parameterID == "VoCoderBands") {
+    bandsValue = juce::jlimit(kMinBands, kMaxBands,
+                              static_cast<int>(std::round(newValue)));
+  } else if (parameterID == "VoCoderFormant") {
+    formantValue = juce::jlimit(0.5f, 2.0f, newValue);
+    smoothedFormant.setTargetValue(formantValue);
+  } else if (parameterID == "VoCoderAttack") {
+    attackMsValue = juce::jlimit(1.0f, 100.0f, newValue);
+    updateEnvelopeTimes();
+  } else if (parameterID == "VoCoderRelease") {
+    releaseMsValue = juce::jlimit(5.0f, 500.0f, newValue);
+    updateEnvelopeTimes();
+  } else if (parameterID == "VoCoderMix") {
+    mixValue = juce::jlimit(0.0f, 1.0f, newValue);
+    smoothedMix.setTargetValue(mixValue);
+  }
 }
 
-void VoCoderEffect::updateLocalValues()
-{
-    // Safely update local values from atomic parameters with null checks
-    if (carrierSourceParam) carrierSourceValue = static_cast<int>(*carrierSourceParam);
-    if (toneParam) toneValue = static_cast<int>(*toneParam);
-    if (attackParam) attackValue = static_cast<int>(*attackParam);
-    if (modSensitivityParam) modSensitivityValue = static_cast<int>(*modSensitivityParam);
-    if (balanceParam) balanceValue = static_cast<int>(*balanceParam);
-    if (carrierThruParam) carrierThruEnabled = *carrierThruParam > 0.5f;
+void VoCoderEffect::updateLocalValuesFromAPVTS() {
+  if (carrierTrackParam)
+    carrierTrackValue = juce::jlimit(
+        0, kNumTracks - 1,
+        static_cast<int>(std::round(carrierTrackParam->load())));
+  if (bandsParam)
+    bandsValue = juce::jlimit(
+        kMinBands, kMaxBands,
+        static_cast<int>(std::round(bandsParam->load())));
+  if (formantParam)
+    formantValue = juce::jlimit(0.5f, 2.0f, formantParam->load());
+  if (attackParam)
+    attackMsValue = juce::jlimit(1.0f, 100.0f, attackParam->load());
+  if (releaseParam)
+    releaseMsValue = juce::jlimit(5.0f, 500.0f, releaseParam->load());
+  if (mixParam) mixValue = juce::jlimit(0.0f, 1.0f, mixParam->load());
 }
 
-void VoCoderEffect::updateFilters()
-{
-    if (sampleRate <= 0.0)
-        return;
-    
-    // Create logarithmically spaced filter bands
-    float minFreq = 200.0f;
-    float maxFreq = 8000.0f;
-    float q = 1.0f;
-    
-    for (int i = 0; i < numBands; ++i)
-    {
-        float ratio = static_cast<float>(i) / (numBands - 1);
-        float freq = minFreq * std::pow(maxFreq / minFreq, ratio);
-        
-        // Bandpass filter coefficients
-        if (bandpassFiltersModulator[i] != nullptr)
-            bandpassFiltersModulator[i]->setCoefficients(juce::IIRCoefficients::makeBandPass(sampleRate, freq, q));
-        
-        if (bandpassFiltersCarrier[i] != nullptr)
-            bandpassFiltersCarrier[i]->setCoefficients(juce::IIRCoefficients::makeBandPass(sampleRate, freq, q));
+void VoCoderEffect::rebuildFilterCoefficients() {
+  if (sampleRate <= 0.0) return;
+  const int N = juce::jlimit(kMinBands, kMaxBands, currentBands);
+  const float fMin = kMinBandFreq;
+  const float fMax = kMaxBandFreq;
+  // Bandwidth in octaves per band: spans log2(fMax/fMin) across N bands.
+  const float totalOctaves = std::log2(fMax / fMin);
+  const float bwOctaves = juce::jmax(0.1f, totalOctaves / static_cast<float>(N));
+  // Q = sqrt(2) / bandwidth_in_octaves   (approximation from KB).
+  const float q = juce::jlimit(0.707f, 20.0f,
+                               juce::MathConstants<float>::sqrt2 / bwOctaves);
+
+  const float formant = juce::jlimit(0.5f, 2.0f, currentFormant);
+
+  for (int ch = 0; ch < numChannels; ++ch) {
+    // Pre-emphasis high-shelf (+6dB @ 2 kHz).
+    const float preGainLin = std::pow(10.0f, kPreEmphasisGainDb / 20.0f);
+    if (static_cast<size_t>(ch) < preEmphasis.size() && preEmphasis[ch]) {
+      auto preCoeffs = juce::dsp::IIR::Coefficients<float>::makeHighShelf(
+          sampleRate, kPreEmphasisFreq, 0.707f, preGainLin);
+      preEmphasis[ch]->coefficients = preCoeffs;
     }
-    
-    // Configure tone filter based on toneValue
-    if (toneFilter != nullptr)
-    {
-        float toneNormalized = toneValue / 50.0f; // Range: -1.0 to 1.0
-        
-        if (toneNormalized > 0.0f)
-        {
-            // Boost high frequencies
-            toneFilter->setCoefficients(juce::IIRCoefficients::makeHighShelf(sampleRate, 2000.0f, 0.7f, 1.0f + toneNormalized * 3.0f));
-        }
-        else if (toneNormalized < 0.0f)
-        {
-            // Boost low frequencies
-            toneFilter->setCoefficients(juce::IIRCoefficients::makeLowShelf(sampleRate, 800.0f, 0.7f, 1.0f - toneNormalized * 3.0f));
-        }
-        else
-        {
-            // Flat response (passthrough)
-            toneFilter->setCoefficients(juce::IIRCoefficients::makeAllPass(sampleRate, 1000.0f));
-        }
+
+    auto& modBank = modulatorFilters[static_cast<size_t>(ch)];
+    auto& carBank = carrierFilters[static_cast<size_t>(ch)];
+
+    for (int b = 0; b < N; ++b) {
+      const float ratio = (N == 1) ? 0.5f
+                                   : static_cast<float>(b) /
+                                         static_cast<float>(N - 1);
+      float freq = fMin * std::pow(fMax / fMin, ratio) * formant;
+      // Keep safely inside Nyquist.
+      freq = juce::jlimit(20.0f, static_cast<float>(sampleRate) * 0.45f, freq);
+
+      auto coeffs = juce::dsp::IIR::Coefficients<float>::makeBandPass(
+          sampleRate, freq, q);
+      if (modBank[static_cast<size_t>(b)])
+        modBank[static_cast<size_t>(b)]->coefficients = coeffs;
+      if (carBank[static_cast<size_t>(b)])
+        carBank[static_cast<size_t>(b)]->coefficients = coeffs;
     }
+  }
 }
 
-void VoCoderEffect::applyBandpassFilters(juce::AudioBuffer<float>& buffer, std::vector<std::unique_ptr<juce::IIRFilter>>& filters)
-{
-    // Ensure we have enough filters for the number of bands
-    if (filters.size() < static_cast<size_t>(numBands))
-        return;
-    
-    // Create a temporary buffer for summing the filtered bands
-    juce::AudioBuffer<float> tempBuffer(buffer.getNumChannels(), buffer.getNumSamples());
-    tempBuffer.clear();
-    
-    // Process each band
-    for (int band = 0; band < numBands; ++band)
-    {
-        // Create another temporary buffer for this band
-        juce::AudioBuffer<float> bandBuffer(buffer.getNumChannels(), buffer.getNumSamples());
-        bandBuffer.makeCopyOf(buffer);
-        
-        // Apply bandpass filter to this band
-        for (int channel = 0; channel < bandBuffer.getNumChannels(); ++channel)
-        {
-            float* channelData = bandBuffer.getWritePointer(channel);
-            
-            if (filters[band] != nullptr)
-            {
-                for (int i = 0; i < bandBuffer.getNumSamples(); ++i)
-                {
-                    channelData[i] = filters[band]->processSingleSampleRaw(channelData[i]);
-                }
-            }
-        }
-        
-        // Add filtered band to the output
-        for (int channel = 0; channel < tempBuffer.getNumChannels(); ++channel)
-        {
-            tempBuffer.addFrom(channel, 0, bandBuffer, channel, 0, bandBuffer.getNumSamples());
-        }
+void VoCoderEffect::updateEnvelopeTimes() {
+  for (auto& channelEnvs : envelopeFollowers) {
+    for (auto& env : channelEnvs) {
+      if (env) {
+        env->setAttackTime(attackMsValue);
+        env->setReleaseTime(releaseMsValue);
+      }
     }
-    
-    // Copy the summed bands back to the original buffer
-    buffer.makeCopyOf(tempBuffer);
+  }
 }
 
-void VoCoderEffect::calculateEnvelopeFollowers(const juce::AudioBuffer<float>& modulatorBuffer)
-{
-    // For each band, calculate the envelope of the modulator
-    for (int band = 0; band < numBands; ++band)
-    {
-        // Create a temporary buffer for this band
-        juce::AudioBuffer<float> bandBuffer(modulatorBuffer.getNumChannels(), modulatorBuffer.getNumSamples());
-        bandBuffer.makeCopyOf(modulatorBuffer);
-        
-        // Apply bandpass filter to isolate this frequency band
-        for (int channel = 0; channel < bandBuffer.getNumChannels(); ++channel)
-        {
-            float* channelData = bandBuffer.getWritePointer(channel);
-            
-            if (bandpassFiltersModulator[band] != nullptr)
-            {
-                for (int i = 0; i < bandBuffer.getNumSamples(); ++i)
-                {
-                    channelData[i] = bandpassFiltersModulator[band]->processSingleSampleRaw(channelData[i]);
-                }
-            }
-        }
-        
-        // Calculate the RMS level for this band
-        float rmsLevel = 0.0f;
-        for (int channel = 0; channel < bandBuffer.getNumChannels(); ++channel)
-        {
-            rmsLevel += bandBuffer.getRMSLevel(channel, 0, bandBuffer.getNumSamples());
-        }
-        rmsLevel /= bandBuffer.getNumChannels();
-        
-        // Apply attack smoothing based on attackValue
-        float attackFactor = juce::jmap(static_cast<float>(attackValue), 0.0f, 100.0f, 0.9f, 0.995f);
-        envelopeSmoothing[band] = attackFactor * envelopeSmoothing[band] + (1.0f - attackFactor) * rmsLevel;
-        
-        // Apply modulation sensitivity
-        float modSensitivityFactor = juce::jmap(static_cast<float>(modSensitivityValue), -50.0f, 50.0f, 0.5f, 2.0f);
-        envelopeFollowers[band] = std::pow(envelopeSmoothing[band], modSensitivityFactor);
-    }
+float VoCoderEffect::softLimit(float x) noexcept {
+  // Simple, cheap soft clipper; bounded within ~[-1.1, 1.1].
+  constexpr float threshold = 0.95f;
+  if (x > threshold)
+    return threshold + std::tanh((x - threshold) * 2.0f) * (1.0f - threshold);
+  if (x < -threshold)
+    return -threshold + std::tanh((x + threshold) * 2.0f) * (1.0f - threshold);
+  return x;
 }
 
-void VoCoderEffect::applyGainStages(juce::AudioBuffer<float>& carrierBuffer)
-{
-    // Create a temporary buffer for the output
-    juce::AudioBuffer<float> outputBuffer(carrierBuffer.getNumChannels(), carrierBuffer.getNumSamples());
-    outputBuffer.clear();
-    
-    // Process each band
-    for (int band = 0; band < numBands; ++band)
-    {
-        // Create a temporary buffer for this band
-        juce::AudioBuffer<float> bandBuffer(carrierBuffer.getNumChannels(), carrierBuffer.getNumSamples());
-        bandBuffer.makeCopyOf(carrierBuffer);
-        
-        // Apply bandpass filter to isolate this frequency band
-        for (int channel = 0; channel < bandBuffer.getNumChannels(); ++channel)
-        {
-            float* channelData = bandBuffer.getWritePointer(channel);
-            
-            if (bandpassFiltersCarrier[band] != nullptr)
-            {
-                for (int i = 0; i < bandBuffer.getNumSamples(); ++i)
-                {
-                    channelData[i] = bandpassFiltersCarrier[band]->processSingleSampleRaw(channelData[i]);
-                }
-            }
-        }
-        
-        // Apply envelope modulation
-        float envelopeGain = envelopeFollowers[band] * 4.0f; // Amplify for more pronounced effect
-        bandBuffer.applyGain(envelopeGain);
-        
-        // Add to the output buffer
-        for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
-        {
-            outputBuffer.addFrom(channel, 0, bandBuffer, channel, 0, bandBuffer.getNumSamples());
-        }
+void VoCoderEffect::setParameterValue(int paramIndex, float normalizedValue) {
+  normalizedValue = juce::jlimit(0.0f, 1.0f, normalizedValue);
+  switch (paramIndex) {
+    case CarrierTrack: {
+      const int v = juce::jlimit(
+          0, kNumTracks - 1,
+          static_cast<int>(std::round(normalizedValue * (kNumTracks - 1))));
+      carrierTrackValue = v;
+      break;
     }
-    
-    // Copy the processed output back to the carrier buffer
-    carrierBuffer.makeCopyOf(outputBuffer);
+    case Bands: {
+      bandsValue = juce::jlimit(
+          kMinBands, kMaxBands,
+          static_cast<int>(std::round(juce::jmap(
+              normalizedValue, static_cast<float>(kMinBands),
+              static_cast<float>(kMaxBands)))));
+      break;
+    }
+    case Formant: {
+      formantValue = juce::jmap(normalizedValue, 0.5f, 2.0f);
+      smoothedFormant.setTargetValue(formantValue);
+      break;
+    }
+    case Attack: {
+      attackMsValue = juce::jmap(normalizedValue, 1.0f, 100.0f);
+      updateEnvelopeTimes();
+      break;
+    }
+    case Release: {
+      releaseMsValue = juce::jmap(normalizedValue, 5.0f, 500.0f);
+      updateEnvelopeTimes();
+      break;
+    }
+    case Mix: {
+      mixValue = normalizedValue;
+      smoothedMix.setTargetValue(mixValue);
+      break;
+    }
+    default:
+      break;
+  }
 }
 
-void VoCoderEffect::applyToneFilter(juce::AudioBuffer<float>& buffer)
-{
-    if (toneFilter == nullptr)
-        return;
-    
-    // Apply tone filter to the whole buffer
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        float* channelData = buffer.getWritePointer(channel);
-        
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
-        {
-            channelData[i] = toneFilter->processSingleSampleRaw(channelData[i]);
-        }
-    }
+float VoCoderEffect::getParameterValue(int paramIndex) const {
+  switch (paramIndex) {
+    case CarrierTrack:
+      return (kNumTracks <= 1)
+                 ? 0.0f
+                 : static_cast<float>(carrierTrackValue) /
+                       static_cast<float>(kNumTracks - 1);
+    case Bands:
+      return juce::jmap(static_cast<float>(bandsValue),
+                        static_cast<float>(kMinBands),
+                        static_cast<float>(kMaxBands), 0.0f, 1.0f);
+    case Formant:
+      return juce::jmap(formantValue, 0.5f, 2.0f, 0.0f, 1.0f);
+    case Attack:
+      return juce::jmap(attackMsValue, 1.0f, 100.0f, 0.0f, 1.0f);
+    case Release:
+      return juce::jmap(releaseMsValue, 5.0f, 500.0f, 0.0f, 1.0f);
+    case Mix:
+      return mixValue;
+    default:
+      return 0.0f;
+  }
 }
 
-bool VoCoderEffect::isCarrierSourceTracks() const
-{
-    return (carrierSourceValue >= TRACK1 && carrierSourceValue <= TRACK5);
-}
+}  // namespace VirtualLoopStationEffects
 
-void VoCoderEffect::setTrackAudioBuffer(int trackIndex, const juce::AudioBuffer<float>& trackBuffer)
-{
-    // Check for valid track index
-    if (trackIndex < 0 || trackIndex >= 5)
-        return;
-    
-    // Store the track audio in our buffer
-    if (trackBuffer.getNumSamples() > 0 && trackBuffer.getNumChannels() > 0)
-    {
-        trackBuffers[trackIndex].makeCopyOf(trackBuffer);
-        trackBufferReady[trackIndex] = true;
-    }
-    else
-    {
-        trackBufferReady[trackIndex] = false;
-    }
-}
-
-void VoCoderEffect::setParameterValue(int paramIndex, float normalizedValue)
-{
-    juce::Logger::writeToLog(
-        "VoCoderEffect::setParameterValue - Index: " +
-        juce::String(paramIndex) + ", Value: " + juce::String(normalizedValue));
-
-    try {
-        switch (paramIndex)
-        {
-            case 0: // Carrier Source (enum)
-                {
-                    int sourceValue = static_cast<int>(normalizedValue * 10.0f + 0.5f); // 0-10 for 11 possible sources
-                    carrierSourceValue = juce::jlimit(0, 10, sourceValue);
-                    juce::Logger::writeToLog("Carrier Source set to: " + juce::String(carrierSourceValue));
-                }
-                break;
-                
-            case 1: // Tone
-                {
-                    toneValue = juce::jmap(normalizedValue, 0.0f, 1.0f, -50.0f, 50.0f);
-                    updateFilters();
-                    juce::Logger::writeToLog("Tone set to: " + juce::String(toneValue));
-                }
-                break;
-                
-            case 2: // Attack
-                {
-                    attackValue = juce::jmap(normalizedValue, 0.0f, 1.0f, 0.0f, 100.0f);
-                    juce::Logger::writeToLog("Attack set to: " + juce::String(attackValue));
-                }
-                break;
-                
-            case 3: // Modulation Sensitivity
-                {
-                    modSensitivityValue = juce::jmap(normalizedValue, 0.0f, 1.0f, -50.0f, 50.0f);
-                    juce::Logger::writeToLog("Mod Sensitivity set to: " + juce::String(modSensitivityValue));
-                }
-                break;
-                
-            case 4: // Balance
-                {
-                    balanceValue = juce::jmap(normalizedValue, 0.0f, 1.0f, 0.0f, 100.0f);
-                    juce::Logger::writeToLog("Balance set to: " + juce::String(balanceValue));
-                }
-                break;
-                
-            case 5: // Carrier Thru
-                {
-                    carrierThruEnabled = normalizedValue > 0.5f;
-                    juce::Logger::writeToLog("Carrier Thru set to: " + juce::String(carrierThruEnabled ? "ON" : "OFF"));
-                }
-                break;
-                
-            default:
-                juce::Logger::writeToLog("WARNING: Unknown parameter index: " + juce::String(paramIndex));
-                return;
-        }
-    }
-    catch (std::exception& e)
-    {
-        juce::Logger::writeToLog("ERROR in setParameterValue: " + juce::String(e.what()));
-    }
-}
-
-float VoCoderEffect::getParameterValue(int paramIndex) const
-{
-    switch (paramIndex)
-    {
-        case 0: // Carrier Source
-            return static_cast<float>(carrierSourceValue) / 10.0f; // Convert from 0-10 to 0-1
-            
-        case 1: // Tone
-            return juce::jmap(static_cast<float>(toneValue), -50.0f, 50.0f, 0.0f, 1.0f);
-            
-        case 2: // Attack
-            return static_cast<float>(attackValue) / 100.0f; // Convert from 0-100 to 0-1
-            
-        case 3: // Modulation Sensitivity
-            return juce::jmap(static_cast<float>(modSensitivityValue), -50.0f, 50.0f, 0.0f, 1.0f);
-            
-        case 4: // Balance
-            return static_cast<float>(balanceValue) / 100.0f; // Convert from 0-100 to 0-1
-            
-        case 5: // Carrier Thru
-            return carrierThruEnabled ? 1.0f : 0.0f;
-            
-        default:
-            return 0.0f;
-    }
-}
-
-} // namespace VirtualLoopStationEffects

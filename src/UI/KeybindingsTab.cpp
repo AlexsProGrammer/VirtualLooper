@@ -1,4 +1,5 @@
 #include "KeybindingsTab.h"
+#include "Theme.h"
 
 KeybindingsTab::KeybindingsTab(KeybindingManager& manager, SettingsManager& settings)
     : keybindingManager(manager), settingsManager(settings)
@@ -34,8 +35,8 @@ KeybindingsTab::KeybindingsTab(KeybindingManager& manager, SettingsManager& sett
 
     // Add reset button
     resetButton.setButtonText("Reset to Default");
-    resetButton.setColour(juce::TextButton::buttonColourId, juce::Colours::darkred);
-    resetButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    resetButton.setColour(juce::TextButton::buttonColourId, Theme::Colors::danger.darker(0.2f));
+    resetButton.setColour(juce::TextButton::textColourOffId, Theme::Colors::textPrimary);
     resetButton.onClick = [this] {
         showResetConfirmation();
     };
@@ -50,7 +51,7 @@ KeybindingsTab::~KeybindingsTab()
 
 void KeybindingsTab::paint(juce::Graphics& g)
 {
-    g.fillAll(getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
+    g.fillAll(Theme::Colors::bgBase);
 }
 
 void KeybindingsTab::resized()
