@@ -557,10 +557,12 @@ cmake --build build -- -j$(nproc)
 
 # Create staging directory with proper structure
 mkdir -p /tmp/virtuallooper-rpm-stage/usr/local/bin
+mkdir -p /tmp/virtuallooper-rpm-stage/usr/share/applications
 mkdir -p /tmp/virtuallooper-rpm-stage/usr/share/icons
 
 # Copy files to staging directory
 cp build/bin/VirtualLooper /tmp/virtuallooper-rpm-stage/usr/local/bin/
+cp virtuallooper.desktop /tmp/virtuallooper-rpm-stage/usr/share/applications/
 cp assets/logo.png /tmp/virtuallooper-rpm-stage/usr/share/icons/virtuallooper.png
 
 # Create RPM with fpm from staging directory
@@ -574,6 +576,7 @@ fpm -s dir -t rpm \
   --license MIT \
   -C /tmp/virtuallooper-rpm-stage \
   usr/local/bin/VirtualLooper \
+  usr/share/applications/virtuallooper.desktop \
   usr/share/icons/virtuallooper.png
 
 # Move to package folder
