@@ -79,5 +79,8 @@ if(WIN32)
         PATTERN "*.png"
     )
     
+    # Only package the things we actually want!
+    set(CPACK_COMPONENTS_ALL applications assets)
+    
     include(CPack)
 endif()

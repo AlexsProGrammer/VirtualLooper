@@ -53,6 +53,9 @@ This document provides complete instructions for building VirtualLooper on Windo
 7. **NSIS** (for creating .exe installer)
    - [Download](http://nsis.sourceforge.net/Main_Page) or `winget install nsis`
 
+8. **dumpbin** (comes with Visual Studio)
+   - Used to check DLL dependencies `winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended --passive --wait"`
+
 ### Linux
 
 #### Ubuntu / Debian
