@@ -53,7 +53,7 @@ class LoopTrack {
   void startPlayback();
   void startPlaybackFromCurrentPosition();
   void stopPlayback();
-  void startOverdubbing();
+  bool startOverdubbing();
   void stopOverdubbing();
   void completeLoopCycle();
   void clear();
@@ -119,6 +119,12 @@ class LoopTrack {
 
   // Get BPM (needed by effects)
   int getCurrentBPM() const;
+
+  // Get BPM at which the current loop was recorded (0 if empty)
+  int getRecordedBPM() const;
+
+  // Get sample rate at which the current loop was recorded
+  double getRecordedSampleRate() const;
 
   /** Advances the internal playhead by the specified number of samples. */
   void advancePlayhead(int samplesToAdvance);
@@ -213,20 +219,29 @@ class LoopTrack {
   void resizeLoopBufferIfNeeded(int requiredLength);
   void applyLoopCrossfade(juce::AudioBuffer<float>& buffer, double sampleRate,
                           float crossfadeDurationSecs);
+  void captureOriginalLoopSnapshot();
+  void resampleLoopToSampleRate(double newRate);
+
+  static constexpr float kLoopSeamFadeSeconds = 0.005f;
 
   int trackIndex = -1;  // Track index for this loop track
 
   // Audio data and settings
   juce::AudioBuffer<float> loopBuffer;
+  juce::AudioBuffer<float> originalLoopBuffer;  // Preserved for resampling
+  int originalLoopLengthInSamples = 0;
+  double originalLoopSampleRate = 0.0;
   juce::AudioBuffer<float> lastOverdubBuffer;  // For undo functionality
   std::vector<uint8_t> overdubBackupMask;  // 1 = backed up, 0 = not backed up
 
   bool hasLastOverdub = false;
+  bool seamCrossfadeApplied = false;
   int loopLengthInSamples = 0;
   int initialLoopLengthInBeats = 16;
   int recordPosition = 0;
   int playPosition = 0;
   double currentSampleRate = 44100.0;
+  double recordedSampleRate = 44100.0;
   int blockSize = 512;
 
   // Loop state
@@ -247,6 +262,7 @@ class LoopTrack {
   // Audio processing helpers
   float currentPlaybackLevel = 0.0f;
   int currentBpm = 120;  // Add this to store the current BPM for debugging
+  int recordedBpm = 0;   // BPM at which the current loop was recorded
 
   // Add member variable to track current audio level
   float currentAudioLevel = 0.0f;

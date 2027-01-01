@@ -40,6 +40,18 @@ void LoopTrack::prepareToPlay(int samplesPerBlockExpected, double rate) {
     rate = 44100.0;  // Force standard rate
   }
 
+  const double previousSampleRate = currentSampleRate;
+  const bool rateChanged =
+      previousSampleRate > 1000.0 && std::abs(rate - previousSampleRate) > 1e-6;
+  const bool preserveContent =
+      hasRecordedContent && loopLengthInSamples > 0 && rateChanged;
+
+  // Capture the original loop before any buffer resize if not yet saved
+  if (preserveContent &&
+      (originalLoopLengthInSamples <= 0 || originalLoopSampleRate <= 1000.0)) {
+    captureOriginalLoopSnapshot();
+  }
+
   // Store the sample rate
   currentSampleRate = rate;
   blockSize = samplesPerBlockExpected;
@@ -60,6 +72,13 @@ void LoopTrack::prepareToPlay(int samplesPerBlockExpected, double rate) {
     loopBuffer.clear();
   }
 
+  if (preserveContent) {
+    resampleLoopToSampleRate(currentSampleRate);
+  } else if (rateChanged && !hasRecordedContent && !recording && !overdubbing &&
+             loopLengthInSamples > 0) {
+    calculateLoopLengthInSamples(currentBpm, currentSampleRate);
+  }
+
   // No longer need to prepare effectsProcessor - AudioEngine handles this
 }
 
@@ -70,10 +89,14 @@ void LoopTrack::releaseResources() {
 //==============================================================================
 
 bool LoopTrack::startRecording(int bpm, double sampleRate) {
-  if (recording) return false;
+  if (recording || hasRecordedContent) return false;
+
+  const double effectiveRate = (sampleRate > 1000.0) ? sampleRate : 44100.0;
+  const int effectiveBpm = (bpm > 0) ? bpm : 120;
+  currentSampleRate = effectiveRate;
 
   // Calculate loop length based on BPM and beats
-  calculateLoopLengthInSamples(bpm, sampleRate);
+  calculateLoopLengthInSamples(effectiveBpm, effectiveRate);
 
   // Ensure buffer is allocated BEFORE recording starts
   // processRecording relies on this being done here to avoid audio thread
@@ -87,9 +110,17 @@ bool LoopTrack::startRecording(int bpm, double sampleRate) {
     // when a longer loop/overdub is requested later.
     loopBuffer.clear();
     recordPosition = 0;
+    playPosition = 0;
     hasRecordedContent = false;
     loopFinished = false;
+    seamCrossfadeApplied = false;
+    originalLoopLengthInSamples = 0;
+    originalLoopSampleRate = 0.0;
+    originalLoopBuffer.clear();
   }
+
+  recordedBpm = effectiveBpm;
+  recordedSampleRate = effectiveRate;
 
   recording = true;
   firstRecording = false;
@@ -97,37 +128,43 @@ bool LoopTrack::startRecording(int bpm, double sampleRate) {
 }
 
 void LoopTrack::stopRecording() {
-  // Handle both recording and overdubbing
+  // Handle overdub stop cleanly if active
+  if (overdubbing) {
+    stopOverdubbing();
+    return;
+  }
+
+  const bool wasRecording = recording;
   recording = false;
 
-  // Only update the hasRecordedContent flag if this was a full recording
-  // (not just stopping overdubbing)
-  if (!overdubbing) {
+  if (wasRecording || hasRecordedContent) {
     hasRecordedContent = true;
-  }
 
-  // Handle overdub state separately
-  if (overdubbing) {
-    overdubbing = false;
-  }
+    // Apply seam fade-out/fade-in once when the initial recording finishes
+    if (!seamCrossfadeApplied && loopLengthInSamples > 0) {
+      applyLoopCrossfade(loopBuffer, currentSampleRate, kLoopSeamFadeSeconds);
+      seamCrossfadeApplied = true;
+    }
 
-  // When reaching the end of the loop during recording, mark as finished
-  if (recordPosition >= loopLengthInSamples) {
-    loopFinished = true;
-
-    // --- Apply crossfade at loop boundary ---
-    applyLoopCrossfade(loopBuffer, currentSampleRate, 0.01f);  // 10ms crossfade
+    if (loopLengthInSamples > 0) {
+      captureOriginalLoopSnapshot();
+    }
   }
 }
 
 void LoopTrack::fillRemainingWithSilence() {
   // Don't check hasRecordedContent here, we want to fill with silence
   // even during initial recording
+  const int activeLength =
+      juce::jmin(loopLengthInSamples, loopBuffer.getNumSamples());
+  if (activeLength <= 0) return;
+
+  const int safeRecordPos = juce::jlimit(0, activeLength, recordPosition);
 
   // Clear any remaining samples in the loop
   for (int channel = 0; channel < loopBuffer.getNumChannels(); ++channel) {
     float* data = loopBuffer.getWritePointer(channel);
-    for (int i = recordPosition; i < loopLengthInSamples; ++i) {
+    for (int i = safeRecordPos; i < activeLength; ++i) {
       data[i] = 0.0f;
     }
   }
@@ -136,30 +173,29 @@ void LoopTrack::fillRemainingWithSilence() {
   hasRecordedContent = true;
 
   // --- Crossfade between last recorded sample and silence at the boundary ---
-  int bufferSize = loopBuffer.getNumSamples();
-  int crossfadeSamples = static_cast<int>(currentSampleRate * 0.01f);
-  crossfadeSamples = std::min(crossfadeSamples, bufferSize / 2);
-  if (crossfadeSamples > 0 && recordPosition > crossfadeSamples) {
+  int crossfadeSamples =
+      static_cast<int>(currentSampleRate * kLoopSeamFadeSeconds);
+  crossfadeSamples = std::min(crossfadeSamples, activeLength / 2);
+  if (crossfadeSamples > 1 && safeRecordPos > crossfadeSamples) {
     for (int chan = 0; chan < loopBuffer.getNumChannels(); ++chan) {
       for (int i = 0; i < crossfadeSamples; ++i) {
-        float gainOut = 1.0f - (float)i / (crossfadeSamples - 1);
-        float gainIn = (float)i / (crossfadeSamples - 1);
-
+        float gainOut =
+            1.0f - static_cast<float>(i) / static_cast<float>(crossfadeSamples - 1);
         float recordedSample =
-            loopBuffer.getSample(chan, recordPosition - crossfadeSamples + i);
-        float silenceSample = 0.0f;
-
-        float mixedSample =
-            (recordedSample * gainOut) + (silenceSample * gainIn);
-
-        // Crossfade at the boundary between recorded and silence
-        loopBuffer.setSample(chan, recordPosition - crossfadeSamples + i,
-                             mixedSample);
+            loopBuffer.getSample(chan, safeRecordPos - crossfadeSamples + i);
+        loopBuffer.setSample(chan, safeRecordPos - crossfadeSamples + i,
+                             recordedSample * gainOut);
       }
     }
   }
-  // Optionally, also crossfade the start and end for seamless looping
-  applyLoopCrossfade(loopBuffer, currentSampleRate, 0.01f);
+
+  // Apply seam fade-in/fade-out once
+  if (!seamCrossfadeApplied) {
+    applyLoopCrossfade(loopBuffer, currentSampleRate, kLoopSeamFadeSeconds);
+    seamCrossfadeApplied = true;
+  }
+
+  captureOriginalLoopSnapshot();
 }
 
 void LoopTrack::stopRecordingButMaintainPosition() {
@@ -204,38 +240,55 @@ void LoopTrack::startPlaybackFromCurrentPosition() {
 }
 
 void LoopTrack::stopPlayback() {
+  // Finish any running overdub cleanly so undo data is preserved regardless
+  // of whether stopRecording() or stopPlayback() is called first.
+  if (overdubbing) {
+    stopOverdubbing();
+  }
   playing = false;
-  overdubbing = false;
   playPosition = 0;
 }
 
-void LoopTrack::startOverdubbing() {
+bool LoopTrack::startOverdubbing() {
   // Only allow overdubbing if we have content and are playing
-  if (!playing || !hasRecordedContent) return;
+  if (!playing || !hasRecordedContent || loopLengthInSamples <= 0) return false;
 
-  // If we're not already overdubbing, start now
-  if (!overdubbing) {
-    overdubbing = true;
-    recording = true;  // We need recording true for processRecording to work
-
-    // Ensure that playPosition is properly synced
-    if (playPosition == 0) {
-      // If we're at the start, make sure we properly setup for overdubbing
-      loopFinished = true;
-    }
-
-    // Prepare last overdub buffer for undo functionality
-    lastOverdubBuffer.setSize(loopBuffer.getNumChannels(), loopLengthInSamples);
-    // We do NOT clear lastOverdubBuffer here because we will selectively write
-    // to it. Actually, safer to clear to avoid junk:
-    lastOverdubBuffer.clear();
-
-    // Resize and clear mask
-    int totalMaskSize = loopBuffer.getNumChannels() * loopLengthInSamples;
-    overdubBackupMask.assign(totalMaskSize, 0);  // 0 = not backed up
-
-    hasLastOverdub = false;
+  // Block overdubbing on reversed or time-stretched tracks until reverse /
+  // stretch-aware recording is implemented.
+  if (!playForward || playbackStretch != PlaybackStretch::Normal) {
+    juce::Logger::writeToLog(
+        "Cannot overdub on a reversed or time-stretched track");
+    return false;
   }
+
+  // If we're already overdubbing, nothing to do
+  if (overdubbing) return true;
+
+  // Prepare last overdub buffer for undo functionality BEFORE arming flags
+  lastOverdubBuffer.setSize(loopBuffer.getNumChannels(), loopLengthInSamples);
+  lastOverdubBuffer.clear();
+
+  // Resize and clear mask
+  int totalMaskSize = loopBuffer.getNumChannels() * loopLengthInSamples;
+  overdubBackupMask.assign(totalMaskSize, 0);  // 0 = not backed up
+
+  hasLastOverdub = false;
+
+  // Sync overdub write position to the current audible playhead position
+  // BEFORE setting the recording flags.
+  int safePlayPos = playPosition % loopLengthInSamples;
+  if (safePlayPos < 0) safePlayPos += loopLengthInSamples;
+  recordPosition = safePlayPos;
+
+  // Ensure that if we're at the start, we properly mark loop as finished
+  if (playPosition == 0) {
+    loopFinished = true;
+  }
+
+  // Set recording flags LAST after all buffers and positions are ready
+  overdubbing = true;
+  recording = true;
+  return true;
 }
 
 void LoopTrack::stopOverdubbing() {
@@ -245,6 +298,11 @@ void LoopTrack::stopOverdubbing() {
 
     // Mark that we have an overdub that can be undone
     hasLastOverdub = true;
+
+    // Update resampling snapshot with the new overdubbed audio
+    if (loopLengthInSamples > 0) {
+      captureOriginalLoopSnapshot();
+    }
   }
 }
 
@@ -253,8 +311,16 @@ void LoopTrack::completeLoopCycle() {
   if (hasRecordedContent) {
     loopFinished = true;
 
-    // --- Apply crossfade at loop boundary after overdub ---
-    applyLoopCrossfade(loopBuffer, currentSampleRate, 0.01f);
+    // Apply seam fade-in/fade-out once after the initial recording completes.
+    // Re-applying after overdubs would attenuate the seam on every pass.
+    if (!seamCrossfadeApplied && loopLengthInSamples > 0) {
+      applyLoopCrossfade(loopBuffer, currentSampleRate, kLoopSeamFadeSeconds);
+      seamCrossfadeApplied = true;
+    }
+
+    if (loopLengthInSamples > 0) {
+      captureOriginalLoopSnapshot();
+    }
   }
 }
 
@@ -272,9 +338,18 @@ void LoopTrack::clear() {
   hasRecordedContent = false;
   firstRecording = true;
   loopFinished = false;
+  seamCrossfadeApplied = false;
+
+  // Clear recorded metadata and resampling snapshot
+  recordedBpm = 0;
+  recordedSampleRate = currentSampleRate;
+  originalLoopBuffer.clear();
+  originalLoopLengthInSamples = 0;
+  originalLoopSampleRate = 0.0;
 
   // Clear last overdub data for undo functionality
   lastOverdubBuffer.clear();
+  overdubBackupMask.clear();
   hasLastOverdub = false;
 
   // If there's an existing buffer, clear its content but keep its size
@@ -453,7 +528,7 @@ void LoopTrack::setCurrentRMSLevel(juce::AudioBuffer<float>& rawSegment,
 void LoopTrack::getPlaybackSegment(juce::AudioBuffer<float>& destBuffer,
                                    int numSamplesToFill) {
   destBuffer.clear();
-  if (!hasRecordedContent || loopLengthInSamples == 0) return;
+  if (!hasRecordedContent || loopLengthInSamples <= 0) return;
 
   int channels =
       juce::jmin(destBuffer.getNumChannels(), loopBuffer.getNumChannels());
@@ -468,10 +543,10 @@ void LoopTrack::getPlaybackSegment(juce::AudioBuffer<float>& destBuffer,
   // The increment per output sample in the source buffer
   double readIncrement = stretch;
 
-  // Use a floating-point read position for interpolation
-  double readPos = static_cast<double>(playPosition);
-
   for (int ch = 0; ch < channels; ++ch) {
+    // Reset floating-point read position for each channel so left and right
+    // stay perfectly in sync.
+    double readPos = static_cast<double>(playPosition);
     float* dest = destBuffer.getWritePointer(ch);
     const float* src = loopBuffer.getReadPointer(ch);
 
@@ -623,12 +698,20 @@ bool LoopTrack::isSynchronizedToTempo() const { return synchronizedToTempo; }
 void LoopTrack::updateBPM(int newBpm, double sampleRate) {
   currentBpm = newBpm;             // Store the BPM
   currentSampleRate = sampleRate;  // Store sample rate
-  calculateLoopLengthInSamples(currentBpm, currentSampleRate);
-  // Optional: Reset play position if BPM changes drastically? Or adjust?
-  // playPosition = 0;
-  juce::Logger::writeToLog(
-      "LoopTrack::updateBPM - New BPM: " + juce::String(currentBpm) +
-      ", New Length (samples): " + juce::String(loopLengthInSamples));
+
+  // Once a track has recorded content (or is actively recording/overdubbing),
+  // its loop length is fixed so tempo changes never truncate or corrupt audio.
+  if (!hasRecordedContent && !recording && !overdubbing) {
+    calculateLoopLengthInSamples(currentBpm, currentSampleRate);
+    juce::Logger::writeToLog(
+        "LoopTrack::updateBPM - New BPM: " + juce::String(currentBpm) +
+        ", New Length (samples): " + juce::String(loopLengthInSamples));
+  } else {
+    juce::Logger::writeToLog(
+        "LoopTrack::updateBPM - BPM changed to " + juce::String(currentBpm) +
+        "; keeping existing loop length (" +
+        juce::String(loopLengthInSamples) + " samples)");
+  }
 }
 
 //==============================================================================
@@ -904,9 +987,13 @@ void LoopTrack::applyProjectData(const TrackProjectData& data) {
     }
 
     loopLengthInSamples = data.lengthInSamples;
+    recordedBpm = currentBpm;
+    recordedSampleRate = currentSampleRate;
     hasRecordedContent = true;
     firstRecording = false;
     loopFinished = true;
+    seamCrossfadeApplied = true;
+    captureOriginalLoopSnapshot();
   } else {
     calculateLoopLengthInSamples(currentBpm, currentSampleRate);
   }
@@ -960,6 +1047,11 @@ bool LoopTrack::undoLastOverdub() {
   overdubBackupMask.clear();
   hasLastOverdub = false;
 
+  // Keep original loop snapshot in sync with the restored loop
+  if (loopLengthInSamples > 0) {
+    captureOriginalLoopSnapshot();
+  }
+
   juce::Logger::writeToLog("Undid last overdub successfully");
   return true;
 }
@@ -999,6 +1091,10 @@ int LoopTrack::getCurrentBPM() const {
   return currentBpm;  // Assuming you update this when BPM changes
 }
 
+int LoopTrack::getRecordedBPM() const { return recordedBpm; }
+
+double LoopTrack::getRecordedSampleRate() const { return recordedSampleRate; }
+
 // Get sample rate
 double LoopTrack::getCurrentSampleRate() const { return currentSampleRate; }
 
@@ -1027,30 +1123,128 @@ void LoopTrack::advancePlayhead(int samplesToAdvance) {
     playPosition -= loopLengthInSamples;
 }
 
-// Crossfade the end and start of the buffer for seamless looping
+void LoopTrack::captureOriginalLoopSnapshot() {
+  const int numChannels = juce::jmin(2, loopBuffer.getNumChannels());
+  const int activeLength =
+      juce::jmin(loopLengthInSamples, loopBuffer.getNumSamples());
+  if (numChannels <= 0 || activeLength <= 0 || currentSampleRate <= 1000.0) {
+    return;
+  }
+
+  originalLoopBuffer.setSize(numChannels, activeLength, false, false, false);
+  for (int ch = 0; ch < numChannels; ++ch) {
+    originalLoopBuffer.copyFrom(ch, 0, loopBuffer, ch, 0, activeLength);
+  }
+  originalLoopLengthInSamples = activeLength;
+  originalLoopSampleRate = currentSampleRate;
+}
+
+void LoopTrack::resampleLoopToSampleRate(double newRate) {
+  if (originalLoopLengthInSamples <= 0 || originalLoopSampleRate <= 1000.0 ||
+      newRate <= 1000.0) {
+    return;
+  }
+
+  const int oldLength = juce::jmax(1, loopLengthInSamples);
+  const int srcLen = originalLoopLengthInSamples;
+  const int newLength = std::max(
+      1, static_cast<int>(std::llround(static_cast<double>(srcLen) *
+                                       (newRate / originalLoopSampleRate))));
+
+  if (loopBuffer.getNumSamples() < newLength ||
+      loopBuffer.getNumChannels() < originalLoopBuffer.getNumChannels()) {
+    loopBuffer.setSize(originalLoopBuffer.getNumChannels(), newLength, false,
+                       true, false);
+  }
+  loopBuffer.clear();
+
+  const int numChannels =
+      juce::jmin(loopBuffer.getNumChannels(), originalLoopBuffer.getNumChannels());
+
+  if (std::abs(newRate - originalLoopSampleRate) < 1e-6 &&
+      newLength == srcLen) {
+    // Switching back to the original sample rate: restore bit-identically.
+    for (int ch = 0; ch < numChannels; ++ch) {
+      loopBuffer.copyFrom(ch, 0, originalLoopBuffer, ch, 0, srcLen);
+    }
+  } else {
+    // Periodic Catmull-Rom cubic interpolation keeps the loop seam clean and
+    // preserves tone frequency across repeated sample-rate switches because
+    // we always resample from originalLoopBuffer.
+    const double ratio =
+        static_cast<double>(srcLen) / static_cast<double>(newLength);
+    for (int ch = 0; ch < numChannels; ++ch) {
+      const float* src = originalLoopBuffer.getReadPointer(ch);
+      float* dst = loopBuffer.getWritePointer(ch);
+
+      for (int i = 0; i < newLength; ++i) {
+        const double srcPos = static_cast<double>(i) * ratio;
+        const int i1 = static_cast<int>(std::floor(srcPos));
+        const float t = static_cast<float>(srcPos - static_cast<double>(i1));
+
+        const int i0 = ((i1 - 1) % srcLen + srcLen) % srcLen;
+        const int i1w = ((i1 % srcLen) + srcLen) % srcLen;
+        const int i2 = (i1w + 1) % srcLen;
+        const int i3 = (i1w + 2) % srcLen;
+
+        const float y0 = src[i0];
+        const float y1 = src[i1w];
+        const float y2 = src[i2];
+        const float y3 = src[i3];
+
+        const float c0 = y1;
+        const float c1 = 0.5f * (y2 - y0);
+        const float c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
+        const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+
+        dst[i] = ((c3 * t + c2) * t + c1) * t + c0;
+      }
+    }
+  }
+
+  // Scale playback and record positions proportionally
+  const double posScale =
+      static_cast<double>(newLength) / static_cast<double>(oldLength);
+  playPosition = static_cast<int>(std::llround(playPosition * posScale)) %
+                 newLength;
+  if (playPosition < 0) playPosition += newLength;
+
+  recordPosition = static_cast<int>(std::llround(recordPosition * posScale)) %
+                   newLength;
+  if (recordPosition < 0) recordPosition += newLength;
+
+  loopLengthInSamples = newLength;
+
+  // Clear undo data because sample indices no longer match the old rate
+  lastOverdubBuffer.clear();
+  overdubBackupMask.clear();
+  hasLastOverdub = false;
+}
+
+// Fade out the end and fade in the start of the active loop region for
+// seamless looping without clicks.
 void LoopTrack::applyLoopCrossfade(juce::AudioBuffer<float>& buffer,
                                    double sampleRate,
                                    float crossfadeDurationSecs) {
-  int bufferSize = buffer.getNumSamples();
-  if (bufferSize <= 0) return;
+  const int activeLength =
+      juce::jmin(loopLengthInSamples, buffer.getNumSamples());
+  if (activeLength <= 1) return;
 
   int crossfadeSamples = static_cast<int>(sampleRate * crossfadeDurationSecs);
-  crossfadeSamples = std::min(crossfadeSamples, bufferSize / 2);
-  if (crossfadeSamples <= 0) return;
+  crossfadeSamples = std::min(crossfadeSamples, activeLength / 2);
+  if (crossfadeSamples < 2) return;
 
+  const float denom = static_cast<float>(crossfadeSamples - 1);
   for (int chan = 0; chan < buffer.getNumChannels(); ++chan) {
+    float* data = buffer.getWritePointer(chan);
     for (int i = 0; i < crossfadeSamples; ++i) {
-      float gainOut = 1.0f - (float)i / (crossfadeSamples - 1);
-      float gainIn = (float)i / (crossfadeSamples - 1);
+      const float gainIn = static_cast<float>(i) / denom;
+      const float gainOut = 1.0f - gainIn;
 
-      float endSample =
-          buffer.getSample(chan, bufferSize - crossfadeSamples + i);
-      float startSample = buffer.getSample(chan, i);
-
-      float mixedSample = (endSample * gainOut) + (startSample * gainIn);
-
-      buffer.setSample(chan, i, mixedSample);
-      buffer.setSample(chan, bufferSize - crossfadeSamples + i, mixedSample);
+      // Fade in the start of the loop: data[0] becomes 0.0f
+      data[i] *= gainIn;
+      // Fade out the end of the loop: data[activeLength - 1] becomes 0.0f
+      data[activeLength - crossfadeSamples + i] *= gainOut;
     }
   }
 }

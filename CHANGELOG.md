@@ -2,6 +2,25 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.5] - 2027-01-01
+
+### Added
+- `LoopTrack::getRecordedBPM()` and `LoopTrack::getRecordedSampleRate()` to preserve loop recording metadata.
+- Original-rate loop snapshot (`originalLoopBuffer`) and periodic Catmull-Rom cubic resampling in `LoopTrack::prepareToPlay()` so repeated sample-rate switches preserve loop duration, tone frequency, and seam continuity.
+- Expanded `LoopTrackTests` with deterministic coverage for C8 (stereo channel sync), C3 (fixed loop length on BPM changes), C4 (sample-rate resampling), C7 (overdub position and guards), H5 (seamless loop boundary), and H7 (stop playback preserving undo).
+
+### Fixed
+- **C8**: Reset floating-point `readPos` inside the channel loop in `LoopTrack::getPlaybackSegment()` so left and right channels stay in sync across all block sizes, directions, and stretch values.
+- **C3**: `LoopTrack::updateBPM()` and `AudioEngine::setTrackLoopLength()` only recalculate loop length when a track is empty and idle; `LoopTrack::startRecording()` refuses tracks with existing content. Logged/tooltipped `"Loops keep their original tempo"` when BPM changes while loops exist.
+- **C4**: `LoopTrack::prepareToPlay()` preserves and resamples recorded loops from their original snapshot instead of discarding content when the sample rate changes; scales play/record positions and clears stale undo buffers.
+- **C7**: `LoopTrack::startOverdubbing()` now prepares undo buffers and sets `recordPosition = playPosition` before arming recording/overdubbing flags, and blocks overdubbing on reversed or time-stretched tracks.
+- **H5**: `LoopTrack::applyLoopCrossfade()` now fades the active `loopLengthInSamples` region (~5 ms fade-in/fade-out) once when the initial recording finishes rather than re-fading the full buffer on every overdub; removed the unreachable condition in `LoopTrack::stopRecording()`.
+- **H7 (Part 1)**: Global stop in `MainComponent` now calls `stopRecording()` before `stopPlayback()` (and includes overdubbing tracks), and `LoopTrack::stopPlayback()` finishes any running overdub cleanly so undo data is preserved regardless of stop order.
+
+### Changed
+- `LoopTrack::startOverdubbing()` now returns `bool` so `AudioEngine::startRecording()` reports when overdubbing is refused.
+- Bumped version to `0.5.5` across `CMakeLists.txt`, `src/CMakeLists.txt`, `src/Main.cpp`, and `CPACK_PACKAGE_VERSION`.
+
 ## [0.5.4] - 2027-01-01
 
 ### Added

@@ -880,8 +880,7 @@ bool AudioEngine::startRecording(int trackIndex) {
 
     if (isOverdub) {
       // For overdubbing, we need special handling
-      loopTracks[trackIndex]->startOverdubbing();
-      return true;
+      return loopTracks[trackIndex]->startOverdubbing();
     } else {
       // Normal recording start
       return loopTracks[trackIndex]->startRecording(bpm, currentSampleRate);
@@ -1044,9 +1043,23 @@ void AudioEngine::setBPM(int newBpm) {
     return;
   }
 
+  const bool bpmChanged = (newBpm != bpm);
   bpm = newBpm;
   juce::Logger::writeToLog("AudioEngine::setBPM - BPM set to: " +
                            juce::String(bpm));
+
+  if (bpmChanged) {
+    bool anyHasContent = false;
+    for (int i = 0; i < NUM_TRACKS; ++i) {
+      if (loopTracks[i] && loopTracks[i]->hasContent()) {
+        anyHasContent = true;
+        break;
+      }
+    }
+    if (anyHasContent) {
+      juce::Logger::writeToLog("Loops keep their original tempo");
+    }
+  }
 
   // Recalculate samples per beat based on the potentially updated sample rate
   if (currentSampleRate > 0) {
@@ -1427,9 +1440,12 @@ void AudioEngine::setTrackLoopLength(int trackIndex, int beats) {
   if (trackIndex >= 0 && trackIndex < NUM_TRACKS) {
     loopTracks[trackIndex]->setLoopLengthInBeats(beats);
 
-    // If track is empty, we should immediately apply the new loop length
-    // calculation
-    if (loopTracks[trackIndex]->getLengthInSamples() == 0) {
+    // If track is empty and not recording, immediately apply the new loop
+    // length calculation. Otherwise the new value takes effect on the next
+    // recording.
+    if (!loopTracks[trackIndex]->hasContent() &&
+        !loopTracks[trackIndex]->isRecording() &&
+        !loopTracks[trackIndex]->isOverdubbing()) {
       loopTracks[trackIndex]->updateBPM(bpm, currentSampleRate);
     }
   }

@@ -2172,9 +2172,12 @@ void MainComponent::handleAllStartStopButton() {
   // If any track is active, stop all tracks
   if (anyTrackActive) {
     for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
-      if (audioEngine.isTrackPlaying(i) || audioEngine.isTrackRecording(i)) {
-        audioEngine.stopPlayback(i);
+      if (audioEngine.isTrackPlaying(i) || audioEngine.isTrackRecording(i) ||
+          audioEngine.isTrackOverdubbing(i)) {
+        // Stop recording/overdubbing BEFORE stopping playback so undo history
+        // is preserved cleanly.
         audioEngine.stopRecording(i);
+        audioEngine.stopPlayback(i);
 
         // Update LoopTrackComponent state
         if (loopTracks[i] != nullptr) {
@@ -3173,6 +3176,15 @@ void MainComponent::handleSettingValueChanged(const juce::String& settingID,
                              juce::String(normalizedValue));
     audioEngine.setBPM(normalizedValue);
     bpmLabel.setText(juce::String(normalizedValue), juce::dontSendNotification);
+    bool anyTrackHasContent = false;
+    for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+      if (audioEngine.hasContent(i)) {
+        anyTrackHasContent = true;
+        break;
+      }
+    }
+    bpmLabel.setTooltip(anyTrackHasContent ? "Loops keep their original tempo"
+                                           : juce::String());
   } else if (settingID == "input_gain") {
     audioEngine.setInputGain(normalizedValue);
     if (headerComponent)
