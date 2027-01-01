@@ -19,9 +19,13 @@ public:
           peakLevel(0.0f),
           peakDecayRate(0.005f),
           peakHoldTime(0),
-          peakHoldDuration(15)
+          peakHoldDuration(15),
+          clipping(false)
     {
         pendingLevel.store(0.0f, std::memory_order_relaxed);
+        pendingPeak.store(0.0f, std::memory_order_relaxed);
+        setTitle("Level Meter");
+        setDescription("Audio level meter with peak hold and click-to-clear clip indicator");
         startTimerHz(30); // update at 30Hz
     }
 
@@ -77,6 +81,37 @@ public:
     {
         pendingLevel.store(rms, std::memory_order_relaxed);
     }
+
+    /**
+     * Real-time safe: publishes both RMS and sample peak from the audio thread
+     * so peak hold and sticky clip detection reflect true signal peaks.
+     */
+    void pushLevelAndPeakFromAudioThread(float rms, float peak) noexcept
+    {
+        pendingLevel.store(rms, std::memory_order_relaxed);
+        float prevPeak = pendingPeak.load(std::memory_order_relaxed);
+        if (peak > prevPeak)
+            pendingPeak.store(peak, std::memory_order_relaxed);
+    }
+
+    /** Clears the latched clip indicator. */
+    void clearClip() noexcept
+    {
+        if (clipping)
+        {
+            clipping = false;
+            repaint();
+        }
+    }
+
+    bool isClipping() const noexcept { return clipping; }
+    float getPeakLevel() const noexcept { return peakLevel; }
+    float getCurrentLevel() const noexcept { return currentLevel; }
+
+    void mouseDown(const juce::MouseEvent&) override
+    {
+        clearClip();
+    }
     
     // Update the level directly (used for monitoring existing signals)
     void setLevel(float level)
@@ -87,12 +122,14 @@ public:
         // Smooth transition to new level
         currentLevel = 0.7f * currentLevel + 0.3f * level;
         
-        // Update peak level
+        // Update peak level and sticky clip indicator
         if (currentLevel > peakLevel)
         {
             peakLevel = currentLevel;
             peakHoldTime = peakHoldDuration;
         }
+        if (level >= 0.999f)
+            clipping = true;
     }
 
     // Set the total number of bars in the visualizer
@@ -221,6 +258,15 @@ public:
             g.drawLine(bounds.getX(), peakY, bounds.getRight(), peakY, 1.0f);
         }
 
+        // Sticky clip indicator (click meter to clear)
+        if (clipping)
+        {
+            auto clipRect = juce::Rectangle<float>(bounds.getX() + 1.0f, bounds.getY() + 1.0f,
+                                                   bounds.getWidth() - 2.0f, 4.0f);
+            g.setColour(Theme::Colors::danger);
+            g.fillRoundedRectangle(clipRect, 1.5f);
+        }
+
         // dB readout
         if (showDbLabel)
         {
@@ -246,8 +292,13 @@ public:
 
     void timerCallback() override
     {
-        // Consume any level published from the audio thread and smooth it in.
+        // Consume any level/peak published from the audio thread and smooth it in.
         const float rms = pendingLevel.exchange(-1.0f, std::memory_order_relaxed);
+        const float peak = pendingPeak.exchange(0.0f, std::memory_order_relaxed);
+        const float prevLevel = currentLevel;
+        const float prevPeak = peakLevel;
+        const bool prevClip = clipping;
+
         if (rms >= 0.0f)
         {
             currentLevel = 0.7f * currentLevel + 0.3f * rms;
@@ -258,17 +309,35 @@ public:
             }
         }
 
+        if (peak > 0.0f)
+        {
+            if (peak > peakLevel)
+            {
+                peakLevel = juce::jmin(1.0f, peak);
+                peakHoldTime = peakHoldDuration;
+            }
+            if (peak >= 0.999f)
+                clipping = true;
+        }
+
         // Handle peak level decay and hold time
         if (peakHoldTime > 0)
             peakHoldTime--;
         else if (peakLevel > 0.0f)
             peakLevel = juce::jmax(0.0f, peakLevel - peakDecayRate);
 
-        repaint();
+        // Only repaint when the displayed state actually changed (Plan 10 D)
+        if (std::abs(currentLevel - prevLevel) > 0.0005f ||
+            std::abs(peakLevel - prevPeak) > 0.0005f ||
+            clipping != prevClip)
+        {
+            repaint();
+        }
     }
 
 private:
     std::atomic<float> pendingLevel { 0.0f };
+    std::atomic<float> pendingPeak { 0.0f };
     int numBars;             // Total number of bars to display
     int barSpacing;          // Spacing between bars in pixels
     float currentLevel;      // Normalized level from 0.0 (quiet) to 1.0 (max)
@@ -281,6 +350,7 @@ private:
     float peakDecayRate;     // Rate at which peak level decays
     int peakHoldTime;        // Counter for holding peak
     const int peakHoldDuration; // How long to hold peak before decay
+    bool clipping;           // Sticky clip flag until clicked/cleared
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AdvancedAudioVisualizerComponent)
 };

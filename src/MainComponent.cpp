@@ -77,6 +77,9 @@ MainComponent::MainComponent(bool openAudioDevice,
   headerComponent = std::make_unique<HeaderComponent>(*this);
   addAndMakeVisible(headerComponent.get());
 
+  // Enable tooltips across all child controls (Plan 10 Part C)
+  tooltipWindow = std::make_unique<juce::TooltipWindow>(this, 500);
+
   // Initialize KeybindingManager FIRST before creating tracks
   juce::Logger::writeToLog("Initializing KeybindingManager");
   keybindingManager =
@@ -229,6 +232,22 @@ MainComponent::MainComponent(bool openAudioDevice,
                                                  float value) {
     handleSettingValueChanged(settingID, value);
   };
+
+  // Restore effect parameters to the audio engine and knob when Cancel is pressed (M2)
+  menuState.effectParamRestoredCallback =
+      [this](const juce::String& effectName, int paramIndex,
+             float restoredNormalizedValue, bool isInputFx) {
+        if (headerComponent != nullptr) {
+          headerComponent->applyEffectParamValue(effectName, paramIndex,
+                                                 restoredNormalizedValue,
+                                                 isInputFx);
+          if (paramIndex ==
+              menuState.getMainParameterIndex(effectName, isInputFx)) {
+            headerComponent->updateMainParameterKnob(effectName, isInputFx,
+                                                     restoredNormalizedValue);
+          }
+        }
+      };
 
   // After all initialization is complete, sync the values from AudioEngine to
   // Menu
@@ -806,44 +825,49 @@ void MainComponent::getNextAudioBlock(
     auto* visualizer = headerComponent->getInputLevelVisualizer();
     if (visualizer != nullptr) {
       double sumSq = 0.0;
+      float peak = 0.0f;
       int count = 0;
       for (int ch = 0; ch < numCh; ++ch) {
         const float* data = bufferToFill.buffer->getReadPointer(
             ch, bufferToFill.startSample);
         for (int i = 0; i < numSmp; ++i) {
           const float v = data[i] * inputVolume;
+          const float av = std::abs(v);
+          if (av > peak) peak = av;
           sumSq += static_cast<double>(v) * static_cast<double>(v);
         }
         count += numSmp;
       }
       const float rms =
           (count > 0) ? static_cast<float>(std::sqrt(sumSq / count)) : 0.0f;
-      visualizer->pushLevelFromAudioThread(rms);
+      visualizer->pushLevelAndPeakFromAudioThread(rms, peak);
     }
   }
 
   // Process audio normally
   audioEngine.getNextAudioBlock(bufferToFill);
 
-  // Compute output RMS inline (after processing, with main volume applied).
-  const float outputVolume = audioEngine.getMainVolume();
+  // Compute output RMS & peak inline (AudioEngine already applied main volume - M1).
   if (headerComponent != nullptr && numCh > 0 && numSmp > 0) {
     auto* visualizer = headerComponent->getOutputLevelVisualizer();
     if (visualizer != nullptr) {
       double sumSq = 0.0;
+      float peak = 0.0f;
       int count = 0;
       for (int ch = 0; ch < numCh; ++ch) {
         const float* data = bufferToFill.buffer->getReadPointer(
             ch, bufferToFill.startSample);
         for (int i = 0; i < numSmp; ++i) {
-          const float v = data[i] * outputVolume;
+          const float v = data[i];
+          const float av = std::abs(v);
+          if (av > peak) peak = av;
           sumSq += static_cast<double>(v) * static_cast<double>(v);
         }
         count += numSmp;
       }
       const float rms =
           (count > 0) ? static_cast<float>(std::sqrt(sumSq / count)) : 0.0f;
-      visualizer->pushLevelFromAudioThread(rms);
+      visualizer->pushLevelAndPeakFromAudioThread(rms, peak);
     }
   }
 }

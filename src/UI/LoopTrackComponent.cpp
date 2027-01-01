@@ -164,8 +164,12 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
   stopButton.addMouseListener(this, false);  // Add this to monitor mouse events
   addAndMakeVisible(stopButton);
 
-  // Initialize loop button
-  loopButton.setButtonText("REC");
+  // Initialize loop button (M9: button shows next action)
+  loopButton.setButtonText(juce::String::fromUTF8(
+      Theme::getTrackVisual(Theme::TrackVisualState::Empty).nextActionLabel));
+  loopButton.setTitle("Track " + juce::String(trackIndex + 1) + " Loop");
+  loopButton.setDescription("Record, overdub, or play loop track");
+  loopButton.setTooltip("Record / Overdub / Play (click or press track key)");
   loopButton.addListener(this);
   loopButton.setColour(juce::TextButton::buttonColourId,
                        Theme::Colors::bgPanelRaised);
@@ -200,7 +204,8 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
 
   // Set the correct initial state
   currentState = TrackState::Empty;
-  loopButton.setButtonText("REC");
+  loopButton.setButtonText(juce::String::fromUTF8(
+      Theme::getTrackVisual(Theme::TrackVisualState::Empty).nextActionLabel));
   loopButton.setColour(juce::TextButton::buttonColourId,
                        Theme::Colors::bgPanelRaised);
 
@@ -314,7 +319,9 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
         currentState = TrackState::Empty;
         loopButton.setColour(juce::TextButton::buttonColourId,
                              Theme::Colors::bgPanelRaised);
-        loopButton.setButtonText("REC");
+        loopButton.setButtonText(juce::String::fromUTF8(
+            Theme::getTrackVisual(Theme::TrackVisualState::Empty)
+                .nextActionLabel));
         repaint();
 
         // Update compatibility now that track is empty
@@ -1419,7 +1426,9 @@ void LoopTrackComponent::handleLoopButtonClick() {
       // Attempting to start recording from Empty state");
       if (audioEngine.startRecording(trackIndex)) {
         currentState = TrackState::Recording;
-        loopButton.setButtonText("REC");
+        loopButton.setButtonText(juce::String::fromUTF8(
+            Theme::getTrackVisual(Theme::TrackVisualState::Recording)
+                .nextActionLabel));
         loopButton.setColour(juce::TextButton::buttonColourId,
                              Theme::Colors::danger);
         // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ":
@@ -1435,7 +1444,9 @@ void LoopTrackComponent::handleLoopButtonClick() {
       // position
       audioEngine.earlyStopRecordingAndPlay(trackIndex);
       currentState = TrackState::Playing;
-      loopButton.setButtonText("PLAY");
+      loopButton.setButtonText(juce::String::fromUTF8(
+          Theme::getTrackVisual(Theme::TrackVisualState::Playing)
+              .nextActionLabel));
       loopButton.setColour(juce::TextButton::buttonColourId,
                            Theme::Colors::success);
       // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ": Early
@@ -1449,7 +1460,9 @@ void LoopTrackComponent::handleLoopButtonClick() {
                             // playing
       {
         currentState = TrackState::Overdubbing;
-        loopButton.setButtonText("DUB");
+        loopButton.setButtonText(juce::String::fromUTF8(
+            Theme::getTrackVisual(Theme::TrackVisualState::Overdubbing)
+                .nextActionLabel));
         loopButton.setColour(juce::TextButton::buttonColourId,
                              Theme::Colors::warn);
         // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ":
@@ -1461,7 +1474,9 @@ void LoopTrackComponent::handleLoopButtonClick() {
       // Switch from Overdub back to Play mode
       audioEngine.stopRecording(trackIndex);  // This will stop overdubbing
       currentState = TrackState::Playing;
-      loopButton.setButtonText("PLAY");
+      loopButton.setButtonText(juce::String::fromUTF8(
+          Theme::getTrackVisual(Theme::TrackVisualState::Playing)
+              .nextActionLabel));
       loopButton.setColour(juce::TextButton::buttonColourId,
                            Theme::Colors::success);
       // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ":
@@ -1472,7 +1487,9 @@ void LoopTrackComponent::handleLoopButtonClick() {
       // Resume playing from stopped state
       audioEngine.startPlayback(trackIndex);
       currentState = TrackState::Playing;
-      loopButton.setButtonText("PLAY");
+      loopButton.setButtonText(juce::String::fromUTF8(
+          Theme::getTrackVisual(Theme::TrackVisualState::Playing)
+              .nextActionLabel));
       loopButton.setColour(juce::TextButton::buttonColourId,
                            Theme::Colors::success);
       // juce::Logger::writeToLog("Track " + juce::String(trackIndex) + ":
@@ -1616,29 +1633,39 @@ void LoopTrackComponent::updateTrackState() {
     return;
   }
 
-  // Determine new state based on engine state
+  // Determine new state based on engine state (M9: button shows next action)
   if (isRecording && !isPlaying) {
     currentState = TrackState::Recording;
-    loopButton.setButtonText("REC");
+    loopButton.setButtonText(juce::String::fromUTF8(
+        Theme::getTrackVisual(Theme::TrackVisualState::Recording)
+            .nextActionLabel));
     loopButton.setColour(juce::TextButton::buttonColourId, Theme::Colors::danger);
   } else if (isOverdubbing || (isRecording && isPlaying)) {
     currentState = TrackState::Overdubbing;
-    loopButton.setButtonText("DUB");
+    loopButton.setButtonText(juce::String::fromUTF8(
+        Theme::getTrackVisual(Theme::TrackVisualState::Overdubbing)
+            .nextActionLabel));
     loopButton.setColour(juce::TextButton::buttonColourId,
                          Theme::Colors::warn);
   } else if (!isRecording && isPlaying) {
     currentState = TrackState::Playing;
-    loopButton.setButtonText("PLAY");
+    loopButton.setButtonText(juce::String::fromUTF8(
+        Theme::getTrackVisual(Theme::TrackVisualState::Playing)
+            .nextActionLabel));
     loopButton.setColour(juce::TextButton::buttonColourId,
                          Theme::Colors::success);
   } else if (hasContent) {
     currentState = TrackState::Stopped;
-    loopButton.setButtonText("PLAY");
+    loopButton.setButtonText(juce::String::fromUTF8(
+        Theme::getTrackVisual(Theme::TrackVisualState::Stopped)
+            .nextActionLabel));
     loopButton.setColour(juce::TextButton::buttonColourId,
                          Theme::Colors::warn);
   } else {
     currentState = TrackState::Empty;
-    loopButton.setButtonText("REC");
+    loopButton.setButtonText(juce::String::fromUTF8(
+        Theme::getTrackVisual(Theme::TrackVisualState::Empty)
+            .nextActionLabel));
     loopButton.setColour(juce::TextButton::buttonColourId,
                          Theme::Colors::bgPanelRaised);
   }
@@ -2227,14 +2254,18 @@ void LoopTrackComponent::timerCallback() {
   if (currentState == TrackState::Recording && !isManualStateChange) {
     if (audioEngine.isTrackOverdubbing(trackIndex)) {
       currentState = TrackState::Overdubbing;
-      loopButton.setButtonText("DUB");
+      loopButton.setButtonText(juce::String::fromUTF8(
+          Theme::getTrackVisual(Theme::TrackVisualState::Overdubbing)
+              .nextActionLabel));
       loopButton.setColour(juce::TextButton::buttonColourId,
                            Theme::Colors::warn);
       repaint();
     } else if (!audioEngine.isTrackRecording(trackIndex) &&
                audioEngine.isTrackPlaying(trackIndex)) {
       currentState = TrackState::Playing;
-      loopButton.setButtonText("PLAY");
+      loopButton.setButtonText(juce::String::fromUTF8(
+          Theme::getTrackVisual(Theme::TrackVisualState::Playing)
+              .nextActionLabel));
       loopButton.setColour(juce::TextButton::buttonColourId,
                            Theme::Colors::success);
       repaint();

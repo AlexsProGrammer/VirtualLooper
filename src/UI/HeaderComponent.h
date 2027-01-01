@@ -136,18 +136,18 @@ class HeaderComponent : public juce::Component,
 
   void setMenuButtonColor(juce::Colour colour);
 
+  // Apply a single Float-typed FX parameter change, handling both input and
+  // track effects (per-track override or master + propagate). normalizedValue
+  // is in [0,1].
+  void applyEffectParamValue(const juce::String& effectName, int paramIndex,
+                             float normalizedValue, bool isInputFx);
+
  private:
   // --- valueKnob virtual-encoder helpers ---
   // Pull whole signed steps out of the rotation accumulator. Returns the
   // number of completed steps (positive or negative) and subtracts that many
   // ticksPerStep from the accumulator so the remainder is kept.
   int consumeTicks(float ticksPerStep);
-
-  // Apply a single Float-typed FX parameter change, handling both input and
-  // track effects (per-track override or master + propagate). normalizedValue
-  // is in [0,1].
-  void applyEffectParamValue(const juce::String& effectName, int paramIndex,
-                             float normalizedValue, bool isInputFx);
 
   // Quantise a normalized [0,1] value using a SettingInfo/ParameterInfo's
   // min/max/step grid, returning a normalized [0,1] value snapped to the grid.

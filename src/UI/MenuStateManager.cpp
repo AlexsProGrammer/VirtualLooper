@@ -583,17 +583,61 @@ void MenuStateManager::exitMenu() {
 }
 
 void MenuStateManager::enterParameterValueEdit() {
-  if (currentMode == MenuMode::InputFxEdit)
+  hasEditStartValue = false;
+  editStartEffectName.clear();
+  editStartParamIndex = -1;
+  editStartTrackIndex = currentEditingTrackIndex;
+  editStartSettingID.clear();
+
+  if (currentMode == MenuMode::InputFxEdit) {
+    editStartEffectName = getCurrentEffectName();
+    editStartParamIndex = currentParamIndex;
+    if (editStartEffectName.isNotEmpty() && editStartParamIndex >= 0 &&
+        editStartParamIndex < 10) {
+      editStartValue = getEffectParams(editStartEffectName, true)
+                           .params[editStartParamIndex];
+      hasEditStartValue = true;
+    }
     currentMode = MenuMode::InputFxParamValue;
-  else if (currentMode == MenuMode::TrackFxEdit)
+  } else if (currentMode == MenuMode::TrackFxEdit) {
+    editStartEffectName = getCurrentEffectName();
+    editStartParamIndex = currentParamIndex;
+    if (editStartEffectName.isNotEmpty() && editStartParamIndex >= 0 &&
+        editStartParamIndex < 10) {
+      if (currentEditingTrackIndex >= 0 &&
+          hasTrackSpecificParams(currentEditingTrackIndex,
+                                 editStartEffectName)) {
+        editStartValue =
+            trackSpecificParams[currentEditingTrackIndex][editStartEffectName]
+                .params[editStartParamIndex];
+      } else {
+        editStartValue = getEffectParams(editStartEffectName, false)
+                             .params[editStartParamIndex];
+      }
+      hasEditStartValue = true;
+    }
     currentMode = MenuMode::TrackFxParamValue;
-  else if (currentMode == MenuMode::SettingsList)
+  } else if (currentMode == MenuMode::SettingsList) {
+    auto info = getCurrentSettingInfo();
+    editStartSettingID = info.parameterID;
+    editStartValue = getCurrentSettingValue();
+    hasEditStartValue = true;
     currentMode = MenuMode::SettingsValue;
-  else if (currentMode == MenuMode::TrackSettings)
+  } else if (currentMode == MenuMode::TrackSettings) {
+    auto info = getCurrentSettingInfo();
+    editStartSettingID = info.parameterID;
+    editStartValue = getCurrentSettingValue();
+    hasEditStartValue = true;
     currentMode = MenuMode::TrackSettingsValue;
+  }
 }
 
 void MenuStateManager::confirmParameterValue() {
+  hasEditStartValue = false;
+  editStartEffectName.clear();
+  editStartSettingID.clear();
+  editStartParamIndex = -1;
+
   if (currentMode == MenuMode::InputFxParamValue)
     currentMode = MenuMode::InputFxEdit;
   else if (currentMode == MenuMode::TrackFxParamValue)
@@ -605,14 +649,52 @@ void MenuStateManager::confirmParameterValue() {
 }
 
 void MenuStateManager::cancelParameterValue() {
-  if (currentMode == MenuMode::InputFxParamValue)
+  const bool shouldRestore = hasEditStartValue;
+  const float valueToRestore = editStartValue;
+  const juce::String effectName = editStartEffectName;
+  const int paramIndex = editStartParamIndex;
+  const int savedTrackIndex = editStartTrackIndex;
+
+  hasEditStartValue = false;
+  editStartEffectName.clear();
+  editStartSettingID.clear();
+  editStartParamIndex = -1;
+
+  if (currentMode == MenuMode::InputFxParamValue) {
+    if (shouldRestore) {
+      adjustEffectParam(valueToRestore);
+      if (effectParamRestoredCallback && effectName.isNotEmpty() &&
+          paramIndex >= 0) {
+        effectParamRestoredCallback(effectName, paramIndex, valueToRestore,
+                                    true);
+      }
+    }
     currentMode = MenuMode::InputFxEdit;
-  else if (currentMode == MenuMode::TrackFxParamValue)
+  } else if (currentMode == MenuMode::TrackFxParamValue) {
+    if (shouldRestore) {
+      const int prevTrack = currentEditingTrackIndex;
+      currentEditingTrackIndex = savedTrackIndex;
+      adjustEffectParam(valueToRestore);
+      currentEditingTrackIndex = prevTrack;
+      if (effectParamRestoredCallback && effectName.isNotEmpty() &&
+          paramIndex >= 0) {
+        effectParamRestoredCallback(effectName, paramIndex, valueToRestore,
+                                    false);
+      }
+    }
     currentMode = MenuMode::TrackFxEdit;
-  else if (currentMode == MenuMode::SettingsValue)
+  } else if (currentMode == MenuMode::SettingsValue) {
+    if (shouldRestore) adjustSettingValue(valueToRestore);
     currentMode = MenuMode::SettingsList;
-  else if (currentMode == MenuMode::TrackSettingsValue)
+  } else if (currentMode == MenuMode::TrackSettingsValue) {
+    if (shouldRestore) {
+      const int prevTrack = currentEditingTrackIndex;
+      currentEditingTrackIndex = savedTrackIndex;
+      adjustTrackSettingValue(valueToRestore);
+      currentEditingTrackIndex = prevTrack;
+    }
     currentMode = MenuMode::TrackSettings;
+  }
 }
 
 float MenuStateManager::normalizedToActualValue(

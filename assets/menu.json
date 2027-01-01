@@ -72,81 +72,9 @@
           "description": "Controls the direct input routing level"
         }
       ]
-    },
-      "saving": {
-        "key": "saving",
-        "label": "Saving",
-        "settings": [
-          {
-            "label": "Phrase Memory Select",
-            "parameterID": "phrase_memory_slot",
-            "type": "integer",
-            "range": {
-              "min": 0,
-              "max": 2,
-              "step": 1
-            },
-            "default": 0,
-            "description": "Selects the active phrase memory slot (0, 1, or 2)."
-          }
-        ]
-      },
-      "rythm": {
-        "key": "rythm",
-        "label": "Rhythm",
-        "settings": [
-          {
-            "label": "Rhythm On/Off",
-            "parameterID": "rhythm_on",
-            "type": "bool",
-            "values": [
-              true,
-              false
-            ],
-            "default": false,
-            "description": "Turns the internal rhythm on or off."
-          },
-          {
-            "label": "Rhythm Pattern",
-            "parameterID": "rhythm_pattern",
-            "type": "enum",
-            "values": [
-              "Pattern 1",
-              "Pattern 2",
-              "Pattern 3",
-              "Pattern 4"
-            ],
-            "default": "Pattern 1",
-            "description": "Selects the current rhythm pattern."
-          },
-          {
-            "label": "Rhythm Tempo",
-            "parameterID": "rhythm_tempo_bpm",
-            "type": "integer",
-            "range": {
-              "min": 20,
-              "max": 300,
-              "step": 1
-            },
-            "default": 120,
-            "description": "Sets the tempo of the internal rhythm in beats per minute."
-          },
-          {
-            "label": "Rhythm Level",
-            "parameterID": "rhythm_level",
-            "type": "float",
-            "range": {
-              "min": 0.0,
-              "max": 1.0,
-              "step": 0.01
-            },
-            "default": 0.7,
-            "description": "Sets the volume level of the rhythm."
-          }
-        ]
-      }
-    },
-    "track": [
+    }
+  },
+  "track": [
       {
         "label": "Track Speed",
         "parameterID": "track_playback_speed",

@@ -143,6 +143,14 @@ public:
     void confirmParameterValue();
     void cancelParameterValue();
 
+    // Cancel-restore inspection helpers (M2)
+    bool hasActiveEditSnapshot() const noexcept { return hasEditStartValue; }
+    float getEditStartValue() const noexcept { return editStartValue; }
+
+    // Optional callback invoked when cancelParameterValue() restores an effect parameter
+    // Args: (effectName, paramIndex, restoredNormalizedValue, isInputFx)
+    std::function<void(const juce::String&, int, float, bool)> effectParamRestoredCallback = nullptr;
+
     // Convert between normalized (0-1) and actual parameter values
     float normalizedToActualValue(float normalizedValue, const SettingInfo& paramInfo) const;
     float actualToNormalizedValue(float actualValue, const SettingInfo& paramInfo) const;
@@ -291,4 +299,12 @@ private:
     
     // Track whose parameters we're currently editing (-1 means "master" track parameters)
     int currentEditingTrackIndex = -1;
+
+    // Snapshot saved on enterParameterValueEdit() so cancelParameterValue() restores it (M2)
+    bool hasEditStartValue = false;
+    float editStartValue = 0.0f;
+    juce::String editStartEffectName;
+    int editStartParamIndex = -1;
+    int editStartTrackIndex = -1;
+    juce::String editStartSettingID;
 };

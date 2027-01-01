@@ -912,6 +912,9 @@ class MainComponent : public juce::AudioAppComponent,
   // Header Component
   std::unique_ptr<HeaderComponent> headerComponent;
 
+  // Shared tooltip window across the whole app (Plan 10 Part C)
+  std::unique_ptr<juce::TooltipWindow> tooltipWindow;
+
   // MIDI integration (Plan 09)
   VirtualLooper::MidiMapper midiMapper;
   std::unique_ptr<VirtualLooper::MidiInputManager> midiInputManager;

@@ -2,6 +2,25 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.12] - 2027-01-01
+
+### Added
+- `Theme::TrackVisualState`, `Theme::TrackVisual`, and `Theme::getTrackVisual()` in `src/UI/Theme.h` providing canonical colour, distinct symbol, state label, and next-action button text for all 7 track states (`Empty`, `Armed`, `Recording`, `Overdubbing`, `Playing`, `Stopped`, `Muted`) so colour is never used alone (Plan 10 Part B1).
+- `AdvancedAudioVisualizerComponent::pushLevelAndPeakFromAudioThread()`, sticky clip indicator (latched at peak >= 0.999, click meter or `clearClip()` to reset), and screen-reader `setTitle()`/`setDescription()` metadata (Plan 10 A1, E).
+- `MenuStateManager::effectParamRestoredCallback`, `hasActiveEditSnapshot()`, and `getEditStartValue()` wired in `MainComponent` so cancelling an edit restores both engine state and UI knobs (M2).
+- App-wide `juce::TooltipWindow` in `MainComponent` (Plan 10 Part C) plus tooltips and accessibility title/description on `LoopTrackComponent`'s main loop button.
+- `UiUxTests` unit test suite (`src/Tests/CoreTests/UiUxTests.h`) verifying Cancel restore across general settings, track settings, input FX, and track FX; Confirm retention; `assets/menu.json` handler coverage; distinct symbols for all track states; and meter peak-hold / sticky clip behavior.
+
+### Fixed
+- **M1**: Removed the second `outputVolume` multiplication from `MainComponent::getNextAudioBlock()`'s output level meter (since `AudioEngine` already applies main volume) and published true sample peaks alongside RMS for both input and output meters.
+- **M2**: `MenuStateManager::enterParameterValueEdit()` now snapshots the active parameter/setting value across all four modes (`InputFxEdit`, `TrackFxEdit`, `SettingsList`, `TrackSettings`), and `cancelParameterValue()` restores it to the model, audio engine, and knob.
+- **M11**: Removed the unimplemented Phrase Memory (`saving`) and Rhythm (`rythm`) entries from `assets/menu.json`; all remaining menu entries have verified handlers.
+- **M9**: Updated `LoopTrackComponent`'s main button text to display the **next action** (`● Rec`, `●+ Dub`, `▶ Play`) sourced from `Theme::getTrackVisual()`.
+- **M23**: Guarded `AdvancedAudioVisualizerComponent::timerCallback()` and `SettingsWindow::timerCallback()` to only repaint / toggle visibility when displayed state actually changes.
+
+### Changed
+- Bumped version to `0.5.12` across `CMakeLists.txt`, `src/CMakeLists.txt`, `src/Main.cpp`, and `CPACK_PACKAGE_VERSION`.
+
 ## [0.5.11] - 2027-01-01
 
 ### Added

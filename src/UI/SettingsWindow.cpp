@@ -695,7 +695,11 @@ void SettingsWindow::resetDefaultSettings()
 void SettingsWindow::timerCallback()
 {
     if (audioRecordingWarningLabel != nullptr && isRecordingCallback != nullptr)
-        audioRecordingWarningLabel->setVisible(isRecordingCallback());
+    {
+        const bool shouldShow = isRecordingCallback();
+        if (audioRecordingWarningLabel->isVisible() != shouldShow)
+            audioRecordingWarningLabel->setVisible(shouldShow);
+    }
 }
 
 void SettingsWindow::resetKeybindingsSettings()

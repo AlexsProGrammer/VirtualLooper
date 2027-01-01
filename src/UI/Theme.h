@@ -220,6 +220,51 @@ namespace Theme
         g.drawRoundedRectangle (bounds.expanded (2.0f), radius, thickness);
     }
 
+    // ============================================================================
+    // Track state visual definitions (Plan 10 Part B1 + A4)
+    // Shared by tracks, buttons, and MIDI LEDs so colour is never used alone.
+    // ============================================================================
+    enum class TrackVisualState
+    {
+        Empty,
+        Armed,
+        Recording,
+        Overdubbing,
+        Playing,
+        Stopped,
+        Muted
+    };
+
+    struct TrackVisual
+    {
+        juce::Colour colour;
+        const char* symbol;
+        const char* stateLabel;      // Shown on the track indicator
+        const char* nextActionLabel; // Shown on the main loop button (M9)
+    };
+
+    inline TrackVisual getTrackVisual(TrackVisualState state)
+    {
+        switch (state)
+        {
+            case TrackVisualState::Empty:
+                return { Colors::textMuted, "\xe2\x97\x8b", "Empty", "\xe2\x97\x8f Rec" };
+            case TrackVisualState::Armed:
+                return { Colors::danger, "\xe2\x97\x8c", "Ready", "\xe2\x97\x8f Rec" };
+            case TrackVisualState::Recording:
+                return { Colors::danger, "\xe2\x97\x8f", "Rec", "\xe2\x97\x8f+ Dub" };
+            case TrackVisualState::Overdubbing:
+                return { Colors::warn, "\xe2\x97\x8f+", "Dub", "\xe2\x96\xb6 Play" };
+            case TrackVisualState::Playing:
+                return { Colors::success, "\xe2\x96\xb6", "Play", "\xe2\x97\x8f+ Dub" };
+            case TrackVisualState::Stopped:
+                return { juce::Colour(0xFF64748B), "\xe2\x96\xa0", "Stop", "\xe2\x96\xb6 Play" };
+            case TrackVisualState::Muted:
+                return { Colors::textMuted.darker(0.25f), "M", "Muted", "M Unmute" };
+        }
+        return { Colors::textMuted, "?", "Unknown", "\xe2\x97\x8f Rec" };
+    }
+
     /** Returns a vertical gradient between two surface colors for the app
      *  background or a panel header strip.
      */
