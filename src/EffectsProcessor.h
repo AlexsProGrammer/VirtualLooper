@@ -15,7 +15,7 @@
 #include <JuceHeader.h>
 
 #include <array>
-#include <map>
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -133,12 +133,48 @@ class EffectsProcessor {
  public:
   void setTrackMode(bool isTrack) { isTrackProcessor = isTrack; }
 
-  // Map of named effects and its guard.
-  // effectEnabled is written on the message thread (enableNamedEffect) and read
-  // on the audio callback thread (process / processTrackEffects). std::map is
-  // not thread-safe, so all accesses must hold effectEnabledLock.
-  std::map<juce::String, bool> effectEnabled;
-  mutable juce::CriticalSection effectEnabledLock;
+  enum class EffectId : size_t {
+    GranDelay = 0,
+    LoFi,
+    Reverb,
+    Filter,
+    Dynamics,
+    EQ,
+    VocalDist,
+    Distortion,
+    G2B,
+    SlowGear,
+    Transpose,
+    PitchBend,
+    Tremolo,
+    Slicer,
+    Delay,
+    PanningDelay,
+    Chorus,
+    Radio,
+    Electric,
+    Robot,
+    Warp,
+    VoCoder,
+    BeatRepeat,
+    BeatShift,
+    VinylFlick,
+    Count
+  };
+
+  static constexpr size_t kNumEffects = static_cast<size_t>(EffectId::Count);
+  static const std::array<const char*, kNumEffects>& getEffectNameTable();
+  static int findEffectIndex(const juce::String& effectName);
+
+  // Lock-free atomic flags indexed by EffectId (H18/H19).
+  // Written on the message thread, read on the audio callback thread without
+  // locks or allocations.
+  std::array<std::atomic<bool>, kNumEffects> effectEnabled{};
+
+  bool isEffectEnabled(EffectId id) const noexcept {
+    return effectEnabled[static_cast<size_t>(id)].load(
+        std::memory_order_relaxed);
+  }
 
   // Modern effects
   std::unique_ptr<VirtualLoopStationEffects::GranularDelayEffect>

@@ -19,6 +19,8 @@
 #include <memory>  // If using std::unique_ptr
 #include <vector>
 
+#include "Engine/EngineCommand.h"
+
 // Forward declarations
 class AudioEngine;
 class EffectsProcessor;
@@ -61,6 +63,9 @@ class LoopTrack {
   //==============================================================================
   void processRecording(const juce::AudioBuffer<float>& inputBuffer,
                         int numSamples);
+  void processRecording(const juce::AudioBuffer<float>& inputBuffer,
+                        int inputStartSample, int numSamples);
+  void transitionAfterRecordingComplete(AfterRecordMode mode);
   void processPlayback(juce::AudioBuffer<float>& outputBuffer, int numSamples);
   void processBlock(const juce::AudioBuffer<float>& inputBuffer,
                     juce::AudioBuffer<float>& outputBuffer, int numSamples);
@@ -110,6 +115,9 @@ class LoopTrack {
 
   // Get current playback position (intended position before effects)
   int getCurrentPlayPosition() const;
+  double getDoublePlayPosition() const { return playPosition; }
+  int getRecordPosition() const { return recordPosition; }
+  TrackState getTrackState() const;
 
   // Get loop length
   int getLengthInSamples() const;
@@ -239,7 +247,7 @@ class LoopTrack {
   int loopLengthInSamples = 0;
   int initialLoopLengthInBeats = 16;
   int recordPosition = 0;
-  int playPosition = 0;
+  double playPosition = 0.0;
   double currentSampleRate = 44100.0;
   double recordedSampleRate = 44100.0;
   int blockSize = 512;

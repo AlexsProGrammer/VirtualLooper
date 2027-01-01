@@ -18,6 +18,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "LoopTrack.h"
 #include "EffectsProcessor.h" // Include EffectsProcessor.h before using it
+#include "Engine/EngineCommand.h"
+#include "Engine/Transport.h"
 #include "UI/MenuStateManager.h"
 #include "UI/OscillatorComponent.h"
 
@@ -158,6 +160,30 @@ public:
     void setDirectMonitoringEnabled(bool enabled);
     bool isDirectMonitoringEnabled() const;
 
+    // Output limiter control (H20)
+    void setLimiterEnabled(bool enabled) noexcept;
+    bool isLimiterEnabled() const noexcept;
+    bool isLimiterActive() const noexcept;
+
+    // After-recording transition mode (C6)
+    void setAfterRecordMode(AfterRecordMode mode) noexcept;
+    AfterRecordMode getAfterRecordMode() const noexcept;
+
+    // Command queues (H19)
+    bool enqueueCommand(const EngineCommand& cmd) noexcept;
+    bool enqueueMidiCommand(const EngineCommand& cmd) noexcept;
+    uint64_t getDroppedCommandCount() const noexcept;
+    void reclaimRetiredBuffers();
+
+    // Published lock-free state (H19)
+    const PublishedTrackState& getPublishedTrackState(int trackIndex) const;
+    const PublishedEngineState& getPublishedEngineState() const noexcept {
+      return publishedEngineState;
+    }
+
+    // Shared transport access (H6)
+    const Transport& getTransport() const noexcept { return transport; }
+
     //==============================================================================
     // Track playback direction control
     void setTrackPlaybackDirection(int trackIndex, bool isForward);
@@ -201,8 +227,16 @@ private:
 
     // Audio processing helpers
     void generateMetronomeSamples();
-    void processMetronome(juce::AudioBuffer<float>& buffer, int numSamples);
+    void processMetronome(juce::AudioBuffer<float>& buffer, int startSample,
+                          int numSamples);
     void processInputEffects(juce::AudioBuffer<float>& buffer);
+    void processSubBlock(juce::AudioBuffer<float>& buffer, int startSample,
+                         int numSamples);
+    void drainCommandQueues() noexcept;
+    void applyCommand(const EngineCommand& cmd) noexcept;
+    void publishState() noexcept;
+    void applyOutputProtection(juce::AudioBuffer<float>& buffer,
+                               int startSample, int numSamples) noexcept;
     void updateTracks();
 
     // Static debug flag
@@ -220,6 +254,9 @@ private:
     bool metronomeActive;
     float metronomeVolume;
     juce::AudioBuffer<float> metronomeBuffer;
+    juce::AudioBuffer<float> metronomeAccentBuffer;
+    int metronomeClickPos = -1;  // -1 = no active click (M15)
+    bool metronomeClickIsAccent = false;
     int samplesPerBeat;
     
     // Input state
@@ -227,12 +264,42 @@ private:
     float currentInputLevel;
     float inputLevelSmoothing;
     
-    // Direct monitoring flag - NEW
-    bool directMonitoringEnabled = true;
+    // Direct monitoring flag (off by default for safety - Part E)
+    bool directMonitoringEnabled = false;
 
     // Output state
     float currentOutputLevel;
     float outputLevelSmoothing;
+
+    // Output protection / limiter (H20)
+    std::atomic<bool> limiterEnabled{true};
+    float limiterEnvelope = 1.0f;
+
+    // Parameter smoothing (M16)
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMainVolume;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedInputGain;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedInputRouteVolume;
+
+    // After-recording transition mode (C6)
+    std::atomic<AfterRecordMode> afterRecordMode{AfterRecordMode::Overdub};
+
+    // Shared transport clock (H6)
+    Transport transport;
+
+    // Lock-free command queues and published state (H19)
+    EngineCommandQueue<256> messageCommandQueue;
+    EngineCommandQueue<256> midiCommandQueue;
+    RetiredBufferQueue<64> retiredBufferQueue;
+    std::array<PublishedTrackState, 5> publishedTrackStates;
+    PublishedEngineState publishedEngineState;
+
+    // Pre-allocated audio callback work buffers (H18)
+    juce::AudioBuffer<float> scratchInputBuffer;
+    juce::AudioBuffer<float> scratchMixedTracksBuffer;
+    juce::AudioBuffer<float> scratchTrackSegmentBuffer;
+    juce::AudioBuffer<float> scratchDirectMonitorBuffer;
+    int preparedMaxBlockSize = 512;
+    int preparedChannels = 2;
     
     // Input direct routing volume
     float inputRouteVolume;

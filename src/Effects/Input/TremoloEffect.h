@@ -99,17 +99,6 @@ class TremoloEffect : public BaseEffect {
     const int numSamples = buffer.getNumSamples();
     const int channels = juce::jmin(buffer.getNumChannels(), numChannels);
 
-    // Debug: Log once every 50 calls
-    static int debugCounter = 0;
-    if (++debugCounter % 50 == 0) {
-      juce::Logger::writeToLog(
-          "Tremolo processBlock: depth=" + juce::String(depth) +
-          ", rate=" + juce::String(rate) +
-          ", shape=" + juce::String(static_cast<int>(waveShape)) + ", duty=" +
-          juce::String(duty) + ", smoothMs=" + juce::String(edgeSmoothMs) +
-          ", syncMode=" + juce::String(static_cast<int>(syncMode)));
-    }
-
     // Update smoothed parameter targets
     smoothedRate.setTargetValue(rate);
     smoothedDepth.setTargetValue(depth);

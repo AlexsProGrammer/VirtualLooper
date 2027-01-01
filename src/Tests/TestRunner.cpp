@@ -15,6 +15,7 @@
 #include "CoreTests/AudioEngineTests.h"
 #include "CoreTests/LoopTrackTests.h"
 #include "CoreTests/ProjectAndExportTests.h"
+#include "CoreTests/RealtimeAndTransportTests.h"
 #include "EffectTests/BeatRepeatEffectTests.h"
 #include "EffectTests/BeatShiftEffectTests.h"
 #include "EffectTests/ChorusEffectTests.h"
@@ -57,6 +58,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<LoopTrackTests>());
     instance.registerSuite(std::make_shared<AudioEngineTests>());
     instance.registerSuite(std::make_shared<ProjectAndExportTests>());
+    instance.registerSuite(std::make_shared<RealtimeAndTransportTests>());
 
     // Run UI Tests
     instance.registerSuite(std::make_shared<InputControllerTests>());

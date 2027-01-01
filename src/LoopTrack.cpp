@@ -276,12 +276,12 @@ bool LoopTrack::startOverdubbing() {
 
   // Sync overdub write position to the current audible playhead position
   // BEFORE setting the recording flags.
-  int safePlayPos = playPosition % loopLengthInSamples;
+  int safePlayPos = static_cast<int>(playPosition) % loopLengthInSamples;
   if (safePlayPos < 0) safePlayPos += loopLengthInSamples;
   recordPosition = safePlayPos;
 
   // Ensure that if we're at the start, we properly mark loop as finished
-  if (playPosition == 0) {
+  if (static_cast<int>(playPosition) == 0) {
     loopFinished = true;
   }
 
@@ -361,20 +361,19 @@ void LoopTrack::clear() {
 //==============================================================================
 void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer,
                                  int numSamples) {
+  processRecording(inputBuffer, 0, numSamples);
+}
+
+void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer,
+                                 int inputStartSample, int numSamples) {
+  if (numSamples <= 0) return;
+
   const int numInputChannels = inputBuffer.getNumChannels();
   const int numLoopChannels = loopBuffer.getNumChannels();
-
-  // REMOVED: resizeLoopBufferIfNeeded(loopLengthInSamples);
-  // Allocation must happen in startRecording() or updateBPM() on the message
-  // thread.
 
   // Safety check: ensure we have a valid buffer and length
   if (numLoopChannels == 0 || loopLengthInSamples <= 0 ||
       loopBuffer.getNumSamples() < loopLengthInSamples) {
-    // If the buffer is too small for the calculated loop length, we cannot
-    // record safely. This should be prevented by startRecording/updateBPM, but
-    // as a failsafe on the audio thread, we must not allocate. We just return
-    // to avoid crashes or clicks.
     return;
   }
 
@@ -386,7 +385,8 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer,
     if (inputChannel >= inputBuffer.getNumChannels()) continue;  // Safety check
 
     float* loopData = loopBuffer.getWritePointer(channel);
-    const float* inputData = inputBuffer.getReadPointer(inputChannel);
+    const float* inputData =
+        inputBuffer.getReadPointer(inputChannel) + inputStartSample;
 
     for (int i = 0; i < numSamples; ++i) {
       // Calculate the write position, wrapping around the loop length
@@ -395,20 +395,13 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer,
         writePos += loopLengthInSamples;  // Ensure positive index
 
       // Strict bounds check against the actual buffer size
-      // Strict bounds check against the actual buffer size
       if (writePos >= 0 && writePos < loopBuffer.getNumSamples()) {
         if (overdubbing) {
           // Store the original sample before overwriting for undo
           if (channel < lastOverdubBuffer.getNumChannels()) {
-            // Calculate linear index for mask
-            // Mask size = numSamples * numChannels
-            // But easier to just have one mask per sample index since overwrite
-            // is channel-agonistic usually? Actually wait, channels are
-            // independent. Let's make logical index: channel * maxSamples +
-            // writePos
-
-            // Ensure mask is sized correctly (done in startOverdubbing)
-            int maskIndex = channel * loopLengthInSamples + writePos;
+            size_t maskIndex = static_cast<size_t>(channel) *
+                                   static_cast<size_t>(loopLengthInSamples) +
+                               static_cast<size_t>(writePos);
 
             if (maskIndex < overdubBackupMask.size()) {
               if (overdubBackupMask[maskIndex] == 0) {
@@ -438,9 +431,6 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer,
   if (recordPosition < prevPosition && loopLengthInSamples > 0) {
     loopFinished = true;
     hasRecordedContent = true;  // Mark content as available
-    // Optionally notify listeners or update state via
-    // AudioEngine::updateTracks()
-    // Log output removed for audio thread safety
   }
 
   // Calculate RMS level of the input being recorded for metering
@@ -449,7 +439,8 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer,
 
   if (totalSamplesProcessed > 0) {
     for (int channel = 0; channel < numInputChannels; ++channel) {
-      const float* channelData = inputBuffer.getReadPointer(channel);
+      const float* channelData =
+          inputBuffer.getReadPointer(channel) + inputStartSample;
       for (int sample = 0; sample < numSamples; ++sample) {
         sumSquared += channelData[sample] * channelData[sample];
       }
@@ -461,6 +452,32 @@ void LoopTrack::processRecording(const juce::AudioBuffer<float>& inputBuffer,
   } else {
     // Decay level if no input
     currentAudioLevel = levelSmoothingFactor * currentAudioLevel;
+  }
+}
+
+void LoopTrack::transitionAfterRecordingComplete(AfterRecordMode mode) {
+  // Real-time safe state transition executed on the audio thread when initial
+  // recording reaches loopLengthInSamples (C6). No allocations or logging.
+  hasRecordedContent.store(true, std::memory_order_release);
+  loopFinished.store(true, std::memory_order_release);
+  firstRecording.store(false, std::memory_order_release);
+
+  if (!seamCrossfadeApplied && loopLengthInSamples > 0) {
+    applyLoopCrossfade(loopBuffer, currentSampleRate, kLoopSeamFadeSeconds);
+    seamCrossfadeApplied = true;
+  }
+
+  playPosition = 0.0;
+  recordPosition = 0;
+  playing.store(true, std::memory_order_release);
+
+  if (mode == AfterRecordMode::Overdub && playForward &&
+      playbackStretch == PlaybackStretch::Normal) {
+    overdubbing.store(true, std::memory_order_release);
+    recording.store(true, std::memory_order_release);
+  } else {
+    overdubbing.store(false, std::memory_order_release);
+    recording.store(false, std::memory_order_release);
   }
 }
 
@@ -546,7 +563,7 @@ void LoopTrack::getPlaybackSegment(juce::AudioBuffer<float>& destBuffer,
   for (int ch = 0; ch < channels; ++ch) {
     // Reset floating-point read position for each channel so left and right
     // stay perfectly in sync.
-    double readPos = static_cast<double>(playPosition);
+    double readPos = playPosition;
     float* dest = destBuffer.getWritePointer(ch);
     const float* src = loopBuffer.getReadPointer(ch);
 
@@ -1082,8 +1099,20 @@ const juce::AudioBuffer<float>& LoopTrack::getLoopBuffer() const {
 // Get current playback position (intended position before effects)
 int LoopTrack::getCurrentPlayPosition() const {
   // Ensure position wraps correctly if somehow set outside bounds externally
-  if (loopLengthInSamples > 0) return playPosition % loopLengthInSamples;
+  if (loopLengthInSamples > 0) {
+    int pos = static_cast<int>(playPosition) % loopLengthInSamples;
+    return (pos < 0) ? (pos + loopLengthInSamples) : pos;
+  }
   return 0;
+}
+
+TrackState LoopTrack::getTrackState() const {
+  if (overdubbing.load(std::memory_order_relaxed)) return TrackState::Overdubbing;
+  if (recording.load(std::memory_order_relaxed)) return TrackState::Recording;
+  if (playing.load(std::memory_order_relaxed)) return TrackState::Playing;
+  if (hasRecordedContent.load(std::memory_order_relaxed))
+    return TrackState::Stopped;
+  return TrackState::Empty;
 }
 
 // Get BPM
@@ -1114,13 +1143,15 @@ void LoopTrack::advancePlayhead(int samplesToAdvance) {
   double delta = samplesToAdvance * readIncrement;
   if (!playForward) delta = -delta;
 
-  // Advance playPosition and wrap
-  playPosition = static_cast<int>(playPosition + delta);
+  // Advance playPosition as double so fractional stretch increments (< 1.0)
+  // are preserved across audio blocks.
+  playPosition += delta;
 
   // Wrap playPosition to buffer length
-  while (playPosition < 0) playPosition += loopLengthInSamples;
-  while (playPosition >= loopLengthInSamples)
-    playPosition -= loopLengthInSamples;
+  while (playPosition < 0.0)
+    playPosition += static_cast<double>(loopLengthInSamples);
+  while (playPosition >= static_cast<double>(loopLengthInSamples))
+    playPosition -= static_cast<double>(loopLengthInSamples);
 }
 
 void LoopTrack::captureOriginalLoopSnapshot() {
@@ -1205,9 +1236,10 @@ void LoopTrack::resampleLoopToSampleRate(double newRate) {
   // Scale playback and record positions proportionally
   const double posScale =
       static_cast<double>(newLength) / static_cast<double>(oldLength);
-  playPosition = static_cast<int>(std::llround(playPosition * posScale)) %
-                 newLength;
-  if (playPosition < 0) playPosition += newLength;
+  int scaledPlayPos = static_cast<int>(std::llround(playPosition * posScale)) %
+                      newLength;
+  if (scaledPlayPos < 0) scaledPlayPos += newLength;
+  playPosition = static_cast<double>(scaledPlayPos);
 
   recordPosition = static_cast<int>(std::llround(recordPosition * posScale)) %
                    newLength;

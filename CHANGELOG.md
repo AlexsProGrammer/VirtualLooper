@@ -2,6 +2,30 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.6] - 2027-01-01
+
+### Added
+- `src/Engine/EngineCommand.h` with trivially copyable `EngineCommand`, lock-free SPSC `EngineCommandQueue` and `RetiredBufferQueue` backed by `juce::AbstractFifo`, `TrackState`, `AfterRecordMode`, `QuantizeMode`, `PublishedTrackState`, and `PublishedEngineState`.
+- `src/Engine/Transport.h` shared sample-accurate transport clock using `double` sample position and `double` BPM with `samplesUntilNext(Beat | Bar | Loop)`.
+- `AudioEngine` APIs for command enqueueing (message and MIDI queues), dropped command diagnostics, retired buffer reclamation, published lock-free state access, `AfterRecordMode`, and toggleable output limiter (`isLimiterActive()`).
+- `LoopTrack::processRecording(buffer, startSample, numSamples)`, `LoopTrack::transitionAfterRecordingComplete()`, `LoopTrack::getDoublePlayPosition()`, `LoopTrack::getRecordPosition()`, and `LoopTrack::getTrackState()`.
+- `RealtimeAndTransportTests` suite covering command queues, retired buffers, transport math, sample-accurate recording transition, fractional playhead stretch, atomic effect flags, output limiter & NaN sanitization, oscillator bounds guard, and continuous metronome clicks.
+
+### Fixed
+- **C6**: Initial recording completion now splits the audio block at the exact loop boundary inside `AudioEngine::processSubBlock()` and transitions immediately on the audio thread (to Overdubbing or Playing per `AfterRecordMode`). Removed the auto-transition from `LoopTrackComponent::timerCallback()`.
+- **H6**: Introduced shared `Transport` clock with `double` samples-per-beat precision instead of integer rounding.
+- **H18**: Replaced `std::map<juce::String, bool>` and `CriticalSection` in `EffectsProcessor` with a fixed `std::array<std::atomic<bool>, kNumEffects>`. Pre-allocated `AudioEngine` callback scratch buffers in `prepareToPlay()` and removed debug logging from `TremoloEffect::processBlock()`.
+- **H19**: Added separate lock-free SPSC command queues for message and MIDI threads, retired buffer return queue, and atomic published per-track and global engine state.
+- **H20**: Added −1 dBFS peak limiter (enabled by default, toggleable) with active indicator and NaN/Inf output sanitization.
+- **M15**: Metronome clicks now continue seamlessly across audio block boundaries and use a distinct higher-pitched accent click for beat 1.
+- **M16**: Smoothed `mainVolume`, `inputGain`, and `inputRouteVolume` over ~15 ms with `juce::SmoothedValue`.
+- **M19**: Chunked `AudioEngine::processBlock()` into sub-blocks `<= preparedMaxBlockSize` and clamped oscillator mixing to available buffer bounds.
+
+### Changed
+- Stored `LoopTrack::playPosition` as `double` so fractional stretch speeds below 1x do not truncate across blocks.
+- Defaulted `directMonitoringEnabled` to `false` on launch for safer output.
+- Bumped version to `0.5.6` across `CMakeLists.txt`, `src/CMakeLists.txt`, `src/Main.cpp`, and `CPACK_PACKAGE_VERSION`.
+
 ## [0.5.5] - 2027-01-01
 
 ### Added

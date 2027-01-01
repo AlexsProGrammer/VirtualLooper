@@ -37,8 +37,8 @@ AudioEngine::AudioEngine()
       inputLevelSmoothing(0.0f),
       currentOutputLevel(0.0f),
       outputLevelSmoothing(0.0f),
-      directMonitoringEnabled(true),  // Initialize direct monitoring flag
-      inputRouteVolume(0.75f),        // Initialize input route volume
+      directMonitoringEnabled(false),  // Off by default for safety (Part E)
+      inputRouteVolume(0.75f),         // Initialize input route volume
       // Create an APVTS undo manager if needed, otherwise just pass nullptr
       effectsAPVTS(*this, nullptr, "EffectsParameters",
                    createParameterLayout()) {
@@ -744,7 +744,34 @@ void AudioEngine::prepareToPlay(double sampleRate,
 
   currentSampleRate = sampleRate;
   currentBlockSize = samplesPerBlockExpected;
+  preparedMaxBlockSize = samplesPerBlockExpected;
+  preparedChannels = 2;
   samplePosition = 0;  // Reset sample position
+
+  // Prepare shared transport clock (H6)
+  transport.prepare(currentSampleRate, static_cast<double>(bpm), 4);
+  transport.reset();
+
+  // Pre-allocate callback scratch buffers (H18)
+  scratchInputBuffer.setSize(preparedChannels, preparedMaxBlockSize, false, true, false);
+  scratchMixedTracksBuffer.setSize(preparedChannels, preparedMaxBlockSize, false, true, false);
+  scratchTrackSegmentBuffer.setSize(preparedChannels, preparedMaxBlockSize, false, true, false);
+  scratchDirectMonitorBuffer.setSize(preparedChannels, preparedMaxBlockSize, false, true, false);
+
+  // Reset parameter smoothers (~15 ms ramp, M16)
+  constexpr double kSmoothSeconds = 0.015;
+  smoothedMainVolume.reset(currentSampleRate, kSmoothSeconds);
+  smoothedMainVolume.setCurrentAndTargetValue(mainVolume);
+  smoothedInputGain.reset(currentSampleRate, kSmoothSeconds);
+  smoothedInputGain.setCurrentAndTargetValue(inputGain);
+  smoothedInputRouteVolume.reset(currentSampleRate, kSmoothSeconds);
+  smoothedInputRouteVolume.setCurrentAndTargetValue(inputRouteVolume);
+
+  // Reset limiter envelope (H20)
+  limiterEnvelope = 1.0f;
+  publishedEngineState.limiterActive.store(false, std::memory_order_relaxed);
+  metronomeClickPos = -1;
+  metronomeClickIsAccent = false;
 
   juce::Logger::writeToLog("AudioEngine::prepareToPlay - Sample Rate: " +
                            juce::String(currentSampleRate) +
@@ -780,33 +807,40 @@ void AudioEngine::prepareToPlay(double sampleRate,
 }
 
 void AudioEngine::generateMetronomeSamples() {
-  // Generate a simple click sound for the metronome
+  // Generate regular click (1 kHz) and beat-1 accent click (1.6 kHz)
   const int clickLength =
       static_cast<int>(currentSampleRate * 0.05);  // 50ms click
   metronomeBuffer.setSize(2, clickLength);
   metronomeBuffer.clear();
+  metronomeAccentBuffer.setSize(2, clickLength);
+  metronomeAccentBuffer.clear();
 
-  // Generate a simple sine wave click
-  float amplitude = 0.8f;
-  float frequency = 1000.0f;  // 1kHz tone for the click
+  const float amplitude = 0.8f;
+  const float regularFreq = 1000.0f;
+  const float accentFreq = 1600.0f;
 
-  double angleDelta =
-      2.0 * juce::MathConstants<double>::pi * frequency / currentSampleRate;
-  double currentAngle = 0.0;
+  const double regularDelta =
+      2.0 * juce::MathConstants<double>::pi * regularFreq / currentSampleRate;
+  const double accentDelta =
+      2.0 * juce::MathConstants<double>::pi * accentFreq / currentSampleRate;
+  double regularAngle = 0.0;
+  double accentAngle = 0.0;
 
   for (int i = 0; i < clickLength; ++i) {
-    float sample = static_cast<float>(std::sin(currentAngle) * amplitude);
-
-    // Apply envelope (simple linear fade-out)
-    float envelope = 1.0f - (static_cast<float>(i) / clickLength);
-    sample *= envelope;
+    const float envelope = 1.0f - (static_cast<float>(i) / clickLength);
+    const float regularSample =
+        static_cast<float>(std::sin(regularAngle) * amplitude) * envelope;
+    const float accentSample =
+        static_cast<float>(std::sin(accentAngle) * amplitude) * envelope;
 
     for (int channel = 0; channel < metronomeBuffer.getNumChannels();
          ++channel) {
-      metronomeBuffer.setSample(channel, i, sample);
+      metronomeBuffer.setSample(channel, i, regularSample);
+      metronomeAccentBuffer.setSample(channel, i, accentSample);
     }
 
-    currentAngle += angleDelta;
+    regularAngle += regularDelta;
+    accentAngle += accentDelta;
   }
 }
 
@@ -820,38 +854,46 @@ void AudioEngine::getNextAudioBlock(
 }
 
 void AudioEngine::processMetronome(juce::AudioBuffer<float>& buffer,
-                                   int numSamples) {
-  // Calculate beat positions
-  juce::int64 startSample = samplePosition;
-  juce::int64 endSample = startSample + numSamples;
+                                   int startSample, int numSamples) {
+  const double spb = transport.getSamplesPerBeat();
+  if (spb <= 0.0 || metronomeBuffer.getNumSamples() <= 0) return;
 
-  // Determine the range of beats that occur during this buffer
-  juce::int64 firstBeatIndex = startSample / samplesPerBeat;
-  juce::int64 lastBeatIndex = endSample / samplesPerBeat;
+  const int numChannels = buffer.getNumChannels();
+  const int beatsPerBar = transport.getBeatsPerBar();
+  double curSamplePos = transport.getSamplePosition();
 
-  // Add clicks for any beats that occur during this buffer
-  for (juce::int64 beatIndex = firstBeatIndex; beatIndex <= lastBeatIndex;
-       ++beatIndex) {
-    juce::int64 beatSample = beatIndex * samplesPerBeat;
+  for (int i = 0; i < numSamples; ++i) {
+    const double beatIndexDouble = curSamplePos / spb;
+    const double prevBeatIndexDouble = (curSamplePos - 1.0) / spb;
+    const int64_t curBeat = static_cast<int64_t>(std::floor(beatIndexDouble));
+    const int64_t prevBeat =
+        (curSamplePos <= 0.0) ? -1 : static_cast<int64_t>(std::floor(prevBeatIndexDouble));
 
-    // If this beat occurs during the current buffer
-    if (beatSample >= startSample && beatSample < endSample) {
-      // Calculate offset within the current buffer
-      int offsetInBuffer = static_cast<int>(beatSample - startSample);
+    // Trigger click on exact beat boundary (continues across block borders, M15)
+    if (curBeat > prevBeat) {
+      metronomeClickPos = 0;
+      const int beatInBar =
+          static_cast<int>(curBeat % static_cast<int64_t>(beatsPerBar));
+      metronomeClickIsAccent = (beatInBar == 0);
+    }
 
-      // Calculate how many samples we can copy (don't go past buffer end)
-      int samplesToAdd = juce::jmin(metronomeBuffer.getNumSamples(),
-                                    numSamples - offsetInBuffer);
-
-      // Add click samples to the output buffer
-      for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
-        if (channel < metronomeBuffer.getNumChannels()) {
-          // Add click audio, applying metronome volume
-          buffer.addFrom(channel, offsetInBuffer, metronomeBuffer, channel, 0,
-                         samplesToAdd, metronomeVolume);
+    if (metronomeClickPos >= 0) {
+      const auto& clickBuf =
+          metronomeClickIsAccent ? metronomeAccentBuffer : metronomeBuffer;
+      if (metronomeClickPos < clickBuf.getNumSamples()) {
+        for (int ch = 0; ch < numChannels; ++ch) {
+          const int srcCh = juce::jmin(ch, clickBuf.getNumChannels() - 1);
+          buffer.addSample(ch, startSample + i,
+                           clickBuf.getSample(srcCh, metronomeClickPos) *
+                               metronomeVolume);
         }
+        ++metronomeClickPos;
+      } else {
+        metronomeClickPos = -1;
       }
     }
+
+    curSamplePos += 1.0;
   }
 }
 
@@ -1062,9 +1104,10 @@ void AudioEngine::setBPM(int newBpm) {
   }
 
   // Recalculate samples per beat based on the potentially updated sample rate
+  transport.setBpm(static_cast<double>(bpm));
   if (currentSampleRate > 0) {
     samplesPerBeat =
-        static_cast<int>(juce::roundToInt((60.0 / bpm) * currentSampleRate));
+        static_cast<int>(juce::roundToInt(transport.getSamplesPerBeat()));
     juce::Logger::writeToLog(
         "AudioEngine::setBPM - Calculated samplesPerBeat: " +
         juce::String(samplesPerBeat));
@@ -1107,6 +1150,7 @@ int AudioEngine::getBPM() const { return bpm; }
 
 void AudioEngine::setMainVolume(float volume) {
   mainVolume = juce::jlimit(0.0f, 1.0f, volume);
+  smoothedMainVolume.setTargetValue(mainVolume);
 }
 
 float AudioEngine::getMainVolume() const { return mainVolume; }
@@ -1114,6 +1158,7 @@ float AudioEngine::getMainVolume() const { return mainVolume; }
 void AudioEngine::setInputGain(float gain) {
   // Constrain the gain value between 0.0 and 1.0
   inputGain = juce::jlimit(0.0f, 1.0f, gain);
+  smoothedInputGain.setTargetValue(inputGain);
 }
 
 float AudioEngine::getInputGain() const { return inputGain; }
@@ -1618,227 +1663,265 @@ bool AudioEngine::canUndoTrack(int trackIndex) const {
 // This is the main processing callback from the audio device
 void AudioEngine::processBlock(juce::AudioBuffer<float>& buffer,
                                juce::MidiBuffer& /*midiMessages*/) {
-  // Use a ScopedNoDenormals object to prevent denormalisation issues.
   juce::ScopedNoDenormals noDenormals;
 
-  const int numSamples = buffer.getNumSamples();
-  const int numChannels =
-      buffer.getNumChannels();  // Use the host buffer's channel count
+  const int totalSamples = buffer.getNumSamples();
+  if (totalSamples <= 0) return;
 
-  // --- Get Timing Information ---
-  juce::AudioPlayHead* playHead = getPlayHead();
-  juce::AudioPlayHead::CurrentPositionInfo posInfo;
-  // (Keep existing timing info logic here...)
-  if (playHead && playHead->getCurrentPosition(posInfo)) {
-    // Optional: Update BPM if host tempo changed (if applicable)
-    // if (posInfo.bpm != bpm) { setBPM(static_cast<int>(posInfo.bpm + 0.5)); }
-  } else {
-    // Create placeholder timing info if playhead not available (e.g.,
-    // standalone)
-    posInfo.bpm = bpm;
-    posInfo.timeSigNumerator = 4;
-    posInfo.timeSigDenominator = 4;
-    posInfo.isPlaying = true;  // Assume playing for standalone calculation
-    posInfo.isRecording = false;
-    posInfo.timeInSamples = samplePosition;
-    // Ensure samplesPerBeat is valid before division
-    posInfo.ppqPosition =
-        (samplesPerBeat > 0) ? (double)samplePosition / samplesPerBeat : 0.0;
-    posInfo.ppqPositionOfLastBarStart =
-        fmod(posInfo.ppqPosition, posInfo.timeSigNumerator);
-    posInfo.frameRate =
-        juce::AudioPlayHead::FrameRateType::fps25;  // Placeholder
+  // 1. Drain lock-free command queues at block start (H19)
+  drainCommandQueues();
+
+  // 2. Process in chunks <= preparedMaxBlockSize so scratch buffers never
+  // allocate and oscillator reads never go out of bounds (H18, M19).
+  const int maxChunk =
+      (preparedMaxBlockSize > 0) ? preparedMaxBlockSize : totalSamples;
+  int offset = 0;
+  while (offset < totalSamples) {
+    const int chunkSize = juce::jmin(maxChunk, totalSamples - offset);
+    processSubBlock(buffer, offset, chunkSize);
+    offset += chunkSize;
   }
 
-  // Calculate samples per beat based on current BPM and sample rate
-  // Ensure samplesPerBeat is updated if BPM or sampleRate changes (handled in
-  // setBPM)
-  double currentSamplesPerBeat =
-      (samplesPerBeat > 0) ? static_cast<double>(samplesPerBeat) : 0.0;
+  // 3. Publish lock-free state snapshots for the UI thread (H19)
+  publishState();
+}
 
-  // --- 1. Prepare Input Buffer (Mix Microphone + Oscillator) ---
-  juce::AudioBuffer<float> inputBuffer(numChannels, numSamples);
+void AudioEngine::processSubBlock(juce::AudioBuffer<float>& buffer,
+                                  int startSample, int numSamples) {
+  const int numChannels = buffer.getNumChannels();
+  const int workChannels = juce::jmin(numChannels, scratchInputBuffer.getNumChannels());
+  if (workChannels <= 0 || numSamples <= 0) return;
 
-  // Copy microphone input from the host buffer
-  inputBuffer.makeCopyOf(buffer);
-  // for (int ch = 0; ch < numChannels; ++ch) {
-  //     inputBuffer.copyFrom(ch, 0, buffer, ch, 0, numSamples);
-  // }
+  // Guard against unexpected channel/block mismatch without allocating on
+  // normal audio callbacks.
+  if (scratchInputBuffer.getNumSamples() < numSamples ||
+      scratchMixedTracksBuffer.getNumSamples() < numSamples ||
+      scratchTrackSegmentBuffer.getNumSamples() < numSamples ||
+      scratchDirectMonitorBuffer.getNumSamples() < numSamples) {
+    return;
+  }
 
-  // Apply input gain to the microphone input
-  inputBuffer.applyGain(inputGain);
+  juce::AudioPlayHead::CurrentPositionInfo posInfo;
+  posInfo.bpm = transport.getBpm();
+  posInfo.timeSigNumerator = transport.getBeatsPerBar();
+  posInfo.timeSigDenominator = 4;
+  posInfo.isPlaying = true;
+  posInfo.isRecording = false;
+  posInfo.timeInSamples = static_cast<juce::int64>(transport.getSamplePosition());
+  posInfo.ppqPosition = transport.getBeatPosition();
+  posInfo.ppqPositionOfLastBarStart =
+      std::fmod(posInfo.ppqPosition, posInfo.timeSigNumerator);
+  posInfo.frameRate = juce::AudioPlayHead::FrameRateType::fps25;
 
-  // Mix in oscillator if enabled (add, not overwrite)
+  const double currentSamplesPerBeat = transport.getSamplesPerBeat();
+
+  // --- 1. Prepare Input Buffer (using pre-allocated scratchInputBuffer) ---
+  for (int ch = 0; ch < workChannels; ++ch) {
+    scratchInputBuffer.copyFrom(ch, 0, buffer, ch, startSample, numSamples);
+  }
+  if (smoothedInputGain.isSmoothing()) {
+    for (int i = 0; i < numSamples; ++i) {
+      const float g = smoothedInputGain.getNextValue();
+      for (int ch = 0; ch < workChannels; ++ch) {
+        scratchInputBuffer.setSample(
+            ch, i, scratchInputBuffer.getSample(ch, i) * g);
+      }
+    }
+  } else {
+    scratchInputBuffer.applyGain(0, numSamples, smoothedInputGain.getCurrentValue());
+  }
+
+  // Mix in oscillator with strict bounds checking (M19)
   if (oscillatorEnabled && oscillatorBuffer.getNumSamples() > 0) {
-    // const float oscGain = 0.5f; // Adjust oscillator volume if needed
-    // int samplesToCopy = juce::jmin(numSamples,
-    // oscillatorBuffer.getNumSamples());
-    for (int ch = 0; ch < juce::jmin(inputBuffer.getNumChannels(),
-                                     oscillatorBuffer.getNumChannels());
-         ++ch) {
-      // Add oscillator audio to the input buffer (mixing with mic input)
-      inputBuffer.addFrom(ch, 0, oscillatorBuffer, ch, 0, numSamples);
+    const int oscSamples = juce::jmin(numSamples, oscillatorBuffer.getNumSamples());
+    const int oscChannels =
+        juce::jmin(workChannels, oscillatorBuffer.getNumChannels());
+    for (int ch = 0; ch < oscChannels; ++ch) {
+      scratchInputBuffer.addFrom(ch, 0, oscillatorBuffer, ch, 0, oscSamples);
     }
   }
 
+  juce::AudioBuffer<float> inputView(scratchInputBuffer.getArrayOfWritePointers(),
+                                     workChannels, numSamples);
+
   // --- 2. Process Input Effects ---
   if (inputEffects != nullptr) {
-    // Provide current track audio buffers so the vocoder (and any other
-    // cross-track effect) can read them as carrier/sidechain sources.
     std::array<juce::AudioBuffer<float>*, NUM_TRACKS> trackBufs{nullptr};
     for (int i = 0; i < NUM_TRACKS; ++i) {
       if (loopTracks[i] != nullptr)
         trackBufs[static_cast<size_t>(i)] = loopTracks[i]->getAudioBufferPtr();
     }
     inputEffects->setTrackAudioBuffers(trackBufs);
-
-    inputEffects->process(inputBuffer);
+    inputEffects->process(inputView);
   }
 
-  // --- 3. Clear the Main Output Buffer ---
-  buffer.clear();
+  // --- 3. Clear this slice of the output buffer ---
+  for (int ch = 0; ch < numChannels; ++ch) {
+    buffer.clear(ch, startSample, numSamples);
+  }
 
   // --- 4. Track Processing (Playback & Effects) ---
-  // Create a temporary buffer to mix track outputs into
-  juce::AudioBuffer<float> mixedTracksBuffer(numChannels, numSamples);
-  mixedTracksBuffer.clear();
+  scratchMixedTracksBuffer.clear(0, numSamples);
+  juce::AudioBuffer<float> mixedTracksView(
+      scratchMixedTracksBuffer.getArrayOfWritePointers(), workChannels,
+      numSamples);
+  juce::AudioBuffer<float> trackSegmentView(
+      scratchTrackSegmentBuffer.getArrayOfWritePointers(), workChannels,
+      numSamples);
 
   for (int i = 0; i < NUM_TRACKS; ++i) {
     if (loopTracks[i] && loopTracks[i]->isPlaying() &&
-        loopTracks[i]->hasContent())  // Check hasContent
-    {
-      // Get track-specific data
+        loopTracks[i]->hasContent()) {
       const int trackPlayPosition = loopTracks[i]->getCurrentPlayPosition();
       const juce::AudioBuffer<float>& fullLoopBuffer =
           loopTracks[i]->getLoopBuffer();
       const int loopLengthInSamples = loopTracks[i]->getLengthInSamples();
 
       if (loopLengthInSamples > 0 &&
-          fullLoopBuffer.getNumSamples() >=
-              loopLengthInSamples)  // Ensure buffer is valid
-      {
-        // Create a temporary buffer for this track's output for this block
-        juce::AudioBuffer<float> trackOutputSegment(numChannels, numSamples);
-        trackOutputSegment.clear();
+          fullLoopBuffer.getNumSamples() >= loopLengthInSamples) {
+        trackSegmentView.clear();
 
         // 1. Get the raw audio segment for this block
-        loopTracks[i]->getPlaybackSegment(trackOutputSegment, numSamples);
+        loopTracks[i]->getPlaybackSegment(trackSegmentView, numSamples);
 
-        // 2. Process Track Effects (Non-destructive on trackOutputSegment)
+        // 2. Process Track Effects
         if (trackEffects[i]) {
-          // Pass the FULL loop buffer, the segment buffer (for output), and
-          // timing info
           trackEffects[i]->processTrackEffects(
-              i, fullLoopBuffer,
-              trackOutputSegment,  // Effect reads/writes here
-              numSamples, trackPlayPosition, loopLengthInSamples,
-              currentSamplesPerBeat,  // Use engine's samplesPerBeat
+              i, fullLoopBuffer, trackSegmentView, numSamples,
+              trackPlayPosition, loopLengthInSamples, currentSamplesPerBeat,
               posInfo);
-
-          // Apply Track Input Effects
-          trackEffects[i]->process(trackOutputSegment);
+          trackEffects[i]->process(trackSegmentView);
         }
 
-        // 3. Apply Track Volume and Pan to the processed segment
+        // 3. Apply Track Volume and Pan
         float vol = loopTracks[i]->getVolume();
-        if (loopTracks[i]->getMute()) vol = 0.0f;  // Mute track if needed
-        trackOutputSegment.applyGain(vol);
-        if (numChannels >= 2) {
-          loopTracks[i]->applyPanToBuffer(trackOutputSegment.getWritePointer(0),
-                                          trackOutputSegment.getWritePointer(1),
+        if (loopTracks[i]->getMute()) vol = 0.0f;
+        trackSegmentView.applyGain(vol);
+        if (workChannels >= 2) {
+          loopTracks[i]->applyPanToBuffer(trackSegmentView.getWritePointer(0),
+                                          trackSegmentView.getWritePointer(1),
                                           numSamples);
         }
 
-        // 4. Process Playback (Non-destructive on trackOutputSegment)
-        loopTracks[i]->setCurrentRMSLevel(
-            trackOutputSegment, numSamples);  // Use the processed outputBuffer
+        // 4. Meter
+        loopTracks[i]->setCurrentRMSLevel(trackSegmentView, numSamples);
 
-        // 5. Mix this track's processed segment into the combined track buffer
-        for (int ch = 0; ch < numChannels; ++ch) {
-          // Ensure channel counts match or handle appropriately
-          int sourceChannel =
-              juce::jmin(ch, trackOutputSegment.getNumChannels() - 1);
-          if (sourceChannel >= 0) {
-            mixedTracksBuffer.addFrom(ch, 0, trackOutputSegment, sourceChannel,
-                                      0, numSamples);
-          }
+        // 5. Mix into combined track buffer
+        for (int ch = 0; ch < workChannels; ++ch) {
+          mixedTracksView.addFrom(ch, 0, trackSegmentView, ch, 0, numSamples);
         }
       }
     }
-  }  // End of track playback/effects loop
+  }
 
-  // --- 5. Process Recording & Advance Playheads ---
+  // --- 5. Process Recording with sample-accurate loop-end split (C6) ---
   for (int i = 0; i < NUM_TRACKS; ++i) {
-    if (loopTracks[i] != nullptr) {
-      // Handle recording/overdubbing: Pass the *processed* inputBuffer
-      if (loopTracks[i]->isRecording() || loopTracks[i]->isOverdubbing()) {
-        loopTracks[i]->processRecording(
-            inputBuffer, numSamples);  // Use the processed inputBuffer
+    if (loopTracks[i] == nullptr) continue;
+
+    const bool isInitialRec =
+        loopTracks[i]->isRecording() && !loopTracks[i]->isOverdubbing();
+    const bool isOverdub = loopTracks[i]->isOverdubbing();
+
+    if (isInitialRec) {
+      const int loopLen = loopTracks[i]->getLengthInSamples();
+      const int recPos = loopTracks[i]->getRecordPosition();
+      const int remainingToEnd = loopLen - recPos;
+
+      if (loopLen > 0 && remainingToEnd > 0 && remainingToEnd <= numSamples) {
+        // Record up to exact loop boundary
+        loopTracks[i]->processRecording(inputView, 0, remainingToEnd);
+
+        // Transition immediately on the audio thread (no UI timer dependency)
+        loopTracks[i]->transitionAfterRecordingComplete(
+            afterRecordMode.load(std::memory_order_relaxed));
+
+        // Process remainder of block in new state (Overdubbing or Playing)
+        const int remainder = numSamples - remainingToEnd;
+        if (remainder > 0) {
+          if (loopTracks[i]->isOverdubbing()) {
+            loopTracks[i]->processRecording(inputView, remainingToEnd, remainder);
+          }
+          if (loopTracks[i]->isPlaying()) {
+            loopTracks[i]->advancePlayhead(remainder);
+          }
+        }
+        continue;
       }
 
-      // Advance the track's internal playhead *after* processing for this block
-      if (loopTracks[i]->isPlaying()) {
-        loopTracks[i]->advancePlayhead(numSamples);
-      }
+      loopTracks[i]->processRecording(inputView, 0, numSamples);
+    } else if (isOverdub) {
+      loopTracks[i]->processRecording(inputView, 0, numSamples);
+    }
+
+    // Advance playhead for tracks that were already playing
+    if (loopTracks[i]->isPlaying()) {
+      loopTracks[i]->advancePlayhead(numSamples);
     }
   }
 
-  // --- 6. Mix Metronome ---
-  // Mix metronome into the mixedTracksBuffer *before* direct monitoring
+  // --- 6. Mix Metronome (continuous across block borders, M15) ---
   if (metronomeActive) {
-    processMetronome(mixedTracksBuffer,
-                     numSamples);  // Mix metronome into the track mix
+    processMetronome(mixedTracksView, 0, numSamples);
   }
 
-  // --- 7. Final Output Stage (Mix Tracks, Direct Monitor, Main Volume) ---
-  // 1. Add the mixed track audio (including metronome) to the main output
-  // buffer
+  // --- 7. Final Output Stage ---
   for (int ch = 0; ch < numChannels; ++ch) {
-    int sourceChannel = juce::jmin(ch, mixedTracksBuffer.getNumChannels() - 1);
-    if (sourceChannel >= 0) {
-      buffer.addFrom(ch, 0, mixedTracksBuffer, sourceChannel, 0, numSamples);
+    const int srcCh = juce::jmin(ch, workChannels - 1);
+    buffer.addFrom(ch, startSample, mixedTracksView, srcCh, 0, numSamples);
+  }
+
+  if (directMonitoringEnabled) {
+    for (int ch = 0; ch < workChannels; ++ch) {
+      scratchDirectMonitorBuffer.copyFrom(ch, 0, inputView, ch, 0, numSamples);
+    }
+    if (smoothedInputRouteVolume.isSmoothing()) {
+      for (int i = 0; i < numSamples; ++i) {
+        const float g = smoothedInputRouteVolume.getNextValue();
+        for (int ch = 0; ch < workChannels; ++ch) {
+          scratchDirectMonitorBuffer.setSample(
+              ch, i, scratchDirectMonitorBuffer.getSample(ch, i) * g);
+        }
+      }
+    } else {
+      scratchDirectMonitorBuffer.applyGain(
+          0, numSamples, smoothedInputRouteVolume.getCurrentValue());
+    }
+    for (int ch = 0; ch < numChannels; ++ch) {
+      const int srcCh = juce::jmin(ch, workChannels - 1);
+      buffer.addFrom(ch, startSample, scratchDirectMonitorBuffer, srcCh, 0,
+                     numSamples);
     }
   }
 
-  // 2. Add Direct Monitored Input (if enabled)
-  if (directMonitoringEnabled) {
-    // Apply the dedicated input route volume to a *copy* of the processed input
-    // buffer
-    juce::AudioBuffer<float> directMonitorBuffer(inputBuffer.getNumChannels(),
-                                                 numSamples);
-    directMonitorBuffer.makeCopyOf(inputBuffer);  // Copy the *processed* input
-    directMonitorBuffer.applyGain(inputRouteVolume);
-
-    // Mix the direct monitoring signal into the main output buffer
-    for (int ch = 0; ch < numChannels; ++ch) {
-      int sourceChannel =
-          juce::jmin(ch, directMonitorBuffer.getNumChannels() - 1);
-      if (sourceChannel >= 0) {
-        buffer.addFrom(ch, 0, directMonitorBuffer, sourceChannel, 0,
-                       numSamples);
+  // Smoothed main volume (M16)
+  if (smoothedMainVolume.isSmoothing()) {
+    for (int i = 0; i < numSamples; ++i) {
+      const float g = smoothedMainVolume.getNextValue();
+      for (int ch = 0; ch < numChannels; ++ch) {
+        buffer.setSample(ch, startSample + i,
+                         buffer.getSample(ch, startSample + i) * g);
       }
     }
+  } else {
+    buffer.applyGain(startSample, numSamples,
+                     smoothedMainVolume.getCurrentValue());
   }
 
-  // 3. Apply Main Volume
-  buffer.applyGain(mainVolume);
+  // NaN/Inf sanitization + -1 dBFS limiter (H20)
+  applyOutputProtection(buffer, startSample, numSamples);
 
   // --- 8. Update State & Levels ---
-  samplePosition += numSamples;  // Update overall sample position
+  transport.advance(numSamples);
+  samplePosition = static_cast<juce::int64>(transport.getSamplePosition());
 
-  // Update level meters (using the processed inputBuffer and final output
-  // buffer)
-  float rawInputLevel =
-      inputBuffer.getMagnitude(0, numSamples);  // Level of processed input
+  const float rawInputLevel = inputView.getMagnitude(0, numSamples);
   inputLevelSmoothing = 0.8f * inputLevelSmoothing + 0.2f * rawInputLevel;
   currentInputLevel = inputLevelSmoothing;
 
-  float rawOutputLevel =
-      buffer.getMagnitude(0, numSamples);  // Level of final output
+  const float rawOutputLevel = buffer.getMagnitude(startSample, numSamples);
   outputLevelSmoothing = 0.8f * outputLevelSmoothing + 0.2f * rawOutputLevel;
   currentOutputLevel = outputLevelSmoothing;
 
-  // Call updateTracks to handle potential state changes like loop completion
   updateTracks();
 }
 
@@ -1971,6 +2054,202 @@ void AudioEngine::setDirectMonitoringEnabled(bool enabled) {
 
 bool AudioEngine::isDirectMonitoringEnabled() const {
   return directMonitoringEnabled;
+}
+
+void AudioEngine::setLimiterEnabled(bool enabled) noexcept {
+  limiterEnabled.store(enabled, std::memory_order_relaxed);
+}
+
+bool AudioEngine::isLimiterEnabled() const noexcept {
+  return limiterEnabled.load(std::memory_order_relaxed);
+}
+
+bool AudioEngine::isLimiterActive() const noexcept {
+  return publishedEngineState.limiterActive.load(std::memory_order_relaxed);
+}
+
+void AudioEngine::setAfterRecordMode(AfterRecordMode mode) noexcept {
+  afterRecordMode.store(mode, std::memory_order_relaxed);
+}
+
+AfterRecordMode AudioEngine::getAfterRecordMode() const noexcept {
+  return afterRecordMode.load(std::memory_order_relaxed);
+}
+
+bool AudioEngine::enqueueCommand(const EngineCommand& cmd) noexcept {
+  return messageCommandQueue.push(cmd);
+}
+
+bool AudioEngine::enqueueMidiCommand(const EngineCommand& cmd) noexcept {
+  return midiCommandQueue.push(cmd);
+}
+
+uint64_t AudioEngine::getDroppedCommandCount() const noexcept {
+  return publishedEngineState.droppedCommands.load(std::memory_order_relaxed);
+}
+
+void AudioEngine::reclaimRetiredBuffers() {
+  while (auto* oldBuffer = retiredBufferQueue.pop()) {
+    delete oldBuffer;
+  }
+}
+
+const PublishedTrackState& AudioEngine::getPublishedTrackState(
+    int trackIndex) const {
+  const int safeIndex = juce::jlimit(0, NUM_TRACKS - 1, trackIndex);
+  return publishedTrackStates[static_cast<size_t>(safeIndex)];
+}
+
+void AudioEngine::drainCommandQueues() noexcept {
+  EngineCommand cmd;
+  while (messageCommandQueue.pop(cmd)) {
+    applyCommand(cmd);
+  }
+  while (midiCommandQueue.pop(cmd)) {
+    applyCommand(cmd);
+  }
+}
+
+void AudioEngine::applyCommand(const EngineCommand& cmd) noexcept {
+  const int t = static_cast<int>(cmd.track);
+  switch (cmd.type) {
+    case CommandType::SetTrackVolume:
+      if (isTrackIndexValid(t) && loopTracks[t] != nullptr)
+        loopTracks[t]->setVolume(cmd.value);
+      break;
+    case CommandType::SetTrackPan:
+      if (isTrackIndexValid(t) && loopTracks[t] != nullptr)
+        loopTracks[t]->setPan(cmd.value);
+      break;
+    case CommandType::SetMute:
+      if (isTrackIndexValid(t) && loopTracks[t] != nullptr)
+        loopTracks[t]->setMute(cmd.value > 0.5f);
+      break;
+    case CommandType::Play:
+      if (isTrackIndexValid(t) && loopTracks[t] != nullptr)
+        loopTracks[t]->startPlayback();
+      break;
+    case CommandType::Stop:
+      if (isTrackIndexValid(t) && loopTracks[t] != nullptr)
+        loopTracks[t]->stopPlayback();
+      break;
+    case CommandType::StartAll:
+      for (int i = 0; i < NUM_TRACKS; ++i) {
+        if (loopTracks[i] != nullptr && loopTracks[i]->hasContent())
+          loopTracks[i]->startPlayback();
+      }
+      break;
+    case CommandType::StopAll:
+      for (int i = 0; i < NUM_TRACKS; ++i) {
+        if (loopTracks[i] != nullptr) loopTracks[i]->stopPlayback();
+      }
+      break;
+    case CommandType::SetBpm:
+      if (cmd.value >= 40.0f && cmd.value <= 300.0f) {
+        bpm = static_cast<int>(cmd.value + 0.5f);
+        transport.setBpm(static_cast<double>(cmd.value));
+        samplesPerBeat =
+            static_cast<int>(juce::roundToInt(transport.getSamplesPerBeat()));
+      }
+      break;
+    case CommandType::Record:
+    case CommandType::Overdub:
+    case CommandType::Clear:
+    case CommandType::Undo:
+    case CommandType::Redo:
+    case CommandType::SwapBuffer:
+      // Buffer-allocating or complex transitions remain safe on message thread
+      // until dedicated pre-allocated undo/swap buffers land.
+      if (cmd.type == CommandType::SwapBuffer && cmd.payload != nullptr) {
+        retiredBufferQueue.push(
+            static_cast<juce::AudioBuffer<float>*>(cmd.payload));
+      }
+      break;
+  }
+}
+
+void AudioEngine::publishState() noexcept {
+  for (int i = 0; i < NUM_TRACKS; ++i) {
+    auto& pub = publishedTrackStates[static_cast<size_t>(i)];
+    if (loopTracks[i] != nullptr) {
+      pub.state.store(loopTracks[i]->getTrackState(),
+                      std::memory_order_relaxed);
+      pub.playPosition.store(loopTracks[i]->getDoublePlayPosition(),
+                             std::memory_order_relaxed);
+      pub.recordPosition.store(loopTracks[i]->getRecordPosition(),
+                               std::memory_order_relaxed);
+      pub.loopLengthSamples.store(loopTracks[i]->getLengthInSamples(),
+                                  std::memory_order_relaxed);
+      pub.level.store(loopTracks[i]->getCurrentAudioLevel(),
+                      std::memory_order_relaxed);
+    }
+  }
+
+  publishedEngineState.bpm.store(transport.getBpm(),
+                                 std::memory_order_relaxed);
+  publishedEngineState.samplePosition.store(transport.getSamplePosition(),
+                                            std::memory_order_relaxed);
+  publishedEngineState.currentBeat.store(transport.getCurrentBeatInBar(),
+                                         std::memory_order_relaxed);
+  publishedEngineState.currentBar.store(transport.getCurrentBar(),
+                                        std::memory_order_relaxed);
+  publishedEngineState.droppedCommands.store(
+      messageCommandQueue.getDroppedCount() +
+          midiCommandQueue.getDroppedCount(),
+      std::memory_order_relaxed);
+}
+
+void AudioEngine::applyOutputProtection(juce::AudioBuffer<float>& buffer,
+                                        int startSample,
+                                        int numSamples) noexcept {
+  // Sanitize NaN/Inf to silence (H20)
+  const int numChannels = buffer.getNumChannels();
+  for (int ch = 0; ch < numChannels; ++ch) {
+    float* data = buffer.getWritePointer(ch) + startSample;
+    for (int i = 0; i < numSamples; ++i) {
+      if (!std::isfinite(data[i])) data[i] = 0.0f;
+    }
+  }
+
+  if (!limiterEnabled.load(std::memory_order_relaxed)) {
+    publishedEngineState.limiterActive.store(false, std::memory_order_relaxed);
+    return;
+  }
+
+  // Peak limiter with -1 dBFS ceiling (~0.89125) and smooth release (H20)
+  constexpr float kCeiling = 0.891250938f;  // 10^(-1/20)
+  const float releaseCoeff =
+      (currentSampleRate > 0.0)
+          ? static_cast<float>(std::exp(-1.0 / (currentSampleRate * 0.08)))
+          : 0.999f;
+
+  bool engaged = false;
+  for (int i = 0; i < numSamples; ++i) {
+    float peak = 0.0f;
+    for (int ch = 0; ch < numChannels; ++ch) {
+      const float absSample = std::abs(buffer.getSample(ch, startSample + i));
+      if (absSample > peak) peak = absSample;
+    }
+
+    const float targetGain = (peak > kCeiling) ? (kCeiling / peak) : 1.0f;
+    if (targetGain < limiterEnvelope) {
+      limiterEnvelope = targetGain;  // Instant attack to guarantee ceiling
+      engaged = true;
+    } else {
+      limiterEnvelope =
+          releaseCoeff * limiterEnvelope + (1.0f - releaseCoeff) * targetGain;
+      if (limiterEnvelope < 0.999f) engaged = true;
+    }
+
+    if (limiterEnvelope < 1.0f) {
+      for (int ch = 0; ch < numChannels; ++ch) {
+        const float s = buffer.getSample(ch, startSample + i) * limiterEnvelope;
+        buffer.setSample(ch, startSample + i, s);
+      }
+    }
+  }
+
+  publishedEngineState.limiterActive.store(engaged, std::memory_order_relaxed);
 }
 
 void AudioEngine::validateTrackEffects() const {
@@ -2117,6 +2396,7 @@ void AudioEngine::setInputRouteVolume(float volume) {
   // Constrain the volume value between 0.0 and 1.0
   DBG("TTest: AE Setting input route volume: " + juce::String(volume));
   inputRouteVolume = juce::jlimit(0.0f, 1.0f, volume);
+  smoothedInputRouteVolume.setTargetValue(inputRouteVolume);
 }
 
 float AudioEngine::getInputRouteVolume() const { return inputRouteVolume; }

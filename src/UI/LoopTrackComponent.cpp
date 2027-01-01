@@ -2204,21 +2204,24 @@ void LoopTrackComponent::timerCallback() {
     }
   }
 
-  // Handle auto-transition from Recording to Overdubbing when loop completes
-  if (currentState == TrackState::Recording && !isManualStateChange &&
-      audioEngine.isLoopFinished(trackIndex)) {
-    // This is the crucial part for auto-transition to overdub mode
-    audioEngine.startOverdubbingAfterRecording(trackIndex);
-
-    // Update the UI state directly to OVERDUBBING (not Playing)
-    currentState = TrackState::Overdubbing;
-    loopButton.setButtonText("DUB");
-    loopButton.setColour(juce::TextButton::buttonColourId,
-                         Theme::Colors::warn);
-    repaint();
-
-    // juce::Logger::writeToLog("Track " + juce::String(trackIndex + 1) +
-    //                      " auto-transitioned to overdub mode");
+  // Auto-transition from Recording to Overdubbing/Playing now happens with
+  // sample accuracy inside AudioEngine::processBlock (C6). The UI timer only
+  // reflects the engine's published state.
+  if (currentState == TrackState::Recording && !isManualStateChange) {
+    if (audioEngine.isTrackOverdubbing(trackIndex)) {
+      currentState = TrackState::Overdubbing;
+      loopButton.setButtonText("DUB");
+      loopButton.setColour(juce::TextButton::buttonColourId,
+                           Theme::Colors::warn);
+      repaint();
+    } else if (!audioEngine.isTrackRecording(trackIndex) &&
+               audioEngine.isTrackPlaying(trackIndex)) {
+      currentState = TrackState::Playing;
+      loopButton.setButtonText("PLAY");
+      loopButton.setColour(juce::TextButton::buttonColourId,
+                           Theme::Colors::success);
+      repaint();
+    }
   }
 
   // Check for major state inconsistencies only when protection is off
