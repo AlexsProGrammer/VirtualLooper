@@ -17,7 +17,8 @@ namespace VirtualLoopStationEffects {
 PanningDelayEffect::PanningDelayEffect(
     juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts),
-      delayLine(192000)  // Max 4 seconds approx to be safe (2s at 96k)
+      delayLine(static_cast<int>(
+          std::ceil(VirtualLooper::maxDelaySecondsForTempo() * 96000.0)) + 16)
 {
   // Initialize Smoothed Values
   smoothedFeedback.setCurrentAndTargetValue(0.4f);
@@ -31,23 +32,31 @@ PanningDelayEffect::PanningDelayEffect(
 
 void PanningDelayEffect::prepareToPlay(double sampleRate, int samplesPerBlock,
                                        int numChannels) {
-  currentSampleRate = sampleRate;
+  currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
   this->numChannels = numChannels;
+  currentSamplesPerBeat =
+      (currentBPM > 0.1) ? (currentSampleRate * 60.0 / currentBPM)
+                         : (currentSampleRate * 0.5);
+
+  const double maxSec = VirtualLooper::maxDelaySecondsForTempo();
+  maxDelayMs = maxSec * 1000.0;
+  const int maxDelaySamples =
+      static_cast<int>(std::ceil(maxSec * currentSampleRate));
 
   juce::dsp::ProcessSpec spec;
-  spec.sampleRate = sampleRate;
+  spec.sampleRate = currentSampleRate;
   spec.maximumBlockSize = static_cast<juce::uint32>(samplesPerBlock);
-  spec.numChannels = static_cast<juce::uint32>(
-      numChannels);  // Stereo strictly needed for PingPong?
+  spec.numChannels = static_cast<juce::uint32>(numChannels);
 
   delayLine.prepare(spec);
-  delayLine.setMaximumDelayInSamples(2.0 * sampleRate);  // 2.0s buffer
+  delayLine.setMaximumDelayInSamples(maxDelaySamples);
 
   for (auto& filter : dampingFilters) {
     filter.prepare(spec);
     filter.setType(juce::dsp::FirstOrderTPTFilterType::lowpass);
   }
 
+  updateLocalValues();
   reset();
 }
 
@@ -72,71 +81,51 @@ void PanningDelayEffect::reset() {
 }
 
 void PanningDelayEffect::updateTempo(double bpm, double sampleRate,
-                                     int loopLength) {
+                                     int /*loopLength*/) {
+  if (sampleRate > 0.0) currentSampleRate = sampleRate;
   if (bpm > 0.0) {
     currentBPM = bpm;
+    currentSamplesPerBeat = (currentSampleRate * 60.0) / bpm;
     updateDelayTime();
   }
 }
 
+void PanningDelayEffect::updateLocalValues() {
+  if (parameterBank == nullptr) return;
+  // effects.json order: 0=Time, 1=Sync, 2=Feedback, 3=Mix, 4=Damp, 5=Width
+  targetDelayTimeMs = getBankParam(0);
+  syncChoiceIndex = juce::jlimit(0, 7, getBankParamInt(1));
+  smoothedFeedback.setTargetValue(getBankParam(2));
+  smoothedMix.setTargetValue(getBankParam(3));
+  smoothedDamp.setTargetValue(getBankParam(4));
+  smoothedWidth.setTargetValue(getBankParam(5));
+  updateDelayTime();
+}
+
 void PanningDelayEffect::updateDelayTime() {
-  // If Sync is Free (index 0), use manual time
-  if (syncChoiceIndex == 0) {
-    // Manual Time is in targetDelayTimeMs
-    smoothedTime.setTargetValue(targetDelayTimeMs);
-    return;
+  const double syncedMs = VirtualLooper::delaySyncMs(
+      syncChoiceIndex, currentSamplesPerBeat, currentSampleRate,
+      targetDelayTimeMs);
+  smoothedTime.setTargetValue(static_cast<float>(
+      juce::jlimit(10.0, maxDelayMs, syncedMs)));
+}
+
+void PanningDelayEffect::process(juce::AudioBuffer<float>& audio,
+                                 const VirtualLooper::ProcessContext& ctx) {
+  if (ctx.sampleRate > 0.0) currentSampleRate = ctx.sampleRate;
+  if (ctx.samplesPerBeat > 0.0) {
+    currentSamplesPerBeat = ctx.samplesPerBeat;
+    currentBPM = (currentSampleRate * 60.0) / currentSamplesPerBeat;
   }
-
-  // Calculate synced time
-  double msPerBeat = (60.0 / currentBPM) * 1000.0;
-  double noteMultiplier = 1.0;
-
-  // "Free", "1/2", "1/4", "1/8", "1/16", "1/32", "1/4T", "1/8T"
-  switch (syncChoiceIndex) {
-    case 1:
-      noteMultiplier = 2.0;
-      break;  // 1/2
-    case 2:
-      noteMultiplier = 1.0;
-      break;  // 1/4
-    case 3:
-      noteMultiplier = 0.5;
-      break;  // 1/8
-    case 4:
-      noteMultiplier = 0.25;
-      break;  // 1/16
-    case 5:
-      noteMultiplier = 0.125;
-      break;  // 1/32
-    case 6:
-      noteMultiplier = 2.0 / 3.0;
-      break;  // 1/4T (Triplet)? Usually 1/4T means 1/4 Triplet?
-              // 1/4 note triplet = 1 beat * 2/3? Or 1 beat / 3?
-              // Standard: "1/4T" often means triplet of 1/2 note? No, "1/4T" =
-              // quarter note triplet = 1/4 * 2/3 = 1/6 note duration. Let's
-              // assume standard triplet: value * 2/3. 1/4T: 1 beat * 2/3 (makes
-              // 3 in space of 2)
-      noteMultiplier = 1.0 * (2.0 / 3.0);
-      break;
-    case 7:
-      noteMultiplier = 0.5 * (2.0 / 3.0);
-      break;  // 1/8T
-    default:
-      noteMultiplier = 1.0;
-      break;
-  }
-
-  double syncedMs = msPerBeat * noteMultiplier;
-
-  // Clamp to 10ms - 2000ms
-  syncedMs = juce::jlimit(10.0, 2000.0, syncedMs);
-
-  smoothedTime.setTargetValue(static_cast<float>(syncedMs));
+  processBlock(audio);
 }
 
 void PanningDelayEffect::processBlock(juce::AudioBuffer<float>& buffer) {
+  updateLocalValues();
   const int numSamples = buffer.getNumSamples();
   int ch = buffer.getNumChannels();
+  const float maxDelaySamples =
+      static_cast<float>(delayLine.getMaximumDelayInSamples());
 
   auto* L = buffer.getWritePointer(0);
   auto* R = (ch > 1) ? buffer.getWritePointer(1) : nullptr;
@@ -156,8 +145,9 @@ void PanningDelayEffect::processBlock(juce::AudioBuffer<float>& buffer) {
     // Update delay line time
     // Note: setting delay per sample is heavy for Lagrange?
     // It's designed for it, but let's see. Pitch shifting occurs.
-    float delaySamples =
-        static_cast<float>(timeMs * currentSampleRate / 1000.0);
+    float delaySamples = juce::jlimit(
+        0.0f, maxDelaySamples,
+        static_cast<float>(timeMs * currentSampleRate / 1000.0));
     delayLine.setDelay(delaySamples);
 
     // 2. Read Inputs

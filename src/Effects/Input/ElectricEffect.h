@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -253,13 +254,11 @@ class ElectricEffect : public BaseEffect {
 
   // --- Public for Testing ---
   void updateKeyFrequencies() {
-    scaleNotes.clear();
-
     // Allowed intervals for various scales
-    static const int major[] = {0, 2, 4, 5, 7, 9, 11};
-    static const int minor[] = {0, 2, 3, 5, 7, 8, 10};
-    static const int pentatonic[] = {0, 2, 4, 7, 9};
-    static const int blues[] = {0, 3, 5, 6, 7, 10};
+    static constexpr int major[] = {0, 2, 4, 5, 7, 9, 11};
+    static constexpr int minor[] = {0, 2, 3, 5, 7, 8, 10};
+    static constexpr int pentatonic[] = {0, 2, 4, 7, 9};
+    static constexpr int blues[] = {0, 3, 5, 6, 7, 10};
 
     const int* intervals = nullptr;
     int numIntervals = 0;
@@ -278,15 +277,18 @@ class ElectricEffect : public BaseEffect {
       numIntervals = 6;
     }
 
+    int count = 0;
     if (intervals) {
       for (int i = 0; i < numIntervals; ++i) {
-        scaleNotes.push_back((keyValue + intervals[i]) % 12);
+        scaleNotes[static_cast<size_t>(count++)] = (keyValue + intervals[i]) % 12;
       }
     } else {
       // Chromatic: all notes allowed
-      for (int i = 0; i < 12; ++i) scaleNotes.push_back(i);
+      for (int i = 0; i < 12; ++i)
+        scaleNotes[static_cast<size_t>(count++)] = i;
     }
-    std::sort(scaleNotes.begin(), scaleNotes.end());
+    std::sort(scaleNotes.begin(), scaleNotes.begin() + count);
+    numScaleNotes = count;
   }
 
   float quantizeHzToScale(float frequencyHz) {
@@ -297,11 +299,13 @@ class ElectricEffect : public BaseEffect {
     int chroma = note % 12;
     if (chroma < 0) chroma += 12;
 
-    // Find nearest chroma in scaleNotes
+    const int count = juce::jlimit(1, 12, numScaleNotes);
+    // Find nearest chroma in fixed scaleNotes array (no heap alloc / race, M20)
     int closestChroma = scaleNotes[0];
     int minDiff = 12;
 
-    for (int sn : scaleNotes) {
+    for (int i = 0; i < count; ++i) {
+      const int sn = scaleNotes[static_cast<size_t>(i)];
       int diff = std::abs(chroma - sn);
       if (diff > 6) diff = 12 - diff;  // Circular distance
 
@@ -370,7 +374,8 @@ class ElectricEffect : public BaseEffect {
   int windowSizeSamples = 0;
   float phasor = 0.0f;
   std::vector<float> hanningLUT;
-  std::vector<int> scaleNotes;
+  std::array<int, 12> scaleNotes{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+  int numScaleNotes = 12;
 
   juce::LinearSmoothedValue<float> smoothedRatio;
   juce::LinearSmoothedValue<float> smoothedFormant;

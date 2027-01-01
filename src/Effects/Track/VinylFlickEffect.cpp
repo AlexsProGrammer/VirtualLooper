@@ -72,9 +72,13 @@ void VinylFlickEffect::processBlock(juce::AudioBuffer<float>& /*buffer*/)
 
 void VinylFlickEffect::reset()
 {
+    writePos_           = 0;
     readPos_            = 0.0;
+    delaySamples_       = 0.0;
     readPosInitialized_ = false;
     physics_.reset();
+    if (ringBuffer_.getNumSamples() > 0)
+        ringBuffer_.clear();
     const float mixVal = (parameterBank != nullptr) ? getBankParam(MixIdx) : mixValue;
     smoothedMix_.setCurrentAndTargetValue(mixVal * 0.01f);
 
@@ -122,6 +126,102 @@ float VinylFlickEffect::getParameterValue(int paramIndex) const
         case FrictionIdx: return frictionValue;
         case MixIdx:      return mixValue;
         default: return 0.0f;
+    }
+}
+
+//==============================================================================
+void VinylFlickEffect::process(juce::AudioBuffer<float>& audio,
+                               const VirtualLooper::ProcessContext& ctx)
+{
+    juce::ignoreUnused(ctx);
+    int numSamples = audio.getNumSamples();
+    const int numOutputChannels = audio.getNumChannels();
+    if (numSamples <= 0 || numOutputChannels <= 0 || ringBufferSize_ <= 4)
+        return;
+
+    const int maxRates = static_cast<int>(ratesBuffer_.size());
+    if (maxRates < numSamples)
+    {
+        numSamples = maxRates;
+        if (numSamples <= 0)
+            return;
+    }
+
+    // Read latest real parameter values from isolated ParameterBank.
+    const float velocity = (parameterBank != nullptr) ? getBankParam(VelocityIdx) : velocityValue;
+    const float brake    = (parameterBank != nullptr) ? getBankParam(BrakeIdx)    : brakeValue;
+    const float friction = (parameterBank != nullptr) ? getBankParam(FrictionIdx) : frictionValue;
+    const float mix      = (parameterBank != nullptr) ? getBankParam(MixIdx)      : mixValue;
+    velocityValue = velocity;
+    brakeValue    = brake;
+    frictionValue = friction;
+    mixValue      = mix;
+    smoothedMix_.setTargetValue(mix * 0.01f);
+
+    // Neutral check: when speed == 1 and brake is off, lock delaySamples_ to 0
+    // so the output passes straight through without affecting reversed/stretched loops.
+    const bool isNeutral = (std::abs(velocity - 1.0f) < 0.005f
+                            && brake < 0.01f
+                            && std::abs(physics_.currentRate - 1.0f) < 0.005f);
+    if (!readPosInitialized_ || isNeutral)
+    {
+        delaySamples_        = 0.0;
+        physics_.currentRate = 1.0f;
+        physics_.targetRate  = 1.0f;
+        readPosInitialized_  = true;
+    }
+
+    physics_.setTargetRate((brake > 0.01f) ? 0.0f : velocity);
+    const float alpha = juce::jlimit(0.005f, 0.5f, friction * 0.5f);
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        ratesBuffer_[static_cast<size_t>(i)] = physics_.getNextRate(alpha);
+        mixBuffer_[static_cast<size_t>(i)]   = smoothedMix_.getNextValue();
+    }
+
+    const int ringChs = ringBuffer_.getNumChannels();
+    const double maxDelay = static_cast<double>(ringBufferSize_ - 4);
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        // Always record incoming audio (previous effect output) into ring buffer
+        for (int ch = 0; ch < numOutputChannels; ++ch)
+        {
+            if (ch < ringChs)
+                ringBuffer_.setSample(ch, writePos_, audio.getSample(ch, i));
+        }
+
+        const float mixNow = mixBuffer_[static_cast<size_t>(i)];
+
+        if (!isNeutral || delaySamples_ > 0.0)
+        {
+            double readPos = static_cast<double>(writePos_) - delaySamples_;
+            while (readPos < 0.0)
+                readPos += static_cast<double>(ringBufferSize_);
+            while (readPos >= static_cast<double>(ringBufferSize_))
+                readPos -= static_cast<double>(ringBufferSize_);
+
+            for (int ch = 0; ch < numOutputChannels; ++ch)
+            {
+                const int ringCh = juce::jmin(ch, ringChs - 1);
+                const float* data = ringBuffer_.getReadPointer(ringCh);
+                float wet = getInterpolatedSample(data, ringBufferSize_, readPos);
+                if (ch < static_cast<int>(dcBlockers_.size()))
+                    wet = dcBlockers_[static_cast<size_t>(ch)].process(wet);
+
+                const float dry = audio.getSample(ch, i);
+                audio.setSample(ch, i, dry * (1.0f - mixNow) + wet * mixNow);
+            }
+
+            // Update causal delay based on current platter speed:
+            // rate == 1 -> hold delay; rate < 1 -> fall behind; rate > 1 -> catch up.
+            delaySamples_ = juce::jlimit(
+                0.0, maxDelay,
+                delaySamples_ + (1.0 - static_cast<double>(ratesBuffer_[static_cast<size_t>(i)])));
+        }
+
+        writePos_ = (writePos_ + 1) & ringBufferMask_;
     }
 }
 

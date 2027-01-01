@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "ParameterBank.h"
+#include "ProcessContext.h"
 
 /**
  * @brief Base class for all audio effects in the virtual looper
@@ -34,6 +35,21 @@ public:
      * @param buffer The audio buffer to process
      */
     virtual void processBlock(juce::AudioBuffer<float>& buffer) = 0;
+
+    /**
+     * @brief Process an audio buffer in place with full timing/routing context
+     * (Plan 06, A1/A2).
+     *
+     * Default implementation delegates to processBlock(audio) so existing
+     * effects keep working while timing/tempo/carrier effects override it to
+     * consume ProcessContext directly.
+     */
+    virtual void process(juce::AudioBuffer<float>& audio,
+                         const VirtualLooper::ProcessContext& ctx)
+    {
+        juce::ignoreUnused(ctx);
+        processBlock(audio);
+    }
     
     /**
      * @brief Process an audio block for a specific track (non-destructive).

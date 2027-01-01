@@ -38,6 +38,8 @@ public:
 
     void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
     void processBlock(juce::AudioBuffer<float>& buffer) override;
+    void process(juce::AudioBuffer<float>& audio,
+                 const VirtualLooper::ProcessContext& ctx) override;
     void processTrackBlock(const juce::AudioBuffer<float>& fullLoopBuffer,
         juce::AudioBuffer<float>& outputBuffer,
         int numSamples,
@@ -90,6 +92,7 @@ private:
     int ringBufferSize_ = 0;        // always power-of-2
     int ringBufferMask_ = 0;        // ringBufferSize_ - 1
     int writePos_ = 0;
+    int repeatStartWritePos_ = 0;   // ring-buffer start index of captured segment
 
     // Snapping
     bool needsToSnap_ = false;

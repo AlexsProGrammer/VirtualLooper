@@ -69,6 +69,29 @@ class TremoloEffect : public BaseEffect {
     reset();
   }
 
+  void process(juce::AudioBuffer<float>& audio,
+               const VirtualLooper::ProcessContext& ctx) override {
+    if (ctx.sampleRate > 0.0 && ctx.samplesPerBeat > 0.0) {
+      tempoBPM = (ctx.sampleRate * 60.0) / ctx.samplesPerBeat;
+
+      // Keep synced tremolo phase locked to the transport/loop beat position
+      // so it stays aligned with loop start (A2).
+      const double beatsPerCycle =
+          VirtualLooper::lfoSyncBeatsPerCycle(static_cast<int>(syncMode));
+      if (beatsPerCycle > 0.0) {
+        const double beatPos =
+            (ctx.loopLengthInSamples > 0)
+                ? (static_cast<double>(ctx.loopPosition) / ctx.samplesPerBeat)
+                : ctx.beatPosition;
+        double syncedPhase = std::fmod(beatPos / beatsPerCycle, 1.0);
+        if (syncedPhase < 0.0) syncedPhase += 1.0;
+        phase[0] = syncedPhase;
+        phase[1] = syncedPhase;
+      }
+    }
+    processBlock(audio);
+  }
+
   void processBlock(juce::AudioBuffer<float>& buffer) override {
     if (sampleRate <= 0.0) return;
 
@@ -241,23 +264,12 @@ class TremoloEffect : public BaseEffect {
       return rate;
     }
 
-    // Calculate frequency from tempo
-    double beatsPerSecond = tempoBPM / 60.0;
+    const double beatsPerCycle =
+        VirtualLooper::lfoSyncBeatsPerCycle(static_cast<int>(syncMode));
+    if (beatsPerCycle <= 0.0) return rate;
 
-    switch (syncMode) {
-      case SyncMode::Quarter:  // 1/4 note = 1 beat
-        return static_cast<float>(beatsPerSecond);
-      case SyncMode::Eighth:  // 1/8 note = 0.5 beat
-        return static_cast<float>(beatsPerSecond * 2.0);
-      case SyncMode::Sixteenth:  // 1/16 note = 0.25 beat
-        return static_cast<float>(beatsPerSecond * 4.0);
-      case SyncMode::EighthTriplet:  // 1/8T = 1/3 of a half note
-        return static_cast<float>(beatsPerSecond * 3.0);
-      case SyncMode::SixteenthTriplet:  // 1/16T = 1/3 of a quarter note
-        return static_cast<float>(beatsPerSecond * 6.0);
-      default:
-        return rate;
-    }
+    const double beatsPerSecond = tempoBPM / 60.0;
+    return static_cast<float>(beatsPerSecond / beatsPerCycle);
   }
 
   float generateLFOValue(double currentPhase, float currentDuty) {

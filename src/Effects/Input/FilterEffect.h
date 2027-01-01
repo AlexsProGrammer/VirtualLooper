@@ -117,6 +117,21 @@ class FilterEffect : public BaseEffect {
       filter.process(context);
     }
 
+    // Real Notch filter: notch = input - (1/Q) * bandpass (M13).
+    // For StateVariableTPTFilter with resonance Q, bandpass peak gain is Q
+    // at cutoff with zero phase shift, so input - (1/Q) * bp == lp + hp,
+    // giving exact cancellation at cutoff and unity gain at DC and Nyquist.
+    if (filterTypeIndex == 3) {
+      constexpr float kInvQ = 1.0f / FIXED_RESONANCE;
+      for (int ch = 0; ch < bufferChannels; ++ch) {
+        for (int sample = 0; sample < numSamples; ++sample) {
+          const float dry = dryBuffer.getSample(ch, sample);
+          const float bp = buffer.getSample(ch, sample);
+          buffer.setSample(ch, sample, dry - kInvQ * bp);
+        }
+      }
+    }
+
     // Apply dry/wet mix with smoothing
     for (int sample = 0; sample < numSamples; ++sample) {
       const float wetMix = smoothedMix.getNextValue();
@@ -219,9 +234,7 @@ class FilterEffect : public BaseEffect {
       case 2:  // Band-pass
         filter.setType(Type::bandpass);
         break;
-      case 3:  // Notch (not directly supported - use parallel HP+LP)
-        // StateVariableTPTFilter doesn't have notch, so use bandpass
-        // In a more advanced implementation, we'd use two filters
+      case 3:  // Notch (computed as input - (1/Q) * bandpass in processBlock)
         filter.setType(Type::bandpass);
         break;
       default:

@@ -501,169 +501,103 @@ void EffectsProcessor::prepareToPlay(int samplesPerBlockExpected,
 }
 
 void EffectsProcessor::process(juce::AudioBuffer<float>& buffer) {
-  // Lock-free, allocation-free processing using atomic flags (H18/H19).
-  if (isEffectEnabled(EffectId::GranDelay) && granularDelayEffect != nullptr)
-    granularDelayEffect->processBlock(buffer);
+  VirtualLooper::ProcessContext ctx;
+  ctx.sampleRate = currentSampleRate;
+  ctx.samplesPerBeat = currentSampleRate * 0.5;  // 120 BPM fallback
+  ctx.carriers = carrierViews;
+  process(buffer, ctx);
+}
 
-  if (isEffectEnabled(EffectId::LoFi) && loFiEffect != nullptr)
-    loFiEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Dynamics) && dynamicsEffect != nullptr)
-    dynamicsEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::EQ) && eqEffect != nullptr)
-    eqEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::VocalDist) && vocalDistortionEffect != nullptr)
-    vocalDistortionEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Distortion) && distortionEffect != nullptr)
-    distortionEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Reverb) && reverbEffect != nullptr)
-    reverbEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Filter) && filterEffect != nullptr)
-    filterEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::G2B) && g2bEffect != nullptr)
-    g2bEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::SlowGear) && slowGearEffect != nullptr)
-    slowGearEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Transpose) && transposeEffect != nullptr)
-    transposeEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::PitchBend) && pitchBendEffect != nullptr)
-    pitchBendEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Tremolo) && tremoloEffect != nullptr)
-    tremoloEffect->processBlock(buffer);
-
-  // Slicer Effect
-  // If we are in track mode, Slicer is handled in processTrackEffects for
-  // synchronization So we only process here if NOT in track mode
-  if (!isTrackProcessor && isEffectEnabled(EffectId::Slicer) &&
-      slicerEffect != nullptr)
-    slicerEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Delay) && delayEffect != nullptr)
-    delayEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::PanningDelay) && panningDelayEffect != nullptr)
-    panningDelayEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Chorus) && chorusEffect != nullptr)
-    chorusEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Radio) && radioEffect != nullptr)
-    radioEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Electric) && electricEffect != nullptr)
-    electricEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Robot) && robotEffect != nullptr)
-    robotEffect->processBlock(buffer);
-
-  if (isEffectEnabled(EffectId::Warp) && warpEffect != nullptr)
-    warpEffect->processBlock(buffer);
-
-  // Special handling for VoCoder effect - pass track audio
-  if (isEffectEnabled(EffectId::VoCoder) && vocoderEffect != nullptr) {
-    if (trackAudioBuffers.size() > 0 && trackAudioBuffers[0] != nullptr) {
-      for (int i = 0; i < 5; ++i) {
-        if (trackAudioBuffers[static_cast<std::size_t>(i)] != nullptr) {
-          vocoderEffect->setTrackAudioBuffer(
-              i, *trackAudioBuffers[static_cast<std::size_t>(i)]);
-        }
-      }
+void EffectsProcessor::process(juce::AudioBuffer<float>& buffer,
+                               const VirtualLooper::ProcessContext& ctx) {
+  auto runIfEnabled = [&](EffectId id, BaseEffect* fx) {
+    if (fx == nullptr) return;
+    const auto idx = static_cast<size_t>(id);
+    if (!effectEnabled[idx].load(std::memory_order_relaxed)) return;
+    if (effectNeedsReset[idx].exchange(false, std::memory_order_acq_rel)) {
+      fx->reset();
     }
+    fx->process(buffer, ctx);
+  };
+
+  // Lock-free, allocation-free processing using atomic flags (H18/H19).
+  runIfEnabled(EffectId::GranDelay, granularDelayEffect.get());
+  runIfEnabled(EffectId::LoFi, loFiEffect.get());
+  runIfEnabled(EffectId::Dynamics, dynamicsEffect.get());
+  runIfEnabled(EffectId::EQ, eqEffect.get());
+  runIfEnabled(EffectId::VocalDist, vocalDistortionEffect.get());
+  runIfEnabled(EffectId::Distortion, distortionEffect.get());
+  runIfEnabled(EffectId::Reverb, reverbEffect.get());
+  runIfEnabled(EffectId::Filter, filterEffect.get());
+  runIfEnabled(EffectId::G2B, g2bEffect.get());
+  runIfEnabled(EffectId::SlowGear, slowGearEffect.get());
+  runIfEnabled(EffectId::Transpose, transposeEffect.get());
+  runIfEnabled(EffectId::PitchBend, pitchBendEffect.get());
+  runIfEnabled(EffectId::Tremolo, tremoloEffect.get());
+
+  // Slicer Effect: in track mode, Slicer is handled in processTrackEffects
+  // for loop synchronization, so we only process here if NOT in track mode.
+  if (!isTrackProcessor) {
+    runIfEnabled(EffectId::Slicer, slicerEffect.get());
   }
 
-  if (isEffectEnabled(EffectId::VoCoder) && vocoderEffect != nullptr)
-    vocoderEffect->processBlock(buffer);
+  runIfEnabled(EffectId::Delay, delayEffect.get());
+  runIfEnabled(EffectId::PanningDelay, panningDelayEffect.get());
+  runIfEnabled(EffectId::Chorus, chorusEffect.get());
+  runIfEnabled(EffectId::Radio, radioEffect.get());
+  runIfEnabled(EffectId::Electric, electricEffect.get());
+  runIfEnabled(EffectId::Robot, robotEffect.get());
+  runIfEnabled(EffectId::Warp, warpEffect.get());
 
-  // // Now process track-specific effects if any are active
-  // bool anyTrackEffectsActive = false;
-
-  // if (effectEnabled.find("BeatShift") != effectEnabled.end() &&
-  // effectEnabled.at("BeatShift")) {
-  //     anyTrackEffectsActive = true;
-  // }
-
-  // if (effectEnabled.find("BeatRepeat") != effectEnabled.end() &&
-  // effectEnabled.at("BeatRepeat")) {
-  //     anyTrackEffectsActive = true;
-  // }
-
-  // if (!anyTrackEffectsActive) {
-  //     return; // No track effects to process
-  // }
-
-  // // Process track-specific effects
-  // if (effectEnabled["BeatRepeat"] && trackBeatRepeatEffect != nullptr)
-  //     trackBeatRepeatEffect->processBlock(buffer);
-  // else if (effectEnabled["BeatRepeat"])
-  //     juce::Logger::writeToLog("WARNING: Beat repeat effect enabled but
-  //     pointer is null");
-
-  // if (effectEnabled["BeatShift"] && beatShiftEffect != nullptr)
-  //     beatShiftEffect->processBlock(buffer);
-  // else if (effectEnabled["BeatShift"])
-  //     juce::Logger::writeToLog("WARNING: Beat shift effect enabled but
-  //     pointer is null");
+  // Special handling for VoCoder effect - pass track audio buffers when
+  // callers haven't supplied CarrierViews via ProcessContext.
+  if (isEffectEnabled(EffectId::VoCoder) && vocoderEffect != nullptr) {
+    for (int i = 0; i < 5; ++i) {
+      const auto idx = static_cast<std::size_t>(i);
+      if (trackAudioBuffers[idx] != nullptr) {
+        vocoderEffect->setTrackAudioBuffer(i, *trackAudioBuffers[idx]);
+      }
+    }
+    runIfEnabled(EffectId::VoCoder, vocoderEffect.get());
+  }
 }
 
 //==============================================================================
-// Process Track Effects (Updated Implementation)
+// Process Track Effects (Chained in-place via ProcessContext — H10, H11, H12)
 void EffectsProcessor::processTrackEffects(
-    int /*trackIndex*/,
-    const juce::AudioBuffer<float>& fullLoopBuffer,  // Read-only full loop
+    int trackIndex,
+    const juce::AudioBuffer<float>& fullLoopBuffer,  // Pre-rendered loop view
     juce::AudioBuffer<float>& outputBuffer,  // Segment to process (read/write)
-    int numSamples, int trackPlayPosition, int loopLengthInSamples,
+    int /*numSamples*/, int trackPlayPosition, int loopLengthInSamples,
     double samplesPerBeat,
     const juce::AudioPlayHead::CurrentPositionInfo& posInfo) {
-  // --- Apply Enabled Track Effects Sequentially ---
-  // The outputBuffer starts with the raw audio segment. Each effect processes
-  // it in place.
+  VirtualLooper::ProcessContext ctx;
+  ctx.sampleRate = currentSampleRate;
+  ctx.samplesPerBeat = samplesPerBeat;
+  ctx.beatPosition = posInfo.ppqPosition;
+  ctx.loopLengthInSamples = loopLengthInSamples;
+  ctx.loopPosition = trackPlayPosition;
+  ctx.preRenderedLoop = &fullLoopBuffer;
+  ctx.trackIndex = trackIndex;
+  ctx.carriers = carrierViews;
 
-  // BeatRepeat
-  if (isNamedEffectEnabled("BeatRepeat") && trackBeatRepeatEffect) {
-    // Pass the necessary info. The effect reads from fullLoopBuffer for history
-    // and reads/writes to outputBuffer for the current segment's processing.
-    trackBeatRepeatEffect->processTrackBlock(
-        fullLoopBuffer,
-        outputBuffer,  // Process this segment in place
-        numSamples, trackPlayPosition, loopLengthInSamples,
-        samplesPerBeat,  // Pass calculated value
-        posInfo);
-  }
-  // else: If BeatRepeat is not active, outputBuffer remains unchanged (raw
-  // audio segment).
+  auto runTimingEffect = [&](EffectId id, BaseEffect* fx) {
+    if (fx == nullptr) return;
+    const auto idx = static_cast<size_t>(id);
+    if (!effectEnabled[idx].load(std::memory_order_relaxed)) return;
+    if (effectNeedsReset[idx].exchange(false, std::memory_order_acq_rel)) {
+      fx->reset();
+    }
+    fx->process(outputBuffer, ctx);
+  };
 
-  // BeatShift (Apply similarly if implemented)
-  if (isNamedEffectEnabled("BeatShift") && beatShiftEffect) {
-    beatShiftEffect->processTrackBlock(fullLoopBuffer, outputBuffer, numSamples,
-                                       trackPlayPosition, loopLengthInSamples,
-                                       samplesPerBeat, posInfo);
-  }
-
-  // VinylFlick
-  if (isNamedEffectEnabled("VinylFlick") && vinylFlickEffect) {
-    vinylFlickEffect->processTrackBlock(fullLoopBuffer, outputBuffer, numSamples,
-                                        trackPlayPosition, loopLengthInSamples,
-                                        samplesPerBeat, posInfo);
-  }
-
-  // Slicer Effect (Synced)
-  if (isNamedEffectEnabled("Slicer") && slicerEffect) {
-    slicerEffect->processTrackBlock(fullLoopBuffer, outputBuffer, numSamples,
-                                    trackPlayPosition, loopLengthInSamples,
-                                    samplesPerBeat, posInfo);
-  }
-
-  // ... Add other track effects here in the desired processing order ...
+  // BeatShift MUST run first in the chain so "Future" lookahead can read
+  // ctx.preRenderedLoop cleanly; all subsequent effects operate strictly on
+  // the incoming outputBuffer (H10/H11).
+  runTimingEffect(EffectId::BeatShift, beatShiftEffect.get());
+  runTimingEffect(EffectId::BeatRepeat, trackBeatRepeatEffect.get());
+  runTimingEffect(EffectId::VinylFlick, vinylFlickEffect.get());
+  runTimingEffect(EffectId::Slicer, slicerEffect.get());
 }
 
 //==============================================================================
@@ -788,8 +722,14 @@ void EffectsProcessor::enableNamedEffect(const juce::String& effectName,
                                          bool enable) {
   const int index = findEffectIndex(effectName);
   if (index >= 0) {
-    effectEnabled[static_cast<size_t>(index)].store(enable,
-                                                    std::memory_order_relaxed);
+    const auto idx = static_cast<size_t>(index);
+    const bool wasEnabled = effectEnabled[idx].load(std::memory_order_relaxed);
+    effectEnabled[idx].store(enable, std::memory_order_relaxed);
+    // Reset internal state on the audio thread before the first block when an
+    // effect is turned on so old delay/reverb tails never return (M17).
+    if (enable && !wasEnabled) {
+      effectNeedsReset[idx].store(true, std::memory_order_release);
+    }
   }
 
   // Call for Track Effects onEffectEnabled
@@ -932,4 +872,9 @@ void EffectsProcessor::initializeDefaultParameters(
 void EffectsProcessor::setTrackAudioBuffers(
     std::array<juce::AudioBuffer<float>*, 5> buffers) {
   trackAudioBuffers = buffers;
+}
+
+void EffectsProcessor::setCarrierViews(
+    std::array<VirtualLooper::CarrierView, VirtualLooper::kMaxTracks> views) {
+  carrierViews = views;
 }

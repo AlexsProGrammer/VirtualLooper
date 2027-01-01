@@ -2,6 +2,29 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.8] - 2027-01-01
+
+### Added
+- `src/Effects/ProcessContext.h` defining `VirtualLooper::ProcessContext`, `VirtualLooper::CarrierView`, `maxDelaySecondsForTempo()` (4.5 s worst case at 40 BPM, 1/2 note, 1.5x stereo offset), and shared musical note-division helpers (`delaySyncBeats`, `delaySyncMs`, `lfoSyncBeatsPerCycle`, `slicerStepsPerBeat`).
+- `BaseEffect::process(audio, ctx)` and `EffectsProcessor::process(buffer, ctx)` for sample-accurate timing, carrier, and in-place chaining context.
+- Lock-free `EffectsProcessor::effectNeedsReset` flags to reset effect internal state on the audio thread before the first block after re-enabling (M17).
+- `VoCoderEffect::setCarrierView()` and `VoCoderEffect::isCarrierStopped()`, plus `EffectsProcessor::setCarrierViews()`.
+- `EffectsProcessingTests` suite covering `ProcessContext` helpers, `Delay` right-channel echo & 4.5 s capacity (H13/M18), tempo sync at 60/90/120/174 BPM (H12), reset-on-enable tail clearing (M17), `GranularDelay` mono/stereo pitch parity (H15), `VoCoder` `CarrierView` wrapping/stopped/self-carrier guards (H14), `Filter` Notch attenuation (M13), `Electric` fixed-array scale quantization (M20), track effect chaining & neutral bypass (H10/H11), and live tempo changes across all input effects.
+
+### Fixed
+- **H10, H11**: Chained track effects in place via `ProcessContext`: `BeatShift` runs first (only "Future" lookahead reads `ctx.preRenderedLoop`), `BeatShift` "Past" mode, `BeatRepeat`, and `VinylFlick` read exclusively from internal ring buffers, and `Slicer` processes in place with gain only. Fixed `BeatShiftEffect` advancing `smoothedMix_` once per channel in stereo.
+- **H12**: Routed `samplesPerBeat` and `beatPosition` to all effects (`Delay`, `PanningDelay`, `Tremolo`, `Slicer`) via `ProcessContext` and shared note-division helpers. Removed the commented-out `inputEffects->updateTrackTempo(-1, ...)` block from `AudioEngine::setBPM()`.
+- **H13, M18**: Fixed `DelayEffect` right-channel `popSample(1, delaySamplesR, true)` so the right channel echoes properly. Expanded `DelayEffect` and `PanningDelayEffect` delay buffers to 4.5 s (`maxDelaySecondsForTempo()`), clamped read delays to buffer capacity, removed the hardcoded 2000 ms clamp in `PanningDelayEffect`, and synced `PanningDelayEffect` from `ParameterBank`.
+- **H14**: `VoCoderEffect` now consumes `CarrierView` from `ProcessContext` on both input and track processors, reads at the carrier track's play position, wraps at `loopLengthInSamples`, passes dry when stopped, and refuses a track as its own carrier.
+- **H15**: Moved `grain.position += grain.increment` out of `GranularDelayEffect::processGrain()` to run once per sample after all channels so stereo no longer plays one octave too high.
+- **M13**: Implemented a real Notch response in `FilterEffect` (`input - (1/Q) * bandpass`) and added logarithmic skew (`0.25`) to `FilterCutoffFreq` in `assets/effects.json`.
+- **M17**: Reset effect state on the audio thread before its first block whenever an effect transitions from disabled to enabled.
+- **M20**: Replaced `ElectricEffect::scaleNotes` `std::vector<int>` with a fixed `std::array<int, 12>` and marked `ElectricFormant` as `"hidden": true` in `assets/effects.json`.
+
+### Changed
+- Removed dynamic buffer allocations in `DelayEffect::processBlock()` (`dryBuffer.makeCopyOf`) and `VoCoderEffect::processBlock()` (`setSize`).
+- Bumped version to `0.5.8` across `CMakeLists.txt`, `src/CMakeLists.txt`, `src/Main.cpp`, and `CPACK_PACKAGE_VERSION`.
+
 ## [0.5.7] - 2027-01-01
 
 ### Added

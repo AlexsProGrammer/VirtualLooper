@@ -30,6 +30,8 @@ public:
 
     void prepareToPlay(double sampleRate, int samplesPerBlock, int numChannels) override;
     void processBlock(juce::AudioBuffer<float>& buffer) override;
+    void process(juce::AudioBuffer<float>& audio,
+                 const VirtualLooper::ProcessContext& ctx) override;
     void reset() override;
 
     void parameterChanged(const juce::String& parameterID, float newValue) override;
@@ -90,6 +92,7 @@ private:
 
     // Varispeed read head (fractional)
     double readPos_ = 0.0;
+    double delaySamples_ = 0.0;  // causal distance behind writePos_ in ringBuffer_
     bool readPosInitialized_ = false;
 
     // Physics engine

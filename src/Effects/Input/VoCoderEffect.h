@@ -50,16 +50,26 @@ class VoCoderEffect : public BaseEffect {
   void prepareToPlay(double sampleRate, int samplesPerBlock,
                      int numChannels) override;
   void processBlock(juce::AudioBuffer<float>& buffer) override;
+  void process(juce::AudioBuffer<float>& audio,
+               const VirtualLooper::ProcessContext& ctx) override;
   void reset() override;
 
   void setParameterValue(int paramIndex, float normalizedValue) override;
   float getParameterValue(int paramIndex) const override;
 
   // Called by EffectsProcessor once per block to hand over the latest
-  // audio for each loop track. Safe to call from the audio thread; the
-  // passed buffer is copied into a pre-allocated internal buffer.
+  // audio for each loop track. Safe to call from the audio thread.
   void setTrackAudioBuffer(int trackIndex,
                            const juce::AudioBuffer<float>& trackBuffer);
+
+  // Supply a full CarrierView (buffer, loopLengthInSamples, playPosition,
+  // isPlaying) for a carrier track (H14).
+  void setCarrierView(int trackIndex, const VirtualLooper::CarrierView& view);
+
+  // True when the selected carrier track is stopped, empty, or self-selected.
+  bool isCarrierStopped() const noexcept {
+    return carrierStoppedFlag.load(std::memory_order_relaxed);
+  }
 
   void processTrackBlock(
       const juce::AudioBuffer<float>& /*fullLoopBuffer*/,
@@ -116,12 +126,14 @@ class VoCoderEffect : public BaseEffect {
   juce::AudioBuffer<float> dryBuffer;
   juce::AudioBuffer<float> carrierWorkBuffer;
 
-  // Track audio buffers provided by EffectsProcessor (zero-copy pointers).
-  // These point into LoopTrack::loopBuffer and are only valid during a single
-  // processBlock call — set fresh every block by EffectsProcessor::process().
+  // Track audio buffers & CarrierViews provided by EffectsProcessor (zero-copy).
   std::array<const juce::AudioBuffer<float>*, kNumTracks> trackBufferPtrs{};
-  std::array<bool, kNumTracks> trackBufferReady;
-  std::array<int, kNumTracks> trackReadPosition;  // rolling position
+  std::array<bool, kNumTracks> trackBufferReady{};
+  std::array<int, kNumTracks> trackReadPosition{};  // legacy fallback rolling pos
+  std::array<VirtualLooper::CarrierView, kNumTracks> carrierViews{};
+  std::array<bool, kNumTracks> hasCarrierView{};
+  int ownerTrackIndex = -1;
+  std::atomic<bool> carrierStoppedFlag{true};
 
   // Small RNG for subtle sibilance injection.
   juce::Random noiseRng;

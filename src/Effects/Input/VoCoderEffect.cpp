@@ -86,7 +86,11 @@ void VoCoderEffect::prepareToPlay(double sampleRateIn, int samplesPerBlock,
   for (int i = 0; i < kNumTracks; ++i) {
     trackBufferReady[i] = false;
     trackReadPosition[i] = 0;
+    carrierViews[static_cast<size_t>(i)] = {};
+    hasCarrierView[static_cast<size_t>(i)] = false;
   }
+  ownerTrackIndex = -1;
+  carrierStoppedFlag.store(true, std::memory_order_relaxed);
 
   currentBands = juce::jlimit(kMinBands, kMaxBands, bandsValue);
   currentFormant = formantValue;
@@ -115,21 +119,36 @@ void VoCoderEffect::reset() {
   smoothedFormant.setCurrentAndTargetValue(formantValue);
 }
 
+void VoCoderEffect::process(juce::AudioBuffer<float>& audio,
+                            const VirtualLooper::ProcessContext& ctx) {
+  ownerTrackIndex = ctx.trackIndex;
+  for (int i = 0; i < kNumTracks; ++i) {
+    const auto idx = static_cast<size_t>(i);
+    if (ctx.carriers[idx].buffer != nullptr &&
+        ctx.carriers[idx].loopLengthInSamples > 0) {
+      carrierViews[idx] = ctx.carriers[idx];
+      hasCarrierView[idx] = true;
+    } else {
+      carrierViews[idx] = {};
+      hasCarrierView[idx] = false;
+    }
+  }
+  processBlock(audio);
+}
+
 void VoCoderEffect::processBlock(juce::AudioBuffer<float>& buffer) {
   juce::ScopedNoDenormals noDenormals;
-  const int numSamples = buffer.getNumSamples();
-  const int numCh = buffer.getNumChannels();
+  int numSamples = buffer.getNumSamples();
+  int numCh = buffer.getNumChannels();
   if (numSamples <= 0 || numCh <= 0) return;
 
-  // Resize buffers defensively if host changed block size (rare but safe).
-  if (dryBuffer.getNumSamples() < numSamples ||
-      dryBuffer.getNumChannels() < numCh) {
-    dryBuffer.setSize(numCh, numSamples, false, false, true);
-  }
-  if (carrierWorkBuffer.getNumSamples() < numSamples ||
-      carrierWorkBuffer.getNumChannels() < numCh) {
-    carrierWorkBuffer.setSize(numCh, numSamples, false, false, true);
-  }
+  // Never allocate inside the audio callback: clamp to pre-allocated work
+  // buffer capacity if a host ever sends an unexpectedly large block.
+  if (dryBuffer.getNumSamples() <= 0 || dryBuffer.getNumChannels() <= 0) return;
+  numSamples = juce::jmin(numSamples, dryBuffer.getNumSamples(),
+                          carrierWorkBuffer.getNumSamples());
+  numCh = juce::jmin(numCh, dryBuffer.getNumChannels(),
+                     carrierWorkBuffer.getNumChannels());
 
   // --- 1. Capture dry copy of input (modulator) ---
   for (int ch = 0; ch < numCh; ++ch)
@@ -156,9 +175,39 @@ void VoCoderEffect::processBlock(juce::AudioBuffer<float>& buffer) {
   const int carrierIdx = juce::jlimit(0, kNumTracks - 1, carrierTrackValue);
   carrierWorkBuffer.clear(0, numSamples);
   bool carrierHasAudio = false;
+  bool carrierStopped = true;
 
-  if (trackBufferReady[carrierIdx] &&
-      trackBufferPtrs[static_cast<size_t>(carrierIdx)] != nullptr) {
+  // Disallow a track from using itself as its own carrier (H14).
+  const bool isSelfCarrier = (ownerTrackIndex >= 0 && carrierIdx == ownerTrackIndex);
+
+  if (!isSelfCarrier && hasCarrierView[static_cast<size_t>(carrierIdx)]) {
+    const auto& view = carrierViews[static_cast<size_t>(carrierIdx)];
+    if (view.isPlaying && view.buffer != nullptr && view.loopLengthInSamples > 0) {
+      const auto& src = *view.buffer;
+      const int loopLen = juce::jmin(view.loopLengthInSamples, src.getNumSamples());
+      const int srcChans = src.getNumChannels();
+      if (loopLen > 0 && srcChans > 0) {
+        int startPos = view.playPosition % loopLen;
+        if (startPos < 0) startPos += loopLen;
+        for (int ch = 0; ch < numCh; ++ch) {
+          const int srcCh = juce::jmin(ch, srcChans - 1);
+          const float* srcData = src.getReadPointer(srcCh);
+          float* dst = carrierWorkBuffer.getWritePointer(ch);
+          int pos = startPos;
+          for (int i = 0; i < numSamples; ++i) {
+            dst[i] = srcData[pos];
+            if (++pos >= loopLen) pos = 0;
+          }
+        }
+        carrierStopped = false;
+        carrierHasAudio =
+            carrierWorkBuffer.getMagnitude(0, numSamples) > 1.0e-5f;
+      }
+    }
+  } else if (!isSelfCarrier && trackBufferReady[carrierIdx] &&
+             trackBufferPtrs[static_cast<size_t>(carrierIdx)] != nullptr) {
+    // Legacy fallback when callers only supply setTrackAudioBuffer() without
+    // CarrierView.
     const auto& src = *trackBufferPtrs[static_cast<size_t>(carrierIdx)];
     const int srcSamples = src.getNumSamples();
     const int srcChans = src.getNumChannels();
@@ -176,10 +225,13 @@ void VoCoderEffect::processBlock(juce::AudioBuffer<float>& buffer) {
         }
       }
       readPos = (readPos + numSamples) % srcSamples;
+      carrierStopped = false;
       carrierHasAudio =
           carrierWorkBuffer.getMagnitude(0, numSamples) > 1.0e-5f;
     }
   }
+
+  carrierStoppedFlag.store(carrierStopped, std::memory_order_relaxed);
 
   // --- 4. If no carrier available, pass dry through (with smoothed mix ramp
   // so we don't hear a discontinuity if the carrier comes back). When there
@@ -240,6 +292,14 @@ void VoCoderEffect::processBlock(juce::AudioBuffer<float>& buffer) {
       buffer.setSample(ch, i, dry * dryGain + wet * wetGain);
     }
   }
+}
+
+void VoCoderEffect::setCarrierView(int trackIndex,
+                                   const VirtualLooper::CarrierView& view) {
+  if (trackIndex < 0 || trackIndex >= kNumTracks) return;
+  const auto idx = static_cast<size_t>(trackIndex);
+  carrierViews[idx] = view;
+  hasCarrierView[idx] = (view.buffer != nullptr && view.loopLengthInSamples > 0);
 }
 
 void VoCoderEffect::setTrackAudioBuffer(

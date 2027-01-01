@@ -172,82 +172,77 @@ class SlicerEffect : public BaseEffect {
     }
   }
 
-  void processTrackBlock(
-      const juce::AudioBuffer<float>& fullLoopBuffer,
-      juce::AudioBuffer<float>& outputBuffer, int numSamples,
-      int trackPlayPosition, int loopLengthInSamples, double /*samplesPerBeat*/,
-      const juce::AudioPlayHead::CurrentPositionInfo& /*posInfo*/) override {
-    if (sampleRate <= 0.0) return;
+  void process(juce::AudioBuffer<float>& audio,
+               const VirtualLooper::ProcessContext& ctx) override {
+    const double sr = (ctx.sampleRate > 0.0) ? ctx.sampleRate : sampleRate;
+    if (sr <= 0.0) return;
 
-    const int channels = juce::jmin(outputBuffer.getNumChannels(), numChannels);
-    const int inputChannels = fullLoopBuffer.getNumChannels();
+    const int numSamples = audio.getNumSamples();
+    const int channels = juce::jmin(audio.getNumChannels(), numChannels);
+    if (numSamples <= 0 || channels <= 0) return;
 
-    // Update smoothed parameter targets
     smoothedDepth.setTargetValue(depth);
     smoothedSmoothMs.setTargetValue(smoothMs);
 
-    // Calculate step duration in samples
-    double stepDurationSamples = calculateStepDurationSamples();
-    if (stepDurationSamples <= 0) stepDurationSamples = 1.0;
+    const double stepsPerBeat =
+        VirtualLooper::slicerStepsPerBeat(static_cast<int>(rateDivision));
+    const double samplesPerBeat =
+        (ctx.samplesPerBeat > 0.0)
+            ? ctx.samplesPerBeat
+            : (tempoBPM > 0.0 ? (sr * 60.0 / tempoBPM) : (sr * 0.5));
+    const double stepDurationSamples = juce::jmax(1.0, samplesPerBeat / stepsPerBeat);
+    const double patternLengthSamples = stepDurationSamples * 16.0;
 
-    // Pattern length in samples
-    double patternLengthSamples = stepDurationSamples * 16.0;
+    // Derive starting phase from transport beat position (input FX) or loop
+    // position (track FX) so slicing stays locked to the loop start (A2).
+    double baseSamplePos = (ctx.loopLengthInSamples > 0)
+                               ? static_cast<double>(ctx.loopPosition)
+                               : (ctx.beatPosition * samplesPerBeat);
+    if (baseSamplePos < 0.0) baseSamplePos = 0.0;
 
-    // Process each sample
     for (int sample = 0; sample < numSamples; ++sample) {
-      // Get smoothed parameters
       const float currentDepth = smoothedDepth.getNextValue() / 100.0f;
       const float currentSmoothMs = smoothedSmoothMs.getNextValue();
 
-      // Calculate smoothing coefficient
       float smoothCoeff = 1.0f;
       if (currentSmoothMs > 0.0f) {
-        float timeConstant = currentSmoothMs * 0.001f;
+        const float timeConstant = currentSmoothMs * 0.001f;
         smoothCoeff =
-            1.0f -
-            std::exp(-1.0f / (static_cast<float>(sampleRate) * timeConstant));
+            1.0f - std::exp(-1.0f / (static_cast<float>(sr) * timeConstant));
       }
 
-      // Calculate absolute position in the loop
-      long long currentPos = static_cast<long long>(trackPlayPosition) + sample;
+      const double posInPattern =
+          std::fmod(baseSamplePos + static_cast<double>(sample),
+                    patternLengthSamples);
+      const int stepIndex =
+          static_cast<int>(posInPattern / stepDurationSamples) % 16;
 
-      // Calculate phase relative to pattern length
-      // We want the pattern to repeat aligned with the grid
-      double positionInPattern =
-          std::fmod(static_cast<double>(currentPos), patternLengthSamples);
+      const bool stepOn = getStepState(patternIndex, stepIndex);
+      const float targetGain = stepOn ? 1.0f : (1.0f - currentDepth);
 
-      // Calculate current step index (0-15)
-      int stepIndex =
-          static_cast<int>(positionInPattern / stepDurationSamples) % 16;
-
-      // Get step state from bitmask
-      bool stepOn = getStepState(patternIndex, stepIndex);
-
-      // Target gain
-      float targetGain = stepOn ? 1.0f : (1.0f - currentDepth);
-
-      // Apply gain to all channels
+      // Process incoming audio IN PLACE — no fullLoopBuffer read (H10/H11).
       for (int channel = 0; channel < channels; ++channel) {
-        float* channelData = outputBuffer.getWritePointer(channel);
-
-        // Read input sample from full loop buffer (wrapping)
-        int readPos = (currentPos % loopLengthInSamples);
-        float inputSample =
-            fullLoopBuffer.getSample(channel % inputChannels, readPos);
-
-        // Smooth the gain
+        float* channelData = audio.getWritePointer(channel);
         smoothedGain[channel] +=
             smoothCoeff * (targetGain - smoothedGain[channel]);
-
-        // Write output
-        channelData[sample] = inputSample * smoothedGain[channel] + 1e-20f;
+        channelData[sample] = channelData[sample] * smoothedGain[channel];
       }
 
-      // Update local phasePosition to match (for visualization or switching
-      // back to real-time) Note: This might jump, but it keeps the
-      // 'processBlock' somewhat in sync if switched
-      phasePosition = positionInPattern;
+      phasePosition = posInPattern;
     }
+  }
+
+  void processTrackBlock(
+      const juce::AudioBuffer<float>& /*fullLoopBuffer*/,
+      juce::AudioBuffer<float>& outputBuffer, int /*numSamples*/,
+      int trackPlayPosition, int loopLengthInSamples, double samplesPerBeat,
+      const juce::AudioPlayHead::CurrentPositionInfo& /*posInfo*/) override {
+    VirtualLooper::ProcessContext ctx;
+    ctx.sampleRate = sampleRate;
+    ctx.samplesPerBeat = samplesPerBeat;
+    ctx.loopLengthInSamples = loopLengthInSamples;
+    ctx.loopPosition = trackPlayPosition;
+    process(outputBuffer, ctx);
   }
 
   void updateTempo(double bpm, double sr, int loopLength) override {
@@ -319,29 +314,8 @@ class SlicerEffect : public BaseEffect {
 
     double beatsPerSecond = tempoBPM / 60.0;
     double samplesPerBeat = sampleRate / beatsPerSecond;
-
-    // Calculate step duration based on rate division
-    // Each step is a fraction of a beat
-    double stepsPerBeat = 1.0;
-
-    switch (rateDivision) {
-      case RateDivision::Quarter:
-        stepsPerBeat = 1.0;  // 1 step per beat (pattern = 16 beats)
-        break;
-      case RateDivision::Eighth:
-        stepsPerBeat = 2.0;  // 2 steps per beat (pattern = 8 beats)
-        break;
-      case RateDivision::Sixteenth:
-        stepsPerBeat = 4.0;  // 4 steps per beat (pattern = 4 beats = 1 bar)
-        break;
-      case RateDivision::EighthTriplet:
-        stepsPerBeat = 3.0;  // 3 steps per beat (triplet 8ths)
-        break;
-      case RateDivision::SixteenthTriplet:
-        stepsPerBeat = 6.0;  // 6 steps per beat (triplet 16ths)
-        break;
-    }
-
+    double stepsPerBeat =
+        VirtualLooper::slicerStepsPerBeat(static_cast<int>(rateDivision));
     return samplesPerBeat / stepsPerBeat;
   }
 

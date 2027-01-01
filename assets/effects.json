@@ -169,7 +169,8 @@
           "range": {
             "min": 20.0,
             "max": 20000.0,
-            "step": 1.0
+            "step": 1.0,
+            "skew": 0.25
           },
           "unit": "Hz",
           "default": 1000.0,
@@ -1179,8 +1180,9 @@
           },
           "unit": "",
           "default": 0,
-          "description": "Adjusts the formant frequencies. Negative values give the voice a more masculine character by lowering formants, while positive values make it more feminine by raising formants. This parameter alters the vocal timbre independently of pitch.",
-          "main": false
+          "description": "Adjusts the formant frequencies (placeholder — hidden until implemented).",
+          "main": false,
+          "hidden": true
         },
         {
           "label": "Speed",

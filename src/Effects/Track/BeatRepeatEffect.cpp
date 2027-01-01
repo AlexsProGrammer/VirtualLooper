@@ -62,6 +62,7 @@ void BeatRepeatEffect::prepareToPlay(double sampleRate, int /*samplesPerBlock*/,
 void BeatRepeatEffect::reset()
 {
     writePos_ = 0;
+    repeatStartWritePos_ = 0;
     phasor_ = 0.0f;
     phaseStep_ = 0.0f;
     loopStartPosInOriginal_ = 0;
@@ -195,6 +196,120 @@ float BeatRepeatEffect::getParameterValue(int paramIndex) const
 }
 
 //==============================================================================
+void BeatRepeatEffect::process(juce::AudioBuffer<float>& audio,
+                               const VirtualLooper::ProcessContext& ctx)
+{
+    const int numSamples = audio.getNumSamples();
+    const int numOutputCh = audio.getNumChannels();
+    if (numSamples <= 0 || numOutputCh <= 0 || ringBufferSize_ <= 0)
+        return;
+
+    const int ringChs = ringBuffer_.getNumChannels();
+
+    // Update internal loop length if changed
+    if (ctx.loopLengthInSamples > 0 && ctx.loopLengthInSamples != loopLengthInSamples_)
+    {
+        loopLengthInSamples_ = ctx.loopLengthInSamples;
+        calculateRepeatLength();
+        if (isRepeating_)
+            needsToSnap_ = true;
+    }
+
+    // Handle snap trigger — capture the most recent repeatLengthInSamples_ from
+    // the causal ring buffer so BeatRepeat chains cleanly after prior effects
+    // (H10/H11).
+    if (needsToSnap_ && currentLength_ != BeatRepeatLength::Thru && repeatLengthInSamples_ > 0)
+    {
+        const int clampedLen = juce::jlimit(1, ringBufferSize_ - 1, repeatLengthInSamples_);
+        repeatStartWritePos_ = (writePos_ - clampedLen) & ringBufferMask_;
+        phasor_ = 0.0f;
+        phaseStep_ = 1.0f / static_cast<float>(clampedLen);
+        isRepeating_ = true;
+        needsToSnap_ = false;
+        snapReferencePos_ = -1;
+        cycleCount_ = 0;
+    }
+
+    const float xfadeFrac = (repeatLengthInSamples_ > 0)
+                                ? static_cast<float>(crossfadeSamples_) / static_cast<float>(repeatLengthInSamples_)
+                                : 0.05f;
+    const float xfade = std::min(xfadeFrac, 0.25f);
+
+    for (int s = 0; s < numSamples; ++s)
+    {
+        // 1. Always write incoming audio (previous effect output) into ring buffer
+        for (int ch = 0; ch < numOutputCh; ++ch)
+        {
+            if (ch < ringChs)
+                ringBuffer_.setSample(ch, writePos_, audio.getSample(ch, s));
+        }
+
+        // 2. If repeating, blend captured segment from ring buffer with dry input
+        if (isRepeating_ && currentLength_ != BeatRepeatLength::Thru && repeatLengthInSamples_ > 0)
+        {
+            float effectivePhasor = phasor_;
+            switch (currentType_)
+            {
+                case Forward:
+                    break;
+                case Reverse:
+                    effectivePhasor = 1.0f - phasor_;
+                    break;
+                case Mix:
+                    effectivePhasor = (cycleCount_ & 1) ? (1.0f - phasor_) : phasor_;
+                    break;
+                case Saw:
+                    effectivePhasor = (phasor_ <= 0.5f) ? (phasor_ * 2.0f) : (2.0f - phasor_ * 2.0f);
+                    break;
+            }
+
+            const int clampedLen = juce::jlimit(1, ringBufferSize_ - 1, repeatLengthInSamples_);
+            const int offset = juce::jlimit(0, clampedLen - 1,
+                                            static_cast<int>(effectivePhasor * static_cast<float>(clampedLen)));
+            const int readIdx = (repeatStartWritePos_ + offset) & ringBufferMask_;
+
+            float window = 1.0f;
+            if (xfade > 0.0f)
+            {
+                if (phasor_ < xfade)
+                    window = phasor_ / xfade;
+                else if (phasor_ > (1.0f - xfade))
+                    window = (1.0f - phasor_) / xfade;
+            }
+
+            const float gate = smoothedGate_.getNextValue();
+            if (phasor_ > gate)
+                window = 0.0f;
+
+            const float mix = smoothedMix_.getNextValue();
+            for (int ch = 0; ch < numOutputCh; ++ch)
+            {
+                const float drySample = audio.getSample(ch, s);
+                const float wetSample = (ch < ringChs)
+                                            ? ringBuffer_.getSample(ch, readIdx) * window
+                                            : drySample * window;
+                audio.setSample(ch, s, drySample * (1.0f - mix) + wetSample * mix);
+            }
+
+            phasor_ += phaseStep_;
+            if (phasor_ >= 1.0f)
+            {
+                phasor_ -= 1.0f;
+                cycleCount_++;
+            }
+        }
+        else
+        {
+            // Advance smoothers while Thru so changes don't lag behind
+            (void)smoothedGate_.getNextValue();
+            (void)smoothedMix_.getNextValue();
+        }
+
+        // 3. Advance ring buffer write position
+        writePos_ = (writePos_ + 1) & ringBufferMask_;
+    }
+}
+
 void BeatRepeatEffect::processTrackBlock(const juce::AudioBuffer<float>& fullLoopBuffer,
                                          juce::AudioBuffer<float>& outputBuffer,
                                          int numSamples,

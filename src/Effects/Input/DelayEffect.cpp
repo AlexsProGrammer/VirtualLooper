@@ -6,21 +6,30 @@ namespace VirtualLoopStationEffects {
 
 DelayEffect::DelayEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts),
-      delayLine(192000) {  // Max buffer size handles ~4s at 48k
+      delayLine(static_cast<int>(
+          std::ceil(VirtualLooper::maxDelaySecondsForTempo() * 96000.0)) + 16) {
   updateLocalValues();
 }
 
 void DelayEffect::prepareToPlay(double sampleRate, int samplesPerBlock,
                                 int numChannels) {
-  currentSampleRate = sampleRate;
+  currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+  currentSamplesPerBeat =
+      (currentBPM > 0.1) ? (currentSampleRate * 60.0 / currentBPM)
+                         : (currentSampleRate * 0.5);
+
+  const double maxSec = VirtualLooper::maxDelaySecondsForTempo();
+  maxDelayMs = maxSec * 1000.0;
+  const int maxDelaySamples =
+      static_cast<int>(std::ceil(maxSec * currentSampleRate));
 
   juce::dsp::ProcessSpec spec;
-  spec.sampleRate = sampleRate;
+  spec.sampleRate = currentSampleRate;
   spec.maximumBlockSize = static_cast<juce::uint32>(samplesPerBlock);
   spec.numChannels = static_cast<juce::uint32>(numChannels);
 
   delayLine.prepare(spec);
-  delayLine.setMaximumDelayInSamples(2.0 * sampleRate);  // 2 seconds max
+  delayLine.setMaximumDelayInSamples(maxDelaySamples);
 
   for (auto& filter : feedbackFilters) {
     filter.prepare(spec);
@@ -53,14 +62,24 @@ void DelayEffect::reset() {
   }
 }
 
+void DelayEffect::process(juce::AudioBuffer<float>& audio,
+                          const VirtualLooper::ProcessContext& ctx) {
+  if (ctx.sampleRate > 0.0) currentSampleRate = ctx.sampleRate;
+  if (ctx.samplesPerBeat > 0.0) {
+    currentSamplesPerBeat = ctx.samplesPerBeat;
+    currentBPM = (currentSampleRate * 60.0) / currentSamplesPerBeat;
+  }
+  processBlock(audio);
+}
+
 void DelayEffect::processBlock(juce::AudioBuffer<float>& buffer) {
   // 1. Update Parameters (if changed via GUI)
-  // Local values are updated by parameterChanged callback ideally or here if
-  // polled Base class handles updates? No, manual update often safer for atomic
   updateLocalValues();
 
-  // Calculate target time based on Sync
-  float actualTargetTimeMs = static_cast<float>(getSyncedTimeMs());
+  // Calculate target time based on Sync (clamped to real buffer max, M18)
+  const float actualTargetTimeMs =
+      juce::jlimit(1.0f, static_cast<float>(maxDelayMs),
+                   static_cast<float>(getSyncedTimeMs()));
   smoothedTimeMs.setTargetValue(actualTargetTimeMs);
 
   smoothedFeedback.setTargetValue(feedback);
@@ -70,10 +89,8 @@ void DelayEffect::processBlock(juce::AudioBuffer<float>& buffer) {
 
   auto numSamples = buffer.getNumSamples();
   auto numChannels = buffer.getNumChannels();
-
-  // Prepare separate dry buffer
-  juce::AudioBuffer<float> dryBuffer;
-  dryBuffer.makeCopyOf(buffer);
+  const float maxDelaySamples =
+      static_cast<float>(delayLine.getMaximumDelayInSamples());
 
   // Context for processing
   auto* leftChannel = buffer.getWritePointer(0);
@@ -87,33 +104,18 @@ void DelayEffect::processBlock(juce::AudioBuffer<float>& buffer) {
     float currentDamp = smoothedDampFreq.getNextValue();
     float currentStereo = smoothedStereoWidth.getNextValue();
 
-    // Calculate delay times in samples
-    // Stereo Width Logic: Offset Right channel time to create width
-    // Ping-Pongish effect: R channel delay = L * (1 + width*0.5)
-    // Or simpler offset: R = L + (width * 20ms) for Haas effect?
-    // Let's use ratio for rhythmic "ping pong" feel:
-    // If width > 0, we can make R channel 1.5x time (dotted feel) or simply
-    // offset. Let's go with a ratio offset: R = L * (1 + width * 0.33) ->
-    // Max 1.33x delay on right.
-    float delaySamplesL = (currentTimeMs / 1000.0f) * (float)currentSampleRate;
-    float delaySamplesR = delaySamplesL * (1.0f + (currentStereo * 0.5f));
+    // Calculate delay times in samples (clamped to buffer capacity)
+    float delaySamplesL = juce::jlimit(
+        0.0f, maxDelaySamples,
+        (currentTimeMs / 1000.0f) * static_cast<float>(currentSampleRate));
+    float delaySamplesR = juce::jlimit(
+        0.0f, maxDelaySamples, delaySamplesL * (1.0f + (currentStereo * 0.5f)));
 
-    // Push inputs to DelayLine
-    // We need to read first to create feedback loop!
-
-    // 1. Pop old samples from delay line
-    float delayedL = delayLine.popSample(
-        0, delaySamplesL, true);  // Update read pointer? No, push updates write
-    // delayLine.popSample(ch, delay, updateReadPointer) -> wait, standard usage
-    // is: pushSample, then popSample relative to write addr? JUCE DelayLine:
-    // pushSample adds to buffer. popSample gets from (write - delay). Standard
-    // feedback delay:
-    //   delayed = pop(delay)
-    //   out = input + delayed * fbk
-    //   push(out)
-
+    // 1. Pop old samples from delay line (advance read pointer on both
+    // channels so the right channel echoes properly — H13).
+    float delayedL = delayLine.popSample(0, delaySamplesL, true);
     float delayedR =
-        (numChannels > 1) ? delayLine.popSample(1, delaySamplesR, false) : 0.0f;
+        (numChannels > 1) ? delayLine.popSample(1, delaySamplesR, true) : 0.0f;
 
     // 2. Feedback Filters (Dampening)
     feedbackFilters[0].setCutoffFrequency(currentDamp);
@@ -161,9 +163,10 @@ void DelayEffect::processTrackBlock(
   processBlock(outputBuffer);
 }
 
-void DelayEffect::updateTempo(double bpm, double sampleRate, int loopLength) {
+void DelayEffect::updateTempo(double bpm, double sampleRate, int /*loopLength*/) {
   currentBPM = bpm;
-  currentSampleRate = sampleRate;
+  if (sampleRate > 0.0) currentSampleRate = sampleRate;
+  if (bpm > 0.1) currentSamplesPerBeat = (currentSampleRate * 60.0) / bpm;
 }
 
 void DelayEffect::parameterChanged(const juce::String& parameterID,
@@ -183,54 +186,8 @@ void DelayEffect::updateLocalValues() {
 }
 
 double DelayEffect::getSyncedTimeMs() {
-  if (syncMode == 0) {  // Free
-    return targetTimeMs;
-  }
-
-  // Calculate ms per beat
-  if (currentBPM <= 0.1) return targetTimeMs;
-
-  double msPerBeat = 60000.0 / currentBPM;
-
-  // "1/2", "1/4", "1/8", "1/16", "1/32", "1/4T", "1/8T"
-  // index 1..7
-
-  double multiplier = 1.0;
-
-  switch (syncMode) {
-    case 1:
-      multiplier = 2.0;
-      break;  // 1/2 note = 2 beats
-    case 2:
-      multiplier = 1.0;
-      break;  // 1/4 note = 1 beat
-    case 3:
-      multiplier = 0.5;
-      break;  // 1/8 note
-    case 4:
-      multiplier = 0.25;
-      break;  // 1/16 note
-    case 5:
-      multiplier = 0.125;
-      break;  // 1/32 note
-    case 6:
-      multiplier = 1.0 * (2.0 / 3.0);
-      break;  // 1/4 Triplet? Or 1/4T usually 1 beat triplet?
-      // 1/4T usually means 1/4 note triplet -> (1/4) * (2/3) relative to 4/4?
-      // Or "Quarter Note Triplet" = 2/3 of a beat (playing 3 in space of 2).
-      // Let's assume standard triplet: value * 2/3.
-      // 1/4 Note = 1 beat. 1/4T = 0.666 beats.
-      multiplier = 2.0 / 3.0;
-      break;
-    case 7:  // 1/8T
-      multiplier = 0.5 * (2.0 / 3.0);
-      break;
-    default:
-      multiplier = 1.0;
-      break;
-  }
-
-  return msPerBeat * multiplier;
+  return VirtualLooper::delaySyncMs(syncMode, currentSamplesPerBeat,
+                                    currentSampleRate, targetTimeMs);
 }
 
 void DelayEffect::setParameterValue(int paramIndex, float value) {

@@ -1134,15 +1134,8 @@ void AudioEngine::setBPM(int newBpm) {
       trackEffects[i]->updateTrackTempo(i, bpm, currentSampleRate, loopLen);
     }
   }
-  // Update input effects processor tempo (if any effects need it)
-  // NOTE: Temporarily disabled to prevent crash. Input FX tempo sync is not yet
-  // fully implemented.
-  /*
-  if (inputEffects) {
-      inputEffects->updateTrackTempo(-1, bpm, currentSampleRate, 0); // Use -1
-  for input chain
-  }
-  */
+  // Tempo flows to all effects (input and track) via ProcessContext::samplesPerBeat
+  // on every audio block (Plan 06, A2). No separate input updateTrackTempo call needed.
 }
 
 int AudioEngine::getBPM() const { return bpm; }
@@ -1743,6 +1736,19 @@ void AudioEngine::processSubBlock(juce::AudioBuffer<float>& buffer,
   juce::AudioBuffer<float> inputView(scratchInputBuffer.getArrayOfWritePointers(),
                                      workChannels, numSamples);
 
+  // Build per-track CarrierViews once per block for VoCoder (H14).
+  std::array<VirtualLooper::CarrierView, NUM_TRACKS> carriers{};
+  for (int i = 0; i < NUM_TRACKS; ++i) {
+    if (loopTracks[i] != nullptr) {
+      const auto idx = static_cast<size_t>(i);
+      carriers[idx].buffer = loopTracks[i]->getAudioBufferPtr();
+      carriers[idx].loopLengthInSamples = loopTracks[i]->getLengthInSamples();
+      carriers[idx].playPosition = loopTracks[i]->getCurrentPlayPosition();
+      carriers[idx].isPlaying =
+          loopTracks[i]->isPlaying() && loopTracks[i]->hasContent();
+    }
+  }
+
   // --- 2. Process Input Effects ---
   if (inputEffects != nullptr) {
     std::array<juce::AudioBuffer<float>*, NUM_TRACKS> trackBufs{nullptr};
@@ -1751,7 +1757,18 @@ void AudioEngine::processSubBlock(juce::AudioBuffer<float>& buffer,
         trackBufs[static_cast<size_t>(i)] = loopTracks[i]->getAudioBufferPtr();
     }
     inputEffects->setTrackAudioBuffers(trackBufs);
-    inputEffects->process(inputView);
+    inputEffects->setCarrierViews(carriers);
+
+    VirtualLooper::ProcessContext inputCtx;
+    inputCtx.sampleRate = currentSampleRate;
+    inputCtx.samplesPerBeat = currentSamplesPerBeat;
+    inputCtx.beatPosition = posInfo.ppqPosition;
+    inputCtx.loopLengthInSamples = 0;
+    inputCtx.loopPosition = 0;
+    inputCtx.preRenderedLoop = nullptr;
+    inputCtx.trackIndex = -1;
+    inputCtx.carriers = carriers;
+    inputEffects->process(inputView, inputCtx);
   }
 
   // --- 3. Clear this slice of the output buffer ---
@@ -1785,11 +1802,22 @@ void AudioEngine::processSubBlock(juce::AudioBuffer<float>& buffer,
 
         // 2. Process Track Effects
         if (trackEffects[i]) {
+          trackEffects[i]->setCarrierViews(carriers);
           trackEffects[i]->processTrackEffects(
               i, fullLoopBuffer, trackSegmentView, numSamples,
               trackPlayPosition, loopLengthInSamples, currentSamplesPerBeat,
               posInfo);
-          trackEffects[i]->process(trackSegmentView);
+
+          VirtualLooper::ProcessContext trackCtx;
+          trackCtx.sampleRate = currentSampleRate;
+          trackCtx.samplesPerBeat = currentSamplesPerBeat;
+          trackCtx.beatPosition = posInfo.ppqPosition;
+          trackCtx.loopLengthInSamples = loopLengthInSamples;
+          trackCtx.loopPosition = trackPlayPosition;
+          trackCtx.preRenderedLoop = &fullLoopBuffer;
+          trackCtx.trackIndex = i;
+          trackCtx.carriers = carriers;
+          trackEffects[i]->process(trackSegmentView, trackCtx);
         }
 
         // 3. Apply Track Volume and Pan

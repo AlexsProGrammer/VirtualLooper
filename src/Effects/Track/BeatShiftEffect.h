@@ -40,6 +40,8 @@ public:
 
     void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override;
     void processBlock(juce::AudioBuffer<float>& buffer) override;
+    void process(juce::AudioBuffer<float>& audio,
+                 const VirtualLooper::ProcessContext& ctx) override;
     void reset() override;
 
     // Parameter handling
@@ -61,6 +63,7 @@ public:
 private:
     int calculateShiftSamples(int shiftIndex, int loopLengthInSamples) const;
     static int wrapPosition(int pos, int loopLength);
+    static int nextPowerOfTwo(int v);
 
     // Fraction-of-loop for each ShiftAmount enum value
     static constexpr std::array<double, NumShiftAmounts> kDivisionFractions = {
@@ -95,6 +98,14 @@ private:
 
     // Smoothed mix parameter
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMix_;
+
+    // Internal history ring buffer for "Past" mode (H10/H11).
+    // Allocated in prepareToPlay for slowest tempo so Past mode chains cleanly
+    // without needing fullLoopBuffer.
+    juce::AudioBuffer<float> ringBuffer_;
+    int ringBufferSize_ = 0;
+    int ringBufferMask_ = 0;
+    int writePos_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BeatShiftEffect)
 };

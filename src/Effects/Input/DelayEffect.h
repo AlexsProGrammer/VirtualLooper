@@ -15,6 +15,8 @@ class DelayEffect : public BaseEffect {
   void prepareToPlay(double sampleRate, int samplesPerBlock,
                      int numChannels) override;
   void processBlock(juce::AudioBuffer<float>& buffer) override;
+  void process(juce::AudioBuffer<float>& audio,
+               const VirtualLooper::ProcessContext& ctx) override;
   void reset() override;
 
   void setParameterValue(int paramIndex, float normalizedValue) override;
@@ -58,6 +60,8 @@ class DelayEffect : public BaseEffect {
   // State
   double currentSampleRate = 44100.0;
   double currentBPM = 120.0;
+  double currentSamplesPerBeat = 22050.0;
+  double maxDelayMs = 4500.0;
 
   // Parameter Local Values
   float targetTimeMs = 375.0f;

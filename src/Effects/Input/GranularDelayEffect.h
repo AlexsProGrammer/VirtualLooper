@@ -159,6 +159,7 @@ class GranularDelayEffect : public BaseEffect {
       }
 
       // ====== PROCESS ALL CHANNELS ======
+      const int activeCount = countActiveGrains();
       for (int ch = 0; ch < bufferChannels; ++ch) {
         const float inputSample = dryBuffer.getSample(ch, sample);
         float grainOutput = 0.0f;
@@ -172,7 +173,6 @@ class GranularDelayEffect : public BaseEffect {
 
         // ====== NORMALIZE OVERLAPPING GRAINS ======
         // Prevent amplitude explosion when many grains overlap
-        int activeCount = countActiveGrains();
         if (activeCount > 4) {
           grainOutput *= 4.0f / static_cast<float>(activeCount);
         }
@@ -187,6 +187,16 @@ class GranularDelayEffect : public BaseEffect {
         float output =
             (inputSample * (1.0f - currentMix)) + (grainOutput * currentMix);
         buffer.setSample(ch, sample, output);
+      }
+
+      // ====== ADVANCE GRAINS ONCE PER SAMPLE (H15) ======
+      for (auto& grain : grainPool) {
+        if (grain.active) {
+          grain.position += grain.increment;
+          if (grain.position >= static_cast<float>(grain.lengthSamples)) {
+            grain.active = false;
+          }
+        }
       }
 
       // ====== ADVANCE WRITE POSITION ======
@@ -392,14 +402,6 @@ class GranularDelayEffect : public BaseEffect {
     // Apply Hanning window using LUT
     float normalizedPos = grain.position * grain.invLengthSamples;
     float window = getWindowValue(normalizedPos);
-
-    // Advance grain position
-    grain.position += grain.increment;
-
-    // Deactivate if grain is complete
-    if (grain.position >= static_cast<float>(grain.lengthSamples)) {
-      grain.active = false;
-    }
 
     return sample * window * grain.amplitude;
   }

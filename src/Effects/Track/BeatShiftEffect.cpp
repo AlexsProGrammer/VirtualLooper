@@ -12,12 +12,35 @@ BeatShiftEffect::~BeatShiftEffect()
 {
 }
 
+int BeatShiftEffect::nextPowerOfTwo(int v)
+{
+    if (v <= 1) return 1;
+    v--;
+    v |= v >> 1;
+    v |= v >> 2;
+    v |= v >> 4;
+    v |= v >> 8;
+    v |= v >> 16;
+    return v + 1;
+}
+
 void BeatShiftEffect::prepareToPlay(double sampleRateIn, int /*samplesPerBlock*/, int numChannelsIn)
 {
-    sampleRate_ = sampleRateIn;
-    numChannels_ = numChannelsIn;
+    sampleRate_ = sampleRateIn > 0.0 ? sampleRateIn : 44100.0;
+    numChannels_ = juce::jmax(1, numChannelsIn);
 
     crossfadeSamples_ = std::max(1, static_cast<int>(kCrossfadeMs * 0.001 * sampleRate_));
+
+    // Allocate ring buffer for "Past" mode sized for slowest tempo (40 BPM,
+    // up to 4 beats = 6.0 s).
+    const int desiredSamples = static_cast<int>(sampleRate_ * 6.0);
+    const int newSize = nextPowerOfTwo(juce::jmax(1024, desiredSamples));
+    if (ringBuffer_.getNumSamples() != newSize || ringBuffer_.getNumChannels() != numChannels_)
+        ringBuffer_.setSize(numChannels_, newSize, false, true, false);
+    ringBuffer_.clear();
+    ringBufferSize_ = newSize;
+    ringBufferMask_ = ringBufferSize_ - 1;
+    writePos_ = 0;
 
     smoothedMix_.reset(sampleRate_, 0.02); // 20ms smoothing
     if (parameterBank != nullptr)
@@ -38,6 +61,9 @@ void BeatShiftEffect::reset()
     previousShiftInSamples_ = 0;
     isCrossfading_ = false;
     crossfadeCounter_ = 0;
+    writePos_ = 0;
+    if (ringBuffer_.getNumSamples() > 0)
+        ringBuffer_.clear();
 }
 
 void BeatShiftEffect::parameterChanged(const juce::String& parameterID, float newValue)
@@ -139,73 +165,115 @@ int BeatShiftEffect::wrapPosition(int pos, int loopLength)
     return pos;
 }
 
-//==============================================================================
-void BeatShiftEffect::processTrackBlock(
-    const juce::AudioBuffer<float>& fullLoopBuffer,
-    juce::AudioBuffer<float>& outputBuffer,
-    int numSamples,
-    int trackPlayPosition,
-    int loopLengthInSamples,
-    double /*samplesPerBeat*/,
-    const juce::AudioPlayHead::CurrentPositionInfo& /*posInfo*/)
+void BeatShiftEffect::process(juce::AudioBuffer<float>& audio,
+                              const VirtualLooper::ProcessContext& ctx)
 {
-    if (loopLengthInSamples <= 0 || numSamples <= 0)
+    const int numSamples = audio.getNumSamples();
+    const int numOutputChannels = audio.getNumChannels();
+    if (numSamples <= 0 || numOutputChannels <= 0)
         return;
 
-    const int numOutputChannels = outputBuffer.getNumChannels();
-    const int numInputChannels = fullLoopBuffer.getNumChannels();
-    const int inputNumSamples = fullLoopBuffer.getNumSamples();
+    const int loopLen = ctx.loopLengthInSamples > 0
+                            ? ctx.loopLengthInSamples
+                            : (ctx.samplesPerBeat > 0.0
+                                   ? static_cast<int>(ctx.samplesPerBeat * 4.0)
+                                   : static_cast<int>(sampleRate_ * 2.0));
 
-    if (numInputChannels <= 0 || inputNumSamples <= 0)
-        return;
-
-    // Calculate current shift in samples
-    currentShiftInSamples_ = calculateShiftSamples(currentShiftIndex, loopLengthInSamples);
-
-    // Direction sign: Future = +offset, Past = -offset
+    currentShiftInSamples_ = calculateShiftSamples(currentShiftIndex, loopLen);
     const bool isFuture = (typeValue < 0.5f);
-    const int directedShift = isFuture ? currentShiftInSamples_ : -currentShiftInSamples_;
-
-    // Previous shift with the CURRENT direction (for crossfade source)
-    const int directedPrevShift = isFuture ? previousShiftInSamples_ : -previousShiftInSamples_;
+    const bool hasRing = (ringBufferSize_ > 0 && ringBuffer_.getNumChannels() > 0);
+    const bool hasPreRendered = (ctx.preRenderedLoop != nullptr
+                                 && ctx.preRenderedLoop->getNumSamples() > 0
+                                 && ctx.preRenderedLoop->getNumChannels() > 0
+                                 && ctx.loopLengthInSamples > 0);
 
     for (int sample = 0; sample < numSamples; ++sample)
     {
-        const int basePos = trackPlayPosition + sample;
+        const float mix = smoothedMix_.getNextValue();
 
-        // Calculate dry position (no shift)
-        const int dryPos = wrapPosition(basePos, loopLengthInSamples);
-
-        // Calculate shifted position
-        int shiftedPos = wrapPosition(basePos + directedShift, loopLengthInSamples);
-
-        // Bounds-check against actual buffer size
-        const int safeDryPos = juce::jlimit(0, inputNumSamples - 1, dryPos);
-        int safeShiftedPos = juce::jlimit(0, inputNumSamples - 1, shiftedPos);
-
-        // Handle crossfade between old and new shift positions
-        if (isCrossfading_ && crossfadeCounter_ < crossfadeSamples_)
+        // Always record incoming audio into history ring buffer so "Past" mode
+        // chains cleanly after any preceding effect without fullLoopBuffer.
+        if (hasRing)
         {
-            // Old position (from previous shift)
-            int oldPos = wrapPosition(basePos + directedPrevShift, loopLengthInSamples);
-            int safeOldPos = juce::jlimit(0, inputNumSamples - 1, oldPos);
-
-            float fadeIn = static_cast<float>(crossfadeCounter_) / static_cast<float>(crossfadeSamples_);
-            float fadeOut = 1.0f - fadeIn;
-
+            const int ringChs = ringBuffer_.getNumChannels();
             for (int ch = 0; ch < numOutputChannels; ++ch)
             {
-                int inCh = juce::jmin(ch, numInputChannels - 1);
-                float oldSample = fullLoopBuffer.getSample(inCh, safeOldPos);
-                float newSample = fullLoopBuffer.getSample(inCh, safeShiftedPos);
-                float crossfaded = oldSample * fadeOut + newSample * fadeIn;
+                if (ch < ringChs)
+                    ringBuffer_.setSample(ch, writePos_, audio.getSample(ch, sample));
+            }
+        }
 
-                // Mix: blend dry and shifted
-                float mix = smoothedMix_.getNextValue();
-                float drySample = fullLoopBuffer.getSample(inCh, safeDryPos);
-                outputBuffer.setSample(ch, sample, drySample * (1.0f - mix) + crossfaded * mix);
+        // Thru / neutral: leave incoming audio untouched.
+        if (currentShiftIndex == Thru && !isCrossfading_)
+        {
+            if (hasRing)
+                writePos_ = (writePos_ + 1) & ringBufferMask_;
+            continue;
+        }
+
+        const bool xfadeActive = (isCrossfading_ && crossfadeCounter_ < crossfadeSamples_);
+        const float fadeIn = xfadeActive
+                                 ? static_cast<float>(crossfadeCounter_) / static_cast<float>(crossfadeSamples_)
+                                 : 1.0f;
+        const float fadeOut = 1.0f - fadeIn;
+
+        for (int ch = 0; ch < numOutputChannels; ++ch)
+        {
+            const float drySample = audio.getSample(ch, sample);
+            float wetSample = drySample;
+
+            if (isFuture && hasPreRendered)
+            {
+                // Documented exception (H10/H11): Future mode reads ahead
+                // from the pre-rendered loop view (must run first in chain).
+                const int preCh = juce::jmin(ch, ctx.preRenderedLoop->getNumChannels() - 1);
+                const int preLen = ctx.preRenderedLoop->getNumSamples();
+                const int shiftedPos = juce::jlimit(
+                    0, preLen - 1,
+                    wrapPosition(ctx.loopPosition + sample + currentShiftInSamples_,
+                                 ctx.loopLengthInSamples));
+                const float newSample = ctx.preRenderedLoop->getSample(preCh, shiftedPos);
+
+                if (xfadeActive)
+                {
+                    const int oldPos = juce::jlimit(
+                        0, preLen - 1,
+                        wrapPosition(ctx.loopPosition + sample + previousShiftInSamples_,
+                                     ctx.loopLengthInSamples));
+                    const float oldSample = ctx.preRenderedLoop->getSample(preCh, oldPos);
+                    wetSample = oldSample * fadeOut + newSample * fadeIn;
+                }
+                else
+                {
+                    wetSample = newSample;
+                }
+            }
+            else if (!isFuture && hasRing)
+            {
+                // Past mode: read strictly from causal ring buffer.
+                const int ringCh = juce::jmin(ch, ringBuffer_.getNumChannels() - 1);
+                const int clampedShift = juce::jlimit(0, ringBufferSize_ - 1, currentShiftInSamples_);
+                const int readIdx = (writePos_ - clampedShift) & ringBufferMask_;
+                const float newSample = ringBuffer_.getSample(ringCh, readIdx);
+
+                if (xfadeActive)
+                {
+                    const int clampedPrev = juce::jlimit(0, ringBufferSize_ - 1, previousShiftInSamples_);
+                    const int oldIdx = (writePos_ - clampedPrev) & ringBufferMask_;
+                    const float oldSample = ringBuffer_.getSample(ringCh, oldIdx);
+                    wetSample = oldSample * fadeOut + newSample * fadeIn;
+                }
+                else
+                {
+                    wetSample = newSample;
+                }
             }
 
+            audio.setSample(ch, sample, drySample * (1.0f - mix) + wetSample * mix);
+        }
+
+        if (xfadeActive)
+        {
             crossfadeCounter_++;
             if (crossfadeCounter_ >= crossfadeSamples_)
             {
@@ -213,19 +281,32 @@ void BeatShiftEffect::processTrackBlock(
                 previousShiftInSamples_ = currentShiftInSamples_;
             }
         }
-        else
-        {
-            float mix = smoothedMix_.getNextValue();
 
-            for (int ch = 0; ch < numOutputChannels; ++ch)
-            {
-                int inCh = juce::jmin(ch, numInputChannels - 1);
-                float drySample = fullLoopBuffer.getSample(inCh, safeDryPos);
-                float wetSample = fullLoopBuffer.getSample(inCh, safeShiftedPos);
-                outputBuffer.setSample(ch, sample, drySample * (1.0f - mix) + wetSample * mix);
-            }
-        }
+        if (hasRing)
+            writePos_ = (writePos_ + 1) & ringBufferMask_;
     }
+}
+
+//==============================================================================
+void BeatShiftEffect::processTrackBlock(
+    const juce::AudioBuffer<float>& fullLoopBuffer,
+    juce::AudioBuffer<float>& outputBuffer,
+    int numSamples,
+    int trackPlayPosition,
+    int loopLengthInSamples,
+    double samplesPerBeat,
+    const juce::AudioPlayHead::CurrentPositionInfo& /*posInfo*/)
+{
+    if (loopLengthInSamples <= 0 || numSamples <= 0)
+        return;
+
+    VirtualLooper::ProcessContext ctx;
+    ctx.sampleRate = sampleRate_;
+    ctx.samplesPerBeat = samplesPerBeat;
+    ctx.loopLengthInSamples = loopLengthInSamples;
+    ctx.loopPosition = trackPlayPosition;
+    ctx.preRenderedLoop = &fullLoopBuffer;
+    process(outputBuffer, ctx);
 }
 
 void BeatShiftEffect::updateTempo(double /*bpm*/, double /*sampleRate*/, int /*loopLength*/)

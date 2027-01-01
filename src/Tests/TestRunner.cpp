@@ -13,6 +13,7 @@
 #include <iostream>
 
 #include "CoreTests/AudioEngineTests.h"
+#include "CoreTests/EffectsProcessingTests.h"
 #include "CoreTests/LoopTrackTests.h"
 #include "CoreTests/ParameterSystemTests.h"
 #include "CoreTests/ProjectAndExportTests.h"
@@ -61,6 +62,7 @@ TestRunner& TestRunner::getInstance() {
     instance.registerSuite(std::make_shared<ProjectAndExportTests>());
     instance.registerSuite(std::make_shared<RealtimeAndTransportTests>());
     instance.registerSuite(std::make_shared<ParameterSystemTests>());
+    instance.registerSuite(std::make_shared<EffectsProcessingTests>());
 
     // Run UI Tests
     instance.registerSuite(std::make_shared<InputControllerTests>());

@@ -20,6 +20,7 @@
 #include <string>
 
 #include "Effects/ParameterBank.h"
+#include "Effects/ProcessContext.h"
 #include "UI/MenuStateManager.h"
 
 // Forward declare the LoopTrack class
@@ -79,6 +80,8 @@ class EffectsProcessor {
   // Main processing methods
   void prepareToPlay(int samplesPerBlockExpected, double sampleRate);
   void process(juce::AudioBuffer<float>& buffer);
+  void process(juce::AudioBuffer<float>& buffer,
+               const VirtualLooper::ProcessContext& ctx);
   void releaseResources();
 
   //==============================================================================
@@ -123,6 +126,10 @@ class EffectsProcessor {
   // Method to set track audio buffers
   void setTrackAudioBuffers(std::array<juce::AudioBuffer<float>*, 5> buffers);
 
+  // Supply per-track CarrierViews for VoCoder (H14)
+  void setCarrierViews(
+      std::array<VirtualLooper::CarrierView, VirtualLooper::kMaxTracks> views);
+
  private:
   juce::AudioProcessorValueTreeState& apvts;
   VirtualLooper::ParameterBank paramBank;
@@ -161,6 +168,10 @@ class EffectsProcessor {
   // Written on the message thread, read on the audio callback thread without
   // locks or allocations.
   std::array<std::atomic<bool>, kNumEffects> effectEnabled{};
+
+  // Set when an effect transitions from disabled -> enabled so its internal
+  // state is reset on the audio thread before its first block (M17).
+  std::array<std::atomic<bool>, kNumEffects> effectNeedsReset{};
 
   bool isEffectEnabled(EffectId id) const noexcept {
     return effectEnabled[static_cast<size_t>(id)].load(
@@ -204,6 +215,8 @@ class EffectsProcessor {
 
   // Track audio buffers for vocoder effect
   std::array<juce::AudioBuffer<float>*, 5> trackAudioBuffers{nullptr};
+  std::array<VirtualLooper::CarrierView, VirtualLooper::kMaxTracks>
+      carrierViews{};
 
   // Associated track
   // LoopTrack* associatedTrack = nullptr;
