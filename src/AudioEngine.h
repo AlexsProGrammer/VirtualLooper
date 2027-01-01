@@ -139,9 +139,10 @@ public:
     
     //==============================================================================
     // Project methods
-    void saveProject(const juce::File& file);
-    void loadProject(const juce::File& file);
-    void exportAudio(const juce::File& file, bool isMP3);
+    juce::Result saveProject(const juce::File& file);
+    juce::Result loadProject(const juce::File& file,
+                             juce::String* recoveryNotice = nullptr);
+    juce::Result exportAudio(const juce::File& file, bool isMP3);
     
     //==============================================================================
     // Project state

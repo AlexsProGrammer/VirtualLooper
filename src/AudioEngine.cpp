@@ -13,6 +13,7 @@
 #include "AudioEngine.h"
 
 #include <array>
+#include <cmath>
 
 #include "EffectsProcessor.h"
 #include "LoopTrack.h"
@@ -1144,81 +1145,261 @@ void AudioEngine::enableTrackEffect(int trackIndex,
   trackEffects[trackIndex]->enableNamedEffect(effectName, enable);
 }
 
+namespace {
+struct ParsedProjectData {
+  float mainVolume = 0.75f;
+  float inputGain = 0.75f;
+  int bpm = 120;
+  bool metronomeActive = false;
+  float metronomeVolume = 0.7f;
+  std::unique_ptr<juce::XmlElement> inputEffectsXml;
+  static constexpr int kNumTracks = 5;
+  std::array<bool, kNumTracks> hasTrackData{};
+  std::array<LoopTrack::TrackProjectData, kNumTracks> tracks{};
+};
+
+juce::Result parseProjectXml(const juce::XmlElement* xml, double sampleRate,
+                             ParsedProjectData& outData) {
+  if (xml == nullptr)
+    return juce::Result::fail("Project XML is empty or invalid.");
+
+  if (!xml->hasTagName("JUCELoopStationProject")) {
+    return juce::Result::fail(
+        "Invalid project file: expected root tag 'JUCELoopStationProject', got '" +
+        xml->getTagName() + "'.");
+  }
+
+  outData = ParsedProjectData{};
+  outData.mainVolume = juce::jlimit(
+      0.0f, 1.0f, static_cast<float>(xml->getDoubleAttribute("mainVolume", 0.75)));
+  if (!std::isfinite(outData.mainVolume)) outData.mainVolume = 0.75f;
+
+  outData.inputGain = juce::jlimit(
+      0.0f, 1.0f, static_cast<float>(xml->getDoubleAttribute("inputGain", 0.75)));
+  if (!std::isfinite(outData.inputGain)) outData.inputGain = 0.75f;
+
+  outData.bpm = juce::jlimit(20, 300, xml->getIntAttribute("bpm", 120));
+  outData.metronomeActive = xml->getBoolAttribute("metronomeActive", false);
+  outData.metronomeVolume = juce::jlimit(
+      0.0f, 1.0f,
+      static_cast<float>(xml->getDoubleAttribute("metronomeVolume", 0.7)));
+  if (!std::isfinite(outData.metronomeVolume)) outData.metronomeVolume = 0.7f;
+
+  if (auto* inputEffectsXml = xml->getChildByName("InputEffects")) {
+    outData.inputEffectsXml =
+        std::make_unique<juce::XmlElement>(*inputEffectsXml);
+  }
+
+  if (auto* tracksXml = xml->getChildByName("Tracks")) {
+    for (auto* trackXml : tracksXml->getChildIterator()) {
+      if (!trackXml->hasTagName("Track")) continue;
+
+      const int index = trackXml->getIntAttribute("index", -1);
+      if (index < 0 || index >= ParsedProjectData::kNumTracks) {
+        return juce::Result::fail("Project contains invalid track index: " +
+                                  juce::String(index) + ".");
+      }
+
+      auto trackResult = LoopTrack::parseFromXml(trackXml, sampleRate,
+                                                 outData.tracks[index]);
+      if (trackResult.failed()) {
+        return juce::Result::fail("Track " + juce::String(index + 1) + ": " +
+                                  trackResult.getErrorMessage());
+      }
+      outData.hasTrackData[index] = true;
+    }
+  }
+
+  return juce::Result::ok();
+}
+}  // namespace
+
 //==============================================================================
-void AudioEngine::saveProject(const juce::File& file) {
-  // Create XML and save state to it
+juce::Result AudioEngine::saveProject(const juce::File& file) {
   auto xmlProject =
       std::make_unique<juce::XmlElement>("JUCELoopStationProject");
   saveState(xmlProject.get());
 
-  // Write XML to file
-  if (auto outStream = file.createOutputStream())
-    xmlProject->writeTo(*outStream);
+  juce::TemporaryFile temp(file);
+  if (!xmlProject->writeTo(temp.getFile())) {
+    return juce::Result::fail("Could not write " +
+                              temp.getFile().getFullPathName());
+  }
+  if (!temp.overwriteTargetFileWithTemporary()) {
+    return juce::Result::fail("Could not replace " + file.getFullPathName());
+  }
+
+  return juce::Result::ok();
 }
 
-void AudioEngine::loadProject(const juce::File& file) {
-  // Parse the XML file
-  if (auto xmlProject = juce::XmlDocument::parse(file))
-    loadState(xmlProject.get());
+juce::Result AudioEngine::loadProject(const juce::File& file,
+                                      juce::String* recoveryNotice) {
+  if (recoveryNotice != nullptr) recoveryNotice->clear();
+
+  if (!file.existsAsFile()) {
+    return juce::Result::fail("Project file does not exist: " +
+                              file.getFullPathName());
+  }
+
+  const juce::String content = file.loadFileAsString();
+  if (content.trim().isEmpty())
+    return juce::Result::fail("Project file is empty.");
+
+  // Check for projects that were appended multiple times (old save bug C2).
+  juce::Array<int> xmlHeaderPositions;
+  int searchFrom = 0;
+  while (true) {
+    const int pos = content.indexOf(searchFrom, "<?xml");
+    if (pos < 0) break;
+    xmlHeaderPositions.add(pos);
+    searchFrom = pos + 5;
+  }
+
+  ParsedProjectData parsed;
+  bool loadedFromMultipleHeaders = false;
+
+  if (xmlHeaderPositions.size() > 1) {
+    juce::String lastError = "No valid project document found in file.";
+    bool foundValid = false;
+
+    for (int i = xmlHeaderPositions.size() - 1; i >= 0; --i) {
+      const juce::String candidate = content.substring(xmlHeaderPositions[i]);
+      if (auto xml = juce::XmlDocument::parse(candidate)) {
+        auto result = parseProjectXml(xml.get(), currentSampleRate, parsed);
+        if (result.wasOk()) {
+          foundValid = true;
+          loadedFromMultipleHeaders = true;
+          break;
+        }
+        lastError = result.getErrorMessage();
+      }
+    }
+
+    if (!foundValid)
+      return juce::Result::fail("Could not recover project file: " + lastError);
+  } else {
+    auto xmlProject = juce::XmlDocument::parse(content);
+    if (xmlProject == nullptr)
+      return juce::Result::fail("Project file is not valid XML.");
+
+    auto result = parseProjectXml(xmlProject.get(), currentSampleRate, parsed);
+    if (result.failed()) return result;
+  }
+
+  // Stop and clear all tracks before applying the validated project data.
+  for (int i = 0; i < NUM_TRACKS; ++i) {
+    if (loopTracks[i] != nullptr) loopTracks[i]->clear();
+  }
+
+  mainVolume = parsed.mainVolume;
+  inputGain = parsed.inputGain;
+  metronomeActive = parsed.metronomeActive;
+  metronomeVolume = parsed.metronomeVolume;
+  setBPM(parsed.bpm);
+
+  if (inputEffects != nullptr) {
+    if (parsed.inputEffectsXml != nullptr) {
+      inputEffects->loadFromXml(parsed.inputEffectsXml.get());
+    } else {
+      juce::XmlElement emptyInputEffects("InputEffects");
+      inputEffects->loadFromXml(&emptyInputEffects);
+    }
+  }
+
+  for (int i = 0; i < NUM_TRACKS; ++i) {
+    if (loopTracks[i] != nullptr && parsed.hasTrackData[i]) {
+      loopTracks[i]->applyProjectData(parsed.tracks[i]);
+    }
+  }
+
+  if (loadedFromMultipleHeaders) {
+    const juce::String notice =
+        "This project file contained multiple saved sessions (from an older "
+        "version). The last complete session was loaded without modifying the "
+        "original file. Save the project to clean up the file.";
+    juce::Logger::writeToLog("WARNING: " + notice);
+    if (recoveryNotice != nullptr) *recoveryNotice = notice;
+  }
+
+  return juce::Result::ok();
 }
 
-void AudioEngine::exportAudio(const juce::File& file, bool isMP3) {
-  // Create a temporary buffer to mix all tracks
+juce::Result AudioEngine::exportAudio(const juce::File& file, bool isMP3) {
   const int numChannels = 2;
   juce::int64 maxLength = 0;
 
-  // Find the longest track
+  // Find the longest track that actually has recorded content
   for (const auto& track : loopTracks) {
-    if (track->getLengthInSamples() > maxLength) {
+    if (track != nullptr && track->hasContent() &&
+        track->getLengthInSamples() > maxLength) {
       maxLength = track->getLengthInSamples();
     }
   }
 
-  // If there's nothing to export, return
-  if (maxLength == 0) return;
+  // If there's nothing to export, return a readable failure
+  if (maxLength == 0)
+    return juce::Result::fail("There is nothing to export.");
 
-  // Create a writer for the output file
-  std::unique_ptr<juce::AudioFormatWriter> writer;
-  std::unique_ptr<juce::FileOutputStream> fileStream(
-      new juce::FileOutputStream(file));
-
-  if (fileStream->openedOk()) {
-    if (isMP3) {
-#if JUCE_USE_LAME_AUDIO_FORMAT
-      juce::MP3AudioFormat mp3Format;
-      writer.reset(mp3Format.createWriterFor(
-          fileStream.get(), currentSampleRate, numChannels, 16, {}, 0));
-#else
-      // MP3 export not available
-      return;
+#if !JUCE_USE_LAME_AUDIO_FORMAT
+  if (isMP3)
+    return juce::Result::fail("MP3 export is not available in this build.");
 #endif
-    } else {
-      juce::WavAudioFormat wavFormat;
-      writer.reset(wavFormat.createWriterFor(
-          fileStream.get(), currentSampleRate, numChannels, 16, {}, 0));
-    }
+
+  juce::TemporaryFile temp(file);
+  auto stream = temp.getFile().createOutputStream();
+  if (stream == nullptr)
+    return juce::Result::fail("Could not open " +
+                              temp.getFile().getFullPathName());
+
+  std::unique_ptr<juce::AudioFormatWriter> writer;
+  if (isMP3) {
+#if JUCE_USE_LAME_AUDIO_FORMAT
+    juce::MP3AudioFormat mp3Format;
+    writer.reset(mp3Format.createWriterFor(stream.get(), currentSampleRate,
+                                           numChannels, 24, {}, 0));
+#endif
+  } else {
+    juce::WavAudioFormat wavFormat;
+    writer.reset(wavFormat.createWriterFor(stream.get(), currentSampleRate,
+                                           numChannels, 24, {}, 0));
   }
 
-  if (writer != nullptr) {
-    // Create a buffer for the mixed output
-    juce::AudioBuffer<float> mixBuffer(numChannels,
-                                       static_cast<int>(maxLength));
-    mixBuffer.clear();
+  if (writer == nullptr)
+    return juce::Result::fail("Could not create the audio writer.");
 
-    // Mix all tracks into the buffer
-    for (auto& track : loopTracks) {
+  stream.release();  // The writer owns the stream now.
+
+  // Create a buffer for the mixed output
+  juce::AudioBuffer<float> mixBuffer(numChannels, static_cast<int>(maxLength));
+  mixBuffer.clear();
+
+  // Mix all tracks into the buffer
+  for (auto& track : loopTracks) {
+    if (track != nullptr)
       track->mixToBuffer(mixBuffer, 0, static_cast<int>(maxLength));
-    }
-
-    // Apply track effects
-    for (auto& fx : trackEffects) fx->process(mixBuffer);
-
-    // Apply main volume
-    mixBuffer.applyGain(mainVolume);
-
-    // Write to the file
-    writer->writeFromAudioSampleBuffer(mixBuffer, 0, mixBuffer.getNumSamples());
   }
+
+  // Apply track effects
+  for (auto& fx : trackEffects) {
+    if (fx != nullptr) fx->process(mixBuffer);
+  }
+
+  // Apply main volume
+  mixBuffer.applyGain(mainVolume);
+
+  // Write to the temporary file
+  const bool wroteOk = writer->writeFromAudioSampleBuffer(
+      mixBuffer, 0, mixBuffer.getNumSamples());
+  writer.reset();  // Flush and close before replacing target file.
+
+  if (!wroteOk)
+    return juce::Result::fail("Failed while writing audio data to " +
+                              file.getFullPathName());
+
+  if (!temp.overwriteTargetFileWithTemporary())
+    return juce::Result::fail("Could not replace " + file.getFullPathName());
+
+  return juce::Result::ok();
 }
 
 //==============================================================================
@@ -1362,33 +1543,36 @@ void AudioEngine::saveState(juce::XmlElement* xml) const {
 }
 
 void AudioEngine::loadState(const juce::XmlElement* xml) {
-  if (xml == nullptr) return;
-
-  // Load global settings
-  mainVolume = static_cast<float>(xml->getDoubleAttribute("mainVolume", 0.75));
-  inputGain = static_cast<float>(xml->getDoubleAttribute("inputGain", 0.75));
-  setBPM(
-      xml->getIntAttribute("bpm", 120));  // Use setBPM to ensure proper updates
-  metronomeActive = xml->getBoolAttribute("metronomeActive", false);
-  metronomeVolume =
-      static_cast<float>(xml->getDoubleAttribute("metronomeVolume", 0.7));
-
-  // Load input effects
-  if (auto* inputEffectsXml = xml->getChildByName("InputEffects")) {
-    if (inputEffects != nullptr) inputEffects->loadFromXml(inputEffectsXml);
+  ParsedProjectData parsed;
+  auto result = parseProjectXml(xml, currentSampleRate, parsed);
+  if (result.failed()) {
+    juce::Logger::writeToLog("AudioEngine::loadState failed: " +
+                             result.getErrorMessage());
+    return;
   }
 
-  // Load tracks - modern XML iteration
-  if (auto* tracksXml = xml->getChildByName("Tracks")) {
-    // Use C++11 range-based for loop with getChildIterator instead of
-    // deprecated macro
-    for (auto* trackXml : tracksXml->getChildIterator()) {
-      if (trackXml->hasTagName("Track")) {
-        int index = trackXml->getIntAttribute("index", -1);
-        if (index >= 0 && index < NUM_TRACKS) {
-          loopTracks[index]->loadFromXml(trackXml);
-        }
-      }
+  for (int i = 0; i < NUM_TRACKS; ++i) {
+    if (loopTracks[i] != nullptr) loopTracks[i]->clear();
+  }
+
+  mainVolume = parsed.mainVolume;
+  inputGain = parsed.inputGain;
+  metronomeActive = parsed.metronomeActive;
+  metronomeVolume = parsed.metronomeVolume;
+  setBPM(parsed.bpm);
+
+  if (inputEffects != nullptr) {
+    if (parsed.inputEffectsXml != nullptr) {
+      inputEffects->loadFromXml(parsed.inputEffectsXml.get());
+    } else {
+      juce::XmlElement emptyInputEffects("InputEffects");
+      inputEffects->loadFromXml(&emptyInputEffects);
+    }
+  }
+
+  for (int i = 0; i < NUM_TRACKS; ++i) {
+    if (loopTracks[i] != nullptr && parsed.hasTrackData[i]) {
+      loopTracks[i]->applyProjectData(parsed.tracks[i]);
     }
   }
 }

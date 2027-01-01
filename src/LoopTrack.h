@@ -131,6 +131,24 @@ class LoopTrack {
   bool getMute() const { return isMuted; }
 
   //==============================================================================
+  static constexpr int kMaxLoopSeconds = 120;
+
+  struct TrackProjectData {
+    float volume = 0.8f;
+    float pan = 0.0f;
+    bool inputMonitoring = false;
+    bool synchronizedToTempo = true;
+    int loopLengthInBeats = 16;
+    bool hasAudio = false;
+    int lengthInSamples = 0;
+    juce::AudioBuffer<float> audioBuffer;
+  };
+
+  static juce::Result parseFromXml(const juce::XmlElement* xml,
+                                   double sampleRate,
+                                   TrackProjectData& outData);
+  void applyProjectData(const TrackProjectData& data);
+
   void saveToXml(juce::XmlElement* xml) const;
   void loadFromXml(const juce::XmlElement* xml);
 

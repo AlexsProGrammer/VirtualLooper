@@ -1769,7 +1769,9 @@ juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex,
     menu.addItem(LoadProject, "Load Project...");
     menu.addSeparator();
     menu.addItem(ExportWAV, "Export as WAV...");
+#if JUCE_USE_LAME_AUDIO_FORMAT
     menu.addItem(ExportMP3, "Export as MP3...");
+#endif
   } else if (menuIndex == 1)  // Settings menu
   {
     menu.addItem(Settings, "Settings...");
@@ -1822,11 +1824,26 @@ void MainComponent::saveProject() {
       juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
       "*.jls");
   chooser->launchAsync(
-      juce::FileBrowserComponent::saveMode,
+      juce::FileBrowserComponent::saveMode |
+          juce::FileBrowserComponent::canSelectFiles |
+          juce::FileBrowserComponent::warnAboutOverwriting,
       [this, chooser](const juce::FileChooser& fc) {
         auto file = fc.getResult();
-        if (file != juce::File{})
-          audioEngine.saveProject(file);  // Now using saveProject method
+        if (file != juce::File{}) {
+          if (file.getFileExtension().isEmpty())
+            file = file.withFileExtension(".jls");
+
+          auto result = audioEngine.saveProject(file);
+          if (result.wasOk()) {
+            juce::AlertWindow::showMessageBoxAsync(
+                juce::MessageBoxIconType::InfoIcon, "Project Saved",
+                "Saved project to:\n" + file.getFullPathName());
+          } else {
+            juce::AlertWindow::showMessageBoxAsync(
+                juce::MessageBoxIconType::WarningIcon, "Save Failed",
+                result.getErrorMessage());
+          }
+        }
         delete chooser;
       });
 }
@@ -1837,44 +1854,78 @@ void MainComponent::loadProject() {
       juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
       "*.jls");
   chooser->launchAsync(
-      juce::FileBrowserComponent::openMode,
+      juce::FileBrowserComponent::openMode |
+          juce::FileBrowserComponent::canSelectFiles,
       [this, chooser](const juce::FileChooser& fc) {
         auto file = fc.getResult();
         if (file != juce::File{}) {
-          audioEngine.loadProject(file);  // Now using loadProject method
-          currentBPM = audioEngine.getBPM();
-          // bpmSlider.setValue(static_cast<double>(currentBPM),
-          // juce::dontSendNotification); // TODO: impl
+          juce::String recoveryNotice;
+          juce::Result result = juce::Result::ok();
+          {
+            const juce::ScopedLock sl(deviceManager.getAudioCallbackLock());
+            result = audioEngine.loadProject(file, &recoveryNotice);
+          }
 
-          // Update all loop tracks and effect panels
-          for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
-            loopTracks[i]->updateFromAudioEngine();
+          if (result.failed()) {
+            juce::AlertWindow::showMessageBoxAsync(
+                juce::MessageBoxIconType::WarningIcon, "Load Failed",
+                result.getErrorMessage());
+          } else {
+            currentBPM = audioEngine.getBPM();
+            metronomeActive = audioEngine.isMetronomeActive();
+            metronomeVolume = audioEngine.getMetronomeVolume();
 
-          // if (inputEffectsPanel != nullptr)
-          //     inputEffectsPanel->updateEffectStates();
+            // Update all loop tracks and UI displays
+            for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+              if (loopTracks[i] != nullptr)
+                loopTracks[i]->updateFromAudioEngine();
+            }
 
-          // if (trackEffectsPanel != nullptr)
-          //     trackEffectsPanel->updateEffectStates();
+            if (headerComponent != nullptr) headerComponent->updateDisplay();
+            repaint();
+
+            if (recoveryNotice.isNotEmpty()) {
+              juce::AlertWindow::showMessageBoxAsync(
+                  juce::MessageBoxIconType::InfoIcon, "Project Recovered",
+                  recoveryNotice);
+            }
+          }
         }
         delete chooser;
       });
 }
 
 void MainComponent::exportAudio(bool isMP3) {
-  juce::String extension = isMP3 ? "*.mp3" : "*.wav";
+  juce::String pattern = isMP3 ? "*.mp3" : "*.wav";
+  juce::String defaultExt = isMP3 ? ".mp3" : ".wav";
   juce::String title = isMP3 ? "Export as MP3" : "Export as WAV";
 
   auto* chooser = new juce::FileChooser(
       title, juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
-      extension);
-  chooser->launchAsync(juce::FileBrowserComponent::saveMode,
-                       [this, isMP3, chooser](const juce::FileChooser& fc) {
-                         auto file = fc.getResult();
-                         if (file != juce::File{})
-                           audioEngine.exportAudio(
-                               file, isMP3);  // Now using exportAudio method
-                         delete chooser;
-                       });
+      pattern);
+  chooser->launchAsync(
+      juce::FileBrowserComponent::saveMode |
+          juce::FileBrowserComponent::canSelectFiles |
+          juce::FileBrowserComponent::warnAboutOverwriting,
+      [this, isMP3, defaultExt, chooser](const juce::FileChooser& fc) {
+        auto file = fc.getResult();
+        if (file != juce::File{}) {
+          if (file.getFileExtension().isEmpty())
+            file = file.withFileExtension(defaultExt);
+
+          auto result = audioEngine.exportAudio(file, isMP3);
+          if (result.wasOk()) {
+            juce::AlertWindow::showMessageBoxAsync(
+                juce::MessageBoxIconType::InfoIcon, "Export Complete",
+                "Exported audio to:\n" + file.getFullPathName());
+          } else {
+            juce::AlertWindow::showMessageBoxAsync(
+                juce::MessageBoxIconType::WarningIcon, "Export Failed",
+                result.getErrorMessage());
+          }
+        }
+        delete chooser;
+      });
 }
 
 void MainComponent::showSettingsWindow() {

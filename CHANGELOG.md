@@ -2,6 +2,24 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.4] - 2027-01-01
+
+### Added
+- `LoopTrack::TrackProjectData`, `LoopTrack::parseFromXml`, and `LoopTrack::applyProjectData` with shared `LoopTrack::kMaxLoopSeconds` constant.
+- Multi-header recovery in `AudioEngine::loadProject` for project files previously corrupted by appended XML documents, returning an optional recovery notice without modifying the original file.
+- `ProjectAndExportTests` test suite covering overwrite-safe saving, multi-header recovery, malformed file rejection, empty-session clearing, non-finite sample sanitization, and WAV export.
+
+### Fixed
+- **C2**: `AudioEngine::saveProject` now writes via `juce::TemporaryFile` and atomically replaces the target file, returning `juce::Result`.
+- **C5**: `AudioEngine::loadProject` and `LoopTrack::parseFromXml` validate root tag, track indices, 64-bit audio sample lengths and byte sizes, Base64 decoding, parameter bounds, and finite audio samples before mutating live session state.
+- **H3**: Loading a valid project stops and clears all tracks and resets missing input effects before applying the new session; `MainComponent::loadProject` holds `deviceManager.getAudioCallbackLock()` during the swap and refreshes track and header UI state.
+- **C1**: `AudioEngine::exportAudio` transfers output stream ownership to `juce::AudioFormatWriter` only after creation succeeds, writes 24-bit WAV via `juce::TemporaryFile`, checks `Track::hasContent()` before exporting, and returns `juce::Result`.
+
+### Changed
+- `MainComponent::saveProject` and `MainComponent::exportAudio` append default `.jls`/`.wav` extensions when missing, enable `warnAboutOverwriting`, and display success/failure dialogs.
+- Hidden the "Export as MP3..." menu item when `JUCE_USE_LAME_AUDIO_FORMAT` is not enabled.
+- Bumped version to `0.5.4` across `CMakeLists.txt`, `src/CMakeLists.txt`, `src/Main.cpp`, and `CPACK_PACKAGE_VERSION`.
+
 ## [0.5.3] - 2027-01-01
 
 ### Added

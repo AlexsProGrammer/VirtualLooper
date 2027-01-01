@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.15)
 
 PROJECT(JUCE_LOOP_STATION
 LANGUAGES C CXX
-VERSION 0.5.3
+VERSION 0.5.4
 )
 
 ### Start RELEASE
@@ -60,7 +60,7 @@ if(WIN32)
     # Windows NSIS installer configuration
     set(CPACK_GENERATOR "NSIS")
     set(CPACK_PACKAGE_NAME "VirtualLooper")
-    set(CPACK_PACKAGE_VERSION "0.5.3")
+    set(CPACK_PACKAGE_VERSION "0.5.4")
     set(CPACK_PACKAGE_VENDOR "Pro-Grammer")
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "VirtualLooper - Cross-platform audio looper")
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "VirtualLooper")

@@ -12,6 +12,9 @@
 
 #include "LoopTrack.h"
 
+#include <cmath>
+#include <limits>
+
 //==============================================================================
 
 LoopTrack::LoopTrack(int trackIdx)
@@ -47,11 +50,10 @@ void LoopTrack::prepareToPlay(int samplesPerBlockExpected, double rate) {
                            ", Block size: " + juce::String(blockSize));
 
   // Pre-allocate the loop buffer to the maximum supported loop length
-  // (120 seconds stereo @ sampleRate) so the audio thread NEVER needs to
+  // (kMaxLoopSeconds stereo @ sampleRate) so the audio thread NEVER needs to
   // resize it during recording, overdubbing, or BPM changes. This is the
   // primary defence against audio-thread allocations and is the key to
   // keeping the UI responsive while effects are active.
-  constexpr int kMaxLoopSeconds = 120;
   const int maxSamples = static_cast<int>(currentSampleRate * kMaxLoopSeconds);
   if (loopBuffer.getNumSamples() < maxSamples || loopBuffer.getNumChannels() < 2) {
     loopBuffer.setSize(2, maxSamples, /*keepExisting*/ false, /*clearExtra*/ true, /*avoidReallocating*/ false);
@@ -789,43 +791,136 @@ void LoopTrack::saveToXml(juce::XmlElement* xml) const {
   }
 }
 
-void LoopTrack::loadFromXml(const juce::XmlElement* xml) {
-  if (xml == nullptr) return;
+juce::Result LoopTrack::parseFromXml(const juce::XmlElement* xml,
+                                     double sampleRate,
+                                     TrackProjectData& outData) {
+  if (xml == nullptr)
+    return juce::Result::fail("Track XML element is null.");
 
-  volume = static_cast<float>(xml->getDoubleAttribute("volume", 0.8));
-  pan = static_cast<float>(xml->getDoubleAttribute("pan", 0.0));
-  inputMonitoring = xml->getBoolAttribute("inputMonitoring", false);
-  synchronizedToTempo = xml->getBoolAttribute("synchronizedToTempo", true);
-  initialLoopLengthInBeats = xml->getIntAttribute("loopLengthInBeats", 16);
+  const double effectiveRate = (sampleRate > 1000.0) ? sampleRate : 44100.0;
+  const juce::int64 maxAllowedSamples =
+      static_cast<juce::int64>(kMaxLoopSeconds) *
+      static_cast<juce::int64>(effectiveRate);
 
-  // Load audio data if present
+  outData = TrackProjectData{};
+  outData.volume = juce::jlimit(
+      0.0f, 1.0f, static_cast<float>(xml->getDoubleAttribute("volume", 0.8)));
+  if (!std::isfinite(outData.volume)) outData.volume = 0.8f;
+
+  outData.pan = juce::jlimit(
+      -1.0f, 1.0f, static_cast<float>(xml->getDoubleAttribute("pan", 0.0)));
+  if (!std::isfinite(outData.pan)) outData.pan = 0.0f;
+
+  outData.inputMonitoring = xml->getBoolAttribute("inputMonitoring", false);
+  outData.synchronizedToTempo =
+      xml->getBoolAttribute("synchronizedToTempo", true);
+  outData.loopLengthInBeats =
+      juce::jlimit(1, 128, xml->getIntAttribute("loopLengthInBeats", 16));
+
   if (auto* audioXml = xml->getChildByName("AudioData")) {
-    loopLengthInSamples = audioXml->getIntAttribute("lengthInSamples", 0);
-    juce::String audioBase64 = audioXml->getStringAttribute("audioData", "");
+    const juce::String lengthStr =
+        audioXml->getStringAttribute("lengthInSamples", "").trim();
+    if (lengthStr.isEmpty() || !lengthStr.containsOnly("0123456789-"))
+      return juce::Result::fail("Track AudioData has invalid lengthInSamples: '" +
+                                lengthStr + "'.");
 
-    if (loopLengthInSamples > 0 && audioBase64.isNotEmpty()) {
-      juce::MemoryBlock audioData;
-      audioData.fromBase64Encoding(audioBase64);
+    const juce::int64 parsedLength = lengthStr.getLargeIntValue();
+    if (parsedLength <= 0)
+      return juce::Result::fail("Track audio length must be positive (got " +
+                                lengthStr + ").");
 
-      // Grow the pre-allocated buffer only if the project requires more
-      // than the 120 s pre-allocation. Never shrink — shrinking would
-      // reintroduce audio-thread realloc risk on the next overdub.
-      if (loopBuffer.getNumSamples() < loopLengthInSamples)
-        loopBuffer.setSize(2, loopLengthInSamples, false, true, false);
-      loopBuffer.clear();
-      float* ptr = static_cast<float*>(audioData.getData());
+    if (parsedLength > maxAllowedSamples ||
+        parsedLength > std::numeric_limits<int>::max())
+      return juce::Result::fail("Track audio length (" + lengthStr +
+                                " samples) exceeds maximum allowed (" +
+                                juce::String(maxAllowedSamples) + " samples).");
 
-      for (int channel = 0; channel < 2; ++channel) {
-        float* channelData = loopBuffer.getWritePointer(channel);
-        std::memcpy(channelData, ptr + (channel * loopLengthInSamples),
-                    sizeof(float) * loopLengthInSamples);
-      }
+    const juce::String audioBase64 =
+        audioXml->getStringAttribute("audioData", "");
+    if (audioBase64.isEmpty())
+      return juce::Result::fail("Track AudioData is missing audioData payload.");
 
-      hasRecordedContent = true;
-      firstRecording = false;
-      loopFinished = true;
+    juce::MemoryBlock audioData;
+    if (!audioData.fromBase64Encoding(audioBase64))
+      return juce::Result::fail("Track AudioData has invalid Base64 encoding.");
+
+    const juce::uint64 expectedBytes =
+        static_cast<juce::uint64>(parsedLength) * 2ULL * sizeof(float);
+    if (static_cast<juce::uint64>(audioData.getSize()) != expectedBytes) {
+      return juce::Result::fail(
+          "Track AudioData size mismatch: expected " +
+          juce::String(static_cast<juce::int64>(expectedBytes)) +
+          " bytes, got " +
+          juce::String(static_cast<juce::int64>(audioData.getSize())) +
+          " bytes.");
     }
+
+    const int numSamples = static_cast<int>(parsedLength);
+    outData.audioBuffer.setSize(2, numSamples, false, true, false);
+    outData.audioBuffer.clear();
+    const float* ptr = static_cast<const float*>(audioData.getData());
+
+    for (int channel = 0; channel < 2; ++channel) {
+      float* channelData = outData.audioBuffer.getWritePointer(channel);
+      const float* srcData = ptr + (static_cast<size_t>(channel) *
+                                    static_cast<size_t>(numSamples));
+      for (int i = 0; i < numSamples; ++i) {
+        const float s = srcData[i];
+        channelData[i] = std::isfinite(s) ? s : 0.0f;
+      }
+    }
+
+    outData.hasAudio = true;
+    outData.lengthInSamples = numSamples;
   }
+
+  return juce::Result::ok();
+}
+
+void LoopTrack::applyProjectData(const TrackProjectData& data) {
+  clear();
+
+  volume = juce::jlimit(0.0f, 1.0f, data.volume);
+  pan = juce::jlimit(-1.0f, 1.0f, data.pan);
+  inputMonitoring = data.inputMonitoring;
+  synchronizedToTempo = data.synchronizedToTempo;
+  initialLoopLengthInBeats = juce::jlimit(1, 128, data.loopLengthInBeats);
+
+  if (data.hasAudio && data.lengthInSamples > 0 &&
+      data.audioBuffer.getNumSamples() >= data.lengthInSamples &&
+      data.audioBuffer.getNumChannels() >= 2) {
+    // Grow the pre-allocated buffer only if the project requires more
+    // than the current pre-allocation. Never shrink — shrinking would
+    // reintroduce audio-thread realloc risk on the next overdub.
+    if (loopBuffer.getNumSamples() < data.lengthInSamples ||
+        loopBuffer.getNumChannels() < 2) {
+      loopBuffer.setSize(2, data.lengthInSamples, false, true, false);
+    }
+    loopBuffer.clear();
+
+    for (int channel = 0; channel < 2; ++channel) {
+      loopBuffer.copyFrom(channel, 0, data.audioBuffer, channel, 0,
+                          data.lengthInSamples);
+    }
+
+    loopLengthInSamples = data.lengthInSamples;
+    hasRecordedContent = true;
+    firstRecording = false;
+    loopFinished = true;
+  } else {
+    calculateLoopLengthInSamples(currentBpm, currentSampleRate);
+  }
+}
+
+void LoopTrack::loadFromXml(const juce::XmlElement* xml) {
+  TrackProjectData data;
+  auto result = parseFromXml(xml, currentSampleRate, data);
+  if (result.failed()) {
+    juce::Logger::writeToLog("LoopTrack::loadFromXml failed: " +
+                             result.getErrorMessage());
+    return;
+  }
+  applyProjectData(data);
 }
 
 // Add undo functionality methods
