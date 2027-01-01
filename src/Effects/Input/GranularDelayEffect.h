@@ -73,14 +73,6 @@ class GranularDelayEffect : public BaseEffect {
   //==========================================================================
   GranularDelayEffect(juce::AudioProcessorValueTreeState& apvts)
       : BaseEffect(apvts), rng(std::random_device{}()) {
-    // Store parameter pointers
-    timeParam = processorState.getRawParameterValue("GranularDelayTime");
-    feedbackParam =
-        processorState.getRawParameterValue("GranularDelayFeedback");
-    effectLevelParam =
-        processorState.getRawParameterValue("GranularDelayEffectLevel");
-
-    // Initialize cached values
     updateLocalValues();
 
     // Pre-calculate Hanning window LUT
@@ -96,14 +88,6 @@ class GranularDelayEffect : public BaseEffect {
     for (auto& grain : grainPool) {
       grain.reset();
     }
-
-    // Register parameter listeners
-    processorState.addParameterListener("GranularDelayTime", this);
-    processorState.addParameterListener("GranularDelayFeedback", this);
-    processorState.addParameterListener("GranularDelayEffectLevel", this);
-
-    juce::Logger::writeToLog("GranularDelayEffect initialized with " +
-                             juce::String(MAX_GRAINS) + " grain pool");
   }
 
   ~GranularDelayEffect() override = default;
@@ -227,43 +211,39 @@ class GranularDelayEffect : public BaseEffect {
   //==========================================================================
   // Parameter Interface
   //==========================================================================
-  void setParameterValue(int paramIndex, float normalizedValue) override {
-    juce::Logger::writeToLog(
-        "GranularDelayEffect::setParameterValue - Index: " +
-        juce::String(paramIndex) + ", Value: " + juce::String(normalizedValue));
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
 
     switch (paramIndex) {
-      case 0:  // Time parameter (grain interval)
-        timeValue = static_cast<int>(normalizedValue * 100.0f);
+      case 0:  // Time parameter (0..100, grain interval)
+        timeValue = juce::jlimit(0, 100, juce::roundToInt(value));
         updateGrainParameters();
         break;
 
-      case 1:  // Feedback parameter (grain size)
-        feedbackValue = static_cast<int>(normalizedValue * 100.0f);
+      case 1:  // Feedback parameter (0..100, grain size)
+        feedbackValue = juce::jlimit(0, 100, juce::roundToInt(value));
         updateGrainParameters();
         break;
 
-      case 2:  // Effect Level parameter (mix)
-        effectLevelValue = normalizedValue;
+      case 2:  // Effect Level parameter (0..1, mix)
+        effectLevelValue = juce::jlimit(0.0f, 1.0f, value);
         break;
 
       default:
-        juce::Logger::writeToLog("WARNING: Unknown parameter index: " +
-                                 juce::String(paramIndex));
         return;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0:
-        return static_cast<float>(timeValue) / 100.0f;
-      case 1:
-        return static_cast<float>(feedbackValue) / 100.0f;
-      case 2:
-        return effectLevelValue;
-      default:
-        return 0.0f;
+      case 0: return static_cast<float>(timeValue);
+      case 1: return static_cast<float>(feedbackValue);
+      case 2: return effectLevelValue;
+      default: return 0.0f;
     }
   }
 
@@ -297,9 +277,10 @@ class GranularDelayEffect : public BaseEffect {
   // Internal Methods
   //==========================================================================
   void updateLocalValues() {
-    if (timeParam) timeValue = static_cast<int>(*timeParam);
-    if (feedbackParam) feedbackValue = static_cast<int>(*feedbackParam);
-    if (effectLevelParam) effectLevelValue = *effectLevelParam;
+    if (parameterBank == nullptr) return;
+    timeValue = getBankParamInt(0);
+    feedbackValue = getBankParamInt(1);
+    effectLevelValue = getBankParam(2);
 
     updateGrainParameters();
   }
@@ -459,11 +440,6 @@ class GranularDelayEffect : public BaseEffect {
   //==========================================================================
   // Member Variables
   //==========================================================================
-
-  // Parameter pointers
-  std::atomic<float>* timeParam = nullptr;
-  std::atomic<float>* feedbackParam = nullptr;
-  std::atomic<float>* effectLevelParam = nullptr;
 
   // UI parameter values (0-100 or 0-1)
   int timeValue = 50;

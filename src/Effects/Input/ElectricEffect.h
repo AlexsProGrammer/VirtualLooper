@@ -29,50 +29,11 @@ namespace VirtualLoopStationEffects {
 class ElectricEffect : public BaseEffect {
  public:
   ElectricEffect(juce::AudioProcessorValueTreeState& apvts)
-      : BaseEffect(apvts),
-        shiftParam(processorState.getRawParameterValue("ElectricShift")),
-        formantParam(processorState.getRawParameterValue("ElectricFormant")),
-        speedParam(processorState.getRawParameterValue("ElectricSpeed")),
-        stabilityParam(
-            processorState.getRawParameterValue("ElectricStability")),
-        scaleParam(processorState.getRawParameterValue("ElectricScale")),
-        keyParam(processorState.getRawParameterValue("ElectricKey")),
-        dryWetParam(processorState.getRawParameterValue("ElectricDryWet")) {
-    // Parameter Listeners
-    if (shiftParam != nullptr)
-      processorState.addParameterListener("ElectricShift", this);
-    if (formantParam != nullptr)
-      processorState.addParameterListener("ElectricFormant", this);
-    if (speedParam != nullptr)
-      processorState.addParameterListener("ElectricSpeed", this);
-    if (stabilityParam != nullptr)
-      processorState.addParameterListener("ElectricStability", this);
-    if (scaleParam != nullptr)
-      processorState.addParameterListener("ElectricScale", this);
-    if (keyParam != nullptr)
-      processorState.addParameterListener("ElectricKey", this);
-    if (dryWetParam != nullptr)
-      processorState.addParameterListener("ElectricDryWet", this);
-
+      : BaseEffect(apvts) {
     updateLocalValues();
   }
 
-  ~ElectricEffect() override {
-    if (shiftParam != nullptr)
-      processorState.removeParameterListener("ElectricShift", this);
-    if (formantParam != nullptr)
-      processorState.removeParameterListener("ElectricFormant", this);
-    if (speedParam != nullptr)
-      processorState.removeParameterListener("ElectricSpeed", this);
-    if (stabilityParam != nullptr)
-      processorState.removeParameterListener("ElectricStability", this);
-    if (scaleParam != nullptr)
-      processorState.removeParameterListener("ElectricScale", this);
-    if (keyParam != nullptr)
-      processorState.removeParameterListener("ElectricKey", this);
-    if (dryWetParam != nullptr)
-      processorState.removeParameterListener("ElectricDryWet", this);
-  }
+  ~ElectricEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -246,72 +207,42 @@ class ElectricEffect : public BaseEffect {
     }
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
-    const float maxKeyIndex = 11.0F;
-    const float maxScaleIndex = 1.0F;
-    const float maxShiftRange = 12.0F;
-    const float maxFormantRange = 50.0F;
-    const float maxSpeedRange = 10.0F;
-    const float maxStabilityRange = 10.0F;
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
 
+    // effects.json order: 0=Shift, 1=Formant, 2=Speed, 3=Stability, 4=Scale, 5=Key, 6=DryWet
     switch (paramIndex) {
-      case 0:
-        shiftValue = juce::jmap(normalizedValue, -maxShiftRange, maxShiftRange);
-        break;
-      case 1:
-        formantValue =
-            juce::jmap(normalizedValue, -maxFormantRange, maxFormantRange);
-        break;
-      case 2:
-        speedValue = normalizedValue * maxSpeedRange;
-        break;
-      case 3:
-        stabilityValue =
-            juce::jmap(normalizedValue, -maxStabilityRange, maxStabilityRange);
-        break;
+      case 0: shiftValue = juce::jlimit(-12.0f, 12.0f, value); break;
+      case 1: formantValue = juce::jlimit(-50.0f, 50.0f, value); break;
+      case 2: speedValue = juce::jlimit(0.0f, 10.0f, value); break;
+      case 3: stabilityValue = juce::jlimit(-10.0f, 10.0f, value); break;
       case 4:
-        scaleValue = static_cast<int>(normalizedValue *
-                                      maxScaleIndex);  // Chromatic, Key
+        scaleValue = juce::jlimit(0, 4, juce::roundToInt(value));
         updateKeyFrequencies();
         break;
       case 5:
-        keyValue = static_cast<int>(normalizedValue * maxKeyIndex);
+        keyValue = juce::jlimit(0, 11, juce::roundToInt(value));
         updateKeyFrequencies();
         break;
-      case 6:
-        dryWetValue = normalizedValue;
-        break;
+      case 6: dryWetValue = juce::jlimit(0.0f, 1.0f, value); break;
+      default: break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
-    const float maxKeyIndex = 11.0F;
-    const float maxScaleIndex = 1.0F;
-    const float maxShiftRange = 12.0F;
-    const float maxFormantRange = 50.0F;
-    const float maxSpeedRange = 10.0F;
-    const float maxStabilityRange = 10.0F;
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
 
     switch (paramIndex) {
-      case 0:
-        return juce::jmap(shiftValue, -maxShiftRange, maxShiftRange, 0.0F,
-                          1.0F);
-      case 1:
-        return juce::jmap(formantValue, -maxFormantRange, maxFormantRange, 0.0F,
-                          1.0F);
-      case 2:
-        return speedValue / maxSpeedRange;
-      case 3:
-        return juce::jmap(stabilityValue, -maxStabilityRange, maxStabilityRange,
-                          0.0F, 1.0F);
-      case 4:
-        return static_cast<float>(scaleValue) / maxScaleIndex;
-      case 5:
-        return static_cast<float>(keyValue) / maxKeyIndex;
-      case 6:
-        return dryWetValue;
-      default:
-        return 0.0F;
+      case 0: return shiftValue;
+      case 1: return formantValue;
+      case 2: return speedValue;
+      case 3: return stabilityValue;
+      case 4: return static_cast<float>(scaleValue);
+      case 5: return static_cast<float>(keyValue);
+      case 6: return dryWetValue;
+      default: return 0.0f;
     }
   }
 
@@ -394,13 +325,14 @@ class ElectricEffect : public BaseEffect {
 
  private:
   void updateLocalValues() {
-    if (shiftParam) shiftValue = *shiftParam;
-    if (formantParam) formantValue = *formantParam;
-    if (speedParam) speedValue = *speedParam;
-    if (stabilityParam) stabilityValue = *stabilityParam;
-    if (scaleParam) scaleValue = static_cast<int>(*scaleParam);
-    if (keyParam) keyValue = static_cast<int>(*keyParam);
-    if (dryWetParam) dryWetValue = *dryWetParam;
+    if (parameterBank == nullptr) return;
+    shiftValue = getBankParam(0);
+    formantValue = getBankParam(1);
+    speedValue = getBankParam(2);
+    stabilityValue = getBankParam(3);
+    scaleValue = juce::jlimit(0, 4, getBankParamInt(4));
+    keyValue = juce::jlimit(0, 11, getBankParamInt(5));
+    dryWetValue = getBankParam(6);
     updateKeyFrequencies();
   }
 
@@ -417,15 +349,6 @@ class ElectricEffect : public BaseEffect {
     float s2 = delayBuffer.getSample(channel, i2);
     return s1 + frac * (s2 - s1);  // Linear is fine for "Electric" sound
   }
-
-  // Parameters
-  std::atomic<float>* shiftParam = nullptr;
-  std::atomic<float>* formantParam = nullptr;
-  std::atomic<float>* speedParam = nullptr;
-  std::atomic<float>* stabilityParam = nullptr;
-  std::atomic<float>* scaleParam = nullptr;
-  std::atomic<float>* keyParam = nullptr;
-  std::atomic<float>* dryWetParam = nullptr;
 
   float shiftValue = 0.0f;
   float formantValue = 0.0f;

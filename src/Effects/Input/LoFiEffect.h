@@ -30,28 +30,10 @@ namespace VirtualLoopStationEffects {
 class LoFiEffect : public BaseEffect {
  public:
   LoFiEffect(juce::AudioProcessorValueTreeState& apvts) : BaseEffect(apvts) {
-    // Store parameter pointers
-    bitDepthParam = processorState.getRawParameterValue("LoFiBitDepth");
-    sampleRateParam = processorState.getRawParameterValue("LoFiSampleRate");
-    balanceParam = processorState.getRawParameterValue("LoFiBalance");
-
-    // Initialize cached values
     updateLocalValues();
-
-    // Register parameter listeners
-    processorState.addParameterListener("LoFiBitDepth", this);
-    processorState.addParameterListener("LoFiSampleRate", this);
-    processorState.addParameterListener("LoFiBalance", this);
-
-    juce::Logger::writeToLog(
-        "LoFiEffect initialized with professional DSP architecture");
   }
 
-  ~LoFiEffect() override {
-    processorState.removeParameterListener("LoFiBitDepth", this);
-    processorState.removeParameterListener("LoFiSampleRate", this);
-    processorState.removeParameterListener("LoFiBalance", this);
-  }
+  ~LoFiEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -207,15 +189,14 @@ class LoFiEffect : public BaseEffect {
   }
 
   void setParameterValue(int paramIndex, float normalizedValue) override {
-    juce::Logger::writeToLog(
-        "LoFiEffect::setParameterValue - Index: " + juce::String(paramIndex) +
-        ", Value: " + juce::String(normalizedValue));
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex),
+                         normalizedValue);
 
     switch (paramIndex) {
-      case 0:  // BitDepth parameter (enum)
+      case 0:  // BitDepth parameter (enum index 0..3)
       {
-        int enumIndex = static_cast<int>(std::round(normalizedValue * 3.0f));
-        enumIndex = juce::jlimit(0, 3, enumIndex);
+        int enumIndex = juce::jlimit(0, 3, juce::roundToInt(normalizedValue));
         switch (enumIndex) {
           case 0:
             bitDepth = 0;
@@ -235,10 +216,9 @@ class LoFiEffect : public BaseEffect {
         }
       } break;
 
-      case 1:  // SampleRate parameter (enum)
+      case 1:  // SampleRate parameter (enum index 0..4)
       {
-        int enumIndex = static_cast<int>(std::round(normalizedValue * 4.0f));
-        enumIndex = juce::jlimit(0, 4, enumIndex);
+        int enumIndex = juce::jlimit(0, 4, juce::roundToInt(normalizedValue));
         switch (enumIndex) {
           case 0:
             sampleRateFactor = 1.0f;
@@ -262,36 +242,35 @@ class LoFiEffect : public BaseEffect {
         updateReductionInterval();
       } break;
 
-      case 2:  // Balance/Mix parameter
-        balance = normalizedValue * 100.0f;
+      case 2:  // Balance/Mix parameter (0..100%)
+        balance = juce::jlimit(0.0f, 100.0f, normalizedValue);
         break;
 
       default:
-        juce::Logger::writeToLog("WARNING: Unknown parameter index: " +
-                                 juce::String(paramIndex));
         break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0:  // BitDepth
-        if (bitDepth == 0) return 0.0f;
-        if (bitDepth == 8) return 0.33f;
-        if (bitDepth == 4) return 0.67f;
-        if (bitDepth == 2) return 1.0f;
+      case 0:  // BitDepth enum index
+        if (bitDepth == 8) return 1.0f;
+        if (bitDepth == 4) return 2.0f;
+        if (bitDepth == 2) return 3.0f;
         return 0.0f;
 
-      case 1:  // SampleRate
-        if (sampleRateFactor >= 1.0f) return 0.0f;
-        if (sampleRateFactor == 0.5f) return 0.25f;
-        if (sampleRateFactor == 0.25f) return 0.5f;
-        if (sampleRateFactor == 0.125f) return 0.75f;
-        if (sampleRateFactor == 0.0625f) return 1.0f;
+      case 1:  // SampleRate enum index
+        if (sampleRateFactor == 0.5f) return 1.0f;
+        if (sampleRateFactor == 0.25f) return 2.0f;
+        if (sampleRateFactor == 0.125f) return 3.0f;
+        if (sampleRateFactor == 0.0625f) return 4.0f;
         return 0.0f;
 
-      case 2:  // Balance/Mix
-        return balance / 100.0f;
+      case 2:  // Balance/Mix (0..100%)
+        return balance;
 
       default:
         return 0.0f;
@@ -375,53 +354,10 @@ class LoFiEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (bitDepthParam) {
-      int enumIndex = static_cast<int>(*bitDepthParam);
-      switch (enumIndex) {
-        case 0:
-          bitDepth = 0;
-          break;
-        case 1:
-          bitDepth = 8;
-          break;
-        case 2:
-          bitDepth = 4;
-          break;
-        case 3:
-          bitDepth = 2;
-          break;
-        default:
-          bitDepth = 0;
-          break;
-      }
-    }
-
-    if (sampleRateParam) {
-      int enumIndex = static_cast<int>(*sampleRateParam);
-      switch (enumIndex) {
-        case 0:
-          sampleRateFactor = 1.0f;
-          break;
-        case 1:
-          sampleRateFactor = 0.5f;
-          break;
-        case 2:
-          sampleRateFactor = 0.25f;
-          break;
-        case 3:
-          sampleRateFactor = 0.125f;
-          break;
-        case 4:
-          sampleRateFactor = 0.0625f;
-          break;
-        default:
-          sampleRateFactor = 1.0f;
-          break;
-      }
-      updateReductionInterval();
-    }
-
-    if (balanceParam) balance = *balanceParam;
+    if (parameterBank == nullptr) return;
+    setParameterValue(0, getBankParam(0));
+    setParameterValue(1, getBankParam(1));
+    balance = getBankParam(2);
   }
 
   void updateReductionInterval() {
@@ -430,13 +366,6 @@ class LoFiEffect : public BaseEffect {
                             : static_cast<int>(1.0f / sampleRateFactor);
     reductionInterval = juce::jmax(1, reductionInterval);
   }
-
-  //==========================================================================
-  // Parameter Pointers
-  //==========================================================================
-  std::atomic<float>* bitDepthParam = nullptr;
-  std::atomic<float>* sampleRateParam = nullptr;
-  std::atomic<float>* balanceParam = nullptr;
 
   //==========================================================================
   // Parameter Values

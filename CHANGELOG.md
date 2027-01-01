@@ -2,6 +2,31 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.7] - 2027-01-01
+
+### Added
+- `src/Effects/ParamSpec.h` with canonical real-unit parameter specs, `toNormalised`/`fromNormalised`/`clampReal`, shared `stepReal` discrete stepping helper, and formatted `toText` readouts.
+- `src/Effects/EffectRegistry.h` defining the canonical `VirtualLooper::EffectId` enum and `EffectSpecRegistry` loaded and validated once from `assets/effects.json`.
+- `src/Effects/ParameterBank.h` providing lock-free, per-processor atomic parameter storage in real units.
+- `BaseEffect::bindParameterBank()`, `getBankParam()`, `getBankParamInt()`, and `getBankParamBool()`.
+- `EffectsProcessor::getParameterBank()`, `getEffectByIndex()`, and `getEffectById()` replacing the long `if/else` dispatch chains.
+- `ParameterSystemTests` suite covering `ParamSpec` conversions (negative ranges, skewed frequency ranges, multi- and single-entry enums), `stepReal` mouse/keyboard consistency, `assets/effects.json` validation, `ParameterBank` round-trip for all 25 effects, cross-track isolation (H9), and `prepareToPlay()` persistence (H17).
+
+### Fixed
+- **C9**: Migrated all 25 input and track effects off shared APVTS raw pointers and listeners onto per-processor `ParameterBank` reads using real units. Fixed parameter index mismatches in `TransposeEffect` (Semitones/Mode/DryWet) and `VinylFlickEffect` (Velocity/Brake/Friction/Mix), and added `VinylFlick` routing to `EffectsProcessor::setNamedEffectParameter` / `getNamedEffectParameter`.
+- **H9**: Eliminated cross-track parameter interference by isolating each `EffectsProcessor` with its own `ParameterBank`; removed shared APVTS writes from `RadioEffect` and `PanningDelayEffect`.
+- **H16**: `HeaderComponent::applyEffectParamValue()`, encoder stepping, and `InputController` now only update the main parameter value/knob when editing the effect's main parameter.
+- **H17**: Removed `initializeEffectParameters()` from `AudioEngine::prepareToPlay()` so audio device restarts preserve current effect settings.
+- **M3**: Guarded the 20 Hz UI tick from overwriting `inputFxKnob` and `trackFxKnob` while the user is holding/dragging them.
+- **M10**: Both JSON parsers in `MenuStateManager` now accept `"int"`/`"integer"` and `"bool"`/`"boolean"`. Corrected the `track_beats` description in `assets/menu.json`.
+
+### Changed
+- Renamed unprefixed VoCoder parameter IDs in `assets/effects.json` to `VoCoder_CarrierTrack`, `VoCoder_Bands`, `VoCoder_Formant`, `VoCoder_Attack`, `VoCoder_Release`, and `VoCoder_Mix`.
+- Removed the hardcoded `0.5f` effect parameter overwrite loop from `MainComponent` constructor so defaults come strictly from `assets/effects.json`.
+- Updated `HeaderComponent` and `InputController` to convert UI knob positions (`0..1`) to real units at the engine boundary and use `ParamSpec::stepReal()` for enum/bool stepping.
+- Kept `BaseEffect(AudioProcessorValueTreeState&)` constructor compatibility until legacy effect unit tests are migrated off APVTS.
+- Bumped version to `0.5.7` across `CMakeLists.txt`, `src/CMakeLists.txt`, `src/Main.cpp`, and `CPACK_PACKAGE_VERSION`.
+
 ## [0.5.6] - 2027-01-01
 
 ### Added

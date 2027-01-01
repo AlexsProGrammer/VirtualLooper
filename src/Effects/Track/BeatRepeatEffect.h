@@ -57,15 +57,11 @@ private:
     void calculateRepeatLength();
     static int nextPowerOfTwo(int v);
 
-    // Parameter pointers (from APVTS)
-    std::atomic<float>* typeParam = nullptr;
-    std::atomic<float>* lengthParam = nullptr;
-    std::atomic<float>* gateParam = nullptr;
-    std::atomic<float>* mixParam = nullptr;
-
     // Local parameter values
     BeatRepeatType currentType_ = Forward;
     BeatRepeatLength currentLength_ = Thru;
+    float gateValue_ = 100.0f;
+    float mixValue_ = 100.0f;
 
     // DSP State
     double sampleRate_ = 44100.0;

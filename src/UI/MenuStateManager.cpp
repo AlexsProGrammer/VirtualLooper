@@ -338,11 +338,11 @@ MenuStateManager::ParameterInfo MenuStateManager::parseParameterFromJSON(
   auto type = paramJson["type"].toString();
   if (type == "float")
     info.type = ParamType::Float;
-  else if (type == "int")
+  else if (type == "int" || type == "integer")
     info.type = ParamType::Int;
   else if (type == "enum")
     info.type = ParamType::Enum;
-  else if (type == "boolean")
+  else if (type == "bool" || type == "boolean")
     info.type = ParamType::Boolean;
 
   if (paramJson.hasProperty("range")) {
@@ -1222,11 +1222,11 @@ MenuStateManager::SettingInfo MenuStateManager::parseSettingFromJSON(
   auto type = settingJson["type"].toString();
   if (type == "float")
     info.type = ParamType::Float;
-  else if (type == "integer")
+  else if (type == "int" || type == "integer")
     info.type = ParamType::Int;
   else if (type == "enum")
     info.type = ParamType::Enum;
-  else if (type == "bool")
+  else if (type == "bool" || type == "boolean")
     info.type = ParamType::Boolean;
 
   if (settingJson.hasProperty("range")) {

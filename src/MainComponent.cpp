@@ -131,21 +131,8 @@ MainComponent::MainComponent(bool openAudioDevice,
   audioEngine.setBPM(currentBPM);
   audioEngine.setMetronomeActive(metronomeActive);
 
-  // Initialize effect parameter maps with default values (0.5f instead of
-  // default 0.0f)
-  for (auto& fx : menuState.inputEffects) {
-    auto& params = menuState.inputEffectParams[fx];
-    for (int i = 0; i < 10; ++i) {  // Initialize all 10 parameters
-      params.params[i] = 0.5f;      // Set default to middle position
-    }
-  }
-
-  for (auto& fx : menuState.trackEffects) {
-    auto& params = menuState.trackEffectParams[fx];
-    for (int i = 0; i < 10; ++i) {
-      params.params[i] = 0.5f;
-    }
-  }
+  // Effect parameters are initialized from assets/effects.json defaults by
+  // MenuStateManager::loadEffectsFromJSON() and ParameterBank::applyDefaults().
 
   // Make sure buttons use buttonClicked(...)
   allStartStopButton.addListener(this);

@@ -77,13 +77,9 @@ private:
     // Crossfade constant
     static constexpr float kCrossfadeMs = 5.0f;
 
-    // Parameter pointers (from APVTS)
-    std::atomic<float>* typeParam = nullptr;
-    std::atomic<float>* shiftParam = nullptr;
-    std::atomic<float>* mixParam = nullptr;
-
     // Local parameter values
     float typeValue = 0.0f;       // 0 = Future, 1 = Past
+    float mixValue = 100.0f;      // 0..100
     int currentShiftIndex = 0;    // ShiftAmount enum index
     
     // DSP state

@@ -6,26 +6,10 @@ namespace VirtualLoopStationTrackEffects {
 BeatShiftEffect::BeatShiftEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts)
 {
-    typeParam = processorState.getRawParameterValue("BeatShiftType");
-    shiftParam = processorState.getRawParameterValue("BeatShiftAmount");
-    mixParam = processorState.getRawParameterValue("BeatShiftMix");
-
-    // Initialize local values from APVTS
-    if (typeParam) typeValue = *typeParam;
-    if (shiftParam) currentShiftIndex = juce::jlimit(0, (int)NumShiftAmounts - 1,
-                                                      static_cast<int>(*shiftParam + 0.5f));
-
-    // Register parameter listeners
-    processorState.addParameterListener("BeatShiftType", this);
-    processorState.addParameterListener("BeatShiftAmount", this);
-    processorState.addParameterListener("BeatShiftMix", this);
 }
 
 BeatShiftEffect::~BeatShiftEffect()
 {
-    processorState.removeParameterListener("BeatShiftType", this);
-    processorState.removeParameterListener("BeatShiftAmount", this);
-    processorState.removeParameterListener("BeatShiftMix", this);
 }
 
 void BeatShiftEffect::prepareToPlay(double sampleRateIn, int /*samplesPerBlock*/, int numChannelsIn)
@@ -36,8 +20,9 @@ void BeatShiftEffect::prepareToPlay(double sampleRateIn, int /*samplesPerBlock*/
     crossfadeSamples_ = std::max(1, static_cast<int>(kCrossfadeMs * 0.001 * sampleRate_));
 
     smoothedMix_.reset(sampleRate_, 0.02); // 20ms smoothing
-    float mixVal = mixParam ? mixParam->load() : 100.0f;
-    smoothedMix_.setCurrentAndTargetValue(mixVal * 0.01f);
+    if (parameterBank != nullptr)
+        mixValue = getBankParam(MixIdx);
+    smoothedMix_.setCurrentAndTargetValue(mixValue * 0.01f);
 
     reset();
 }
@@ -85,22 +70,26 @@ void BeatShiftEffect::parameterChanged(const juce::String& parameterID, float ne
     }
     else if (parameterID == "BeatShiftMix")
     {
+        mixValue = newValue;
         smoothedMix_.setTargetValue(newValue * 0.01f);
     }
 }
 
-void BeatShiftEffect::setParameterValue(int paramIndex, float normalizedValue)
+void BeatShiftEffect::setParameterValue(int paramIndex, float value)
 {
+    if (parameterBank != nullptr)
+        parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex)
     {
         case TypeIdx:
-            parameterChanged("BeatShiftType", normalizedValue);
+            parameterChanged("BeatShiftType", value);
             break;
         case ShiftIdx:
-            parameterChanged("BeatShiftAmount", normalizedValue);
+            parameterChanged("BeatShiftAmount", value);
             break;
         case MixIdx:
-            parameterChanged("BeatShiftMix", normalizedValue);
+            parameterChanged("BeatShiftMix", value);
             break;
         default:
             break;
@@ -109,6 +98,9 @@ void BeatShiftEffect::setParameterValue(int paramIndex, float normalizedValue)
 
 float BeatShiftEffect::getParameterValue(int paramIndex) const
 {
+    if (parameterBank != nullptr)
+        return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex)
     {
         case TypeIdx:
@@ -116,7 +108,7 @@ float BeatShiftEffect::getParameterValue(int paramIndex) const
         case ShiftIdx:
             return static_cast<float>(currentShiftIndex);
         case MixIdx:
-            return mixParam ? mixParam->load() : 100.0f;
+            return mixValue;
         default:
             return 0.0f;
     }

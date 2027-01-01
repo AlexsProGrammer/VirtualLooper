@@ -66,13 +66,13 @@ class RadioEffect : public BaseEffect {
   FilterType lowPassFilter;
   CompressorType compressor;
 
-  // Parameters
-  std::atomic<float>* freqLowParam = nullptr;
-  std::atomic<float>* freqHighParam = nullptr;
-  std::atomic<float>* distortionParam = nullptr;
-  std::atomic<float>* noiseParam = nullptr;
-  std::atomic<float>* compressParam = nullptr;
-  std::atomic<float>* mixParam = nullptr;
+  // Local real parameter values (synced from ParameterBank)
+  float freqLowValue = 300.0f;
+  float freqHighValue = 3000.0f;
+  float distortionValue = 0.0f;
+  float noiseValue = 0.0f;
+  float compressValue = 0.0f;
+  float mixValue = 1.0f;
 
   // Smoothed values
   juce::LinearSmoothedValue<float> smoothMix;

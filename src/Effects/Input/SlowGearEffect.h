@@ -24,21 +24,7 @@ class SlowGearEffect : public BaseEffect {
 
   SlowGearEffect(juce::AudioProcessorValueTreeState& apvts)
       : BaseEffect(apvts) {
-    // Store parameter pointers for lock-free access
-    sensitivityParam =
-        processorState.getRawParameterValue("SlowGearSensitivity");
-    riseTimeParam = processorState.getRawParameterValue("SlowGearRiseTime");
-    curveParam = processorState.getRawParameterValue("SlowGearCurve");
-    dryWetParam = processorState.getRawParameterValue("SlowGearDryWet");
-
-    // Initialize cached values
     updateLocalValues();
-
-    // Register parameter listeners
-    processorState.addParameterListener("SlowGearSensitivity", this);
-    processorState.addParameterListener("SlowGearRiseTime", this);
-    processorState.addParameterListener("SlowGearCurve", this);
-    processorState.addParameterListener("SlowGearDryWet", this);
   }
 
   ~SlowGearEffect() override = default;
@@ -135,22 +121,25 @@ class SlowGearEffect : public BaseEffect {
     envelopeFollower.reset();
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
       case 0:  // Sensitivity: 0-100
-        sensitivity = static_cast<int>(normalizedValue * 100.0f);
+        sensitivity = juce::jlimit(0, 100, juce::roundToInt(value));
         updateThreshold();
         break;
       case 1:  // RiseTime: 0-100
-        riseTime = static_cast<int>(normalizedValue * 100.0f);
+        riseTime = juce::jlimit(0, 100, juce::roundToInt(value));
         updateRiseTime();
         break;
       case 2:  // Curve: 0, 1, 2
-        curveType = static_cast<CurveType>(
-            static_cast<int>(normalizedValue * 2.0f + 0.5f));
+        curveType =
+            static_cast<CurveType>(juce::jlimit(0, 2, juce::roundToInt(value)));
         break;
       case 3:  // DryWet: 0.0-1.0
-        dryWetMixValue = normalizedValue;
+        dryWetMixValue = juce::jlimit(0.0f, 1.0f, value);
         break;
       default:
         break;
@@ -158,17 +147,15 @@ class SlowGearEffect : public BaseEffect {
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0:
-        return static_cast<float>(sensitivity) / 100.0f;
-      case 1:
-        return static_cast<float>(riseTime) / 100.0f;
-      case 2:
-        return static_cast<float>(static_cast<int>(curveType)) / 2.0f;
-      case 3:
-        return dryWetMixValue;
-      default:
-        return 0.0f;
+      case 0: return static_cast<float>(sensitivity);
+      case 1: return static_cast<float>(riseTime);
+      case 2: return static_cast<float>(static_cast<int>(curveType));
+      case 3: return dryWetMixValue;
+      default: return 0.0f;
     }
   }
 
@@ -199,11 +186,12 @@ class SlowGearEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (sensitivityParam) sensitivity = static_cast<int>(*sensitivityParam);
-    if (riseTimeParam) riseTime = static_cast<int>(*riseTimeParam);
-    if (curveParam)
-      curveType = static_cast<CurveType>(static_cast<int>(*curveParam));
-    if (dryWetParam) dryWetMixValue = *dryWetParam;
+    if (parameterBank == nullptr) return;
+    sensitivity = getBankParamInt(0);
+    riseTime = getBankParamInt(1);
+    curveType =
+        static_cast<CurveType>(juce::jlimit(0, 2, getBankParamInt(2)));
+    dryWetMixValue = getBankParam(3);
 
     updateThreshold();
     updateRiseTime();
@@ -316,12 +304,6 @@ class SlowGearEffect : public BaseEffect {
         return position;
     }
   }
-
-  // Parameter pointers
-  std::atomic<float>* sensitivityParam = nullptr;
-  std::atomic<float>* riseTimeParam = nullptr;
-  std::atomic<float>* curveParam = nullptr;
-  std::atomic<float>* dryWetParam = nullptr;
 
   // Parameter values
   double sampleRate = 44100.0;

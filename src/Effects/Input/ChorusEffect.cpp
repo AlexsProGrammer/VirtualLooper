@@ -6,26 +6,7 @@ namespace VirtualLoopStationEffects {
 
 ChorusEffect::ChorusEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts) {
-  // Store parameter pointers
-  rateParam = processorState.getRawParameterValue("ChorusRate");
-  depthParam = processorState.getRawParameterValue("ChorusDepth");
-  centreParam = processorState.getRawParameterValue("ChorusCentre");
-  mixParam = processorState.getRawParameterValue("ChorusMix");
-  widthParam = processorState.getRawParameterValue("ChorusWidth");
-  feedbackParam = processorState.getRawParameterValue("ChorusFeedback");
-
-  // Initialize values
   updateLocalValues();
-
-  // Register parameter listeners
-  processorState.addParameterListener("ChorusRate", this);
-  processorState.addParameterListener("ChorusDepth", this);
-  processorState.addParameterListener("ChorusCentre", this);
-  processorState.addParameterListener("ChorusMix", this);
-  processorState.addParameterListener("ChorusWidth", this);
-  processorState.addParameterListener("ChorusFeedback", this);
-
-  juce::Logger::writeToLog("ChorusEffect initialized (Refactored)");
 }
 
 void ChorusEffect::prepareToPlay(double sampleRateIn, int samplesPerBlock,
@@ -226,62 +207,42 @@ void ChorusEffect::parameterChanged(const juce::String& parameterID,
 }
 
 void ChorusEffect::updateLocalValues() {
-  if (rateParam) rateValue = *rateParam;
-  if (depthParam) depthValue = *depthParam;
-  if (centreParam) centreValue = *centreParam;
-  if (mixParam) mixValue = *mixParam;
-  if (widthParam) widthValue = *widthParam;
-  if (feedbackParam) feedbackValue = *feedbackParam;
+  if (parameterBank == nullptr) return;
+  rateValue = getBankParam(0);
+  depthValue = getBankParam(1);
+  centreValue = getBankParam(2);
+  mixValue = getBankParam(3);
+  widthValue = getBankParam(4);
+  feedbackValue = getBankParam(5);
 }
 
-void ChorusEffect::setParameterValue(int paramIndex, float normalizedValue) {
-  // Mapping logic if needed, but usually redundant if parameters are atomic
-  // float pointers. This method is for external control (e.g. MIDI mapping) to
-  // set internal values, but we rely on AudioProcessorValueTreeState mainly. We
-  // can implement mapping reverse logic if needed, but the BaseEffect usually
-  // expects normalized 0-1 inputs if this is used by the UI directly without
-  // APVTS? Actually, BaseEffect implementation wraps APVTS. This function might
-  // be legacy or specific helper.
+void ChorusEffect::setParameterValue(int paramIndex, float value) {
+  if (parameterBank != nullptr)
+    parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
 
-  // Implementation for "set from normalized"
   switch (paramIndex) {
-    case 0:  // Rate: 0.1 to 10.0
-      rateValue = 0.1f + normalizedValue * 9.9f;
-      break;
-    case 1:  // Depth
-      depthValue = normalizedValue;
-      break;
-    case 2:  // Centre: 5.0 to 30.0
-      centreValue = 5.0f + normalizedValue * 25.0f;
-      break;
-    case 3:  // Mix
-      mixValue = normalizedValue;
-      break;
-    case 4:  // Width
-      widthValue = normalizedValue;
-      break;
-    case 5:  // Feedback: 0.0 to 0.9
-      feedbackValue = normalizedValue * 0.9f;
-      break;
+    case 0: rateValue = juce::jlimit(0.1f, 10.0f, value); break;
+    case 1: depthValue = juce::jlimit(0.0f, 1.0f, value); break;
+    case 2: centreValue = juce::jlimit(5.0f, 30.0f, value); break;
+    case 3: mixValue = juce::jlimit(0.0f, 1.0f, value); break;
+    case 4: widthValue = juce::jlimit(0.0f, 1.0f, value); break;
+    case 5: feedbackValue = juce::jlimit(0.0f, 0.9f, value); break;
+    default: break;
   }
 }
 
 float ChorusEffect::getParameterValue(int paramIndex) const {
+  if (parameterBank != nullptr)
+    return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
   switch (paramIndex) {
-    case 0:
-      return (rateValue - 0.1f) / 9.9f;
-    case 1:
-      return depthValue;
-    case 2:
-      return (centreValue - 5.0f) / 25.0f;
-    case 3:
-      return mixValue;
-    case 4:
-      return widthValue;
-    case 5:
-      return feedbackValue / 0.9f;
-    default:
-      return 0.0f;
+    case 0: return rateValue;
+    case 1: return depthValue;
+    case 2: return centreValue;
+    case 3: return mixValue;
+    case 4: return widthValue;
+    case 5: return feedbackValue;
+    default: return 0.0f;
   }
 }
 

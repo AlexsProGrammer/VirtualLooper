@@ -184,7 +184,7 @@
           "step": 1
         },
         "default": 4,
-        "description": "Adjusts the volume level of the track."
+        "description": "Sets the length of the track in beats."
       },
       {
         "label": "Track Volume",

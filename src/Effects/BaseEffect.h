@@ -3,6 +3,8 @@
 #include <JuceHeader.h>
 #include <memory>
 
+#include "ParameterBank.h"
+
 /**
  * @brief Base class for all audio effects in the virtual looper
  * 
@@ -104,8 +106,48 @@ public:
         return 0.0f;
     }
     
+    /**
+     * @brief Bind this effect to its owning processor's ParameterBank (H9/C9).
+     * Each EffectsProcessor owns an isolated ParameterBank storing real values.
+     */
+    void bindParameterBank(VirtualLooper::ParameterBank* bank,
+                           VirtualLooper::EffectId id) noexcept
+    {
+        parameterBank = bank;
+        boundEffectId = id;
+    }
+
+    VirtualLooper::ParameterBank* getParameterBank() const noexcept
+    {
+        return parameterBank;
+    }
+
+    VirtualLooper::EffectId getBoundEffectId() const noexcept
+    {
+        return boundEffectId;
+    }
+
+    float getBankParam(size_t paramIndex) const noexcept
+    {
+        return (parameterBank != nullptr)
+                   ? parameterBank->get(boundEffectId, paramIndex)
+                   : 0.0f;
+    }
+
+    int getBankParamInt(size_t paramIndex) const noexcept
+    {
+        return juce::roundToInt(getBankParam(paramIndex));
+    }
+
+    bool getBankParamBool(size_t paramIndex) const noexcept
+    {
+        return getBankParam(paramIndex) >= 0.5f;
+    }
+
 protected:
     juce::AudioProcessorValueTreeState& processorState;
-    
+    VirtualLooper::ParameterBank* parameterBank = nullptr;
+    VirtualLooper::EffectId boundEffectId = VirtualLooper::EffectId::GranDelay;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BaseEffect)
 };

@@ -29,25 +29,10 @@ namespace VirtualLoopStationEffects {
 class FilterEffect : public BaseEffect {
  public:
   FilterEffect(juce::AudioProcessorValueTreeState& apvts) : BaseEffect(apvts) {
-    // Store parameter pointers
-    filterTypeParam = processorState.getRawParameterValue("FilterType");
-    cutoffFreqParam = processorState.getRawParameterValue("FilterCutoffFreq");
-    dryWetParam = processorState.getRawParameterValue("FilterDryWet");
-
-    // Initialize cached values
     updateLocalValues();
-
-    // Register parameter listeners
-    processorState.addParameterListener("FilterType", this);
-    processorState.addParameterListener("FilterCutoffFreq", this);
-    processorState.addParameterListener("FilterDryWet", this);
   }
 
-  ~FilterEffect() override {
-    processorState.removeParameterListener("FilterType", this);
-    processorState.removeParameterListener("FilterCutoffFreq", this);
-    processorState.removeParameterListener("FilterDryWet", this);
-  }
+  ~FilterEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -151,21 +136,21 @@ class FilterEffect : public BaseEffect {
     smoothedMix.setCurrentAndTargetValue(dryWetMix);
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
       case 0:  // Type (0-3)
-        filterTypeIndex = static_cast<int>(normalizedValue * 3.0f + 0.5f);
-        filterTypeIndex = juce::jlimit(0, 3, filterTypeIndex);
+        filterTypeIndex = juce::jlimit(0, 3, juce::roundToInt(value));
         break;
 
-      case 1:  // Cutoff Frequency (20-20000 Hz, logarithmic)
-        // Convert normalized 0-1 to logarithmic frequency
-        cutoffFreqHz = 20.0f * std::pow(1000.0f, normalizedValue);
-        cutoffFreqHz = juce::jlimit(20.0f, 20000.0f, cutoffFreqHz);
+      case 1:  // Cutoff Frequency (20-20000 Hz, real value)
+        cutoffFreqHz = juce::jlimit(20.0f, 20000.0f, value);
         break;
 
       case 2:  // Mix (0-1)
-        dryWetMix = juce::jlimit(0.0f, 1.0f, normalizedValue);
+        dryWetMix = juce::jlimit(0.0f, 1.0f, value);
         break;
 
       default:
@@ -174,12 +159,14 @@ class FilterEffect : public BaseEffect {
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
       case 0:
-        return static_cast<float>(filterTypeIndex) / 3.0f;
+        return static_cast<float>(filterTypeIndex);
       case 1:
-        return std::log10(cutoffFreqHz / 20.0f) /
-               3.0f;  // Inverse of logarithmic mapping
+        return cutoffFreqHz;
       case 2:
         return dryWetMix;
       default:
@@ -213,9 +200,10 @@ class FilterEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (filterTypeParam) filterTypeIndex = static_cast<int>(*filterTypeParam);
-    if (cutoffFreqParam) cutoffFreqHz = *cutoffFreqParam;
-    if (dryWetParam) dryWetMix = *dryWetParam;
+    if (parameterBank == nullptr) return;
+    filterTypeIndex = getBankParamInt(0);
+    cutoffFreqHz = getBankParam(1);
+    dryWetMix = getBankParam(2);
   }
 
   void updateFilterType() {
@@ -251,13 +239,6 @@ class FilterEffect : public BaseEffect {
   // DSP Components
   //==========================================================================
   juce::dsp::StateVariableTPTFilter<float> filter;
-
-  //==========================================================================
-  // Parameter Pointers
-  //==========================================================================
-  std::atomic<float>* filterTypeParam = nullptr;
-  std::atomic<float>* cutoffFreqParam = nullptr;
-  std::atomic<float>* dryWetParam = nullptr;
 
   //==========================================================================
   // Parameter Values

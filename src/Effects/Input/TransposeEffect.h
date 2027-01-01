@@ -38,39 +38,10 @@ class TransposeEffect : public BaseEffect {
  public:
   TransposeEffect(juce::AudioProcessorValueTreeState& apvts)
       : BaseEffect(apvts) {
-    // Parameter retrieval - these may return nullptr if parameter doesn't exist
-    semitonesParam = processorState.getRawParameterValue("TransposeSemitones");
-    centsParam = processorState.getRawParameterValue("TransposeCents");
-    modeParam = processorState.getRawParameterValue("TransposeMode");
-    dryWetParam = processorState.getRawParameterValue("TransposeDryWet");
-
-    // Parameter Listeners - only add if parameter exists
-    if (semitonesParam)
-      processorState.addParameterListener("TransposeSemitones", this);
-    if (centsParam) processorState.addParameterListener("TransposeCents", this);
-    if (modeParam) processorState.addParameterListener("TransposeMode", this);
-    if (dryWetParam)
-      processorState.addParameterListener("TransposeDryWet", this);
-
     updateLocalValues();
-
-    // Debug: Log initial values
-    juce::Logger::writeToLog(
-        "TransposeEffect initialized: semitones=" + juce::String(semitones) +
-        ", mode=" + juce::String(currentMode) +
-        ", mix=" + juce::String(dryWetMix));
   }
 
-  ~TransposeEffect() override {
-    if (semitonesParam)
-      processorState.removeParameterListener("TransposeSemitones", this);
-    if (centsParam)
-      processorState.removeParameterListener("TransposeCents", this);
-    if (modeParam)
-      processorState.removeParameterListener("TransposeMode", this);
-    if (dryWetParam)
-      processorState.removeParameterListener("TransposeDryWet", this);
-  }
+  ~TransposeEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -257,32 +228,36 @@ class TransposeEffect : public BaseEffect {
       double, const juce::AudioPlayHead::CurrentPositionInfo&) override {}
   void updateTempo(double, double, int) override {}
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
+    // effects.json order: 0=Semitones, 1=Mode, 2=DryWet
     switch (paramIndex) {
-      case 0:  // Semitones
-        semitones = juce::jmap(normalizedValue, -12.0f, 12.0f);
+      case 0:  // Semitones (-12..12)
+        semitones = juce::jlimit(-12.0f, 12.0f, value);
         break;
-      case 1:  // Cents
-        cents = juce::jmap(normalizedValue, -100.0f, 100.0f);
+      case 1:  // Mode (0=Classic, 1=Advanced)
+        currentMode = juce::jlimit(0, 1, juce::roundToInt(value));
         break;
-      case 2:  // Mode
-        currentMode = static_cast<int>(std::round(normalizedValue));
+      case 2:  // Mix (0..1)
+        dryWetMix = juce::jlimit(0.0f, 1.0f, value);
         break;
-      case 3:  // Mix (0-1)
-        dryWetMix = juce::jlimit(0.0f, 1.0f, normalizedValue);
+      default:
         break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
       case 0:
-        return (semitones + 12.0f) / 24.0f;
+        return semitones;
       case 1:
-        return (cents + 100.0f) / 200.0f;
-      case 2:
         return static_cast<float>(currentMode);
-      case 3:
+      case 2:
         return dryWetMix;
       default:
         return 0.0f;
@@ -308,12 +283,8 @@ class TransposeEffect : public BaseEffect {
   static constexpr int LUT_SIZE = 1024;           // Window lookup table size
 
   //==========================================================================
-  // Parameter Handling
+  // Parameter Handling (via BaseEffect::parameterBank)
   //==========================================================================
-  std::atomic<float>* semitonesParam = nullptr;
-  std::atomic<float>* centsParam = nullptr;
-  std::atomic<float>* modeParam = nullptr;
-  std::atomic<float>* dryWetParam = nullptr;
 
   void parameterChanged(const juce::String& parameterID,
                         float newValue) override {
@@ -336,13 +307,11 @@ class TransposeEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (semitonesParam) semitones = *semitonesParam;
-    if (centsParam) cents = *centsParam;
-    if (modeParam) currentMode = static_cast<int>(*modeParam);
-    if (dryWetParam) {
-      float val = *dryWetParam;
-      dryWetMix = (val > 1.0f) ? (val / 100.0f) : val;
-    }
+    if (parameterBank == nullptr) return;
+    // effects.json order: 0=Semitones, 1=Mode, 2=DryWet
+    semitones = getBankParam(0);
+    currentMode = getBankParamInt(1);
+    dryWetMix = juce::jlimit(0.0f, 1.0f, getBankParam(2));
   }
 
   //==========================================================================

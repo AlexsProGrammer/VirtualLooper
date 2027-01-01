@@ -43,20 +43,6 @@ public:
     WarpEffect(juce::AudioProcessorValueTreeState& apvts)
         : BaseEffect(apvts)
     {
-        depthParam     = processorState.getRawParameterValue("WarpDepth");
-        rateParam      = processorState.getRawParameterValue("WarpRate");
-        diffusionParam = processorState.getRawParameterValue("WarpDiffusion");
-        shiftParam     = processorState.getRawParameterValue("WarpShift");
-        feedbackParam  = processorState.getRawParameterValue("WarpFeedback");
-        mixParam       = processorState.getRawParameterValue("WarpMix");
-
-        processorState.addParameterListener("WarpDepth",     this);
-        processorState.addParameterListener("WarpRate",      this);
-        processorState.addParameterListener("WarpDiffusion", this);
-        processorState.addParameterListener("WarpShift",     this);
-        processorState.addParameterListener("WarpFeedback",  this);
-        processorState.addParameterListener("WarpMix",       this);
-
         // Seed independently for stereo decorrelation (spec sec 7)
         randomL.setSeed(0x12345678DEADBEEFLL);
         randomR.setSeed(0x87654321CAFEBABLL);
@@ -64,15 +50,7 @@ public:
         updateLocalValues();
     }
 
-    ~WarpEffect() override
-    {
-        processorState.removeParameterListener("WarpDepth",     this);
-        processorState.removeParameterListener("WarpRate",      this);
-        processorState.removeParameterListener("WarpDiffusion", this);
-        processorState.removeParameterListener("WarpShift",     this);
-        processorState.removeParameterListener("WarpFeedback",  this);
-        processorState.removeParameterListener("WarpMix",       this);
-    }
+    ~WarpEffect() override = default;
 
     void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override
     {
@@ -230,6 +208,9 @@ public:
 
     void setParameterValue(int paramIndex, float value) override
     {
+        if (parameterBank != nullptr)
+            parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
         switch (static_cast<ParamIndex>(paramIndex))
         {
             case Depth:
@@ -261,6 +242,9 @@ public:
 
     float getParameterValue(int paramIndex) const override
     {
+        if (parameterBank != nullptr)
+            return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
         switch (static_cast<ParamIndex>(paramIndex))
         {
             case Depth:     return depthValue;
@@ -312,12 +296,13 @@ public:
 private:
     void updateLocalValues()
     {
-        if (depthParam)     depthValue     = depthParam->load();
-        if (rateParam)      rateValue      = rateParam->load();
-        if (diffusionParam) diffusionValue = diffusionParam->load();
-        if (shiftParam)     shiftValue     = shiftParam->load();
-        if (feedbackParam)  feedbackValue  = juce::jmin(feedbackParam->load(), kMaxFeedback);
-        if (mixParam)       mixValue       = mixParam->load();
+        if (parameterBank == nullptr) return;
+        depthValue     = getBankParam(Depth);
+        rateValue      = getBankParam(Rate);
+        diffusionValue = getBankParam(Diffusion);
+        shiftValue     = getBankParam(Shift);
+        feedbackValue  = juce::jmin(getBankParam(Feedback), kMaxFeedback);
+        mixValue       = getBankParam(Mix);
     }
 
     // Slew = 1 - exp(-1 / (sr * (0.1 + rate)))  spec sec 4A
@@ -330,13 +315,6 @@ private:
 
     static constexpr int   kNumAllPassStages = 4;
     static constexpr float kMaxFeedback      = 0.95f;
-
-    std::atomic<float>* depthParam     = nullptr;
-    std::atomic<float>* rateParam      = nullptr;
-    std::atomic<float>* diffusionParam = nullptr;
-    std::atomic<float>* shiftParam     = nullptr;
-    std::atomic<float>* feedbackParam  = nullptr;
-    std::atomic<float>* mixParam       = nullptr;
 
     float depthValue     = 50.0f;
     float rateValue      = 0.5f;

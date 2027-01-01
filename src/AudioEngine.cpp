@@ -800,10 +800,9 @@ void AudioEngine::prepareToPlay(double sampleRate,
   // Provide track buffers AFTER tracks are prepared
   provideTrackBuffersToEffects();
 
-  // Initialize effect parameters if menu manager is set
-  if (menuStateManager) {
-    initializeEffectParameters();
-  }
+  // Do NOT re-initialize effect parameters on prepareToPlay() (H17):
+  // audio device restarts must preserve the user's current effect settings.
+  // Defaults are applied once when each EffectsProcessor is constructed.
 }
 
 void AudioEngine::generateMetronomeSamples() {

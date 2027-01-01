@@ -34,33 +34,10 @@ class VocalDistortionEffect : public BaseEffect {
 
   VocalDistortionEffect(juce::AudioProcessorValueTreeState& apvts)
       : BaseEffect(apvts) {
-    // Store parameter pointers
-    driveParam = processorState.getRawParameterValue("VocalDist_Drive");
-    vowelParam = processorState.getRawParameterValue("VocalDist_Vowel");
-    characterParam = processorState.getRawParameterValue("VocalDist_Character");
-    resonanceParam = processorState.getRawParameterValue("VocalDist_Resonance");
-    outputParam = processorState.getRawParameterValue("VocalDist_Output");
-    mixParam = processorState.getRawParameterValue("VocalDist_DryWet");
-
     updateLocalValues();
-
-    // Register parameter listeners
-    processorState.addParameterListener("VocalDist_Drive", this);
-    processorState.addParameterListener("VocalDist_Vowel", this);
-    processorState.addParameterListener("VocalDist_Character", this);
-    processorState.addParameterListener("VocalDist_Resonance", this);
-    processorState.addParameterListener("VocalDist_Output", this);
-    processorState.addParameterListener("VocalDist_DryWet", this);
   }
 
-  ~VocalDistortionEffect() override {
-    processorState.removeParameterListener("VocalDist_Drive", this);
-    processorState.removeParameterListener("VocalDist_Vowel", this);
-    processorState.removeParameterListener("VocalDist_Character", this);
-    processorState.removeParameterListener("VocalDist_Resonance", this);
-    processorState.removeParameterListener("VocalDist_Output", this);
-    processorState.removeParameterListener("VocalDist_DryWet", this);
-  }
+  ~VocalDistortionEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -274,53 +251,55 @@ class VocalDistortionEffect : public BaseEffect {
     lastResonance = -1.0f;
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
+    // effects.json order: 0=Vowel, 1=Drive, 2=Character, 3=Resonance, 4=Output, 5=DryWet
     switch (paramIndex) {
-      case 0:  // Vowel (enum 0-4)
-        vowelValue = normalizedValue * 4.0f;
+      case 0:  // Vowel (enum 0..4)
+        vowelValue = juce::jlimit(0.0f, 4.0f, value);
         vowelSmoothed.setCurrentAndTargetValue(vowelValue);
         break;
-      case 1:  // Drive (0-40 dB)
-        driveDB = normalizedValue * 40.0f;
+      case 1:  // Drive (0..40 dB)
+        driveDB = juce::jlimit(0.0f, 40.0f, value);
         driveLin = juce::Decibels::decibelsToGain(driveDB);
         driveSmoothed.setCurrentAndTargetValue(driveLin);
         break;
-      case 2:  // Character (enum 0-2)
+      case 2:  // Character (enum 0..2)
         characterType = static_cast<DistortionCharacter>(
-            static_cast<int>(normalizedValue * 2.0f + 0.5f));
+            juce::jlimit(0, 2, juce::roundToInt(value)));
         break;
-      case 3:  // Resonance (1-10)
-        resonanceValue = 1.0f + normalizedValue * 9.0f;
+      case 3:  // Resonance (1..10)
+        resonanceValue = juce::jlimit(1.0f, 10.0f, value);
         resonanceSmoothed.setCurrentAndTargetValue(resonanceValue);
         break;
-      case 4:  // Output (-24 to +6 dB)
-        outputDB = normalizedValue * 30.0f - 24.0f;
+      case 4:  // Output (-24..+6 dB)
+        outputDB = juce::jlimit(-24.0f, 6.0f, value);
         outputLin = juce::Decibels::decibelsToGain(outputDB);
         outputSmoothed.setCurrentAndTargetValue(outputLin);
         break;
-      case 5:  // Mix (0-1)
-        mixValue = normalizedValue;
+      case 5:  // Mix (0..1)
+        mixValue = juce::jlimit(0.0f, 1.0f, value);
         mixSmoothed.setCurrentAndTargetValue(mixValue);
+        break;
+      default:
         break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0:
-        return vowelValue / 4.0f;
-      case 1:
-        return driveDB / 40.0f;
-      case 2:
-        return static_cast<float>(static_cast<int>(characterType)) / 2.0f;
-      case 3:
-        return (resonanceValue - 1.0f) / 9.0f;
-      case 4:
-        return (outputDB + 24.0f) / 30.0f;
-      case 5:
-        return mixValue;
-      default:
-        return 0.0f;
+      case 0: return vowelValue;
+      case 1: return driveDB;
+      case 2: return static_cast<float>(static_cast<int>(characterType));
+      case 3: return resonanceValue;
+      case 4: return outputDB;
+      case 5: return mixValue;
+      default: return 0.0f;
     }
   }
 
@@ -364,20 +343,16 @@ class VocalDistortionEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (driveParam) {
-      driveDB = *driveParam;
-      driveLin = juce::Decibels::decibelsToGain(driveDB);
-    }
-    if (vowelParam) vowelValue = *vowelParam;
-    if (characterParam)
-      characterType =
-          static_cast<DistortionCharacter>(static_cast<int>(*characterParam));
-    if (resonanceParam) resonanceValue = *resonanceParam;
-    if (outputParam) {
-      outputDB = *outputParam;
-      outputLin = juce::Decibels::decibelsToGain(outputDB);
-    }
-    if (mixParam) mixValue = *mixParam;
+    if (parameterBank == nullptr) return;
+    vowelValue = getBankParam(0);
+    driveDB = getBankParam(1);
+    driveLin = juce::Decibels::decibelsToGain(driveDB);
+    characterType =
+        static_cast<DistortionCharacter>(juce::jlimit(0, 2, getBankParamInt(2)));
+    resonanceValue = getBankParam(3);
+    outputDB = getBankParam(4);
+    outputLin = juce::Decibels::decibelsToGain(outputDB);
+    mixValue = getBankParam(5);
   }
 
   // Formant lookup table (male voice approximation)
@@ -457,14 +432,6 @@ class VocalDistortionEffect : public BaseEffect {
     }
     return sample;
   }
-
-  // Parameter pointers
-  std::atomic<float>* driveParam = nullptr;
-  std::atomic<float>* vowelParam = nullptr;
-  std::atomic<float>* characterParam = nullptr;
-  std::atomic<float>* resonanceParam = nullptr;
-  std::atomic<float>* outputParam = nullptr;
-  std::atomic<float>* mixParam = nullptr;
 
   // Local parameter values
   double sampleRate = 44100.0;

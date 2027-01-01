@@ -56,21 +56,51 @@ float EffectsProcessor::distortionFunction(float input, float driveAmount) {
 
 const std::array<const char*, EffectsProcessor::kNumEffects>&
 EffectsProcessor::getEffectNameTable() {
-  static const std::array<const char*, kNumEffects> kNames = {
-      "GranDelay",  "LoFi",       "Reverb",     "Filter",       "Dynamics",
-      "EQ",         "VocalDist",  "Distortion", "G2B",          "SlowGear",
-      "Transpose",  "PitchBend",  "Tremolo",    "Slicer",       "Delay",
-      "PanningDelay", "Chorus",   "Radio",      "Electric",     "Robot",
-      "Warp",       "VoCoder",    "BeatRepeat", "BeatShift",    "VinylFlick"};
-  return kNames;
+  return VirtualLooper::EffectSpecRegistry::getEffectNameTable();
 }
 
 int EffectsProcessor::findEffectIndex(const juce::String& effectName) {
-  const auto& names = getEffectNameTable();
-  for (size_t i = 0; i < names.size(); ++i) {
-    if (effectName == names[i]) return static_cast<int>(i);
+  return VirtualLooper::EffectSpecRegistry::findEffectIndex(effectName);
+}
+
+BaseEffect* EffectsProcessor::getEffectByIndex(size_t index) const noexcept {
+  switch (static_cast<EffectId>(index)) {
+    case EffectId::GranDelay:    return granularDelayEffect.get();
+    case EffectId::LoFi:         return loFiEffect.get();
+    case EffectId::Reverb:       return reverbEffect.get();
+    case EffectId::Filter:       return filterEffect.get();
+    case EffectId::Dynamics:     return dynamicsEffect.get();
+    case EffectId::EQ:           return eqEffect.get();
+    case EffectId::VocalDist:    return vocalDistortionEffect.get();
+    case EffectId::Distortion:   return distortionEffect.get();
+    case EffectId::G2B:          return g2bEffect.get();
+    case EffectId::SlowGear:     return slowGearEffect.get();
+    case EffectId::Transpose:    return transposeEffect.get();
+    case EffectId::PitchBend:    return pitchBendEffect.get();
+    case EffectId::Tremolo:      return tremoloEffect.get();
+    case EffectId::Slicer:       return slicerEffect.get();
+    case EffectId::Delay:        return delayEffect.get();
+    case EffectId::PanningDelay: return panningDelayEffect.get();
+    case EffectId::Chorus:       return chorusEffect.get();
+    case EffectId::Radio:        return radioEffect.get();
+    case EffectId::Electric:     return electricEffect.get();
+    case EffectId::Robot:        return robotEffect.get();
+    case EffectId::Warp:         return warpEffect.get();
+    case EffectId::VoCoder:      return vocoderEffect.get();
+    case EffectId::BeatRepeat:   return trackBeatRepeatEffect.get();
+    case EffectId::BeatShift:    return beatShiftEffect.get();
+    case EffectId::VinylFlick:   return vinylFlickEffect.get();
+    case EffectId::Count:
+    default:                     return nullptr;
   }
-  return -1;
+}
+
+void EffectsProcessor::bindAllParameterBanks() noexcept {
+  for (size_t i = 0; i < kNumEffects; ++i) {
+    if (auto* fx = getEffectByIndex(i)) {
+      fx->bindParameterBank(&paramBank, static_cast<EffectId>(i));
+    }
+  }
 }
 
 //==============================================================================
@@ -352,6 +382,11 @@ EffectsProcessor::EffectsProcessor(juce::AudioProcessorValueTreeState& apvtsRef)
                              juce::String(e.what()));
     vinylFlickEffect = nullptr;
   }
+
+  // Apply defaults from assets/effects.json and bind isolated ParameterBank
+  // to every owned effect instance (H9/C9/H17).
+  paramBank.applyDefaults();
+  bindAllParameterBanks();
 
   // Log successful initialization
   juce::Logger::writeToLog("EffectsProcessor initialized successfully");
@@ -786,130 +821,37 @@ bool EffectsProcessor::isNamedEffectEnabled(
 // Add methods for setting/getting named effect parameters
 void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName,
                                                int paramIndex, float value) {
-  // Log parameter updates before attempting to apply them
-  juce::Logger::writeToLog("EffectsProcessor: Setting " + effectName +
-                           " parameter " + juce::String(paramIndex) + " to " +
-                           juce::String(value));
-
-  if (effectName == "GranDelay" && granularDelayEffect != nullptr) {
-    granularDelayEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "LoFi" && loFiEffect != nullptr) {
-    loFiEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Dynamics" && dynamicsEffect != nullptr) {
-    dynamicsEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "EQ" && eqEffect != nullptr) {
-    eqEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "VocalDist" && vocalDistortionEffect != nullptr) {
-    vocalDistortionEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Distortion" &&
-             distortionEffect != nullptr)  // Add this block
-  {
-    distortionEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Reverb" && reverbEffect != nullptr) {
-    reverbEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Filter" && filterEffect != nullptr) {
-    filterEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "G2B" && g2bEffect != nullptr) {
-    g2bEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "SlowGear" && slowGearEffect != nullptr) {
-    slowGearEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Transpose" && transposeEffect != nullptr) {
-    transposeEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "PitchBend" && pitchBendEffect != nullptr) {
-    pitchBendEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Tremolo" && tremoloEffect != nullptr) {
-    tremoloEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Slicer" && slicerEffect != nullptr) {
-    slicerEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Delay" && delayEffect != nullptr)  // Add this block
-  {
-    delayEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "PanningDelay" &&
-             panningDelayEffect != nullptr)  // Add this block
-  {
-    panningDelayEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Chorus" && chorusEffect != nullptr) {
-    chorusEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Radio" && radioEffect != nullptr) {
-    radioEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Electric" && electricEffect != nullptr) {
-    electricEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Robot" && robotEffect != nullptr) {
-    robotEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "Warp" && warpEffect != nullptr) {
-    warpEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "VoCoder" && vocoderEffect != nullptr) {
-    vocoderEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr) {
-    trackBeatRepeatEffect->setParameterValue(paramIndex, value);
-  } else if (effectName == "BeatShift" && beatShiftEffect != nullptr) {
-    beatShiftEffect->setParameterValue(paramIndex, value);
-  } else {
-    // If we get here, the effect name doesn't match any known effect
+  const int idx = findEffectIndex(effectName);
+  if (idx < 0 || paramIndex < 0 ||
+      paramIndex >= static_cast<int>(VirtualLooper::kMaxEffectParams)) {
     juce::Logger::writeToLog(
-        "WARNING: Unknown effect name or null effect pointer: " + effectName);
+        "WARNING: Unknown effect name or invalid parameter index: " +
+        effectName + "[" + juce::String(paramIndex) + "]");
+    return;
+  }
+
+  // Store real value in this processor's isolated ParameterBank (clamped to
+  // ParamSpec bounds when available).
+  paramBank.set(static_cast<size_t>(idx), static_cast<size_t>(paramIndex),
+                value);
+
+  // Forward to the effect instance.
+  if (auto* fx = getEffectByIndex(static_cast<size_t>(idx))) {
+    const float clamped =
+        paramBank.get(static_cast<size_t>(idx), static_cast<size_t>(paramIndex));
+    fx->setParameterValue(paramIndex, clamped);
   }
 }
 
 float EffectsProcessor::getNamedEffectParameter(const juce::String& effectName,
                                                 int paramIndex) const {
-  if (effectName == "GranDelay" && granularDelayEffect != nullptr) {
-    return granularDelayEffect->getParameterValue(paramIndex);
-  } else if (effectName == "LoFi" && loFiEffect != nullptr) {
-    return loFiEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Dynamics" && dynamicsEffect != nullptr) {
-    return dynamicsEffect->getParameterValue(paramIndex);
-  } else if (effectName == "EQ" && eqEffect != nullptr) {
-    return eqEffect->getParameterValue(paramIndex);
-  } else if (effectName == "VocalDist" && vocalDistortionEffect != nullptr) {
-    return vocalDistortionEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Distortion" &&
-             distortionEffect != nullptr)  // Add this block
-  {
-    return distortionEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Reverb" && reverbEffect != nullptr) {
-    return reverbEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Filter" && filterEffect != nullptr) {
-    return filterEffect->getParameterValue(paramIndex);
-  } else if (effectName == "G2B" && g2bEffect != nullptr) {
-    return g2bEffect->getParameterValue(paramIndex);
-  } else if (effectName == "SlowGear" && slowGearEffect != nullptr) {
-    return slowGearEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Transpose" && transposeEffect != nullptr) {
-    return transposeEffect->getParameterValue(paramIndex);
-  } else if (effectName == "PitchBend" && pitchBendEffect != nullptr) {
-    return pitchBendEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Tremolo" && tremoloEffect != nullptr) {
-    return tremoloEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Slicer" && slicerEffect != nullptr) {
-    return slicerEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Delay" && delayEffect != nullptr)  // Add this block
-  {
-    return delayEffect->getParameterValue(paramIndex);
-  } else if (effectName == "PanningDelay" &&
-             panningDelayEffect != nullptr)  // Add this block
-  {
-    return panningDelayEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Chorus" && chorusEffect != nullptr) {
-    return chorusEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Radio" && radioEffect != nullptr) {
-    return radioEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Electric" && electricEffect != nullptr) {
-    return electricEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Robot" && robotEffect != nullptr) {
-    return robotEffect->getParameterValue(paramIndex);
-  } else if (effectName == "Warp" && warpEffect != nullptr) {
-    return warpEffect->getParameterValue(paramIndex);
-  } else if (effectName == "VoCoder" && vocoderEffect != nullptr) {
-    return vocoderEffect->getParameterValue(paramIndex);
-  } else if (effectName == "BeatRepeat" && trackBeatRepeatEffect != nullptr) {
-    return trackBeatRepeatEffect->getParameterValue(paramIndex);
-  } else if (effectName == "BeatShift" && beatShiftEffect != nullptr) {
-    return beatShiftEffect->getParameterValue(paramIndex);
+  const int idx = findEffectIndex(effectName);
+  if (idx < 0 || paramIndex < 0 ||
+      paramIndex >= static_cast<int>(VirtualLooper::kMaxEffectParams)) {
+    return 0.0f;
   }
-
-  // Default return
-  return 0.0f;
+  return paramBank.get(static_cast<size_t>(idx),
+                       static_cast<size_t>(paramIndex));
 }
 
 //==============================================================================
@@ -952,54 +894,39 @@ juce::StringArray EffectsProcessor::getAvailableEffectNames() const {
 
 void EffectsProcessor::initializeDefaultParameters(
     MenuStateManager* menuManager) {
-  // Check for null pointer
-  if (!menuManager) {
-    juce::Logger::writeToLog(
-        "ERROR: Null MenuStateManager in initializeDefaultParameters");
-    return;
-  }
+  // Apply validated defaults from assets/effects.json directly into this
+  // processor's isolated ParameterBank (real units, never 0..1 normalized).
+  paramBank.applyDefaults();
 
-  juce::Logger::writeToLog(
-      "Initializing effect parameters with defaults from MenuStateManager");
-
-  // Apply default values for input effects
-  for (int i = 0; i < menuManager->inputEffects.size(); ++i) {
-    juce::String effectName = menuManager->inputEffects[i];
-
-    // Check if this effect exists in our effects map
-    if (menuManager->inputEffectInfos.find(effectName) !=
-        menuManager->inputEffectInfos.end()) {
-      const auto& effectInfo = menuManager->inputEffectInfos[effectName];
-
-      // For each parameter, set the default value
-      for (size_t paramIndex = 0; paramIndex < effectInfo.parameters.size();
-           ++paramIndex) {
-        const auto& paramInfo = effectInfo.parameters[paramIndex];
-
-        // Get the normalized default value from MenuStateManager
-        float normalizedValue = menuManager->actualToNormalizedValue(
-            paramInfo.defaultValue, paramInfo);
-
-        // Store the default in MenuStateManager's parameter map
-        if (menuManager->inputEffectParams.find(effectName) !=
-            menuManager->inputEffectParams.end()) {
-          menuManager->inputEffectParams[effectName].params[paramIndex] =
-              normalizedValue;
-        }
-
-        // Set the parameter on the effect instance
-        setNamedEffectParameter(effectName, static_cast<int>(paramIndex),
-                                normalizedValue);
-
-        juce::Logger::writeToLog(
-            "Set " + effectName + " param " + juce::String(paramIndex) + " (" +
-            paramInfo.label + ") to default: " + juce::String(normalizedValue));
+  for (size_t e = 0; e < kNumEffects; ++e) {
+    const auto& spec =
+        VirtualLooper::EffectSpecRegistry::instance().getEffectSpec(
+            static_cast<EffectId>(e));
+    if (auto* fx = getEffectByIndex(e)) {
+      for (size_t p = 0; p < spec.params.size(); ++p) {
+        fx->setParameterValue(static_cast<int>(p), spec.params[p].defaultValue);
       }
     }
   }
 
-  // Log that initialization is complete
-  juce::Logger::writeToLog("Default parameters initialized successfully");
+  // Keep MenuStateManager's normalized UI cache synced if provided.
+  if (menuManager != nullptr) {
+    for (int i = 0; i < menuManager->inputEffects.size(); ++i) {
+      const juce::String effectName = menuManager->inputEffects[i];
+      auto infoIt = menuManager->inputEffectInfos.find(effectName);
+      auto paramIt = menuManager->inputEffectParams.find(effectName);
+      if (infoIt == menuManager->inputEffectInfos.end() ||
+          paramIt == menuManager->inputEffectParams.end()) {
+        continue;
+      }
+      const auto& effectInfo = infoIt->second;
+      for (size_t p = 0; p < effectInfo.parameters.size(); ++p) {
+        const auto& paramInfo = effectInfo.parameters[p];
+        paramIt->second.params[p] = menuManager->actualToNormalizedValue(
+            paramInfo.defaultValue, paramInfo);
+      }
+    }
+  }
 }
 
 void EffectsProcessor::setTrackAudioBuffers(

@@ -26,14 +26,6 @@ PanningDelayEffect::PanningDelayEffect(
   smoothedWidth.setCurrentAndTargetValue(1.0f);
   smoothedTime.setCurrentAndTargetValue(375.0f);
 
-  // Register listeners
-  processorState.addParameterListener("PanningDelayTime", this);
-  processorState.addParameterListener("PanningDelaySync", this);
-  processorState.addParameterListener("PanningDelayFeedback", this);
-  processorState.addParameterListener("PanningDelayMix", this);
-  processorState.addParameterListener("PanningDelayDamp", this);
-  processorState.addParameterListener("PanningDelayWidth", this);
-
   updateDelayTime();
 }
 
@@ -225,20 +217,8 @@ void PanningDelayEffect::parameterChanged(const juce::String& parameterID,
     targetDelayTimeMs = newValue;
     updateDelayTime();
   } else if (parameterID == "PanningDelaySync") {
-    // Value is normalized 0..1 usually? Or index if AudioParameterChoice logic
-    // differs? APVTS listeners get the normalized value usually? No, newValue
-    // is the "denormalized" value for float params, but for Choice params it
-    // might be index or normalized depending on listener implementation?
-    // Actually, AudioProcessorValueTreeState::Listener::parameterChanged sends
-    // the *value*. For Choice param, `getValue()` returns normalized. But let's
-    // check how we stored it. Easier to safely fetch the parameter index via
-    // getParameter().
-    auto* param = dynamic_cast<juce::AudioParameterChoice*>(
-        processorState.getParameter("PanningDelaySync"));
-    if (param) {
-      syncChoiceIndex = param->getIndex();
-      updateDelayTime();
-    }
+    syncChoiceIndex = juce::jlimit(0, 7, juce::roundToInt(newValue));
+    updateDelayTime();
   } else if (parameterID == "PanningDelayFeedback") {
     smoothedFeedback.setTargetValue(newValue);
   } else if (parameterID == "PanningDelayMix") {
@@ -250,56 +230,48 @@ void PanningDelayEffect::parameterChanged(const juce::String& parameterID,
   }
 }
 
-void PanningDelayEffect::setParameterValue(int paramIndex,
-                                           float normalizedValue) {
-  // Legacy support if needed, map index to ID
-  // 0: Time, 1: Sync, 2: Fbk, 3: Mix, 4: Damp, 5: Width
-  // But APVTS handles this usually.
-  // If needed:
+void PanningDelayEffect::setParameterValue(int paramIndex, float value) {
+  if (parameterBank != nullptr)
+    parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
   switch (paramIndex) {
     case 0:
-      processorState.getParameter("PanningDelayTime")
-          ->setValueNotifyingHost(normalizedValue);
+      targetDelayTimeMs = value;
+      updateDelayTime();
       break;
     case 1:
-      processorState.getParameter("PanningDelaySync")
-          ->setValueNotifyingHost(normalizedValue);
+      syncChoiceIndex = juce::jlimit(0, 7, juce::roundToInt(value));
+      updateDelayTime();
       break;
     case 2:
-      processorState.getParameter("PanningDelayFeedback")
-          ->setValueNotifyingHost(normalizedValue);
+      smoothedFeedback.setTargetValue(value);
       break;
     case 3:
-      processorState.getParameter("PanningDelayMix")
-          ->setValueNotifyingHost(normalizedValue);
+      smoothedMix.setTargetValue(value);
       break;
     case 4:
-      processorState.getParameter("PanningDelayDamp")
-          ->setValueNotifyingHost(normalizedValue);
+      smoothedDamp.setTargetValue(value);
       break;
     case 5:
-      processorState.getParameter("PanningDelayWidth")
-          ->setValueNotifyingHost(normalizedValue);
+      smoothedWidth.setTargetValue(value);
+      break;
+    default:
       break;
   }
 }
 
 float PanningDelayEffect::getParameterValue(int paramIndex) const {
+  if (parameterBank != nullptr)
+    return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
   switch (paramIndex) {
-    case 0:
-      return processorState.getParameter("PanningDelayTime")->getValue();
-    case 1:
-      return processorState.getParameter("PanningDelaySync")->getValue();
-    case 2:
-      return processorState.getParameter("PanningDelayFeedback")->getValue();
-    case 3:
-      return processorState.getParameter("PanningDelayMix")->getValue();
-    case 4:
-      return processorState.getParameter("PanningDelayDamp")->getValue();
-    case 5:
-      return processorState.getParameter("PanningDelayWidth")->getValue();
-    default:
-      return 0.0f;
+    case 0: return targetDelayTimeMs;
+    case 1: return static_cast<float>(syncChoiceIndex);
+    case 2: return smoothedFeedback.getTargetValue();
+    case 3: return smoothedMix.getTargetValue();
+    case 4: return smoothedDamp.getTargetValue();
+    case 5: return smoothedWidth.getTargetValue();
+    default: return 0.0f;
   }
 }
 

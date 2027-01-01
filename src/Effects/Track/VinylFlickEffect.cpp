@@ -8,27 +8,10 @@ namespace VirtualLoopStationTrackEffects {
 VinylFlickEffect::VinylFlickEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts)
 {
-    velocityParam = processorState.getRawParameterValue("VinylFlickVelocity");
-    frictionParam = processorState.getRawParameterValue("VinylFlickFriction");
-    brakeParam    = processorState.getRawParameterValue("VinylFlickBrake");
-    mixParam      = processorState.getRawParameterValue("VinylFlickMix");
-
-    if (velocityParam) velocityValue = velocityParam->load();
-    if (frictionParam) frictionValue = frictionParam->load();
-    if (brakeParam)    brakeValue    = brakeParam->load();
-
-    processorState.addParameterListener("VinylFlickVelocity", this);
-    processorState.addParameterListener("VinylFlickFriction", this);
-    processorState.addParameterListener("VinylFlickBrake",    this);
-    processorState.addParameterListener("VinylFlickMix",      this);
 }
 
 VinylFlickEffect::~VinylFlickEffect()
 {
-    processorState.removeParameterListener("VinylFlickVelocity", this);
-    processorState.removeParameterListener("VinylFlickFriction", this);
-    processorState.removeParameterListener("VinylFlickBrake",    this);
-    processorState.removeParameterListener("VinylFlickMix",      this);
 }
 
 //==============================================================================
@@ -67,7 +50,8 @@ void VinylFlickEffect::prepareToPlay(double sampleRate, int samplesPerBlock, int
 
     // Smoothed mix (20ms ramp)
     smoothedMix_.reset(sampleRate, 0.02);
-    float mixVal = mixParam ? mixParam->load() : 100.0f;
+    const float mixVal = (parameterBank != nullptr) ? getBankParam(MixIdx) : mixValue;
+    mixValue = mixVal;
     smoothedMix_.setCurrentAndTargetValue(mixVal * 0.01f);
 
     // DC blockers — one per channel (only grow, never shrink, to avoid
@@ -91,7 +75,8 @@ void VinylFlickEffect::reset()
     readPos_            = 0.0;
     readPosInitialized_ = false;
     physics_.reset();
-    smoothedMix_.setCurrentAndTargetValue(mixParam ? mixParam->load() * 0.01f : 1.0f);
+    const float mixVal = (parameterBank != nullptr) ? getBankParam(MixIdx) : mixValue;
+    smoothedMix_.setCurrentAndTargetValue(mixVal * 0.01f);
 
     for (auto& dc : dcBlockers_)
         dc.reset();
@@ -104,29 +89,38 @@ void VinylFlickEffect::parameterChanged(const juce::String& parameterID, float n
     else if (parameterID == "VinylFlickFriction") frictionValue = newValue;
     else if (parameterID == "VinylFlickBrake")    brakeValue    = newValue;
     else if (parameterID == "VinylFlickMix")
+    {
+        mixValue = newValue;
         smoothedMix_.setTargetValue(newValue * 0.01f);
+    }
 }
 
-void VinylFlickEffect::setParameterValue(int paramIndex, float normalizedValue)
+void VinylFlickEffect::setParameterValue(int paramIndex, float value)
 {
+    if (parameterBank != nullptr)
+        parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex)
     {
-        case VelocityIdx: parameterChanged("VinylFlickVelocity", normalizedValue); break;
-        case FrictionIdx: parameterChanged("VinylFlickFriction", normalizedValue); break;
-        case BrakeIdx:    parameterChanged("VinylFlickBrake",    normalizedValue); break;
-        case MixIdx:      parameterChanged("VinylFlickMix",      normalizedValue); break;
+        case VelocityIdx: velocityValue = value; break;
+        case BrakeIdx:    brakeValue    = value; break;
+        case FrictionIdx: frictionValue = value; break;
+        case MixIdx:      mixValue      = value; smoothedMix_.setTargetValue(value * 0.01f); break;
         default: break;
     }
 }
 
 float VinylFlickEffect::getParameterValue(int paramIndex) const
 {
+    if (parameterBank != nullptr)
+        return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex)
     {
         case VelocityIdx: return velocityValue;
-        case FrictionIdx: return frictionValue;
         case BrakeIdx:    return brakeValue;
-        case MixIdx:      return mixParam ? mixParam->load() : 100.0f;
+        case FrictionIdx: return frictionValue;
+        case MixIdx:      return mixValue;
         default: return 0.0f;
     }
 }
@@ -164,15 +158,16 @@ void VinylFlickEffect::processTrackBlock(
             return;
     }
 
-    // --- Read latest param values directly from APVTS atomics each block.
-    //     This guarantees we never miss a knob move regardless of when
-    //     parameterChanged fires relative to processTrackBlock. ---
-    const float velocity = velocityParam ? velocityParam->load() : velocityValue;
-    const float friction = frictionParam ? frictionParam->load() : frictionValue;
-    const float brake    = brakeParam    ? brakeParam->load()    : brakeValue;
+    // --- Read latest real parameter values from isolated ParameterBank. ---
+    const float velocity = (parameterBank != nullptr) ? getBankParam(VelocityIdx) : velocityValue;
+    const float brake    = (parameterBank != nullptr) ? getBankParam(BrakeIdx)    : brakeValue;
+    const float friction = (parameterBank != nullptr) ? getBankParam(FrictionIdx) : frictionValue;
+    const float mix      = (parameterBank != nullptr) ? getBankParam(MixIdx)      : mixValue;
     velocityValue = velocity;
-    frictionValue = friction;
     brakeValue    = brake;
+    frictionValue = friction;
+    mixValue      = mix;
+    smoothedMix_.setTargetValue(mix * 0.01f);
 
     // --- Neutral re-sync ---
     // When the knob is at 1.0 and the rate has fully settled, re-lock the

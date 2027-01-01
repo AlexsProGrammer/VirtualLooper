@@ -30,25 +30,10 @@ namespace VirtualLoopStationEffects {
 class G2BEffect : public BaseEffect {
  public:
   G2BEffect(juce::AudioProcessorValueTreeState& apvts) : BaseEffect(apvts) {
-    // Store parameter pointers
-    toneParam = processorState.getRawParameterValue("G2BTone");
-    driveParam = processorState.getRawParameterValue("G2BDrive");
-    balanceParam = processorState.getRawParameterValue("G2BBalance");
-
-    // Initialize cached values
     updateLocalValues();
-
-    // Register parameter listeners
-    processorState.addParameterListener("G2BTone", this);
-    processorState.addParameterListener("G2BDrive", this);
-    processorState.addParameterListener("G2BBalance", this);
   }
 
-  ~G2BEffect() override {
-    processorState.removeParameterListener("G2BTone", this);
-    processorState.removeParameterListener("G2BDrive", this);
-    processorState.removeParameterListener("G2BBalance", this);
-  }
+  ~G2BEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -308,36 +293,27 @@ class G2BEffect : public BaseEffect {
     smoothedDrive.setCurrentAndTargetValue(driveAmount);
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
-      case 0:  // Tone (200-2500 Hz)
-        toneFreq = 200.0f + normalizedValue * 2300.0f;
-        toneFreq = juce::jlimit(200.0f, 2500.0f, toneFreq);
-        break;
-
-      case 1:  // Drive (0-1)
-        driveAmount = juce::jlimit(0.0f, 1.0f, normalizedValue);
-        break;
-
-      case 2:  // Mix (0-1)
-        mix = juce::jlimit(0.0f, 1.0f, normalizedValue);
-        break;
-
-      default:
-        break;
+      case 0: toneFreq = juce::jlimit(200.0f, 2500.0f, value); break;
+      case 1: driveAmount = juce::jlimit(0.0f, 1.0f, value); break;
+      case 2: mix = juce::jlimit(0.0f, 1.0f, value); break;
+      default: break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0:
-        return (toneFreq - 200.0f) / 2300.0f;
-      case 1:
-        return driveAmount;
-      case 2:
-        return mix;
-      default:
-        return 0.0f;
+      case 0: return toneFreq;
+      case 1: return driveAmount;
+      case 2: return mix;
+      default: return 0.0f;
     }
   }
 
@@ -367,9 +343,10 @@ class G2BEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (toneParam) toneFreq = *toneParam;
-    if (driveParam) driveAmount = *driveParam;
-    if (balanceParam) mix = *balanceParam;
+    if (parameterBank == nullptr) return;
+    toneFreq = getBankParam(0);
+    driveAmount = getBankParam(1);
+    mix = getBankParam(2);
   }
 
   //==========================================================================
@@ -456,13 +433,6 @@ class G2BEffect : public BaseEffect {
   juce::dsp::StateVariableTPTFilter<float> preFilter;
   juce::dsp::StateVariableTPTFilter<float> postFilter;
   juce::dsp::StateVariableTPTFilter<float> highPassFilter;
-
-  //==========================================================================
-  // Parameter Pointers
-  //==========================================================================
-  std::atomic<float>* toneParam = nullptr;
-  std::atomic<float>* driveParam = nullptr;
-  std::atomic<float>* balanceParam = nullptr;
 
   //==========================================================================
   // Parameter Values

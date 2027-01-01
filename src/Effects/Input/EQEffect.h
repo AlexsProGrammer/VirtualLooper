@@ -76,30 +76,10 @@ class EQEffect : public BaseEffect {
   };
 
   EQEffect(juce::AudioProcessorValueTreeState& apvts) : BaseEffect(apvts) {
-    // Get raw parameter pointers
-    loGainParam = processorState.getRawParameterValue("EQ_LO");
-    loMidGainParam = processorState.getRawParameterValue("EQ_LO_MID");
-    hiMidGainParam = processorState.getRawParameterValue("EQ_HI_MID");
-    hiGainParam = processorState.getRawParameterValue("EQ_HIGH");
-    levelParam = processorState.getRawParameterValue("EQ_LEVEL");
-
     updateLocalValues();
-
-    // Register parameter listeners
-    processorState.addParameterListener("EQ_LO", this);
-    processorState.addParameterListener("EQ_LO_MID", this);
-    processorState.addParameterListener("EQ_HI_MID", this);
-    processorState.addParameterListener("EQ_HIGH", this);
-    processorState.addParameterListener("EQ_LEVEL", this);
   }
 
-  ~EQEffect() override {
-    processorState.removeParameterListener("EQ_LO", this);
-    processorState.removeParameterListener("EQ_LO_MID", this);
-    processorState.removeParameterListener("EQ_HI_MID", this);
-    processorState.removeParameterListener("EQ_HIGH", this);
-    processorState.removeParameterListener("EQ_LEVEL", this);
-  }
+  ~EQEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -186,26 +166,29 @@ class EQEffect : public BaseEffect {
 
   void reset() override { eqChain.reset(); }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
       case 0:
-        loGainDB = (normalizedValue - 0.5f) * 24.0f;
+        loGainDB = juce::jlimit(-12.0f, 12.0f, value);
         loGainSmoothed.setTargetValue(loGainDB);
         break;
       case 1:
-        loMidGainDB = (normalizedValue - 0.5f) * 24.0f;
+        loMidGainDB = juce::jlimit(-12.0f, 12.0f, value);
         loMidGainSmoothed.setTargetValue(loMidGainDB);
         break;
       case 2:
-        hiMidGainDB = (normalizedValue - 0.5f) * 24.0f;
+        hiMidGainDB = juce::jlimit(-12.0f, 12.0f, value);
         hiMidGainSmoothed.setTargetValue(hiMidGainDB);
         break;
       case 3:
-        hiGainDB = (normalizedValue - 0.5f) * 24.0f;
+        hiGainDB = juce::jlimit(-12.0f, 12.0f, value);
         hiGainSmoothed.setTargetValue(hiGainDB);
         break;
       case 4:
-        levelValue = normalizedValue;
+        levelValue = juce::jlimit(0.0f, 100.0f, value) / 100.0f;
         levelSmoothed.setTargetValue(levelValue);
         break;
     }
@@ -213,19 +196,16 @@ class EQEffect : public BaseEffect {
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0:
-        return (loGainDB + 12.0f) / 24.0f;
-      case 1:
-        return (loMidGainDB + 12.0f) / 24.0f;
-      case 2:
-        return (hiMidGainDB + 12.0f) / 24.0f;
-      case 3:
-        return (hiGainDB + 12.0f) / 24.0f;
-      case 4:
-        return levelValue;
-      default:
-        return 0.0f;
+      case 0: return loGainDB;
+      case 1: return loMidGainDB;
+      case 2: return hiMidGainDB;
+      case 3: return hiGainDB;
+      case 4: return levelValue * 100.0f;
+      default: return 0.0f;
     }
   }
 
@@ -258,11 +238,12 @@ class EQEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (loGainParam) loGainDB = *loGainParam;
-    if (loMidGainParam) loMidGainDB = *loMidGainParam;
-    if (hiMidGainParam) hiMidGainDB = *hiMidGainParam;
-    if (hiGainParam) hiGainDB = *hiGainParam;
-    if (levelParam) levelValue = *levelParam / 100.0f;
+    if (parameterBank == nullptr) return;
+    loGainDB = getBankParam(0);
+    loMidGainDB = getBankParam(1);
+    hiMidGainDB = getBankParam(2);
+    hiGainDB = getBankParam(3);
+    levelValue = getBankParam(4) / 100.0f;
   }
 
   void updateFilters() {
@@ -302,12 +283,6 @@ class EQEffect : public BaseEffect {
     eqChain.get<HighMidPeak>().setCoefficients(hiMidCoeffs);
     eqChain.get<HighShelf>().setCoefficients(hiCoeffs);
   }
-
-  std::atomic<float>* loGainParam = nullptr;
-  std::atomic<float>* loMidGainParam = nullptr;
-  std::atomic<float>* hiMidGainParam = nullptr;
-  std::atomic<float>* hiGainParam = nullptr;
-  std::atomic<float>* levelParam = nullptr;
 
   double sampleRate = 44100.0;
   int numChannels = 2;

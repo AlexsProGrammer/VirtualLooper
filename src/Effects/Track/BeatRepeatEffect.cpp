@@ -8,25 +8,11 @@ namespace VirtualLoopStationTrackEffects
 BeatRepeatEffect::BeatRepeatEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts)
 {
-    typeParam   = processorState.getRawParameterValue("BeatRepeatType");
-    lengthParam = processorState.getRawParameterValue("BeatRepeatLength");
-    gateParam   = processorState.getRawParameterValue("BeatRepeatGate");
-    mixParam    = processorState.getRawParameterValue("BeatRepeatMix");
-
-    processorState.addParameterListener("BeatRepeatType", this);
-    processorState.addParameterListener("BeatRepeatLength", this);
-    processorState.addParameterListener("BeatRepeatGate", this);
-    processorState.addParameterListener("BeatRepeatMix", this);
-
     updateLocalValues();
 }
 
 BeatRepeatEffect::~BeatRepeatEffect()
 {
-    processorState.removeParameterListener("BeatRepeatType", this);
-    processorState.removeParameterListener("BeatRepeatLength", this);
-    processorState.removeParameterListener("BeatRepeatGate", this);
-    processorState.removeParameterListener("BeatRepeatMix", this);
 }
 
 //==============================================================================
@@ -62,8 +48,13 @@ void BeatRepeatEffect::prepareToPlay(double sampleRate, int /*samplesPerBlock*/,
     // Smoothed params
     smoothedGate_.reset(sampleRate_, 0.02);  // 20ms smoothing
     smoothedMix_.reset(sampleRate_, 0.02);
-    smoothedGate_.setCurrentAndTargetValue(gateParam ? gateParam->load() / 100.0f : 1.0f);
-    smoothedMix_.setCurrentAndTargetValue(mixParam ? mixParam->load() / 100.0f : 1.0f);
+    if (parameterBank != nullptr)
+    {
+        gateValue_ = getBankParam(GateIdx);
+        mixValue_  = getBankParam(MixIdx);
+    }
+    smoothedGate_.setCurrentAndTargetValue(gateValue_ / 100.0f);
+    smoothedMix_.setCurrentAndTargetValue(mixValue_ / 100.0f);
 
     reset();
 }
@@ -140,37 +131,43 @@ void BeatRepeatEffect::parameterChanged(const juce::String& parameterID, float n
     }
     else if (parameterID == "BeatRepeatGate")
     {
+        gateValue_ = newValue;
         smoothedGate_.setTargetValue(newValue / 100.0f);
     }
     else if (parameterID == "BeatRepeatMix")
     {
+        mixValue_ = newValue;
         smoothedMix_.setTargetValue(newValue / 100.0f);
     }
 }
 
 void BeatRepeatEffect::updateLocalValues()
 {
-    if (typeParam)
-        currentType_ = static_cast<BeatRepeatType>(static_cast<int>(typeParam->load()));
-    if (lengthParam)
-        currentLength_ = static_cast<BeatRepeatLength>(static_cast<int>(lengthParam->load()));
+    if (parameterBank == nullptr) return;
+    currentType_ = static_cast<BeatRepeatType>(getBankParamInt(TypeIdx));
+    currentLength_ = static_cast<BeatRepeatLength>(getBankParamInt(LengthIdx));
+    gateValue_ = getBankParam(GateIdx);
+    mixValue_ = getBankParam(MixIdx);
 }
 
-void BeatRepeatEffect::setParameterValue(int paramIndex, float normalizedValue)
+void BeatRepeatEffect::setParameterValue(int paramIndex, float value)
 {
+    if (parameterBank != nullptr)
+        parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex)
     {
         case TypeIdx:
-            parameterChanged("BeatRepeatType", normalizedValue);
+            parameterChanged("BeatRepeatType", value);
             break;
         case LengthIdx:
-            parameterChanged("BeatRepeatLength", normalizedValue);
+            parameterChanged("BeatRepeatLength", value);
             break;
         case GateIdx:
-            parameterChanged("BeatRepeatGate", normalizedValue);
+            parameterChanged("BeatRepeatGate", value);
             break;
         case MixIdx:
-            parameterChanged("BeatRepeatMix", normalizedValue);
+            parameterChanged("BeatRepeatMix", value);
             break;
         default:
             break;
@@ -179,6 +176,9 @@ void BeatRepeatEffect::setParameterValue(int paramIndex, float normalizedValue)
 
 float BeatRepeatEffect::getParameterValue(int paramIndex) const
 {
+    if (parameterBank != nullptr)
+        return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex)
     {
         case TypeIdx:
@@ -186,9 +186,9 @@ float BeatRepeatEffect::getParameterValue(int paramIndex) const
         case LengthIdx:
             return static_cast<float>(currentLength_);
         case GateIdx:
-            return gateParam ? gateParam->load() : 100.0f;
+            return gateValue_;
         case MixIdx:
-            return mixParam ? mixParam->load() : 100.0f;
+            return mixValue_;
         default:
             return 0.0f;
     }

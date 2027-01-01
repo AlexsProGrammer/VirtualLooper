@@ -37,34 +37,10 @@ class TremoloEffect : public BaseEffect {
   enum class WaveShape { Sine = 0, Triangle, Square, Saw };
 
   TremoloEffect(juce::AudioProcessorValueTreeState& apvts) : BaseEffect(apvts) {
-    // Get parameter pointers
-    syncParam = processorState.getRawParameterValue("Tremolo_Sync");
-    rateParam = processorState.getRawParameterValue("Tremolo_Rate");
-    depthParam = processorState.getRawParameterValue("Tremolo_Depth");
-    shapeParam = processorState.getRawParameterValue("Tremolo_Shape");
-    dutyParam = processorState.getRawParameterValue("Tremolo_Duty");
-    smoothParam = processorState.getRawParameterValue("Tremolo_Smooth");
-
-    // Register parameter listeners
-    processorState.addParameterListener("Tremolo_Sync", this);
-    processorState.addParameterListener("Tremolo_Rate", this);
-    processorState.addParameterListener("Tremolo_Depth", this);
-    processorState.addParameterListener("Tremolo_Shape", this);
-    processorState.addParameterListener("Tremolo_Duty", this);
-    processorState.addParameterListener("Tremolo_Smooth", this);
-
     updateLocalValues();
-    juce::Logger::writeToLog("TremoloEffect initialized");
   }
 
-  ~TremoloEffect() override {
-    processorState.removeParameterListener("Tremolo_Sync", this);
-    processorState.removeParameterListener("Tremolo_Rate", this);
-    processorState.removeParameterListener("Tremolo_Depth", this);
-    processorState.removeParameterListener("Tremolo_Shape", this);
-    processorState.removeParameterListener("Tremolo_Duty", this);
-    processorState.removeParameterListener("Tremolo_Smooth", this);
-  }
+  ~TremoloEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -169,47 +145,46 @@ class TremoloEffect : public BaseEffect {
     }
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
-      case 0:  // Sync
-        syncMode = static_cast<SyncMode>(
-            static_cast<int>(normalizedValue * 5.0f + 0.5f));
+      case 0:  // Sync (enum 0..5)
+        syncMode = static_cast<SyncMode>(juce::jlimit(0, 5, juce::roundToInt(value)));
         break;
-      case 1:                                   // Rate
-        rate = 0.1f + normalizedValue * 19.9f;  // 0.1 to 20 Hz
+      case 1:  // Rate (0.1..20 Hz)
+        rate = juce::jlimit(0.1f, 20.0f, value);
         break;
-      case 2:  // Depth
-        depth = normalizedValue * 100.0f;
+      case 2:  // Depth (0..100%)
+        depth = juce::jlimit(0.0f, 100.0f, value);
         break;
-      case 3:  // Shape
-        waveShape = static_cast<WaveShape>(
-            static_cast<int>(normalizedValue * 3.0f + 0.5f));
+      case 3:  // Shape (enum 0..3)
+        waveShape = static_cast<WaveShape>(juce::jlimit(0, 3, juce::roundToInt(value)));
         break;
-      case 4:                                    // Duty
-        duty = 10.0f + normalizedValue * 80.0f;  // 10 to 90%
+      case 4:  // Duty (10..90%)
+        duty = juce::jlimit(10.0f, 90.0f, value);
         break;
-      case 5:                                    // Smooth
-        edgeSmoothMs = normalizedValue * 50.0f;  // 0 to 50ms
+      case 5:  // Smooth (0..50ms)
+        edgeSmoothMs = juce::jlimit(0.0f, 50.0f, value);
+        break;
+      default:
         break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0:
-        return static_cast<float>(syncMode) / 5.0f;
-      case 1:
-        return (rate - 0.1f) / 19.9f;
-      case 2:
-        return depth / 100.0f;
-      case 3:
-        return static_cast<float>(waveShape) / 3.0f;
-      case 4:
-        return (duty - 10.0f) / 80.0f;
-      case 5:
-        return edgeSmoothMs / 50.0f;
-      default:
-        return 0.0f;
+      case 0: return static_cast<float>(syncMode);
+      case 1: return rate;
+      case 2: return depth;
+      case 3: return static_cast<float>(waveShape);
+      case 4: return duty;
+      case 5: return edgeSmoothMs;
+      default: return 0.0f;
     }
   }
 
@@ -252,14 +227,13 @@ class TremoloEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (syncParam)
-      syncMode = static_cast<SyncMode>(static_cast<int>(*syncParam));
-    if (rateParam) rate = *rateParam;
-    if (depthParam) depth = *depthParam;
-    if (shapeParam)
-      waveShape = static_cast<WaveShape>(static_cast<int>(*shapeParam));
-    if (dutyParam) duty = *dutyParam;
-    if (smoothParam) edgeSmoothMs = *smoothParam;
+    if (parameterBank == nullptr) return;
+    syncMode = static_cast<SyncMode>(juce::jlimit(0, 5, getBankParamInt(0)));
+    rate = getBankParam(1);
+    depth = getBankParam(2);
+    waveShape = static_cast<WaveShape>(juce::jlimit(0, 3, getBankParamInt(3)));
+    duty = getBankParam(4);
+    edgeSmoothMs = getBankParam(5);
   }
 
   float calculateLFOFrequency() const {
@@ -329,14 +303,6 @@ class TremoloEffect : public BaseEffect {
     // Sawtooth: ramp from 0 to 1
     return phaseValue;
   }
-
-  // Parameter pointers
-  std::atomic<float>* syncParam = nullptr;
-  std::atomic<float>* rateParam = nullptr;
-  std::atomic<float>* depthParam = nullptr;
-  std::atomic<float>* shapeParam = nullptr;
-  std::atomic<float>* dutyParam = nullptr;
-  std::atomic<float>* smoothParam = nullptr;
 
   // Current parameter values
   SyncMode syncMode = SyncMode::Eighth;

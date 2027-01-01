@@ -67,14 +67,6 @@ class DelayEffect : public BaseEffect {
   float dampFreq = 5000.0f;
   float stereoWidth = 0.0f;
 
-  // Parameter Pointers
-  std::atomic<float>* timeParam = nullptr;
-  std::atomic<float>* syncParam = nullptr;  // Choice Index
-  std::atomic<float>* feedbackParam = nullptr;
-  std::atomic<float>* mixParam = nullptr;
-  std::atomic<float>* dampParam = nullptr;
-  std::atomic<float>* stereoParam = nullptr;
-
   double getSyncedTimeMs();
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DelayEffect)

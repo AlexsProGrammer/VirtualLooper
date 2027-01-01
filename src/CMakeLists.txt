@@ -84,7 +84,7 @@ juce_add_gui_app(JUCELoopStation
     COMPANY_COPYRIGHT "Copyright © 2025 Pro-Grammer"
     COMPANY_WEBSITE "https://pro-grammer.de"
     COMPANY_EMAIL "info@pro-grammer.de"
-    VERSION "0.5.6"
+    VERSION "0.5.7"
     ICON_BIG "${CMAKE_SOURCE_DIR}/assets/logo.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "VirtualLooper requires microphone access for audio recording."
@@ -133,7 +133,7 @@ if(VIRTUALLOOPER_BUILD_TESTS)
     juce_add_console_app(VirtualLooperTests
         PRODUCT_NAME "VirtualLooperTests"
         COMPANY_NAME "Pro-Grammer"
-        VERSION "0.5.6"
+        VERSION "0.5.7"
     )
 
     target_compile_features(VirtualLooperTests PUBLIC cxx_std_17)

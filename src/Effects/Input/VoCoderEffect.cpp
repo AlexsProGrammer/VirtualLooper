@@ -19,44 +19,13 @@ constexpr float kBandMakeupGain = 3.0f;
 VoCoderEffect::VoCoderEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts),
       noiseRng(0xC0DEC0DE) {
-  carrierTrackParam = processorState.getRawParameterValue("VoCoderCarrierTrack");
-  bandsParam = processorState.getRawParameterValue("VoCoderBands");
-  formantParam = processorState.getRawParameterValue("VoCoderFormant");
-  attackParam = processorState.getRawParameterValue("VoCoderAttack");
-  releaseParam = processorState.getRawParameterValue("VoCoderRelease");
-  mixParam = processorState.getRawParameterValue("VoCoderMix");
-
-  updateLocalValuesFromAPVTS();
-
-  if (carrierTrackParam)
-    processorState.addParameterListener("VoCoderCarrierTrack", this);
-  if (bandsParam) processorState.addParameterListener("VoCoderBands", this);
-  if (formantParam)
-    processorState.addParameterListener("VoCoderFormant", this);
-  if (attackParam) processorState.addParameterListener("VoCoderAttack", this);
-  if (releaseParam)
-    processorState.addParameterListener("VoCoderRelease", this);
-  if (mixParam) processorState.addParameterListener("VoCoderMix", this);
-
   for (int i = 0; i < kNumTracks; ++i) {
     trackBufferReady[i] = false;
     trackReadPosition[i] = 0;
   }
-
-  juce::Logger::writeToLog("VoCoderEffect initialized");
 }
 
-VoCoderEffect::~VoCoderEffect() {
-  if (carrierTrackParam)
-    processorState.removeParameterListener("VoCoderCarrierTrack", this);
-  if (bandsParam) processorState.removeParameterListener("VoCoderBands", this);
-  if (formantParam)
-    processorState.removeParameterListener("VoCoderFormant", this);
-  if (attackParam) processorState.removeParameterListener("VoCoderAttack", this);
-  if (releaseParam)
-    processorState.removeParameterListener("VoCoderRelease", this);
-  if (mixParam) processorState.removeParameterListener("VoCoderMix", this);
-}
+VoCoderEffect::~VoCoderEffect() = default;
 
 void VoCoderEffect::prepareToPlay(double sampleRateIn, int samplesPerBlock,
                                   int numChannelsIn) {
@@ -313,21 +282,13 @@ void VoCoderEffect::parameterChanged(const juce::String& parameterID,
 }
 
 void VoCoderEffect::updateLocalValuesFromAPVTS() {
-  if (carrierTrackParam)
-    carrierTrackValue = juce::jlimit(
-        0, kNumTracks - 1,
-        static_cast<int>(std::round(carrierTrackParam->load())));
-  if (bandsParam)
-    bandsValue = juce::jlimit(
-        kMinBands, kMaxBands,
-        static_cast<int>(std::round(bandsParam->load())));
-  if (formantParam)
-    formantValue = juce::jlimit(0.5f, 2.0f, formantParam->load());
-  if (attackParam)
-    attackMsValue = juce::jlimit(1.0f, 100.0f, attackParam->load());
-  if (releaseParam)
-    releaseMsValue = juce::jlimit(5.0f, 500.0f, releaseParam->load());
-  if (mixParam) mixValue = juce::jlimit(0.0f, 1.0f, mixParam->load());
+  if (parameterBank == nullptr) return;
+  carrierTrackValue = juce::jlimit(0, kNumTracks - 1, getBankParamInt(CarrierTrack));
+  bandsValue = juce::jlimit(kMinBands, kMaxBands, getBankParamInt(Bands));
+  formantValue = juce::jlimit(0.5f, 2.0f, getBankParam(Formant));
+  attackMsValue = juce::jlimit(1.0f, 100.0f, getBankParam(Attack));
+  releaseMsValue = juce::jlimit(5.0f, 500.0f, getBankParam(Release));
+  mixValue = juce::jlimit(0.0f, 100.0f, getBankParam(Mix)) * 0.01f;
 }
 
 void VoCoderEffect::rebuildFilterCoefficients() {
@@ -395,41 +356,37 @@ float VoCoderEffect::softLimit(float x) noexcept {
   return x;
 }
 
-void VoCoderEffect::setParameterValue(int paramIndex, float normalizedValue) {
-  normalizedValue = juce::jlimit(0.0f, 1.0f, normalizedValue);
+void VoCoderEffect::setParameterValue(int paramIndex, float value) {
+  if (parameterBank != nullptr)
+    parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
   switch (paramIndex) {
     case CarrierTrack: {
-      const int v = juce::jlimit(
-          0, kNumTracks - 1,
-          static_cast<int>(std::round(normalizedValue * (kNumTracks - 1))));
-      carrierTrackValue = v;
+      carrierTrackValue = juce::jlimit(0, kNumTracks - 1, juce::roundToInt(value));
       break;
     }
     case Bands: {
-      bandsValue = juce::jlimit(
-          kMinBands, kMaxBands,
-          static_cast<int>(std::round(juce::jmap(
-              normalizedValue, static_cast<float>(kMinBands),
-              static_cast<float>(kMaxBands)))));
+      bandsValue = juce::jlimit(kMinBands, kMaxBands, juce::roundToInt(value));
       break;
     }
     case Formant: {
-      formantValue = juce::jmap(normalizedValue, 0.5f, 2.0f);
+      formantValue = juce::jlimit(0.5f, 2.0f, value);
       smoothedFormant.setTargetValue(formantValue);
       break;
     }
     case Attack: {
-      attackMsValue = juce::jmap(normalizedValue, 1.0f, 100.0f);
+      attackMsValue = juce::jlimit(1.0f, 100.0f, value);
       updateEnvelopeTimes();
       break;
     }
     case Release: {
-      releaseMsValue = juce::jmap(normalizedValue, 5.0f, 500.0f);
+      releaseMsValue = juce::jlimit(5.0f, 500.0f, value);
       updateEnvelopeTimes();
       break;
     }
     case Mix: {
-      mixValue = normalizedValue;
+      // effects.json VoCoder_Mix is 0..100 %
+      mixValue = juce::jlimit(0.0f, 100.0f, value) * 0.01f;
       smoothedMix.setTargetValue(mixValue);
       break;
     }
@@ -439,26 +396,17 @@ void VoCoderEffect::setParameterValue(int paramIndex, float normalizedValue) {
 }
 
 float VoCoderEffect::getParameterValue(int paramIndex) const {
+  if (parameterBank != nullptr)
+    return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
   switch (paramIndex) {
-    case CarrierTrack:
-      return (kNumTracks <= 1)
-                 ? 0.0f
-                 : static_cast<float>(carrierTrackValue) /
-                       static_cast<float>(kNumTracks - 1);
-    case Bands:
-      return juce::jmap(static_cast<float>(bandsValue),
-                        static_cast<float>(kMinBands),
-                        static_cast<float>(kMaxBands), 0.0f, 1.0f);
-    case Formant:
-      return juce::jmap(formantValue, 0.5f, 2.0f, 0.0f, 1.0f);
-    case Attack:
-      return juce::jmap(attackMsValue, 1.0f, 100.0f, 0.0f, 1.0f);
-    case Release:
-      return juce::jmap(releaseMsValue, 5.0f, 500.0f, 0.0f, 1.0f);
-    case Mix:
-      return mixValue;
-    default:
-      return 0.0f;
+    case CarrierTrack: return static_cast<float>(carrierTrackValue);
+    case Bands: return static_cast<float>(bandsValue);
+    case Formant: return formantValue;
+    case Attack: return attackMsValue;
+    case Release: return releaseMsValue;
+    case Mix: return mixValue * 100.0f;
+    default: return 0.0f;
   }
 }
 

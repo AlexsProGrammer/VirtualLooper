@@ -26,25 +26,10 @@ namespace VirtualLoopStationEffects {
 class ReverbEffect : public BaseEffect {
  public:
   ReverbEffect(juce::AudioProcessorValueTreeState& apvts) : BaseEffect(apvts) {
-    // Store parameter pointers
-    roomSizeParam = processorState.getRawParameterValue("ReverbRoomSize");
-    dampingParam = processorState.getRawParameterValue("ReverbDamping");
-    dryWetParam = processorState.getRawParameterValue("ReverbDryWet");
-
-    // Initialize values
     updateLocalValues();
-
-    // Register parameter listeners
-    processorState.addParameterListener("ReverbRoomSize", this);
-    processorState.addParameterListener("ReverbDamping", this);
-    processorState.addParameterListener("ReverbDryWet", this);
   }
 
-  ~ReverbEffect() override {
-    processorState.removeParameterListener("ReverbRoomSize", this);
-    processorState.removeParameterListener("ReverbDamping", this);
-    processorState.removeParameterListener("ReverbDryWet", this);
-  }
+  ~ReverbEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -141,35 +126,27 @@ class ReverbEffect : public BaseEffect {
     smoothedMix.setCurrentAndTargetValue(dryWetMix);
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
-      case 0:  // Size (Room Size)
-        roomSizeValue = juce::jlimit(0.0f, 1.0f, normalizedValue);
-        break;
-
-      case 1:  // Tone (Damping)
-        dampingValue = juce::jlimit(0.0f, 1.0f, normalizedValue);
-        break;
-
-      case 2:  // Mix (Dry/Wet)
-        dryWetMix = juce::jlimit(0.0f, 1.0f, normalizedValue);
-        break;
-
-      default:
-        break;
+      case 0: roomSizeValue = juce::jlimit(0.0f, 1.0f, value); break;
+      case 1: dampingValue = juce::jlimit(0.0f, 1.0f, value); break;
+      case 2: dryWetMix = juce::jlimit(0.0f, 1.0f, value); break;
+      default: break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0:
-        return roomSizeValue;
-      case 1:
-        return dampingValue;
-      case 2:
-        return dryWetMix;
-      default:
-        return 0.0f;
+      case 0: return roomSizeValue;
+      case 1: return dampingValue;
+      case 2: return dryWetMix;
+      default: return 0.0f;
     }
   }
 
@@ -199,9 +176,10 @@ class ReverbEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (roomSizeParam) roomSizeValue = *roomSizeParam;
-    if (dampingParam) dampingValue = *dampingParam;
-    if (dryWetParam) dryWetMix = *dryWetParam;
+    if (parameterBank == nullptr) return;
+    roomSizeValue = getBankParam(0);
+    dampingValue = getBankParam(1);
+    dryWetMix = getBankParam(2);
   }
 
   void updateReverbParameters() {
@@ -233,13 +211,6 @@ class ReverbEffect : public BaseEffect {
   juce::dsp::Reverb reverbProcessor;
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>
       preDelayLine{4410};  // 100ms @ 44.1k
-
-  //==========================================================================
-  // Parameter Pointers
-  //==========================================================================
-  std::atomic<float>* roomSizeParam = nullptr;
-  std::atomic<float>* dampingParam = nullptr;
-  std::atomic<float>* dryWetParam = nullptr;
 
   //==========================================================================
   // Parameter Values

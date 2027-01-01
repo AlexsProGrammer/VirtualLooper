@@ -33,23 +33,9 @@ namespace VirtualLoopStationEffects {
 class PitchBendEffect : public BaseEffect {
  public:
   PitchBendEffect(juce::AudioProcessorValueTreeState& apvts)
-      : BaseEffect(apvts) {
-    // Store parameter pointers
-    bendParam = processorState.getRawParameterValue("PitchBendBend");
-    rangeParam = processorState.getRawParameterValue("PitchBendRange");
-    dryWetParam = processorState.getRawParameterValue("PitchBendDryWet");
+      : BaseEffect(apvts) {}
 
-    // Register parameter listeners
-    processorState.addParameterListener("PitchBendBend", this);
-    processorState.addParameterListener("PitchBendRange", this);
-    processorState.addParameterListener("PitchBendDryWet", this);
-  }
-
-  ~PitchBendEffect() override {
-    processorState.removeParameterListener("PitchBendBend", this);
-    processorState.removeParameterListener("PitchBendRange", this);
-    processorState.removeParameterListener("PitchBendDryWet", this);
-  }
+  ~PitchBendEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -96,28 +82,26 @@ class PitchBendEffect : public BaseEffect {
 
     if (numBufferChannels == 0 || numSamples == 0) return;
 
-    // Update smoothed target values from atomic parameters
-    if (bendParam) bendSmoothed.setTargetValue(*bendParam);
-    if (dryWetParam) dryWetSmoothed.setTargetValue(*dryWetParam);
+    // Read latest real parameter values from isolated ParameterBank (H9/C9).
+    updateLocalValues();
+    bendSmoothed.setTargetValue(bendValue);
+    dryWetSmoothed.setTargetValue(dryWetMix);
 
     // Get range in semitones from enum (0=2st, 1=12st, 2=24st)
-    float rangeInSemitones = 12.0f;  // Default
-    if (rangeParam) {
-      int rangeIndex = static_cast<int>(*rangeParam);
-      switch (rangeIndex) {
-        case 0:
-          rangeInSemitones = 2.0f;
-          break;
-        case 1:
-          rangeInSemitones = 12.0f;
-          break;
-        case 2:
-          rangeInSemitones = 24.0f;
-          break;
-        default:
-          rangeInSemitones = 12.0f;
-          break;
-      }
+    float rangeInSemitones = 12.0f;
+    switch (rangeIndex) {
+      case 0:
+        rangeInSemitones = 2.0f;
+        break;
+      case 1:
+        rangeInSemitones = 12.0f;
+        break;
+      case 2:
+        rangeInSemitones = 24.0f;
+        break;
+      default:
+        rangeInSemitones = 12.0f;
+        break;
     }
 
     // Store dry signal for mixing
@@ -214,17 +198,20 @@ class PitchBendEffect : public BaseEffect {
     dryWetSmoothed.setCurrentAndTargetValue(dryWetMix);
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
       case 0:  // Bend: -1.0 to +1.0
-        bendValue = normalizedValue * 2.0f - 1.0f;
+        bendValue = juce::jlimit(-1.0f, 1.0f, value);
         bendSmoothed.setTargetValue(bendValue);
         break;
-      case 1:  // Range: 0, 1, 2 (enum)
-        rangeIndex = static_cast<int>(normalizedValue * 2.0f);
+      case 1:  // Range: 0, 1, 2 (enum index)
+        rangeIndex = juce::jlimit(0, 2, juce::roundToInt(value));
         break;
       case 2:  // DryWet: 0.0 to 1.0
-        dryWetMix = normalizedValue;
+        dryWetMix = juce::jlimit(0.0f, 1.0f, value);
         dryWetSmoothed.setTargetValue(dryWetMix);
         break;
       default:
@@ -233,11 +220,14 @@ class PitchBendEffect : public BaseEffect {
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
       case 0:
-        return (bendValue + 1.0f) / 2.0f;  // Convert back to 0-1
+        return bendValue;
       case 1:
-        return static_cast<float>(rangeIndex) / 2.0f;
+        return static_cast<float>(rangeIndex);
       case 2:
         return dryWetMix;
       default:
@@ -275,9 +265,11 @@ class PitchBendEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (bendParam) bendValue = *bendParam;
-    if (rangeParam) rangeIndex = static_cast<int>(*rangeParam);
-    if (dryWetParam) dryWetMix = *dryWetParam;
+    if (parameterBank == nullptr) return;
+    // effects.json order: 0=Bend, 1=Range, 2=DryWet
+    bendValue = getBankParam(0);
+    rangeIndex = getBankParamInt(1);
+    dryWetMix = getBankParam(2);
   }
 
   /**
@@ -313,11 +305,6 @@ class PitchBendEffect : public BaseEffect {
     // Evaluate polynomial: c0 + c1*frac + c2*frac^2 + c3*frac^3
     return ((c3 * frac + c2) * frac + c1) * frac + c0;
   }
-
-  // Parameter pointers
-  std::atomic<float>* bendParam = nullptr;
-  std::atomic<float>* rangeParam = nullptr;
-  std::atomic<float>* dryWetParam = nullptr;
 
   // Local cached parameter values
   double sampleRate = 44100.0;

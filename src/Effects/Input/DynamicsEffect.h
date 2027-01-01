@@ -38,24 +38,10 @@ class DynamicsEffect : public BaseEffect {
 
   DynamicsEffect(juce::AudioProcessorValueTreeState& apvts)
       : BaseEffect(apvts) {
-    // Get raw parameter pointers
-    modeParam = processorState.getRawParameterValue("Dynamics_Mode");
-    amountParam = processorState.getRawParameterValue("Dynamics_Amount");
-    outputParam = processorState.getRawParameterValue("Dynamics_Output");
-
     updateLocalValues();
-
-    // Register parameter listeners
-    processorState.addParameterListener("Dynamics_Mode", this);
-    processorState.addParameterListener("Dynamics_Amount", this);
-    processorState.addParameterListener("Dynamics_Output", this);
   }
 
-  ~DynamicsEffect() override {
-    processorState.removeParameterListener("Dynamics_Mode", this);
-    processorState.removeParameterListener("Dynamics_Amount", this);
-    processorState.removeParameterListener("Dynamics_Output", this);
-  }
+  ~DynamicsEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -191,19 +177,22 @@ class DynamicsEffect : public BaseEffect {
     outputSmoothed.reset(sampleRate, 0.03f);
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
       case 0:  // Mode (0-2)
-        dynamicsMode = static_cast<DynamicsMode>(
-            static_cast<int>(normalizedValue * 2.0f + 0.5f));
+        dynamicsMode =
+            static_cast<DynamicsMode>(juce::jlimit(0, 2, juce::roundToInt(value)));
         updateEnvelopeCoeffs();
         break;
       case 1:  // Amount (0-100%)
-        amountValue = normalizedValue * 100.0f;
+        amountValue = juce::jlimit(0.0f, 100.0f, value);
         updateCompressionParams();
         break;
       case 2:  // Output (-12 to +12 dB)
-        outputGainDB = (normalizedValue - 0.5f) * 24.0f;
+        outputGainDB = juce::jlimit(-12.0f, 12.0f, value);
         outputGainLinear = juce::Decibels::decibelsToGain(outputGainDB);
         outputSmoothed.setCurrentAndTargetValue(outputGainLinear);
         break;
@@ -211,13 +200,16 @@ class DynamicsEffect : public BaseEffect {
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
       case 0:
-        return static_cast<float>(static_cast<int>(dynamicsMode)) / 2.0f;
+        return static_cast<float>(static_cast<int>(dynamicsMode));
       case 1:
-        return amountValue / 100.0f;
+        return amountValue;
       case 2:
-        return (outputGainDB + 12.0f) / 24.0f;
+        return outputGainDB;
       default:
         return 0.0f;
     }
@@ -246,13 +238,12 @@ class DynamicsEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (modeParam)
-      dynamicsMode = static_cast<DynamicsMode>(static_cast<int>(*modeParam));
-    if (amountParam) amountValue = *amountParam;
-    if (outputParam) {
-      outputGainDB = *outputParam;
-      outputGainLinear = juce::Decibels::decibelsToGain(outputGainDB);
-    }
+    if (parameterBank == nullptr) return;
+    dynamicsMode =
+        static_cast<DynamicsMode>(juce::jlimit(0, 2, getBankParamInt(0)));
+    amountValue = getBankParam(1);
+    outputGainDB = getBankParam(2);
+    outputGainLinear = juce::Decibels::decibelsToGain(outputGainDB);
   }
 
   void updateCompressionParams() {
@@ -325,11 +316,6 @@ class DynamicsEffect : public BaseEffect {
   //==========================================================================
   // Member Variables
   //==========================================================================
-
-  // Parameter pointers
-  std::atomic<float>* modeParam = nullptr;
-  std::atomic<float>* amountParam = nullptr;
-  std::atomic<float>* outputParam = nullptr;
 
   // Local parameter values
   double sampleRate = 44100.0;

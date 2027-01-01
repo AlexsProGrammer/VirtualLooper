@@ -49,12 +49,6 @@ class ChorusEffect : public BaseEffect {
   void updateLocalValues();
 
   // Parameter pointers
-  std::atomic<float>* rateParam = nullptr;
-  std::atomic<float>* depthParam = nullptr;
-  std::atomic<float>* centreParam = nullptr;
-  std::atomic<float>* mixParam = nullptr;
-  std::atomic<float>* widthParam = nullptr;
-  std::atomic<float>* feedbackParam = nullptr;
 
   // Cached Parameter values
   float rateValue = 1.5f;

@@ -27,31 +27,11 @@ class SlicerEffect : public BaseEffect {
   };
 
   SlicerEffect(juce::AudioProcessorValueTreeState& apvts) : BaseEffect(apvts) {
-    // Get parameter pointers
-    patternParam = processorState.getRawParameterValue("Slicer_Pattern");
-    rateParam = processorState.getRawParameterValue("Slicer_Rate");
-    depthParam = processorState.getRawParameterValue("Slicer_Depth");
-    smoothParam = processorState.getRawParameterValue("Slicer_Smooth");
-
-    // Register listeners
-    processorState.addParameterListener("Slicer_Pattern", this);
-    processorState.addParameterListener("Slicer_Rate", this);
-    processorState.addParameterListener("Slicer_Depth", this);
-    processorState.addParameterListener("Slicer_Smooth", this);
-
-    // Initialize patterns as bitmasks (16 bits each)
     initializePatterns();
-
     updateLocalValues();
-    juce::Logger::writeToLog("SlicerEffect initialized");
   }
 
-  ~SlicerEffect() override {
-    processorState.removeParameterListener("Slicer_Pattern", this);
-    processorState.removeParameterListener("Slicer_Rate", this);
-    processorState.removeParameterListener("Slicer_Depth", this);
-    processorState.removeParameterListener("Slicer_Smooth", this);
-  }
+  ~SlicerEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlockIn,
                      int numChannelsIn) override {
@@ -156,37 +136,39 @@ class SlicerEffect : public BaseEffect {
     }
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
-      case 0:  // Pattern (0-19)
-        patternIndex = static_cast<int>(normalizedValue * 19.0f + 0.5f);
-        patternIndex = juce::jlimit(0, 19, patternIndex);
+      case 0:  // Pattern (0..19)
+        patternIndex = juce::jlimit(0, 19, juce::roundToInt(value));
         break;
-      case 1:  // Rate (enum 0-4)
-        rateDivision = static_cast<RateDivision>(
-            static_cast<int>(normalizedValue * 4.0f + 0.5f));
+      case 1:  // Rate (enum 0..4)
+        rateDivision =
+            static_cast<RateDivision>(juce::jlimit(0, 4, juce::roundToInt(value)));
         break;
-      case 2:  // Depth (0-100%)
-        depth = normalizedValue * 100.0f;
+      case 2:  // Depth (0..100%)
+        depth = juce::jlimit(0.0f, 100.0f, value);
         break;
-      case 3:  // Smooth (0-50ms)
-        smoothMs = normalizedValue * 50.0f;
+      case 3:  // Smooth (0..50ms)
+        smoothMs = juce::jlimit(0.0f, 50.0f, value);
+        break;
+      default:
         break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0:
-        return static_cast<float>(patternIndex) / 19.0f;
-      case 1:
-        return static_cast<float>(rateDivision) / 4.0f;
-      case 2:
-        return depth / 100.0f;
-      case 3:
-        return smoothMs / 50.0f;
-      default:
-        return 0.0f;
+      case 0: return static_cast<float>(patternIndex);
+      case 1: return static_cast<float>(rateDivision);
+      case 2: return depth;
+      case 3: return smoothMs;
+      default: return 0.0f;
     }
   }
 
@@ -288,12 +270,11 @@ class SlicerEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (patternParam)
-      patternIndex = juce::jlimit(0, 19, static_cast<int>(*patternParam));
-    if (rateParam)
-      rateDivision = static_cast<RateDivision>(static_cast<int>(*rateParam));
-    if (depthParam) depth = *depthParam;
-    if (smoothParam) smoothMs = *smoothParam;
+    if (parameterBank == nullptr) return;
+    patternIndex = juce::jlimit(0, 19, getBankParamInt(0));
+    rateDivision = static_cast<RateDivision>(juce::jlimit(0, 4, getBankParamInt(1)));
+    depth = getBankParam(2);
+    smoothMs = getBankParam(3);
   }
 
   void initializePatterns() {
@@ -363,12 +344,6 @@ class SlicerEffect : public BaseEffect {
 
     return samplesPerBeat / stepsPerBeat;
   }
-
-  // Parameter pointers
-  std::atomic<float>* patternParam = nullptr;
-  std::atomic<float>* rateParam = nullptr;
-  std::atomic<float>* depthParam = nullptr;
-  std::atomic<float>* smoothParam = nullptr;
 
   // State
   double sampleRate = 44100.0;

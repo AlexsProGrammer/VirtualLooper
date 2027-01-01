@@ -23,7 +23,7 @@ namespace VirtualLoopStationTrackEffects {
 class VinylFlickEffect : public BaseEffect
 {
 public:
-    enum ParamIndex { VelocityIdx = 0, FrictionIdx, BrakeIdx, MixIdx, NumParams };
+    enum ParamIndex { VelocityIdx = 0, BrakeIdx, FrictionIdx, MixIdx, NumParams };
 
     VinylFlickEffect(juce::AudioProcessorValueTreeState& apvts);
     ~VinylFlickEffect() override;
@@ -72,16 +72,11 @@ private:
 
     static int nextPowerOfTwo(int v);
 
-    // Parameter pointers (from APVTS)
-    std::atomic<float>* velocityParam = nullptr;
-    std::atomic<float>* frictionParam = nullptr;
-    std::atomic<float>* brakeParam = nullptr;
-    std::atomic<float>* mixParam = nullptr;
-
     // Local parameter values
     float velocityValue = 1.0f;
     float frictionValue = 0.15f;
     float brakeValue = 0.0f;
+    float mixValue = 100.0f;
 
     // DSP state
     double sampleRate_ = 44100.0;

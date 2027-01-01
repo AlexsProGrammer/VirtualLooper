@@ -34,27 +34,10 @@ class DistortionEffect : public BaseEffect {
 
   DistortionEffect(juce::AudioProcessorValueTreeState& apvts)
       : BaseEffect(apvts) {
-    // Get raw parameter pointers
-    typeParam = processorState.getRawParameterValue("Distortion_Type");
-    driveParam = processorState.getRawParameterValue("Distortion_Drive");
-    toneParam = processorState.getRawParameterValue("Distortion_Tone");
-    mixParam = processorState.getRawParameterValue("Distortion_Mix");
-
     updateLocalValues();
-
-    // Register parameter listeners
-    processorState.addParameterListener("Distortion_Type", this);
-    processorState.addParameterListener("Distortion_Drive", this);
-    processorState.addParameterListener("Distortion_Tone", this);
-    processorState.addParameterListener("Distortion_Mix", this);
   }
 
-  ~DistortionEffect() override {
-    processorState.removeParameterListener("Distortion_Type", this);
-    processorState.removeParameterListener("Distortion_Drive", this);
-    processorState.removeParameterListener("Distortion_Tone", this);
-    processorState.removeParameterListener("Distortion_Mix", this);
-  }
+  ~DistortionEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock,
                      int numChannelsIn) override {
@@ -249,37 +232,43 @@ class DistortionEffect : public BaseEffect {
     mixSmoothed.reset(sampleRate, 0.03f);
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
     switch (paramIndex) {
       case 0:  // Type (enum 0-2)
-        distortionType = static_cast<DistortionType>(
-            static_cast<int>(normalizedValue * 2.0f + 0.5f));
+        distortionType =
+            static_cast<DistortionType>(juce::jlimit(0, 2, juce::roundToInt(value)));
         break;
       case 1:  // Drive (0-60 dB)
-        driveDB = normalizedValue * 60.0f;
+        driveDB = juce::jlimit(0.0f, 60.0f, value);
         driveLinear = juce::Decibels::decibelsToGain(driveDB);
         driveSmoothed.setCurrentAndTargetValue(driveLinear);
         break;
       case 2:  // Tone (0-100%)
-        toneValue = normalizedValue;
+        toneValue = juce::jlimit(0.0f, 100.0f, value) / 100.0f;
         toneSmoothed.setCurrentAndTargetValue(toneValue);
         updateToneFilter();
         break;
       case 3:  // Mix (0-1)
-        mixValue = normalizedValue;
+        mixValue = juce::jlimit(0.0f, 1.0f, value);
         mixSmoothed.setCurrentAndTargetValue(mixValue);
         break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
       case 0:
-        return static_cast<float>(static_cast<int>(distortionType)) / 2.0f;
+        return static_cast<float>(static_cast<int>(distortionType));
       case 1:
-        return driveDB / 60.0f;
+        return driveDB;
       case 2:
-        return toneValue;
+        return toneValue * 100.0f;
       case 3:
         return mixValue;
       default:
@@ -312,15 +301,13 @@ class DistortionEffect : public BaseEffect {
   }
 
   void updateLocalValues() {
-    if (typeParam)
-      distortionType =
-          static_cast<DistortionType>(static_cast<int>(*typeParam));
-    if (driveParam) {
-      driveDB = *driveParam;
-      driveLinear = juce::Decibels::decibelsToGain(driveDB);
-    }
-    if (toneParam) toneValue = *toneParam / 100.0f;
-    if (mixParam) mixValue = *mixParam;
+    if (parameterBank == nullptr) return;
+    distortionType =
+        static_cast<DistortionType>(juce::jlimit(0, 2, getBankParamInt(0)));
+    driveDB = getBankParam(1);
+    driveLinear = juce::Decibels::decibelsToGain(driveDB);
+    toneValue = getBankParam(2) / 100.0f;
+    mixValue = getBankParam(3);
   }
 
   void updateToneFilter() {
@@ -386,10 +373,6 @@ class DistortionEffect : public BaseEffect {
   //==========================================================================
 
   // Parameter pointers
-  std::atomic<float>* typeParam = nullptr;
-  std::atomic<float>* driveParam = nullptr;
-  std::atomic<float>* toneParam = nullptr;
-  std::atomic<float>* mixParam = nullptr;
 
   // Local parameter values
   double sampleRate = 44100.0;

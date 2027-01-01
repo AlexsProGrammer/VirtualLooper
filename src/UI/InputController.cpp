@@ -342,62 +342,67 @@ void InputController::adjustEffectParameterValue(bool isInputFX,
     }
   }
 
+  const int fxIdx =
+      VirtualLooper::EffectSpecRegistry::findEffectIndex(effectName);
+  const auto* spec = VirtualLooper::EffectSpecRegistry::instance().getParamSpec(
+      static_cast<size_t>(fxIdx >= 0 ? fxIdx : 0),
+      static_cast<size_t>(mainParamIndex));
+
   float newValue = currentValue;
+  float newEngineValue = currentValue;
   if (paramInfo.type == MenuStateManager::ParamType::Enum) {
     int numOptions = paramInfo.enumValues.size();
     if (numOptions <= 0) return;
 
     int currentEnumIndex;
     if (isInputFX) {
-      currentEnumIndex = static_cast<int>(
-          audioEngine.getNamedEffectParameter(effectName, mainParamIndex) *
-              (numOptions - 1) +
-          0.5f);
+      currentEnumIndex = juce::roundToInt(
+          audioEngine.getNamedEffectParameter(effectName, mainParamIndex));
     } else {
       int trackIndex = menu.getCurrentEditingTrack();
       if (trackIndex >= 0) {
-        currentEnumIndex =
-            static_cast<int>(audioEngine.getTrackNamedEffectParameter(
-                                 trackIndex, effectName, mainParamIndex) *
-                                 (numOptions - 1) +
-                             0.5f);
+        currentEnumIndex = juce::roundToInt(
+            audioEngine.getTrackNamedEffectParameter(trackIndex, effectName,
+                                                     mainParamIndex));
       } else {
-        float val = menu.getEffectMainParamValue(effectName, isInputFX);
-        currentEnumIndex = static_cast<int>(val);  // approximate
+        currentEnumIndex = juce::roundToInt(
+            menu.getEffectMainParamValue(effectName, isInputFX));
       }
     }
-    currentEnumIndex = juce::jlimit(0, numOptions - 1, currentEnumIndex);
-
-    int newEnumIndex;
-    if (increment) {
-      newEnumIndex = (currentEnumIndex + 1) % numOptions;
-    } else {
-      newEnumIndex =
-          (currentEnumIndex > 0) ? currentEnumIndex - 1 : numOptions - 1;
-    }
-
-    if (numOptions > 1) {
-      newValue =
-          static_cast<float>(newEnumIndex) / static_cast<float>(numOptions - 1);
-    } else {
-      newValue = 0.0f;
-    }
+    const int delta = increment ? 1 : -1;
+    int newEnumIndex = (spec != nullptr)
+                           ? juce::roundToInt(spec->stepReal(
+                                 static_cast<float>(currentEnumIndex), delta, true))
+                           : ((juce::jlimit(0, numOptions - 1, currentEnumIndex) +
+                               delta + numOptions) %
+                              numOptions);
+    newValue = static_cast<float>(newEnumIndex);
+    newEngineValue = static_cast<float>(newEnumIndex);
   } else if (paramInfo.type == MenuStateManager::ParamType::Boolean) {
     newValue = (currentValue >= 0.5f) ? 0.0f : 1.0f;
+    newEngineValue = newValue;
   } else {
     float step = 0.05f;
     newValue =
         juce::jlimit(0.0f, 1.0f, currentValue + (increment ? step : -step));
+    newEngineValue =
+        (spec != nullptr) ? spec->fromNormalised(newValue) : newValue;
   }
+
+  const float knobVis =
+      (paramInfo.type == MenuStateManager::ParamType::Enum && spec != nullptr)
+          ? spec->toNormalised(newValue)
+          : newValue;
 
   if (isInputFX) {
     mainComponent.getHeaderComponent()->getInputFxKnob().setValue(
-        newValue, juce::sendNotificationAsync);
+        knobVis, juce::dontSendNotification);
     menu.setEffectMainParamValue(effectName, true, newValue);
-    audioEngine.setNamedEffectParameter(effectName, mainParamIndex, newValue);
+    audioEngine.setNamedEffectParameter(effectName, mainParamIndex,
+                                        newEngineValue);
   } else {
     mainComponent.getHeaderComponent()->getTrackFxKnob().setValue(
-        newValue, juce::sendNotificationAsync);
+        knobVis, juce::dontSendNotification);
     int currentEditingTrack = menu.getCurrentEditingTrack();
 
     if (mainComponent.isCurrentTrackEffectInEditMode() &&
@@ -405,14 +410,14 @@ void InputController::adjustEffectParameterValue(bool isInputFX,
       menu.setTrackSpecificParams(currentEditingTrack, effectName,
                                   mainParamIndex, newValue);
       audioEngine.setTrackNamedEffectParameter(currentEditingTrack, effectName,
-                                               mainParamIndex, newValue);
+                                               mainParamIndex, newEngineValue);
     } else {
       for (int trackIndex = 0; trackIndex < MainComponent::NUM_LOOP_TRACKS;
            ++trackIndex) {
         if (menu.paramsActuallyDifferFromMaster(trackIndex, effectName))
           continue;
         audioEngine.setTrackNamedEffectParameter(trackIndex, effectName,
-                                                 mainParamIndex, newValue);
+                                                 mainParamIndex, newEngineValue);
       }
       menu.setEffectMainParamValue(effectName, false, newValue);
     }
@@ -589,15 +594,27 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
         newValue = juce::jlimit(0.0f, 1.0f, currentValue + delta);
       }
 
+      const int fxIdx =
+          VirtualLooper::EffectSpecRegistry::findEffectIndex(effectName);
+      const auto* spec =
+          VirtualLooper::EffectSpecRegistry::instance().getParamSpec(
+              static_cast<size_t>(fxIdx >= 0 ? fxIdx : 0),
+              static_cast<size_t>(menu.currentParamIndex));
+      const float newEngineValue =
+          (paramInfo.type == MenuStateManager::ParamType::Enum ||
+           spec == nullptr)
+              ? newValue
+              : spec->fromNormalised(newValue);
+
       if (isCurrentInputFx) {
         audioEngine.setNamedEffectParameter(effectName, menu.currentParamIndex,
-                                            newValue);
+                                            newEngineValue);
       } else {
         int currentEditingTrack = menu.getCurrentEditingTrack();
         if (currentEditingTrack >= 0) {
           audioEngine.setTrackNamedEffectParameter(
               currentEditingTrack, effectName, menu.currentParamIndex,
-              newValue);
+              newEngineValue);
         } else {
           for (int trackIndex = 0; trackIndex < MainComponent::NUM_LOOP_TRACKS;
                ++trackIndex) {
@@ -605,7 +622,7 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
               continue;
             // Set param for track (audio engine checks compatibility)
             audioEngine.setTrackNamedEffectParameter(
-                trackIndex, effectName, menu.currentParamIndex, newValue);
+                trackIndex, effectName, menu.currentParamIndex, newEngineValue);
           }
         }
       }
@@ -616,8 +633,11 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
       // Visual updates
       mainComponent.getHeaderComponent()->getValueKnob().setValue(
           newValue, juce::dontSendNotification);
-      mainComponent.updateMainParameterKnob(effectName, isCurrentInputFx,
-                                            newValue);
+      if (menu.currentParamIndex ==
+          menu.getMainParameterIndex(effectName, isCurrentInputFx)) {
+        mainComponent.updateMainParameterKnob(effectName, isCurrentInputFx,
+                                              newValue);
+      }
       break;
     }
     case MM::SettingsCategories:

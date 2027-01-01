@@ -1404,7 +1404,7 @@
       "parameters": [
         {
           "label": "Carrier",
-          "parameterID": "CarrierTrack",
+          "parameterID": "VoCoder_CarrierTrack",
           "type": "enum",
           "values": [
             "TRACK1",
@@ -1419,7 +1419,7 @@
         },
         {
           "label": "Bands",
-          "parameterID": "Bands",
+          "parameterID": "VoCoder_Bands",
           "type": "int",
           "range": {
             "min": 8,
@@ -1432,7 +1432,7 @@
         },
         {
           "label": "Formant",
-          "parameterID": "Formant",
+          "parameterID": "VoCoder_Formant",
           "type": "float",
           "range": {
             "min": 0.5,
@@ -1444,7 +1444,7 @@
         },
         {
           "label": "Attack",
-          "parameterID": "Attack",
+          "parameterID": "VoCoder_Attack",
           "type": "float",
           "range": {
             "min": 1.0,
@@ -1457,7 +1457,7 @@
         },
         {
           "label": "Release",
-          "parameterID": "Release",
+          "parameterID": "VoCoder_Release",
           "type": "float",
           "range": {
             "min": 5.0,
@@ -1470,7 +1470,7 @@
         },
         {
           "label": "Mix",
-          "parameterID": "Mix",
+          "parameterID": "VoCoder_Mix",
           "type": "int",
           "range": {
             "min": 0,

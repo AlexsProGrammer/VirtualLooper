@@ -15,32 +15,11 @@ class RobotEffect : public BaseEffect {
   enum class RobotMode { Vocoder = 0, RingMod = 1, PitchFix = 2 };
 
   explicit RobotEffect(juce::AudioProcessorValueTreeState& apvts)
-      : BaseEffect(apvts),
-        noteParam(processorState.getRawParameterValue("RobotNote")),
-        formantParam(processorState.getRawParameterValue("RobotFormant")),
-        modeParam(processorState.getRawParameterValue("RobotMode")),
-        widthParam(processorState.getRawParameterValue("RobotWidth")),
-        releaseParam(processorState.getRawParameterValue("RobotRelease")),
-        dryWetParam(processorState.getRawParameterValue("RobotDryWet")) {
-    
-    if (noteParam) processorState.addParameterListener("RobotNote", this);
-    if (formantParam) processorState.addParameterListener("RobotFormant", this);
-    if (modeParam) processorState.addParameterListener("RobotMode", this);
-    if (widthParam) processorState.addParameterListener("RobotWidth", this);
-    if (releaseParam) processorState.addParameterListener("RobotRelease", this);
-    if (dryWetParam) processorState.addParameterListener("RobotDryWet", this);
-
+      : BaseEffect(apvts) {
     updateLocalValues();
   }
 
-  ~RobotEffect() override {
-    if (noteParam) processorState.removeParameterListener("RobotNote", this);
-    if (formantParam) processorState.removeParameterListener("RobotFormant", this);
-    if (modeParam) processorState.removeParameterListener("RobotMode", this);
-    if (widthParam) processorState.removeParameterListener("RobotWidth", this);
-    if (releaseParam) processorState.removeParameterListener("RobotRelease", this);
-    if (dryWetParam) processorState.removeParameterListener("RobotDryWet", this);
-  }
+  ~RobotEffect() override = default;
 
   void prepareToPlay(double sampleRateIn, int samplesPerBlock, int numChannelsIn) override {
     sampleRate = sampleRateIn;
@@ -212,26 +191,36 @@ class RobotEffect : public BaseEffect {
     smoothedMix.setCurrentAndTargetValue(currentDryWet);
   }
 
-  void setParameterValue(int paramIndex, float normalizedValue) override {
+  void setParameterValue(int paramIndex, float value) override {
+    if (parameterBank != nullptr)
+      parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+
+    // effects.json order: 0=Mode, 1=Note, 2=DryWet
     switch (paramIndex) {
       case 0:
-        currentMode = static_cast<RobotMode>(static_cast<int>(std::round(normalizedValue * 2.0f)));
+        currentMode =
+            static_cast<RobotMode>(juce::jlimit(0, 2, juce::roundToInt(value)));
         break;
       case 1:
-        currentNote = juce::jmap(normalizedValue, 36.0f, 84.0f);
+        currentNote = juce::jlimit(36.0f, 84.0f, value);
         smoothedNote.setTargetValue(currentNote);
         break;
       case 2:
-        currentDryWet = normalizedValue;
+        currentDryWet = juce::jlimit(0.0f, 1.0f, value);
         smoothedMix.setTargetValue(currentDryWet);
+        break;
+      default:
         break;
     }
   }
 
   float getParameterValue(int paramIndex) const override {
+    if (parameterBank != nullptr)
+      return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+
     switch (paramIndex) {
-      case 0: return static_cast<float>(currentMode) / 2.0f;
-      case 1: return juce::jmap(currentNote, 36.0f, 84.0f, 0.0f, 1.0f);
+      case 0: return static_cast<float>(currentMode);
+      case 1: return currentNote;
       case 2: return currentDryWet;
       default: return 0.0f;
     }
@@ -241,12 +230,12 @@ class RobotEffect : public BaseEffect {
   void updateTempo(double, double, int) override {}
 
   void updateLocalValues() {
-    if (noteParam) currentNote = *noteParam;
-    if (formantParam) currentFormant = *formantParam;
-    if (modeParam) currentMode = static_cast<RobotMode>(static_cast<int>(*modeParam));
-    if (widthParam) currentWidth = *widthParam;
-    if (releaseParam) currentReleaseMs = *releaseParam;
-    if (dryWetParam) currentDryWet = *dryWetParam;
+    if (parameterBank == nullptr) return;
+    // effects.json order: 0=Mode, 1=Note, 2=DryWet
+    currentMode =
+        static_cast<RobotMode>(juce::jlimit(0, 2, getBankParamInt(0)));
+    currentNote = getBankParam(1);
+    currentDryWet = getBankParam(2);
 
     smoothedNote.setTargetValue(currentNote);
     smoothedWidth.setTargetValue(currentWidth);
@@ -445,14 +434,6 @@ class RobotEffect : public BaseEffect {
       outputFifo[static_cast<size_t>(ch)][static_cast<size_t>(i)] += fftWorkspace[static_cast<size_t>(i)] * windowFunction[static_cast<size_t>(i)] * overlapScale;
     }
   }
-
-  // Parameters
-  std::atomic<float>* noteParam = nullptr;
-  std::atomic<float>* formantParam = nullptr;
-  std::atomic<float>* modeParam = nullptr;
-  std::atomic<float>* widthParam = nullptr;
-  std::atomic<float>* releaseParam = nullptr;
-  std::atomic<float>* dryWetParam = nullptr;
 
   float currentNote = 60.0f;
   float currentFormant = 0.0f;

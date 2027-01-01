@@ -79,12 +79,6 @@ class VoCoderEffect : public BaseEffect {
   static float softLimit(float x) noexcept;
 
   // ---- APVTS parameter pointers ----
-  std::atomic<float>* carrierTrackParam = nullptr;
-  std::atomic<float>* bandsParam = nullptr;
-  std::atomic<float>* formantParam = nullptr;
-  std::atomic<float>* attackParam = nullptr;
-  std::atomic<float>* releaseParam = nullptr;
-  std::atomic<float>* mixParam = nullptr;
 
   // ---- Cached/target values (set from message or audio thread) ----
   int carrierTrackValue = 0;      // 0..4 (TRACK1..TRACK5)

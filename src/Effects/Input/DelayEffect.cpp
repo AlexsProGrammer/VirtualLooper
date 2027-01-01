@@ -7,25 +7,7 @@ namespace VirtualLoopStationEffects {
 DelayEffect::DelayEffect(juce::AudioProcessorValueTreeState& apvts)
     : BaseEffect(apvts),
       delayLine(192000) {  // Max buffer size handles ~4s at 48k
-
-  // Retrieve parameters
-  timeParam = processorState.getRawParameterValue("Delay_Time");
-  syncParam = processorState.getRawParameterValue("Delay_Sync");
-  feedbackParam = processorState.getRawParameterValue("Delay_Feedback");
-  mixParam = processorState.getRawParameterValue("Delay_Mix");
-  dampParam = processorState.getRawParameterValue("Delay_Damp");
-  stereoParam = processorState.getRawParameterValue("Delay_Stereo");
-
-  // Add listeners
-  processorState.addParameterListener("Delay_Time", this);
-  processorState.addParameterListener("Delay_Sync", this);
-  processorState.addParameterListener("Delay_Feedback", this);
-  processorState.addParameterListener("Delay_Mix", this);
-  processorState.addParameterListener("Delay_Damp", this);
-  processorState.addParameterListener("Delay_Stereo", this);
-
   updateLocalValues();
-  juce::Logger::writeToLog("DelayEffect initialized with DSP DelayLine");
 }
 
 void DelayEffect::prepareToPlay(double sampleRate, int samplesPerBlock,
@@ -190,43 +172,14 @@ void DelayEffect::parameterChanged(const juce::String& parameterID,
 }
 
 void DelayEffect::updateLocalValues() {
-  if (timeParam) targetTimeMs = *timeParam;
-  // Sync Param: 0=Free, 1=1/2, 2=1/4, 3=1/8, 4=1/16, 5=1/32, 6=1/4T, 7=1/8T
-  if (syncParam) {
-    int index = 0;
-    // AudioParameterChoice usually returns 0.0-1.0 from getRawParameterValue?
-    // Actually getRawParameterValue returns float index?
-    // Wait, for Choice params, getRawParameterValue returns the actual index as
-    // float.
-    syncMode = static_cast<int>(*syncParam);
-    // Correction: getRawParameter returns the normalized value 0..1 in some
-    // contexts, but actually in
-    // AudioProcessorValueTreeState::getRawParameterValue, it returns the
-    // Dereferenced value. For Choice, it returns the Index. Let's double check
-    // this assumption or just use getParameter()->getCurrentValueAsText() if
-    // unsure. But getRawParameterValue usually returns the non-normalized value
-    // for specific types OR normalized? JUCE docs say: "Returns a pointer to
-    // the floating point value... This will be the value derived from the
-    // normalize() method". Wait, for Choice, normalized 0..1 maps to index. BUT
-    // AudioProcessorValueTreeState::getRawParameterValue usually returns the
-    // actual underlying value used by the processor? Let's assume it returns
-    // the Index because that is standard behavior we relied on before (e.g.
-    // `static_cast<int>(*syncParam)`). Actually let's be safe: If the parameter
-    // was added as AudioParameterChoice, the raw value IS the index? Let's
-    // re-read previous usage. Previous DelayEffect.cpp: `lowCutFreqParam =
-    // processorState.getRawParameterValue(...)`. usage: `auto param =
-    // dynamic_cast<AudioParameterChoice*>(...)` inside parameterChanged. Here
-    // we want fast access. Standard behavior: getRawParameterValue returns
-    // value in range [0, 1] usually? NO, AudioParameterFloat returns actual
-    // value. AudioParameterInt returns actual. AudioParameterChoice returns
-    // actual Index (0, 1, 2...). Verified: "The value returned is the
-    // parameter's current value". For Choice, it is the index.
-  }
-
-  if (feedbackParam) feedback = *feedbackParam;
-  if (mixParam) mix = *mixParam;
-  if (dampParam) dampFreq = *dampParam;
-  if (stereoParam) stereoWidth = *stereoParam;
+  if (parameterBank == nullptr) return;
+  // effects.json order: 0=Time, 1=Sync, 2=Feedback, 3=Mix, 4=Damp, 5=Stereo
+  targetTimeMs = getBankParam(0);
+  syncMode = getBankParamInt(1);
+  feedback = getBankParam(2);
+  mix = getBankParam(3);
+  dampFreq = getBankParam(4);
+  stereoWidth = getBankParam(5);
 }
 
 double DelayEffect::getSyncedTimeMs() {
@@ -280,11 +233,26 @@ double DelayEffect::getSyncedTimeMs() {
   return msPerBeat * multiplier;
 }
 
-void DelayEffect::setParameterValue(int paramIndex, float normalizedValue) {
-  // Legacy support or external control helper
-  // Not critical if parameters are bound to APVTS
+void DelayEffect::setParameterValue(int paramIndex, float value) {
+  if (parameterBank != nullptr) {
+    parameterBank->set(boundEffectId, static_cast<size_t>(paramIndex), value);
+  }
+  updateLocalValues();
 }
 
-float DelayEffect::getParameterValue(int paramIndex) const { return 0.0f; }
+float DelayEffect::getParameterValue(int paramIndex) const {
+  if (parameterBank != nullptr) {
+    return parameterBank->get(boundEffectId, static_cast<size_t>(paramIndex));
+  }
+  switch (paramIndex) {
+    case 0: return targetTimeMs;
+    case 1: return static_cast<float>(syncMode);
+    case 2: return feedback;
+    case 3: return mix;
+    case 4: return dampFreq;
+    case 5: return stereoWidth;
+    default: return 0.0f;
+  }
+}
 
 }  // namespace VirtualLoopStationEffects

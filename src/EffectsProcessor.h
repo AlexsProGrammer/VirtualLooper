@@ -19,6 +19,7 @@
 #include <memory>
 #include <string>
 
+#include "Effects/ParameterBank.h"
 #include "UI/MenuStateManager.h"
 
 // Forward declare the LoopTrack class
@@ -124,6 +125,8 @@ class EffectsProcessor {
 
  private:
   juce::AudioProcessorValueTreeState& apvts;
+  VirtualLooper::ParameterBank paramBank;
+  void bindAllParameterBanks() noexcept;
   double currentSampleRate;
   int currentBlockSize;
   int numChannels;
@@ -133,38 +136,26 @@ class EffectsProcessor {
  public:
   void setTrackMode(bool isTrack) { isTrackProcessor = isTrack; }
 
-  enum class EffectId : size_t {
-    GranDelay = 0,
-    LoFi,
-    Reverb,
-    Filter,
-    Dynamics,
-    EQ,
-    VocalDist,
-    Distortion,
-    G2B,
-    SlowGear,
-    Transpose,
-    PitchBend,
-    Tremolo,
-    Slicer,
-    Delay,
-    PanningDelay,
-    Chorus,
-    Radio,
-    Electric,
-    Robot,
-    Warp,
-    VoCoder,
-    BeatRepeat,
-    BeatShift,
-    VinylFlick,
-    Count
-  };
+  // EffectId aliases the canonical VirtualLooper::EffectId enum.
+  using EffectId = VirtualLooper::EffectId;
 
-  static constexpr size_t kNumEffects = static_cast<size_t>(EffectId::Count);
+  static constexpr size_t kNumEffects = VirtualLooper::kNumEffects;
   static const std::array<const char*, kNumEffects>& getEffectNameTable();
   static int findEffectIndex(const juce::String& effectName);
+
+  // Per-processor ParameterBank storing real values (H9/C9).
+  VirtualLooper::ParameterBank& getParameterBank() noexcept {
+    return paramBank;
+  }
+  const VirtualLooper::ParameterBank& getParameterBank() const noexcept {
+    return paramBank;
+  }
+
+  // Resolve an owned effect instance by index (replaces if/else chains).
+  BaseEffect* getEffectByIndex(size_t index) const noexcept;
+  BaseEffect* getEffectById(EffectId id) const noexcept {
+    return getEffectByIndex(static_cast<size_t>(id));
+  }
 
   // Lock-free atomic flags indexed by EffectId (H18/H19).
   // Written on the message thread, read on the audio callback thread without
