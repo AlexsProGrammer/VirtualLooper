@@ -29,7 +29,7 @@ class SettingsManager : private juce::Thread
 {
 public:
     //==============================================================================
-    SettingsManager();
+    explicit SettingsManager(const juce::File& customSettingsDir = {});
     ~SettingsManager() override;
     
     //==============================================================================
@@ -142,6 +142,9 @@ private:
     // Create default settings if none exist
     void createDefaultSettings();
     
+    // Custom settings directory override (used by tests for isolation)
+    juce::File settingsDirectoryOverride;
+
     // Properties object to store settings
     std::unique_ptr<juce::PropertiesFile> properties;
     

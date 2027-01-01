@@ -1,7 +1,6 @@
 #include "MainComponent.h"
 
 #include "AudioSessionManager.h"
-#include "Tests/TestRunner.h"
 #include "UI/HeaderComponent.h"
 #include "UI/MenuStateManager.h"
 
@@ -11,12 +10,13 @@ enum MenuIDs {
   ExportWAV,
   ExportMP3,
   Settings,
-  DebugOscillator = 1100,
-  RunTests
+  DebugOscillator = 1100
 };
 
-MainComponent::MainComponent()
-    : lookAndFeel(settingsManager),  // Pass settingsManager to LookAndFeel
+MainComponent::MainComponent(bool openAudioDevice,
+                             const juce::File& customSettingsDir)
+    : settingsManager(customSettingsDir),
+      lookAndFeel(settingsManager),  // Pass settingsManager to LookAndFeel
       currentBPM(settingsManager.getDefaultBPM()),
       metronomeActive(settingsManager.getDefaultMetronomeEnabled()),
       metronomeVolume(settingsManager.getDefaultMetronomeVolume()) {
@@ -37,30 +37,36 @@ MainComponent::MainComponent()
   setupUIComponents();
 
   // Request audio permissions and initialize audio system
-  AudioSessionManager::requestAudioPermissions([this](bool granted) {
-    if (granted) {
-      juce::Logger::writeToLog(
-          "Audio permissions granted. Setting up audio...");
+  if (openAudioDevice) {
+    AudioSessionManager::requestAudioPermissions([this](bool granted) {
+      if (granted) {
+        juce::Logger::writeToLog(
+            "Audio permissions granted. Setting up audio...");
 
-      // Initialize audio with error handling
-      initializeAudio();
-    } else {
-      // Handle denied permissions
-      juce::Logger::writeToLog(
-          "Audio permissions denied. Input recording will not be available.");
-      // Delegate display update if header exists (though unlikely available
-      // this early? Actually headerComponent is a member so it exists once
-      // constructor runs)
-      if (headerComponent) {
-        headerComponent->updateDisplay(
-            "ERROR: Audio recording permission denied.\nSome features will be "
-            "unavailable.");
+        // Initialize audio with error handling
+        initializeAudio();
+      } else {
+        // Handle denied permissions
+        juce::Logger::writeToLog(
+            "Audio permissions denied. Input recording will not be available.");
+        // Delegate display update if header exists (though unlikely available
+        // this early? Actually headerComponent is a member so it exists once
+        // constructor runs)
+        if (headerComponent) {
+          headerComponent->updateDisplay(
+              "ERROR: Audio recording permission denied.\nSome features will be "
+              "unavailable.");
+        }
+
+        // Still set up audio output only (no input)
+        setAudioChannels(0, 2);
       }
-
-      // Still set up audio output only (no input)
-      setAudioChannels(0, 2);
-    }
-  });
+    });
+  } else {
+    juce::Logger::writeToLog(
+        "MainComponent: Skipping audio device initialization (headless/test "
+        "mode).");
+  }
 
   // Continue with non-audio initialization
   createMenuBar();
@@ -72,7 +78,8 @@ MainComponent::MainComponent()
 
   // Initialize keybinding manager FIRST before creating tracks
   juce::Logger::writeToLog("Initializing KeybindingManager");
-  keybindingManager = std::make_unique<KeybindingManager>(*this);
+  keybindingManager =
+      std::make_unique<KeybindingManager>(*this, customSettingsDir);
 
   // Initialize InputController
   inputController = std::make_unique<InputController>(*this);
@@ -1769,7 +1776,6 @@ juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex,
   } else if (menuIndex == 2)  // Debug menu
   {
     menu.addItem(DebugOscillator, "Oscillator");
-    menu.addItem(RunTests, "Run System Tests");
   }
 
   return menu;
@@ -1803,10 +1809,6 @@ void MainComponent::handleMenuAction(int menuItemID) {
 
     case DebugOscillator:
       createOscillatorWindow();
-      break;
-
-    case RunTests:
-      TestRunner::getInstance().runAllTests();
       break;
 
     default:

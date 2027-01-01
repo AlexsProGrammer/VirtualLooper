@@ -27,7 +27,7 @@ private:
         AudioEngine engine;
         // Basic check that we can set volume without crashing
         engine.setMainVolume(0.5f);
-        expectEquals(engine.getMainVolume(), 0.5f, "Main volume should be set correctly");
+        expectNear(engine.getMainVolume(), 0.5, 1e-5, "Main volume should be set correctly");
         
         // Check BPM limits
         engine.setBPM(60);

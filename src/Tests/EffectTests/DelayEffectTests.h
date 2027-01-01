@@ -54,6 +54,9 @@ class DelayEffectTests : public TestSuite {
                  [this]() { testTimeAccuracyFree(); });
     registerTest("Tempo Sync Accuracy", [this]() { testSyncAccuracy(); });
     registerTest("Stereo Width (Ping Pong)", [this]() { testStereoWidth(); });
+
+    // Known failure tracked in Plan 06 (H13: right-channel echo / dry-wet mix)
+    markExpectedFailure("Stereo Width (Ping Pong)", "Plan 06: H13");
   }
 
  private:

@@ -10,8 +10,12 @@
 
 #include "TestRunner.h"
 
+#include <iostream>
+
 #include "CoreTests/AudioEngineTests.h"
 #include "CoreTests/LoopTrackTests.h"
+#include "EffectTests/BeatRepeatEffectTests.h"
+#include "EffectTests/BeatShiftEffectTests.h"
 #include "EffectTests/ChorusEffectTests.h"
 #include "EffectTests/DelayEffectTests.h"
 #include "EffectTests/DistortionEffectTests.h"
@@ -26,18 +30,23 @@
 #include "EffectTests/RadioEffectTests.h"
 #include "EffectTests/ReverbEffectTests.h"
 #include "EffectTests/RobotEffectTests.h"
-#include "EffectTests/WarpEffectTests.h"
 #include "EffectTests/SlicerEffectTests.h"
 #include "EffectTests/SlowGearEffectTests.h"
 #include "EffectTests/TransposeEffectTests.h"
 #include "EffectTests/TremoloEffectTests.h"
-#include "EffectTests/VocalDistortionEffectTests.h"
-#include "EffectTests/VoCoderEffectTests.h"
-#include "EffectTests/BeatRepeatEffectTests.h"
-#include "EffectTests/BeatShiftEffectTests.h"
 #include "EffectTests/VinylFlickEffectTests.h"
+#include "EffectTests/VoCoderEffectTests.h"
+#include "EffectTests/VocalDistortionEffectTests.h"
+#include "EffectTests/WarpEffectTests.h"
 #include "UITests/HeaderComponentTests.h"
 #include "UITests/InputControllerTests.h"
+
+namespace {
+void logSummaryLine(const juce::String& message) {
+  juce::Logger::writeToLog(message);
+  std::cout << message << std::endl;
+}
+}  // namespace
 
 TestRunner& TestRunner::getInstance() {
   static TestRunner instance;
@@ -82,34 +91,52 @@ TestRunner& TestRunner::getInstance() {
 }
 
 void TestRunner::registerSuite(std::shared_ptr<TestSuite> suite) {
-  suites.push_back(suite);
+  suites.push_back(std::move(suite));
 }
 
-void TestRunner::runAllTests() {
-  juce::Logger::writeToLog("==========================================");
-  juce::Logger::writeToLog("      STARTING SYSTEM TESTS");
-  juce::Logger::writeToLog("==========================================");
+int TestRunner::runAllTests(const juce::String& filter) {
+  logSummaryLine("==========================================");
+  logSummaryLine("      STARTING SYSTEM TESTS");
+  if (filter.isNotEmpty())
+    logSummaryLine("      Filter: " + filter);
+  logSummaryLine("==========================================");
 
   int totalPass = 0;
   int totalFail = 0;
+  int totalExpectedFail = 0;
+  int totalUnexpectedPass = 0;
+  int suitesRun = 0;
 
   for (auto& suite : suites) {
+    if (filter.isNotEmpty() &&
+        !juce::String(suite->getName()).containsIgnoreCase(filter)) {
+      continue;
+    }
+
     suite->resetMetrics();
     suite->runTests();
     totalPass += suite->getPassCount();
     totalFail += suite->getFailCount();
+    totalExpectedFail += suite->getExpectedFailCount();
+    totalUnexpectedPass += suite->getUnexpectedPassCount();
+    suitesRun++;
   }
 
-  juce::Logger::writeToLog("==========================================");
-  juce::Logger::writeToLog("      TEST RESULTS SUMMARY");
-  juce::Logger::writeToLog("==========================================");
-  juce::Logger::writeToLog("Total Passed: " + juce::String(totalPass));
-  juce::Logger::writeToLog("Total Failed: " + juce::String(totalFail));
+  logSummaryLine("==========================================");
+  logSummaryLine("      TEST RESULTS SUMMARY");
+  logSummaryLine("==========================================");
+  logSummaryLine("Suites Run:          " + juce::String(suitesRun));
+  logSummaryLine("Total Passed:        " + juce::String(totalPass));
+  logSummaryLine("Total Expected Fail: " + juce::String(totalExpectedFail));
+  logSummaryLine("Total Unexpected Pass: " + juce::String(totalUnexpectedPass));
+  logSummaryLine("Total Failed:        " + juce::String(totalFail));
 
   if (totalFail == 0)
-    juce::Logger::writeToLog("RESULT: ALL TESTS PASSED");
+    logSummaryLine("RESULT: ALL TESTS PASSED");
   else
-    juce::Logger::writeToLog("RESULT: THERE WERE FAILURES");
+    logSummaryLine("RESULT: THERE WERE FAILURES");
 
-  juce::Logger::writeToLog("==========================================");
+  logSummaryLine("==========================================");
+
+  return totalFail;
 }

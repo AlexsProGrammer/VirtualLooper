@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.15)
 
 PROJECT(JUCE_LOOP_STATION
 LANGUAGES C CXX
-VERSION 1.0.0
+VERSION 0.5.3
 )
 
 ### Start RELEASE
@@ -45,6 +45,11 @@ endif()
 # Enable JUCE. Do not use find_package to prevent mixing up with one globally installed.
 add_subdirectory(lib/JUCE)
 
+option(VIRTUALLOOPER_BUILD_TESTS "Build the VirtualLooperTests console test runner" ON)
+if(VIRTUALLOOPER_BUILD_TESTS)
+    enable_testing()
+endif()
+
 add_subdirectory(src)
 
 # ============================================================================
@@ -55,7 +60,7 @@ if(WIN32)
     # Windows NSIS installer configuration
     set(CPACK_GENERATOR "NSIS")
     set(CPACK_PACKAGE_NAME "VirtualLooper")
-    set(CPACK_PACKAGE_VERSION "0.5.2")
+    set(CPACK_PACKAGE_VERSION "0.5.3")
     set(CPACK_PACKAGE_VENDOR "Pro-Grammer")
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "VirtualLooper - Cross-platform audio looper")
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "VirtualLooper")

@@ -81,10 +81,10 @@ class ChorusEffectTests : public TestSuite {
 
     // Check initial values match defaults via getParameterValue (normalized)
     // Rate 1.5 in 0.1-10.0 -> (1.5-0.1)/9.9 = 1.4/9.9 = 0.1414
-    expectEquals(chorus.getParameterValue(0), (1.5f - 0.1f) / 9.9f,
-                 "Initial Rate Normalized");
-    expectEquals(chorus.getParameterValue(1), 0.25f,
-                 "Initial Depth Normalized");
+    expectNear(chorus.getParameterValue(0), (1.5f - 0.1f) / 9.9f, 1e-5,
+               "Initial Rate Normalized");
+    expectNear(chorus.getParameterValue(1), 0.25, 1e-5,
+               "Initial Depth Normalized");
   }
 
   void testProcessing() {
@@ -182,11 +182,11 @@ class ChorusEffectTests : public TestSuite {
 
     // Test setParameterValue (normalized)
     chorus.setParameterValue(1, 0.8f);  // Depth
-    expectEquals(chorus.getParameterValue(1), 0.8f,
-                 "Depth parameter set/get match");
+    expectNear(chorus.getParameterValue(1), 0.8, 1e-5,
+               "Depth parameter set/get match");
 
     chorus.setParameterValue(3, 0.2f);  // Mix
-    expectEquals(chorus.getParameterValue(3), 0.2f,
-                 "Mix parameter set/get match");
+    expectNear(chorus.getParameterValue(3), 0.2, 1e-5,
+               "Mix parameter set/get match");
   }
 };

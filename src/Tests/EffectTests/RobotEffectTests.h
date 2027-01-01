@@ -49,8 +49,8 @@ class RobotEffectTests : public TestSuite {
 
       RobotEffect effect(apvts);
 
-      expectEquals(effect.getParameterValue(0), juce::jmap(60.0f, 36.0f, 84.0f, 0.0f, 1.0f), "Note normalized");
-      expectEquals(effect.getParameterValue(2), 0.0f, "Mode is Vocoder");
+      expectNear(effect.getParameterValue(0), juce::jmap(60.0f, 36.0f, 84.0f, 0.0f, 1.0f), 1e-5, "Note normalized");
+      expectNear(effect.getParameterValue(2), 0.0, 1e-5, "Mode is Vocoder");
     });
 
     registerTest("RingMod Modifies Signal", [this]() {

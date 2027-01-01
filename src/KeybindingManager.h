@@ -12,7 +12,8 @@ class LoopTrackComponent;
 class KeybindingManager : public juce::ApplicationCommandTarget
 {
 public:
-    KeybindingManager(MainComponent& mainComp);
+    explicit KeybindingManager(MainComponent& mainComp,
+                               const juce::File& customSettingsDir = {});
     ~KeybindingManager() override;
 
     // Command categories
@@ -120,6 +121,7 @@ public:
 private:
     juce::ApplicationCommandManager commandManager;
     MainComponent& mainComponent;
+    juce::File settingsDirectoryOverride;
     
     double holdTimeSeconds = 1.0; // Default hold threshold
     

@@ -3,8 +3,9 @@
 #include "MainComponent.h"
 #include "UI/LoopTrackComponent.h"
 
-KeybindingManager::KeybindingManager(MainComponent& mainComp)
-    : mainComponent(mainComp) {
+KeybindingManager::KeybindingManager(MainComponent& mainComp,
+                                     const juce::File& customSettingsDir)
+    : mainComponent(mainComp), settingsDirectoryOverride(customSettingsDir) {
   // Try-catch to handle any exceptions during command registration
   try {
     // Register this as the first command target
@@ -760,8 +761,11 @@ void KeybindingManager::registerLoopTrack(int trackIndex,
 void KeybindingManager::saveKeyMappings() {
   // Create settings directory if it doesn't exist
   juce::File settingsDir =
-      juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-          .getChildFile("VirtualLooper");
+      settingsDirectoryOverride != juce::File()
+          ? settingsDirectoryOverride
+          : juce::File::getSpecialLocation(
+                juce::File::userApplicationDataDirectory)
+                .getChildFile("VirtualLooper");
 
   if (!settingsDir.exists()) settingsDir.createDirectory();
 
@@ -775,10 +779,13 @@ void KeybindingManager::saveKeyMappings() {
 
 void KeybindingManager::loadKeyMappings() {
   // Try to load key mappings from file
-  juce::File keyMappingsFile =
-      juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-          .getChildFile("VirtualLooper")
-          .getChildFile("KeyMappings.xml");
+  juce::File settingsDir =
+      settingsDirectoryOverride != juce::File()
+          ? settingsDirectoryOverride
+          : juce::File::getSpecialLocation(
+                juce::File::userApplicationDataDirectory)
+                .getChildFile("VirtualLooper");
+  juce::File keyMappingsFile = settingsDir.getChildFile("KeyMappings.xml");
 
   if (keyMappingsFile.exists()) {
     std::unique_ptr<juce::XmlElement> xml(

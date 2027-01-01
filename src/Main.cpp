@@ -14,7 +14,6 @@
 // #include <juce_android/juce_android.h> // Include the main JUCE Android
 // header
 #include "MainComponent.h"
-#include "Tests/TestRunner.h"
 
 #if JUCE_WINDOWS
   #include <dwmapi.h>
@@ -28,30 +27,12 @@ class JUCELoopStationApplication : public juce::JUCEApplication {
   JUCELoopStationApplication() {}
 
   const juce::String getApplicationName() override { return "VirtualLooper"; }
-  const juce::String getApplicationVersion() override { return "0.3.0"; }
+  const juce::String getApplicationVersion() override { return "0.5.3"; }
   bool moreThanOneInstanceAllowed() override { return false; }
 
   //==============================================================================
   void initialise(const juce::String& commandLine) override {
-    // Check for test run argument
-    if (commandLine.contains("--run-tests")) {
-      // Create a logger that writes to stdout for CI/terminal usage
-      juce::FileLogger logger(
-          juce::File::getCurrentWorkingDirectory().getChildFile("test_log.txt"),
-          "Test Log");
-      juce::Logger::setCurrentLogger(&logger);
-
-      // Also print to standard out directly
-      std::cout << "Running in Test Mode..." << std::endl;
-
-      TestRunner::getInstance().runAllTests();
-
-      // Remove logger
-      juce::Logger::setCurrentLogger(nullptr);
-
-      quit();
-      return;
-    }
+    juce::ignoreUnused(commandLine);
 
     // Initialize the main window with our content component
     mainWindow.reset(new MainWindow(getApplicationName()));

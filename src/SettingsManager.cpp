@@ -13,8 +13,9 @@
 #include "SettingsManager.h"
 
 //==============================================================================
-SettingsManager::SettingsManager()
-    : juce::Thread ("SettingsFlush")
+SettingsManager::SettingsManager(const juce::File& customSettingsDir)
+    : juce::Thread ("SettingsFlush"),
+      settingsDirectoryOverride (customSettingsDir)
 {
     // Set up properties file options
     juce::PropertiesFile::Options options = getPropertiesFileOptions();
@@ -398,14 +399,16 @@ void SettingsManager::setDefaultTrackPan(float pan)
 //==============================================================================
 juce::File SettingsManager::getSettingsFile() const
 {
-    juce::File appDataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
-    juce::File settingsDir = appDataDir.getChildFile("JUCELoopStation");
-    
+    juce::File settingsDir = settingsDirectoryOverride != juce::File()
+        ? settingsDirectoryOverride
+        : juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+              .getChildFile("JUCELoopStation");
+
     if (!settingsDir.exists())
     {
         settingsDir.createDirectory();
     }
-    
+
     return settingsDir.getChildFile("JUCELoopStation.settings");
 }
 

@@ -12,19 +12,23 @@
 
 #pragma once
 
-#include "TestSuite.h"
-#include <vector>
 #include <memory>
+#include <vector>
 
-class TestRunner
-{
-public:
-    static TestRunner& getInstance();
+#include "TestSuite.h"
 
-    void registerSuite(std::shared_ptr<TestSuite> suite);
-    void runAllTests();
+class TestRunner {
+ public:
+  static TestRunner& getInstance();
 
-private:
-    TestRunner() = default;
-    std::vector<std::shared_ptr<TestSuite>> suites;
+  void registerSuite(std::shared_ptr<TestSuite> suite);
+
+  // Runs registered suites matching `filter` (case-insensitive substring match;
+  // empty runs all). Returns the number of unexpected failures (including any
+  // expected-failure tests that unexpectedly passed).
+  int runAllTests(const juce::String& filter = {});
+
+ private:
+  TestRunner() = default;
+  std::vector<std::shared_ptr<TestSuite>> suites;
 };

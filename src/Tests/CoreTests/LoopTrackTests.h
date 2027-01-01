@@ -31,7 +31,7 @@ class LoopTrackTests : public TestSuite {
     expectEquals(track.isPlaying(), false, "Should not be playing initially");
     expectEquals(track.hasContent(), false,
                  "Should not have content initially");
-    expectEquals(track.getVolume(), 0.8f, "Default volume should be 0.8");
+    expectNear(track.getVolume(), 0.8, 1e-5, "Default volume should be 0.8");
   }
 
   void testRecordState() {

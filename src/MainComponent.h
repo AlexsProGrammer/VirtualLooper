@@ -447,7 +447,8 @@ class MainComponent : public juce::AudioAppComponent,
   HeaderComponent* getHeaderComponent() const { return headerComponent.get(); }
   // components
   //==============================================================================
-  MainComponent();
+  explicit MainComponent(bool openAudioDevice = true,
+                         const juce::File& customSettingsDir = {});
   ~MainComponent() override;
 
   //==============================================================================

@@ -21,9 +21,20 @@ class InputControllerTests : public TestSuite {
   }
 
  private:
+  struct TempSettingsDir {
+    juce::File dir;
+    TempSettingsDir() {
+      dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                .getChildFile("VLInputTest_" +
+                              juce::String(juce::Uuid().toString()));
+      dir.createDirectory();
+    }
+    ~TempSettingsDir() { dir.deleteRecursively(); }
+  };
+
   void testInputEditAction() {
-    // Instantiate MainComponent (which creates InputController)
-    MainComponent mainComponent;
+    TempSettingsDir tmp;
+    MainComponent mainComponent(false, tmp.dir);
 
     // Get InputController
     auto* controller = mainComponent.getInputController();
@@ -36,10 +47,6 @@ class InputControllerTests : public TestSuite {
                  "Initial menu mode should be None");
 
     // Simulate Input Edit Key Press (Hold opens menu)
-    // We can't easily simulate time passing for hold in this simple test runner
-    // But we can call performInputEditMenu directly as that's what the hold
-    // detector calls
-
     controller->performInputEditMenu();
 
     // Verify state change
@@ -50,7 +57,8 @@ class InputControllerTests : public TestSuite {
   }
 
   void testTrackEditAction() {
-    MainComponent mainComponent;
+    TempSettingsDir tmp;
+    MainComponent mainComponent(false, tmp.dir);
     auto* controller = mainComponent.getInputController();
 
     // Reset state just in case
