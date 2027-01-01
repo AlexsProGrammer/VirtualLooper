@@ -2,6 +2,28 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.13] - 2027-01-01
+
+### Added
+- `Help → About VirtualLooper...` dialog showing the application version (`JUCE_APPLICATION_VERSION_STRING`) and Git commit hash (`VL_GIT_COMMIT`) (Plan 11 A1).
+- CMake backend options `VL_ENABLE_ASIO` (default `OFF`, requires `ASIO_SDK_DIR`) and `VL_ENABLE_JACK` (auto-detected on Linux when `jack/jack.h` is present), plus a clear error message if `lib/JUCE` submodule is missing (Plan 11 A2).
+- Release security hardening flags in `src/CMakeLists.txt`: `-fstack-protector-strong`, `-D_FORTIFY_SOURCE=2` (Release), and `-Wl,-z,relro,-z,now` on GCC/Clang; `/guard:cf`, `/DYNAMICBASE`, and `/NXCOMPAT` on MSVC (Plan 11 Part B).
+- `SECURITY.md` describing supported versions and vulnerability reporting (Plan 11 Part B).
+
+### Changed
+- **M29**: Unified project name and version to `project(VirtualLooper LANGUAGES C CXX VERSION 0.5.13)` in `CMakeLists.txt`, reused `${PROJECT_VERSION}` across `CPACK_PACKAGE_VERSION`, `juce_add_gui_app`, and `juce_add_console_app`, and returned `JUCE_APPLICATION_VERSION_STRING` in `src/Main.cpp`.
+- Bumped `cmake_minimum_required` to `3.22` to match JUCE `8.0.6`.
+- Updated `.github/workflows/build.yml` Windows job to use `-DVL_ENABLE_ASIO=OFF`.
+- Initialized remaining uninitialized member variables in `src/AudioEngine.h`.
+- Updated `README.md` with an accurate VirtualLooper description, fixed license badge URL (`AlexsdeG/VirtualLooper`), version `0.5.13` and CMake `3.22+` badges, and honest available/planned feature statuses.
+- Archived `core_update.md` to `docs/core_update.md`.
+
+### Removed
+- **M29**: Removed hard-coded JACK/ASIO include directories from `CMakeLists.txt`.
+- **M30**: Deleted unused legacy `src/old_maincomponent.cpp` (5,623 lines), `juce_cmake_vscode_example.code-workspace`, duplicate `platforms/linux/JUCELoopStation.desktop` (keeping root `virtuallooper.desktop`), stale root `launch.json` and `tasks.json` (keeping `.vscode/`), and `.DS_Store` / `lib/.DS_Store` (added `.DS_Store` to `.gitignore`).
+- Removed unused empty stubs `AudioEngine::processInputEffects()` and `AudioEngine::updateTracks()` and its call site.
+- Removed template changelog entries from `juce_cmake_vscode_example` in `CHANGELOG.md`.
+
 ## [0.5.12] - 2027-01-01
 
 ### Added
@@ -218,13 +240,3 @@ All notable changes to VirtualLooper are documented in this file.
 
 - Previous release tag.
 - Updated README with screenshot and updated `BUILD.md` for Windows and Linux Fedora RPM packaging.
-
-## 2024-12-04
-
-- Added an additional debug configuration for Visual Studio (by @kinoshita-lab [#5](https://github.com/tomoyanonymous/juce_cmake_vscode_example/pull/5))
-- Changed the default version of JUCE to 8.0.4 (by @kinoshita-lab [#6](https://github.com/tomoyanonymous/juce_cmake_vscode_example/pull/6))
-- Updated an instruction, especially for windows users.
-
-## 2023-01-09
-
-Changed the default version of JUCE to 7.0.3.

@@ -4,15 +4,15 @@
 
 # VirtualLooper
 
-**Professional dual-deck DJ application built with C++17 and the JUCE framework.**
+**Open-source, cross-platform multi-track audio looper built with C++17 and the JUCE framework.**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.5.2-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.5.13-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=c%2B%2B&logoColor=white" alt="C++17" />
   <img src="https://img.shields.io/static/v1?style=flat-square&message=JUCE&color=222222&logo=JUCE&logoColor=8DC63F&label=" alt="JUCE" />
-  <img src="https://img.shields.io/badge/build-CMake%203.25%2B-064F8C?style=flat-square&logo=cmake&logoColor=white" alt="CMake" />
+  <img src="https://img.shields.io/badge/build-CMake%203.22%2B-064F8C?style=flat-square&logo=cmake&logoColor=white" alt="CMake" />
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-informational?style=flat-square" alt="Platforms" />
-  <img src="https://img.shields.io/github/license/dubstep-warrior/DJDecks?style=flat-square&color=5D6D7E" alt="License" />
+  <img src="https://img.shields.io/github/license/AlexsdeG/VirtualLooper?style=flat-square&color=5D6D7E" alt="License" />
 </p>
 
 </div>
@@ -29,14 +29,14 @@ VirtualLooper is an open-source, cross-platform audio looper application built i
 
 ## Features
 
-- 🎛️ **Multi-Track Looping:** Record and mix multiple audio tracks simultaneously.
-- ⚡ **Real-Time Audio Processing:** Apply a variety of audio effects with minimal latency.
-- 🎚️ **Effects Processing:** Utilize a dedicated effects processor for fine-tuning your loops.
-- 🔄 **Loop Management:** Create, edit, and manage individual loop tracks.
-- 🔧 **Customizable Settings:** Adjust audio parameters such as buffer sizes, input/output settings, and more.
-- 💻 **Cross-Platform:** Compatible with Windows, macOS, and Linux.
-- 🧩 **Plugin Support:** Possibility to build as VST or AU plugins for integration with your digital audio workstation (DAW) (coming soon).
-- 🔱 **MIDI Support:** Control the software with MIDI Devices (coming soon)-
+- 🎛️ **Multi-Track Looping:** Record, overdub, and mix 5 loop tracks simultaneously (available).
+- ⚡ **Real-Time Audio Processing:** Sample-accurate transitions, lock-free command queues, and output limiter (available).
+- 🎚️ **Effects Processing:** Input and per-track effects with chained track FX and tempo sync (available).
+- 🔱 **MIDI Support:** MIDI Learn, controller templates, soft takeover, Clock In/Out, and LED feedback (available).
+- 🔄 **Loop Management:** Create, edit, undo, save/load `.jls` projects, and export WAV (available).
+- 🔧 **Customizable Settings:** Real audio device selector, keybindings (QWERTZ/QWERTY presets), and appearance settings (available).
+- 💻 **Cross-Platform:** Builds on Windows, macOS, and Linux (available).
+- 🧩 **Plugin Support:** VST3/AU plugin builds for DAW integration (planned).
 
 ## Libraries and Dependencies
 
@@ -78,13 +78,12 @@ VirtualLooper/
 
 #### Win/Mac/Linux
 
-- [JUCE Framework](https://github.com/juce-framework/JUCE)
-- [CMake](https://cmake.org/) 
-- [Ninja](https://github.com/ninja-build/ninja)
-- [JACK2](https://jackaudio.org/downloads/) - Only for Win/Mac (Jack on Linux is installed via cli)
-- [AsioSDK](https://www.steinberg.net/developers/asiosdk-open/)
-- A C++ compiler (e.g., Visual Studio for Windows, Xcode for macOS, or GCC/Clang for Linux)
-- **Attention**: Update CMakeLists.txt in root with correct include paths
+- [JUCE Framework](https://github.com/juce-framework/JUCE) (included as a Git submodule at `lib/JUCE`; run `git submodule update --init`)
+- [CMake](https://cmake.org/) 3.22 or newer
+- [Ninja](https://github.com/ninja-build/ninja) (recommended)
+- Optional: [JACK2](https://jackaudio.org/downloads/) on Linux (auto-detected via `VL_ENABLE_JACK`)
+- Optional: [ASIO SDK](https://www.steinberg.net/developers/asiosdk-open/) on Windows (enable with `-DVL_ENABLE_ASIO=ON -DASIO_SDK_DIR=/path/to/asiosdk`)
+- A C++17 compiler (Visual Studio 2022, Xcode, or GCC/Clang)
 
 <details>
 <summary>Linux Install</summary>
@@ -212,12 +211,12 @@ Follow these steps to set up and build VirtualLooper on a Windows 11 machine.
 Prerequisites
 
 - Visual Studio 2022 or 2023 with the "Desktop development with C++" workload. Make sure to include the MSVC toolset, the Windows 10/11 SDK and the C++ CMake tools component.
-- CMake (project requires CMake >= 3.15; use the latest stable release when possible)
+- CMake (project requires CMake >= 3.22; use the latest stable release when possible)
 - Ninja (recommended generator) or use the Visual Studio generator
 - Git
-- JUCE: clone into `lib/JUCE` (see commands below)
-- ASIO SDK (for ASIO support) — download from Steinberg and place the SDK `common` folder at `D:\asiosdk\common` to match the project's CMake include paths, or update the include path in [CMakeLists.txt](CMakeLists.txt)
-- Optional: ASIO4ALL (for consumer audio interfaces), JACK2 (if you plan to use JACK; CMake currently expects `C:\Program Files\JACK2\include`)
+- JUCE: included as a submodule at `lib/JUCE` (`git submodule update --init`)
+- Optional: ASIO SDK (for ASIO support) — pass `-DVL_ENABLE_ASIO=ON -DASIO_SDK_DIR=D:/asiosdk`
+- Optional: ASIO4ALL (for consumer audio interfaces)
 
 Install common tools (example using Chocolatey from an elevated PowerShell):
 

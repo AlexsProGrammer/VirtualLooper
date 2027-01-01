@@ -10,3 +10,4 @@ build_windows
 build_linux
 .cache
 package
+.DS_Store

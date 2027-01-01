@@ -115,8 +115,8 @@ jobs:
         run: >
           cmake -S . -B build
           -DCMAKE_BUILD_TYPE=Release
+          -DVL_ENABLE_ASIO=OFF
           -DVIRTUALLOOPER_BUILD_TESTS=OFF
-          -DCMAKE_CXX_FLAGS="/UJUCE_ASIO /DJUCE_ASIO=0"
 
       - name: Build
         run: cmake --build build --config Release

@@ -1551,35 +1551,6 @@ bool AudioEngine::hasContent(int trackIndex) const {
 }
 
 //==============================================================================
-void AudioEngine::processInputEffects(juce::AudioBuffer<float>& buffer) {
-  // Process input effects
-  if (inputEffects != nullptr) {
-    inputEffects->process(buffer);
-  }
-
-  // Now apply track effects if applicable
-  int currentSelectedTrack =
-      -1;  // You need a way to determine which track is selected
-
-  // If we have a selected track and it's playing, process its effects
-  if (currentSelectedTrack >= 0 && currentSelectedTrack < NUM_TRACKS &&
-      loopTracks[currentSelectedTrack] &&
-      loopTracks[currentSelectedTrack]->isPlaying()) {
-    if (trackEffects[currentSelectedTrack] != nullptr) {
-      // Apply track effects to the buffer
-      trackEffects[currentSelectedTrack]->process(buffer);
-    }
-  }
-}
-
-void AudioEngine::updateTracks() {
-  // Called after processing each block to update track states
-  for (auto& track : loopTracks) {
-    // Loop completion checks and state updates happen here
-  }
-}
-
-//==============================================================================
 void AudioEngine::saveState(juce::XmlElement* xml) const {
   if (xml == nullptr) return;
 
@@ -1956,8 +1927,6 @@ void AudioEngine::processSubBlock(juce::AudioBuffer<float>& buffer,
   const float rawOutputLevel = buffer.getMagnitude(startSample, numSamples);
   outputLevelSmoothing = 0.8f * outputLevelSmoothing + 0.2f * rawOutputLevel;
   currentOutputLevel = outputLevelSmoothing;
-
-  updateTracks();
 }
 
 // Add the missing getTrackRealAudioLevel implementation

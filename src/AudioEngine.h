@@ -231,7 +231,6 @@ private:
     void generateMetronomeSamples();
     void processMetronome(juce::AudioBuffer<float>& buffer, int startSample,
                           int numSamples);
-    void processInputEffects(juce::AudioBuffer<float>& buffer);
     void processSubBlock(juce::AudioBuffer<float>& buffer, int startSample,
                          int numSamples);
     void drainCommandQueues() noexcept;
@@ -239,39 +238,38 @@ private:
     void publishState() noexcept;
     void applyOutputProtection(juce::AudioBuffer<float>& buffer,
                                int startSample, int numSamples) noexcept;
-    void updateTracks();
 
     // Static debug flag
     static bool enableDebugLogging;
     
     //==============================================================================
     // Audio state
-    double currentSampleRate;
-    int currentBlockSize;
-    int bpm;
-    float mainVolume;
-    juce::int64 samplePosition;
+    double currentSampleRate = 44100.0;
+    int currentBlockSize = 512;
+    int bpm = 120;
+    float mainVolume = 1.0f;
+    juce::int64 samplePosition = 0;
     
     // Metronome state
-    bool metronomeActive;
-    float metronomeVolume;
+    bool metronomeActive = false;
+    float metronomeVolume = 0.5f;
     juce::AudioBuffer<float> metronomeBuffer;
     juce::AudioBuffer<float> metronomeAccentBuffer;
     int metronomeClickPos = -1;  // -1 = no active click (M15)
     bool metronomeClickIsAccent = false;
-    int samplesPerBeat;
+    int samplesPerBeat = 0;
     
     // Input state
-    float inputGain;
-    float currentInputLevel;
-    float inputLevelSmoothing;
+    float inputGain = 1.0f;
+    float currentInputLevel = 0.0f;
+    float inputLevelSmoothing = 0.0f;
     
     // Direct monitoring flag (off by default for safety - Part E)
     bool directMonitoringEnabled = false;
 
     // Output state
-    float currentOutputLevel;
-    float outputLevelSmoothing;
+    float currentOutputLevel = 0.0f;
+    float outputLevelSmoothing = 0.0f;
 
     // Output protection / limiter (H20)
     std::atomic<bool> limiterEnabled{true};
@@ -304,7 +302,7 @@ private:
     int preparedChannels = 2;
     
     // Input direct routing volume
-    float inputRouteVolume;
+    float inputRouteVolume = 0.0f;
     
     // APVTS for effects parameters
     juce::AudioProcessorValueTreeState effectsAPVTS;
@@ -336,7 +334,7 @@ private:
 
     // Oscillator state
     juce::AudioBuffer<float> oscillatorBuffer;
-    bool oscillatorEnabled;
+    bool oscillatorEnabled = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioEngine)
 };

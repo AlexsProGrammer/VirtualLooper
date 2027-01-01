@@ -50,9 +50,10 @@ set(VIRTUALLOOPER_COMMON_DEFINITIONS
     JUCE_DISPLAY_SPLASH_SCREEN=1
     JUCE_REPORT_APP_USAGE=0
     JUCE_STRICT_REFCOUNTEDPOINTER=1
-    JUCE_JACK=0
+    JUCE_JACK=${VL_JUCE_JACK}
     JUCE_WASAPI=1
-    JUCE_ASIO=1
+    JUCE_ASIO=${VL_JUCE_ASIO}
+    VL_GIT_COMMIT="${VL_GIT_COMMIT}"
     $<$<CONFIG:Debug>:JUCE_CHECK_MEMORY_LEAKS=1>
     $<$<CONFIG:Release>:NDEBUG=1>
     $<$<CONFIG:Release>:JUCE_CHECK_MEMORY_LEAKS=0>
@@ -91,7 +92,7 @@ juce_add_gui_app(JUCELoopStation
     COMPANY_COPYRIGHT "Copyright © 2025 Pro-Grammer"
     COMPANY_WEBSITE "https://pro-grammer.de"
     COMPANY_EMAIL "info@pro-grammer.de"
-    VERSION "0.5.12"
+    VERSION "${PROJECT_VERSION}"
     ICON_BIG "${CMAKE_SOURCE_DIR}/assets/logo.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "VirtualLooper requires microphone access for audio recording."
@@ -133,6 +134,20 @@ set_target_properties(JUCELoopStation PROPERTIES
     $<$<CONFIG:Release>:POSITION_INDEPENDENT_CODE ON>
 )
 
+# Security hardening flags (Plan 11 Part B)
+if(MSVC)
+    target_compile_options(JUCELoopStation PRIVATE /guard:cf)
+    target_link_options(JUCELoopStation PRIVATE /guard:cf /DYNAMICBASE /NXCOMPAT)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(JUCELoopStation PRIVATE
+        -fstack-protector-strong
+        $<$<CONFIG:Release>:-D_FORTIFY_SOURCE=2>
+    )
+    if(UNIX AND NOT APPLE)
+        target_link_options(JUCELoopStation PRIVATE -Wl,-z,relro,-z,now)
+    endif()
+endif()
+
 # ============================================================================
 # Console Test Runner Target
 # ============================================================================
@@ -140,7 +155,7 @@ if(VIRTUALLOOPER_BUILD_TESTS)
     juce_add_console_app(VirtualLooperTests
         PRODUCT_NAME "VirtualLooperTests"
         COMPANY_NAME "Pro-Grammer"
-        VERSION "0.5.12"
+        VERSION "${PROJECT_VERSION}"
     )
 
     target_compile_features(VirtualLooperTests PUBLIC cxx_std_17)

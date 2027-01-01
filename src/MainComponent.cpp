@@ -10,6 +10,7 @@ enum MenuIDs {
   ExportWAV,
   ExportMP3,
   Settings,
+  About = 1050,
   DebugOscillator = 1100
 };
 
@@ -1871,7 +1872,7 @@ void MainComponent::mouseExit(const juce::MouseEvent& event) {
 void MainComponent::createMenuBar() { menuBar.setModel(this); }
 
 juce::StringArray MainComponent::getMenuBarNames() {
-  return {"File", "Settings", "Debug"};
+  return {"File", "Settings", "Help", "Debug"};
 }
 
 juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex,
@@ -1890,7 +1891,10 @@ juce::PopupMenu MainComponent::getMenuForIndex(int menuIndex,
   } else if (menuIndex == 1)  // Settings menu
   {
     menu.addItem(Settings, "Settings...");
-  } else if (menuIndex == 2)  // Debug menu
+  } else if (menuIndex == 2)  // Help menu
+  {
+    menu.addItem(About, "About VirtualLooper...");
+  } else if (menuIndex == 3)  // Debug menu
   {
     menu.addItem(DebugOscillator, "Oscillator");
   }
@@ -1923,6 +1927,24 @@ void MainComponent::handleMenuAction(int menuItemID) {
     case Settings:
       showSettingsWindow();
       break;
+
+    case About: {
+#ifndef VL_GIT_COMMIT
+  #define VL_GIT_COMMIT "unknown"
+#endif
+      const juce::String version =
+          juce::JUCEApplication::getInstance() != nullptr
+              ? juce::JUCEApplication::getInstance()->getApplicationVersion()
+              : juce::String(JUCE_APPLICATION_VERSION_STRING);
+      juce::AlertWindow::showMessageBoxAsync(
+          juce::AlertWindow::InfoIcon, "About VirtualLooper",
+          "VirtualLooper v" + version + " (commit " +
+              juce::String(VL_GIT_COMMIT) +
+              ")\n\nCross-platform multi-track audio looper\n"
+              "Built with C++17 and JUCE.\n"
+              "Licensed under the MIT License.");
+      break;
+    }
 
     case DebugOscillator:
       createOscillatorWindow();
