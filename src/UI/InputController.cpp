@@ -13,203 +13,196 @@
 #include "../KeybindingManager.h"
 #include "../MainComponent.h"
 #include "../UI/HeaderComponent.h"
-#include "../UI/MenuStateManager.h"  // For access to enums
+#include "../UI/MenuStateManager.h"
 
 InputController::InputController(MainComponent& mainComp)
     : mainComponent(mainComp) {
-  // Setup hold detector logic
+  // Short-press callbacks (triggered on release only if hold has not fired)
   shortHoldDetector.onShortPress = [this](const juce::KeyPress& key,
-                                          double duration) {
-    int keyCode = key.getKeyCode();
-
-    switch (keyCode) {
+                                          double /*duration*/) {
+    const int cmdId = key.getKeyCode();
+    switch (cmdId) {
       case KeybindingManager::inputEdit:
         performInputFxToggle();
         break;
-
       case KeybindingManager::trackEdit:
         performTrackFxToggle();
         break;
-
       case KeybindingManager::menuButton:
         performMenuAction();
         break;
-
       case KeybindingManager::loopMenuButton:
         performLoopMenuAction();
         break;
-
       case KeybindingManager::enterMenuButton:
         performEnterAction();
         break;
-
       case KeybindingManager::exitMenuButton:
         performExitAction();
+        break;
+      default:
         break;
     }
   };
 
-  // Configure hold press handlers
+  // Hold callbacks (triggered immediately when threshold is reached - M8)
   shortHoldDetector.onHoldPress = [this](const juce::KeyPress& key,
-                                         double duration) {
-    int keyCode = key.getKeyCode();
-
-    // Trigger appropriate hold action based on command
-    switch (keyCode) {
+                                         double /*duration*/) {
+    const int cmdId = key.getKeyCode();
+    switch (cmdId) {
       case KeybindingManager::inputEdit:
         performInputEditMenu();
         break;
-
       case KeybindingManager::trackEdit:
         performTrackEditMenu();
         break;
-
       case KeybindingManager::menuButton:
         performMenuAction();
         break;
-
       case KeybindingManager::loopMenuButton:
         performLoopMenuAction();
         break;
-
       case KeybindingManager::enterMenuButton:
         performEnterAction();
         break;
-
       case KeybindingManager::exitMenuButton:
         performExitAction();
+        break;
+      default:
         break;
     }
   };
 }
 
-InputController::~InputController() {}
+InputController::~InputController() { clearPressedKeys(); }
 
 void InputController::setHoldTime(double seconds) {
   shortHoldDetector.setHoldTimeSeconds(seconds);
 }
 
-// Key handling
+bool InputController::isTextEditorFocused() const {
+  if (auto* focused = juce::Component::getCurrentlyFocusedComponent())
+    return dynamic_cast<juce::TextEditor*>(focused) != nullptr;
+  return false;
+}
+
+bool InputController::isKeyTracked(int keyCode) const {
+  for (const auto& entry : pressedKeys) {
+    if (entry.keyCode == keyCode) return true;
+  }
+  return false;
+}
+
+void InputController::clearPressedKeys() {
+  pressedKeys.clear();
+  shortHoldDetector.clearActiveKeys();
+}
+
+void InputController::dispatch(const VirtualLooper::LooperAction& action) {
+  using VirtualLooper::ActionId;
+  using Phase = VirtualLooper::LooperAction::Phase;
+
+  switch (action.id) {
+    case ActionId::StartStopAll:
+      if (action.phase == Phase::Press) mainComponent.toggleStartStopAll();
+      break;
+    case ActionId::TapTempo:
+      if (action.phase == Phase::Press) mainComponent.handleTapTempo();
+      break;
+    case ActionId::MetronomeToggle:
+      if (action.phase == Phase::Press) mainComponent.toggleMetronome();
+      break;
+    case ActionId::Panic:
+      if (action.phase == Phase::Press) mainComponent.triggerPanic();
+      break;
+    case ActionId::SaveProject:
+      if (action.phase == Phase::Press) mainComponent.saveCurrentProject();
+      break;
+    case ActionId::SaveProjectAs:
+      if (action.phase == Phase::Press) mainComponent.saveProjectAs();
+      break;
+    case ActionId::OpenProject:
+      if (action.phase == Phase::Press) mainComponent.openProjectDialog();
+      break;
+    case ActionId::UndoLast:
+      if (action.phase == Phase::Press) mainComponent.undoLastAction();
+      break;
+    case ActionId::RedoLast:
+      if (action.phase == Phase::Press) mainComponent.redoLastAction();
+      break;
+    case ActionId::ShowShortcuts:
+      if (action.phase == Phase::Press) mainComponent.showShortcutsOverview();
+      break;
+    case ActionId::TrackMute:
+      if (action.phase == Phase::Press && action.index >= 0)
+        mainComponent.toggleTrackMute(action.index);
+      break;
+    case ActionId::InputFxSlot:
+      mainComponent.handleFxSlotAction(true, action.index,
+                                       action.phase == Phase::Press);
+      break;
+    case ActionId::TrackFxSlot:
+      mainComponent.handleFxSlotAction(false, action.index,
+                                       action.phase == Phase::Press);
+      break;
+    default:
+      break;
+  }
+}
+
+// Key handling (H21: track actual pressed keyCode -> commandID)
 bool InputController::keyPressed(const juce::KeyPress& key,
-                                 juce::Component* originatingComponent) {
-  // First check if it's one of our known commands
+                                 juce::Component* /*originatingComponent*/) {
+  // Never steal keystrokes while typing into a text editor (A3)
+  if (isTextEditorFocused()) return false;
+
   auto* kb = mainComponent.getKeybindingManager();
   if (!kb) return false;
 
-  auto cmdID = kb->getCommandForKeyPress(key);
-  if (cmdID != 0) {
-    // We'll use our own logic to determine if this is a keyDown event
-    juce::ApplicationCommandTarget::InvocationInfo info(cmdID);
-    info.isKeyDown = true;
+  const auto cmdID = kb->getCommandForKeyPress(key);
+  if (cmdID == 0) return false;
 
-    // Perform via keybinding manager or directly
-    kb->perform(info);
+  const int keyCode = key.getKeyCode();
+  const bool alreadyDown = isKeyTracked(keyCode);
 
-    // For main component keys also handle with shortHoldDetector
-    if (cmdID == KeybindingManager::inputEdit ||
-        cmdID == KeybindingManager::trackEdit ||
-        cmdID == KeybindingManager::menuButton ||
-        cmdID == KeybindingManager::loopMenuButton ||
-        cmdID == KeybindingManager::enterMenuButton ||
-        cmdID == KeybindingManager::exitMenuButton) {
-      shortHoldDetector.handleKeyDown(key);
-    }
-
+  // Ignore automatic key repeat except for value and volume keys (A1)
+  if (alreadyDown && !KeybindingManager::isRepeatableCommand(cmdID))
     return true;
+
+  if (!alreadyDown) {
+    pressedKeys.push_back({keyCode, cmdID});
   }
 
-  return false;
+  juce::ApplicationCommandTarget::InvocationInfo info(cmdID);
+  info.isKeyDown = true;
+  return kb->perform(info);
 }
 
-bool InputController::keyStateChanged(bool isKeyDown,
-                                      juce::Component* originatingComponent) {
-  // When keys are released, check if they were any of our tracked keys
-  if (!isKeyDown) {
-    auto* kb = mainComponent.getKeybindingManager();
-    if (!kb) return false;
+bool InputController::keyStateChanged(
+    bool /*isKeyDown*/, juce::Component* /*originatingComponent*/) {
+  auto* kb = mainComponent.getKeybindingManager();
+  if (!kb || pressedKeys.empty()) return false;
 
-    // Check for main component keys
-    auto checkKeyUp = [this, kb](int keyCode, const juce::String& name) {
-      if (!juce::KeyPress::isKeyCurrentlyDown(keyCode)) {
-        juce::KeyPress key(keyCode);
-        shortHoldDetector.handleKeyUp(key);
-
-        // Also trigger command release
-        auto cmdID = kb->getCommandForKeyPress(key);
-        if (cmdID != 0) {
-          juce::ApplicationCommandTarget::InvocationInfo info(cmdID);
-          info.isKeyDown = false;
-          kb->perform(info);
-        }
-      }
-    };
-
-    // Check the global keys
-    checkKeyUp(
-        KeybindingManager::getDefaultKeyPress(KeybindingManager::inputEdit)
-            .getKeyCode(),
-        "Input Edit");
-    checkKeyUp(
-        KeybindingManager::getDefaultKeyPress(KeybindingManager::trackEdit)
-            .getKeyCode(),
-        "Track Edit");
-    checkKeyUp(
-        KeybindingManager::getDefaultKeyPress(KeybindingManager::menuButton)
-            .getKeyCode(),
-        "Menu");
-
-    // Check each track's keys (logic copied from MainComponent)
-    // Note: NUM_LOOP_TRACKS is constant in MainComponent, we access it via
-    // MainComponent::NUM_LOOP_TRACKS
-    const int numTracks =
-        5;  // Hardcoded or exposed? MainComponent::NUM_LOOP_TRACKS is private
-            // static.
-    // We need to verify if we can access it. It's a static const int inside
-    // MainComponent private section. Since InputController is a friend, we CAN
-    // access it.
-
-    for (int i = 0; i < MainComponent::NUM_LOOP_TRACKS; i++) {
-      int editKey =
-          KeybindingManager::getDefaultKeyPress(
-              (KeybindingManager::CommandIDs)(KeybindingManager::track1Edit +
-                                              (i * 16)))
-              .getKeyCode();
-
-      int fxKey =
-          KeybindingManager::getDefaultKeyPress(
-              (KeybindingManager::CommandIDs)(KeybindingManager::track1FX +
-                                              (i * 16)))
-              .getKeyCode();
-
-      int loopKey =
-          KeybindingManager::getDefaultKeyPress(
-              (KeybindingManager::CommandIDs)(KeybindingManager::track1Loop +
-                                              (i * 16)))
-              .getKeyCode();
-
-      int stopKey =
-          KeybindingManager::getDefaultKeyPress(
-              (KeybindingManager::CommandIDs)(KeybindingManager::track1Stop +
-                                              (i * 16)))
-              .getKeyCode();
-
-      int undoKey =
-          KeybindingManager::getDefaultKeyPress(
-              (KeybindingManager::CommandIDs)(KeybindingManager::track1Undo +
-                                              (i * 16)))
-              .getKeyCode();
-
-      checkKeyUp(editKey, "Track " + juce::String(i + 1) + " Edit");
-      checkKeyUp(fxKey, "Track " + juce::String(i + 1) + " FX");
-      checkKeyUp(loopKey, "Track " + juce::String(i + 1) + " Loop");
-      checkKeyUp(stopKey, "Track " + juce::String(i + 1) + " Stop");
-      checkKeyUp(undoKey, "Track " + juce::String(i + 1) + " Undo");
+  std::vector<juce::CommandID> releasedCommands;
+  for (auto it = pressedKeys.begin(); it != pressedKeys.end();) {
+    if (!juce::KeyPress::isKeyCurrentlyDown(it->keyCode)) {
+      releasedCommands.push_back(it->commandID);
+      it = pressedKeys.erase(it);
+    } else {
+      ++it;
     }
   }
-  return false;
+
+  for (auto cmdID : releasedCommands) {
+    juce::ApplicationCommandTarget::InvocationInfo info(cmdID);
+    info.isKeyDown = false;
+    kb->perform(info);
+  }
+
+  return !releasedCommands.empty();
 }
 
-// Handlers moved from MainComponent
+// Handlers
 void InputController::handleInputEditAction(bool isKeyDown) {
   if (isKeyDown) {
     shortHoldDetector.handleKeyDown(
@@ -299,14 +292,6 @@ void InputController::handleTrackFXDecAction(bool isKeyDown) {
 
 void InputController::adjustEffectParameterValue(bool isInputFX,
                                                  bool increment) {
-  // Need access to MainComponent internal methods or replicate logic.
-  // The exact logic was provided in MainComponent.cpp. I will check
-  // MainComponent.cpp again. Actually, I can replicate the logic since it
-  // mostly uses menuState and audioEngine which are members of MainComponent
-  // that I can access.
-
-  // Replicating logic from MainComponent::adjustEffectParameterValue
-
   auto& menu = mainComponent.menuState;
   auto& audioEngine = mainComponent.audioEngine;
 
@@ -326,21 +311,8 @@ void InputController::adjustEffectParameterValue(bool isInputFX,
   if (mainParamIndex < 0) return;
 
   auto paramInfo = menu.getEffectInfo(effectName).parameters[mainParamIndex];
-  float currentValue;
-
-  if (isInputFX) {
-    currentValue =
-        menu.getEffectParams(effectName, true).params[mainParamIndex];
-  } else {
-    int currentEditingTrack = menu.getCurrentEditingTrack();
-    if (currentEditingTrack >= 0) {
-      currentValue =
-          menu.getEffectParams(effectName, false).params[mainParamIndex];
-    } else {
-      currentValue =
-          menu.getEffectParams(effectName, false).params[mainParamIndex];
-    }
-  }
+  float currentValue =
+      menu.getEffectParams(effectName, isInputFX).params[mainParamIndex];
 
   const int fxIdx =
       VirtualLooper::EffectSpecRegistry::findEffectIndex(effectName);
@@ -372,8 +344,10 @@ void InputController::adjustEffectParameterValue(bool isInputFX,
     const int delta = increment ? 1 : -1;
     int newEnumIndex = (spec != nullptr)
                            ? juce::roundToInt(spec->stepReal(
-                                 static_cast<float>(currentEnumIndex), delta, true))
-                           : ((juce::jlimit(0, numOptions - 1, currentEnumIndex) +
+                                 static_cast<float>(currentEnumIndex), delta,
+                                 true))
+                           : ((juce::jlimit(0, numOptions - 1,
+                                            currentEnumIndex) +
                                delta + numOptions) %
                               numOptions);
     newValue = static_cast<float>(newEnumIndex);
@@ -417,7 +391,8 @@ void InputController::adjustEffectParameterValue(bool isInputFX,
         if (menu.paramsActuallyDifferFromMaster(trackIndex, effectName))
           continue;
         audioEngine.setTrackNamedEffectParameter(trackIndex, effectName,
-                                                 mainParamIndex, newEngineValue);
+                                                 mainParamIndex,
+                                                 newEngineValue);
       }
       menu.setEffectMainParamValue(effectName, false, newValue);
     }
@@ -428,109 +403,75 @@ void InputController::adjustEffectParameterValue(bool isInputFX,
 
 // Volume Controls
 void InputController::handleInputVolumeIncAction(bool isKeyDown) {
-  // These were declared but potentially not implemented or implemented vaguely
-  // in MainComponent. Assuming standard knob control simulation: Actually,
-  // KeybindingManager has these commands. MainComponent usually implements
-  // them. If they were empty/missing in MainComponent extract, I will implement
-  // basic logic here. Assuming 5% increments.
   if (!isKeyDown) return;
-  double val =
-      mainComponent.getHeaderComponent()->getInputVolumeSlider().getValue();
-  mainComponent.getHeaderComponent()->getInputVolumeSlider().setValue(
-      val + 0.05, juce::sendNotificationAsync);
+  auto& slider = mainComponent.getHeaderComponent()->getInputVolumeSlider();
+  slider.setValue(slider.getValue() + 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleInputVolumeDecAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val =
-      mainComponent.getHeaderComponent()->getInputVolumeSlider().getValue();
-  mainComponent.getHeaderComponent()->getInputVolumeSlider().setValue(
-      val - 0.05, juce::sendNotificationAsync);
+  auto& slider = mainComponent.getHeaderComponent()->getInputVolumeSlider();
+  slider.setValue(slider.getValue() - 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleRouteVolumeIncAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val =
-      mainComponent.getHeaderComponent()->getInputRouteSlider().getValue();
-  mainComponent.getHeaderComponent()->getInputRouteSlider().setValue(
-      val + 0.05, juce::sendNotificationAsync);
+  auto& slider = mainComponent.getHeaderComponent()->getInputRouteSlider();
+  slider.setValue(slider.getValue() + 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleRouteVolumeDecAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val =
-      mainComponent.getHeaderComponent()->getInputRouteSlider().getValue();
-  mainComponent.getHeaderComponent()->getInputRouteSlider().setValue(
-      val - 0.05, juce::sendNotificationAsync);
+  auto& slider = mainComponent.getHeaderComponent()->getInputRouteSlider();
+  slider.setValue(slider.getValue() - 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleOutputVolumeIncAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val =
-      mainComponent.getHeaderComponent()->getOutputLevelSlider().getValue();
-  mainComponent.getHeaderComponent()->getOutputLevelSlider().setValue(
-      val + 0.05, juce::sendNotificationAsync);
+  auto& slider = mainComponent.getHeaderComponent()->getOutputLevelSlider();
+  slider.setValue(slider.getValue() + 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleOutputVolumeDecAction(bool isKeyDown) {
   if (!isKeyDown) return;
-  double val =
-      mainComponent.getHeaderComponent()->getOutputLevelSlider().getValue();
-  mainComponent.getHeaderComponent()->getOutputLevelSlider().setValue(
-      val - 0.05, juce::sendNotificationAsync);
+  auto& slider = mainComponent.getHeaderComponent()->getOutputLevelSlider();
+  slider.setValue(slider.getValue() - 0.05, juce::sendNotificationAsync);
 }
 
 void InputController::handleValueIncAction(bool isKeyDown) {
-  if (isKeyDown) {
-    using MM = MenuStateManager::MenuMode;
-    auto& menu = mainComponent.menuState;
+  if (!isKeyDown) return;
+  using MM = MenuStateManager::MenuMode;
+  auto& menu = mainComponent.menuState;
 
-    bool validMode = (menu.currentMode == MM::InputFxList ||
-                      menu.currentMode == MM::InputFxEdit ||
-                      menu.currentMode == MM::InputFxParamValue ||
-                      menu.currentMode == MM::TrackFxList ||
-                      menu.currentMode == MM::TrackFxEdit ||
-                      menu.currentMode == MM::TrackFxParamValue);
-    if (validMode) {
-      bool isInputFX = (menu.currentMode == MM::InputFxList ||
-                        menu.currentMode == MM::InputFxEdit ||
-                        menu.currentMode == MM::InputFxParamValue);
-      adjustMenuEffectParameterValue(isInputFX, true);
-    }
-  }
+  if (menu.currentMode == MM::None) return;
+  const bool isInputFX = (menu.currentMode == MM::InputFxList ||
+                          menu.currentMode == MM::InputFxEdit ||
+                          menu.currentMode == MM::InputFxParamValue);
+  adjustMenuEffectParameterValue(isInputFX, true);
 }
 
 void InputController::handleValueDecAction(bool isKeyDown) {
-  if (isKeyDown) {
-    using MM = MenuStateManager::MenuMode;
-    auto& menu = mainComponent.menuState;
+  if (!isKeyDown) return;
+  using MM = MenuStateManager::MenuMode;
+  auto& menu = mainComponent.menuState;
 
-    bool validMode = (menu.currentMode == MM::InputFxList ||
-                      menu.currentMode == MM::InputFxEdit ||
-                      menu.currentMode == MM::InputFxParamValue ||
-                      menu.currentMode == MM::TrackFxList ||
-                      menu.currentMode == MM::TrackFxEdit ||
-                      menu.currentMode == MM::TrackFxParamValue);
-    if (validMode) {
-      bool isInputFX = (menu.currentMode == MM::InputFxList ||
-                        menu.currentMode == MM::InputFxEdit ||
-                        menu.currentMode == MM::InputFxParamValue);
-      adjustMenuEffectParameterValue(isInputFX, false);
-    }
-  }
+  if (menu.currentMode == MM::None) return;
+  const bool isInputFX = (menu.currentMode == MM::InputFxList ||
+                          menu.currentMode == MM::InputFxEdit ||
+                          menu.currentMode == MM::InputFxParamValue);
+  adjustMenuEffectParameterValue(isInputFX, false);
 }
 
 void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
                                                      bool increment) {
-  // Replicating logic from MainComponent::adjustMenuEffectParameterValue
   auto& menu = mainComponent.menuState;
   using MM = MenuStateManager::MenuMode;
   auto& audioEngine = mainComponent.audioEngine;
+  const int direction = increment ? +1 : -1;
 
   switch (menu.currentMode) {
     case MM::InputFxList:
     case MM::TrackFxList: {
-      int direction = increment ? +1 : -1;
       menu.scrollEffectList(direction);
 
       auto effectName = menu.getCurrentEffectName();
@@ -547,7 +488,6 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
     }
     case MM::InputFxEdit:
     case MM::TrackFxEdit: {
-      int direction = increment ? +1 : -1;
       int oldParamIndex = menu.currentParamIndex;
       menu.scrollEffectParams(direction);
 
@@ -581,8 +521,6 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
         if (numEnumValues <= 0) return;
         int currentIndex = static_cast<int>(currentValue);
         if (currentIndex >= numEnumValues) currentIndex = numEnumValues - 1;
-
-        int direction = increment ? +1 : -1;
         int newIndex =
             (currentIndex + direction + numEnumValues) % numEnumValues;
         newValue = static_cast<float>(newIndex);
@@ -620,17 +558,14 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
                ++trackIndex) {
             if (menu.paramsActuallyDifferFromMaster(trackIndex, effectName))
               continue;
-            // Set param for track (audio engine checks compatibility)
             audioEngine.setTrackNamedEffectParameter(
                 trackIndex, effectName, menu.currentParamIndex, newEngineValue);
           }
         }
       }
 
-      // Update local menu state
       params.params[menu.currentParamIndex] = newValue;
 
-      // Visual updates
       mainComponent.getHeaderComponent()->getValueKnob().setValue(
           newValue, juce::dontSendNotification);
       if (menu.currentParamIndex ==
@@ -640,50 +575,63 @@ void InputController::adjustMenuEffectParameterValue(bool /*isInputFX*/,
       }
       break;
     }
+
+    // A4: Connect + and # with settings and track settings menus
     case MM::SettingsCategories:
-    case MM::SettingsList:
-    case MM::SettingsValue:
-    case MM::TrackSettings:
-    case MM::TrackSettingsValue:
-      // Settings menu value adjustment logic if relevant?
-      // For now, break.
+      menu.scrollSettingsCategories(direction);
       break;
+    case MM::SettingsList:
+      menu.scrollSettingsList(direction);
+      break;
+    case MM::TrackSettings:
+      menu.scrollTrackSettings(direction);
+      break;
+    case MM::SettingsValue:
+    case MM::TrackSettingsValue: {
+      if (auto* header = mainComponent.getHeaderComponent()) {
+        auto& valueKnob = header->getValueKnob();
+        const double step = 0.05;
+        const double next = juce::jlimit(valueKnob.getMinimum(),
+                                         valueKnob.getMaximum(),
+                                         valueKnob.getValue() +
+                                             (increment ? step : -step));
+        valueKnob.setValue(next, juce::sendNotificationSync);
+      }
+      break;
+    }
+
     default:
       break;
   }
-  mainComponent.getHeaderComponent()->updateDisplay();
+
+  if (auto* header = mainComponent.getHeaderComponent())
+    header->updateDisplay(mainComponent.getDisplayText());
 }
 
 void InputController::handleSettingsMenuAction(bool isKeyDown) {
-  // Was mostly placeholder, but if needed:
   if (isKeyDown &&
       mainComponent.menuState.currentMode != MenuStateManager::MenuMode::None) {
-    // Maybe shortcut to settings?
+    performMenuAction();
   }
 }
 
-void InputController::handleTrackSettingsAction(bool /*isKeyDown*/) {
-  // Placeholder
+void InputController::handleTrackSettingsAction(bool isKeyDown) {
+  if (isKeyDown) performLoopMenuAction();
 }
 
 void InputController::performInputFxToggle() {
   auto& menu = mainComponent.menuState;
   auto& audioEngine = mainComponent.audioEngine;
 
-  // Only toggle effect when in the appropriate menu modes
   if (menu.currentMode == MenuStateManager::MenuMode::InputFxList ||
       menu.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
       menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue) {
     if (!menu.inputEffects.isEmpty()) {
       auto effectName = menu.inputEffects[menu.currentEffectIndex];
       bool isCurrentlyEnabled = audioEngine.isNamedEffectEnabled(effectName);
-
-      // Toggle the effect
       audioEngine.enableNamedEffect(effectName, !isCurrentlyEnabled);
 
-      // Update UI to reflect the change
       if (auto* header = mainComponent.getHeaderComponent()) {
-        // Let updateEffectControls handle visual state
         header->updateEffectControls();
       }
     }
@@ -692,20 +640,12 @@ void InputController::performInputFxToggle() {
 
 void InputController::performTrackFxToggle() {
   auto& menu = mainComponent.menuState;
-  // Only toggle track effect when in the appropriate menu modes
   if (menu.currentMode == MenuStateManager::MenuMode::TrackFxList ||
       menu.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
       menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
-    // Get the current effect
     juce::String currentEffect = menu.getCurrentEffectName();
-
     if (!currentEffect.isEmpty()) {
-      // Use the dedicated toggle method in MainComponent?
-      // MainComponent::toggleTrackEffectEditMode(currentEffect);
-      // Is this method public?
       mainComponent.toggleTrackEffectEditMode(currentEffect);
-
-      // Update loop track compatibility
       mainComponent.updateTrackCompatibilityForCurrentEffect();
     }
   }
@@ -713,37 +653,26 @@ void InputController::performTrackFxToggle() {
 
 void InputController::performMenuAction() {
   auto& menu = mainComponent.menuState;
-  // Open the general settings menu
   menu.currentMode = MenuStateManager::MenuMode::SettingsCategories;
-  menu.currentSettingsCategoryIndex = 0;
+  menu.currentSettingsCategoryIndex = menu.lastCurrentSettingsCategoryIndex;
 
   if (auto* header = mainComponent.getHeaderComponent()) {
     header->updateDisplay(mainComponent.getDisplayText());
   }
 
-  // Restore the last selected menu category
-  menu.currentSettingsCategoryIndex = menu.lastCurrentSettingsCategoryIndex;
-
-  // Update button highlighting (menuButtonLeft turns orange)
   mainComponent.updateEffectControls();
 }
 
 void InputController::performLoopMenuAction() {
   auto& menu = mainComponent.menuState;
-  // Open the track settings menu
   menu.currentMode = MenuStateManager::MenuMode::TrackSettings;
-  menu.currentTrackSettingIndex = 0;
-  menu.setCurrentEditingTrack(-1);  // Start with master track settings
+  menu.setCurrentEditingTrack(-1);
+  menu.currentTrackSettingIndex = menu.lastCurrentTrackSettingIndex;
 
   if (auto* header = mainComponent.getHeaderComponent()) {
     header->updateDisplay(mainComponent.getDisplayText());
   }
 
-  // Restore the last selected menu category
-  menu.currentTrackSettingIndex = menu.lastCurrentTrackSettingIndex;
-
-  // Update button highlighting (trackButtonLeft turns orange, LoopTrack edit
-  // buttons start blinking)
   mainComponent.updateEffectControls();
 }
 
@@ -751,32 +680,12 @@ void InputController::performEnterAction() {
   auto& menu = mainComponent.menuState;
   using MM = MenuStateManager::MenuMode;
 
-  // We need access to MainComponent members like prevParamIndex/prevValueKnob?
-  // MainComponent.h declared them as member variables?
-  // Or static inside buttonClicked?
-  // Step 502 snippet showed "int prevParamIndex = 0;" at file scope (line 856)?
-  // No, inside "createMainContentComponent"?
-  // Logic inside buttonClicked (Step 470) used prevParamIndex/prevValueKnob.
-  // I should check if they are members of MainComponent or just local.
-  // If local static, they are gone.
-  // If input controller handles this, it needs its own state?
-  // Let's assume InputController or MenuStateManager should track this.
-  // For now, I'll implement logic without prevParam/prevValueKnob or add them
-  // to InputController if critical.
-
   if (menu.currentMode == MM::InputFxList ||
       menu.currentMode == MM::TrackFxList) {
     menu.enterEffectEdit();
-
-    // Set valueKnob to current param value?
-    // Requires access to valueKnob in Header.
-    // logic omitted for brevity as updateEffectControls/knob logic handles it
-    // mostly
-
   } else if (menu.currentMode == MM::InputFxEdit ||
              menu.currentMode == MM::TrackFxEdit) {
     menu.enterParameterValueEdit();
-    // Set value knbo...
   } else if (menu.currentMode == MM::InputFxParamValue ||
              menu.currentMode == MM::TrackFxParamValue ||
              menu.currentMode == MM::SettingsValue ||
@@ -788,22 +697,24 @@ void InputController::performEnterAction() {
   } else if (menu.currentMode == MM::SettingsCategories) {
     menu.enterSettingsCategory();
   }
+
+  if (auto* header = mainComponent.getHeaderComponent()) {
+    header->updateDisplay(mainComponent.getDisplayText());
+  }
 }
 
 void InputController::performExitAction() {
   auto& menu = mainComponent.menuState;
 
   if (menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue ||
-      menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
+      menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue ||
+      menu.currentMode == MenuStateManager::MenuMode::SettingsValue ||
+      menu.currentMode == MenuStateManager::MenuMode::TrackSettingsValue) {
     menu.cancelParameterValue();
-  } else if (menu.currentMode == MenuStateManager::MenuMode::SettingsValue ||
-             menu.currentMode ==
-                 MenuStateManager::MenuMode::TrackSettingsValue) {
-    menu.cancelParameterValue();
-  } else
+  } else {
     menu.exitMenu();
+  }
 
-  // Update MainComponent first to reset LoopTrack edit button states
   mainComponent.updateEffectControls();
 
   if (auto* header = mainComponent.getHeaderComponent()) {
@@ -815,33 +726,26 @@ void InputController::performExitAction() {
 void InputController::performInputEditMenu() {
   auto& menu = mainComponent.menuState;
 
-  // Dont do anthing if already in inputfx menu
   if (menu.currentMode == MenuStateManager::MenuMode::InputFxList ||
       menu.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
       menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue) {
     return;
   }
 
-  // Save index if switching from trackfx
   if (menu.currentMode == MenuStateManager::MenuMode::TrackFxList ||
       menu.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
       menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
     menu.lastTrackEffectIndex = menu.currentEffectIndex;
   }
 
-  // Show the input FX bank menu
   menu.currentMode = MenuStateManager::MenuMode::InputFxList;
-
-  // Restore the last selected input effect
   menu.currentEffectIndex = menu.lastInputEffectIndex;
 
-  // Set up callback
   menu.scrollEffectCallback = [this]() {
     if (auto* header = mainComponent.getHeaderComponent())
       header->updateEffectControls();
   };
 
-  // Update UI for initial effect
   if (auto* header = mainComponent.getHeaderComponent()) {
     header->updateEffectControls();
     header->updateDisplay(mainComponent.getDisplayText());
@@ -851,30 +755,24 @@ void InputController::performInputEditMenu() {
 void InputController::performTrackEditMenu() {
   auto& menu = mainComponent.menuState;
 
-  // Dont do anything if already in trackfx menu
   if (menu.currentMode == MenuStateManager::MenuMode::TrackFxList ||
       menu.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
       menu.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
     return;
   }
 
-  // Save index if switching from inputfx
   if (menu.currentMode == MenuStateManager::MenuMode::InputFxList ||
       menu.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
       menu.currentMode == MenuStateManager::MenuMode::InputFxParamValue) {
     menu.lastInputEffectIndex = menu.currentEffectIndex;
   }
 
-  // Show the track FX bank menu
   menu.currentMode = MenuStateManager::MenuMode::TrackFxList;
-
-  // Restore the last selected track effect
   menu.currentEffectIndex = menu.lastTrackEffectIndex;
 
-  // Set up callback
   menu.scrollEffectCallback = [this]() {
-    auto& menu = mainComponent.menuState;
-    juce::String currentEffect = menu.getCurrentEffectName();
+    auto& menuRef = mainComponent.menuState;
+    juce::String currentEffect = menuRef.getCurrentEffectName();
 
     if (!currentEffect.isEmpty()) {
       mainComponent.trackEffectSelectionMode[currentEffect] = true;
@@ -885,13 +783,11 @@ void InputController::performTrackEditMenu() {
     mainComponent.updateTrackCompatibilityForCurrentEffect();
   };
 
-  // Immediately activate selection mode
   juce::String currentEffect = menu.getCurrentEffectName();
   if (!currentEffect.isEmpty()) {
     mainComponent.trackEffectSelectionMode[currentEffect] = true;
   }
 
-  // Update UI for initial effect
   if (auto* header = mainComponent.getHeaderComponent()) {
     header->updateEffectControls();
     header->updateDisplay(mainComponent.getDisplayText());

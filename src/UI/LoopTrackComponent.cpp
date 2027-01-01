@@ -268,17 +268,9 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
       buttonClicked(&fxButton);
       showVisualFeedbackForButton(&fxButton, false);
     } else if (keyCode == track1LoopCode) {
-      DBG("Triggering TRACK LOOP short press action");
-      // Show visual feedback and trigger the regular click handler
-      // showVisualFeedbackForButton(&loopButton, true);
-      buttonClicked(&loopButton);
-      // showVisualFeedbackForButton(&loopButton, false);
+      // Loop/Record/Play now triggers immediately on press (H22)
     } else if (keyCode == track1StopCode) {
-      DBG("Triggering TRACK STOP short press action");
-      // Show visual feedback and trigger the regular click handler
-      showVisualFeedbackForButton(&stopButton, true);
-      buttonClicked(&stopButton);
-      showVisualFeedbackForButton(&stopButton, false);
+      // Stop already ran immediately on press; short release needs no action
     } else if (keyCode == track1UndoCode) {
       DBG("Triggering TRACK UNDO short press action");
       // Show visual feedback and trigger the regular click handler
@@ -313,13 +305,11 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
       handleFXButtonLongPress();
       showVisualFeedbackForButton(&fxButton, false);
     } else if (keyCode == track1LoopCode) {
-      DBG("Triggering TRACK LOOP long press action");
-      buttonClicked(&loopButton);
+      // No hold action for Record/Play (H22)
     } else if (keyCode == track1StopCode) {
       DBG("Long press on Stop button for track " + juce::String(trackIndex));
-      // Clear track behavior for long press
+      // Clear track behavior for long press (fires immediately on hold threshold - M8)
       if (currentState != TrackState::Empty) {
-        // User confirmed, clear the track
         audioEngine.clearTrack(trackIndex);
         currentState = TrackState::Empty;
         loopButton.setColour(juce::TextButton::buttonColourId,
@@ -334,10 +324,10 @@ LoopTrackComponent::LoopTrackComponent(int trackIdx,
       showVisualFeedbackForButton(&stopButton, false);
     } else if (keyCode == track1UndoCode) {
       DBG("Long press on Undo button for track " + juce::String(trackIndex));
-      // Long press - reset effect parameters to master if possible
-      if (canResetEffectParams()) {
-        resetCurrentEffectParamsToMaster();
-      }
+      // Plan 08 Part B: Hold Undo is reserved for Redo (Plan 03 B).
+      // Resetting effect parameters to master is no longer bound to Undo hold.
+      updateUndoButtonAppearance();
+      repaint();
     }
   };
 }
@@ -372,11 +362,18 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
   // Draw the loop button with its progress indicator
   drawLoopButton(g);
 
-  // Draw the highlighting effect for stop button when being held
+  // Draw the highlighting effect for stop button when being held (M6: single hi-res clock)
   if (isStopButtonBeingHeld) {
-    auto elapsed = juce::Time::currentTimeMillis() - stopButtonMouseDownTime;
-    float holdMs = (float)(getHoldTime() * 1000.0f);
-    float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+    const int stopCmd = KeybindingManager::track1Stop + 16 * trackIndex;
+    float percentComplete =
+        shortHoldDetector.isKeyHeld(stopCmd)
+            ? shortHoldDetector.getHoldProgress(stopCmd)
+            : juce::jlimit(
+                  0.0f, 1.0f,
+                  static_cast<float>(
+                      (juce::Time::getMillisecondCounterHiRes() -
+                       stopButtonMouseDownTime) /
+                      (getHoldTime() * 1000.0)));
 
     auto bounds = stopButton.getBounds();
     float centerX = bounds.getCentreX();
@@ -413,11 +410,18 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
     if (percentComplete < 1.0f) repaint();
   }
 
-  // Draw the highlighting effect for edit button when being held
+  // Draw the highlighting effect for edit button when being held (M6: single hi-res clock)
   if (isEditButtonBeingHeld) {
-    auto elapsed = juce::Time::currentTimeMillis() - editButtonMouseDownTime;
-    float holdMs = (float)(getHoldTime() * 1000.0f);
-    float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+    const int editCmd = KeybindingManager::track1Edit + 16 * trackIndex;
+    float percentComplete =
+        shortHoldDetector.isKeyHeld(editCmd)
+            ? shortHoldDetector.getHoldProgress(editCmd)
+            : juce::jlimit(
+                  0.0f, 1.0f,
+                  static_cast<float>(
+                      (juce::Time::getMillisecondCounterHiRes() -
+                       editButtonMouseDownTime) /
+                      (getHoldTime() * 1000.0)));
     auto bounds = editButton.getBounds().toFloat();
 
     // Fluent fill + outline using the accent color
@@ -439,11 +443,18 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
     if (percentComplete < 1.0f) repaint();
   }
 
-  // Draw the highlighting effect for fx button when being held
+  // Draw the highlighting effect for fx button when being held (M6: single hi-res clock)
   if (isFXButtonBeingHeld) {
-    auto elapsed = juce::Time::currentTimeMillis() - fxButtonMouseDownTime;
-    float holdMs = (float)(getHoldTime() * 1000.0f);
-    float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+    const int fxCmd = KeybindingManager::track1FX + 16 * trackIndex;
+    float percentComplete =
+        shortHoldDetector.isKeyHeld(fxCmd)
+            ? shortHoldDetector.getHoldProgress(fxCmd)
+            : juce::jlimit(
+                  0.0f, 1.0f,
+                  static_cast<float>(
+                      (juce::Time::getMillisecondCounterHiRes() -
+                       fxButtonMouseDownTime) /
+                      (getHoldTime() * 1000.0)));
     auto bounds = fxButton.getBounds().toFloat();
 
     g.setColour(Theme::Colors::accentAlt.withAlpha(percentComplete * 0.45f));
@@ -464,11 +475,18 @@ void LoopTrackComponent::paint(juce::Graphics& g) {
     if (percentComplete < 1.0f) repaint();
   }
 
-  // Draw the highlighting effect for undo button when being held
+  // Draw the highlighting effect for undo button when being held (M6: single hi-res clock)
   if (isUndoButtonBeingHeld) {
-    auto elapsed = juce::Time::currentTimeMillis() - undoButtonMouseDownTime;
-    float holdMs = (float)(getHoldTime() * 1000.0f);
-    float percentComplete = jmin(1.0f, static_cast<float>(elapsed) / holdMs);
+    const int undoCmd = KeybindingManager::track1Undo + 16 * trackIndex;
+    float percentComplete =
+        shortHoldDetector.isKeyHeld(undoCmd)
+            ? shortHoldDetector.getHoldProgress(undoCmd)
+            : juce::jlimit(
+                  0.0f, 1.0f,
+                  static_cast<float>(
+                      (juce::Time::getMillisecondCounterHiRes() -
+                       undoButtonMouseDownTime) /
+                      (getHoldTime() * 1000.0)));
     auto bounds = undoButton.getBounds();
 
     const auto color = Theme::Colors::accentAlt;
@@ -1024,29 +1042,27 @@ void LoopTrackComponent::resizedMobile() {
 // Mouse event handlers for button long-press detection
 void LoopTrackComponent::mouseDown(const juce::MouseEvent& event) {
   if (event.eventComponent == &stopButton) {
-    stopButtonMouseDownTime = juce::Time::currentTimeMillis();
+    stopButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
     isStopButtonBeingHeld = true;
     repaint();  // Start the visual feedback
   } else if (event.eventComponent == &editButton) {
     juce::Logger::writeToLog("mouseDown editbutton");
 
-    editButtonMouseDownTime = juce::Time::currentTimeMillis();
+    editButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
     isEditButtonBeingHeld = true;
     repaint();  // Start the visual feedback
   } else if (event.eventComponent == &fxButton) {
     juce::Logger::writeToLog("mouseDown fxbutton");
 
-    fxButtonMouseDownTime = juce::Time::currentTimeMillis();
+    fxButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
     isFXButtonBeingHeld = true;
     repaint();  // Start the visual feedback
   } else if (event.eventComponent == &undoButton) {
     juce::Logger::writeToLog(
         "mouseDown undobutton" +
         juce::String(canResetEffectParams() ? "True" : "False"));
-    // Only enable hold functionality if we're in TrackFx menu and have custom
-    // params
     if (canResetEffectParams()) {
-      undoButtonMouseDownTime = juce::Time::currentTimeMillis();
+      undoButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
       isUndoButtonBeingHeld = true;
       repaint();
     }
@@ -1054,14 +1070,11 @@ void LoopTrackComponent::mouseDown(const juce::MouseEvent& event) {
 }
 
 void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
-  float holdMs = (float)(getHoldTime() * 1000.0f);
-  // auto holdDurationButton = (settingsManager != nullptr) ?
-  // settingsManager.getButtonHoldDuration() : 2.0f; juce::uint32 holdMs =
-  // (juce::uint32)(holdDurationButton * 1000.0f);
+  double holdMs = getHoldTime() * 1000.0;
 
   if (event.eventComponent == &stopButton) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - stopButtonMouseDownTime;
+    double holdDuration =
+        juce::Time::getMillisecondCounterHiRes() - stopButtonMouseDownTime;
     isStopButtonBeingHeld = false;
     stopButton.setColour(juce::TextButton::buttonColourId,
                          Theme::Colors::danger.darker(0.2f));
@@ -1093,8 +1106,8 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
       // }
     }
   } else if (event.eventComponent == &editButton) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - editButtonMouseDownTime;
+    double holdDuration =
+        juce::Time::getMillisecondCounterHiRes() - editButtonMouseDownTime;
     isEditButtonBeingHeld = false;
 
     // Reset edit button appearance
@@ -1108,7 +1121,8 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
       handleEditButtonLongPress();
     }
   } else if (event.eventComponent == &fxButton) {
-    auto holdDuration = juce::Time::currentTimeMillis() - fxButtonMouseDownTime;
+    double holdDuration =
+        juce::Time::getMillisecondCounterHiRes() - fxButtonMouseDownTime;
     isFXButtonBeingHeld = false;
 
     // Reset fx button appearance based on selection state
@@ -1130,8 +1144,8 @@ void LoopTrackComponent::mouseUp(const juce::MouseEvent& event) {
       handleFXButtonLongPress();
     }
   } else if (event.eventComponent == &undoButton) {
-    auto holdDuration =
-        juce::Time::currentTimeMillis() - undoButtonMouseDownTime;
+    double holdDuration =
+        juce::Time::getMillisecondCounterHiRes() - undoButtonMouseDownTime;
     isUndoButtonBeingHeld = false;
 
     // Reset the color if needed - make sure this doesn't crash if appearance
@@ -1209,9 +1223,10 @@ void LoopTrackComponent::buttonClicked(juce::Button* button) {
   if (button == &editButton) {
     // Only perform normal stop action if this is a short click (not a long
     // hold)
-    float holdMs = (float)(getHoldTime() * 1000.0f);
+    double holdMs = getHoldTime() * 1000.0;
     if (!isEditButtonBeingHeld ||
-        (juce::Time::currentTimeMillis() - editButtonMouseDownTime < holdMs)) {
+        (juce::Time::getMillisecondCounterHiRes() - editButtonMouseDownTime <
+         holdMs)) {
       // Handle edit button click
       DBG("LoopTrackComponent " + juce::String(trackIndex) +
           ": Edit button clicked");
@@ -1233,9 +1248,10 @@ void LoopTrackComponent::buttonClicked(juce::Button* button) {
         ": FX button clicked directly");
 
     // Only perform normal fx action if this is a short click (not a long hold)
-    float holdMs = (float)(getHoldTime() * 1000.0f);
+    double holdMs = getHoldTime() * 1000.0;
     if (!isFXButtonBeingHeld ||
-        (juce::Time::currentTimeMillis() - fxButtonMouseDownTime < holdMs)) {
+        (juce::Time::getMillisecondCounterHiRes() - fxButtonMouseDownTime <
+         holdMs)) {
       // Get main component
       Component* parent = getParentComponent();
       while (parent != nullptr && parent->getName() != "MainComponent") {
@@ -1326,9 +1342,10 @@ void LoopTrackComponent::buttonClicked(juce::Button* button) {
     // No need for else here - long press handling is in mouseUp
   } else if (button == &undoButton) {
     // Add the same check for undo button to prevent both hold and click actions
-    float holdMs = (float)(getHoldTime() * 1000.0f);
+    double holdMs = getHoldTime() * 1000.0;
     if (!isUndoButtonBeingHeld ||
-        (juce::Time::currentTimeMillis() - undoButtonMouseDownTime < holdMs)) {
+        (juce::Time::getMillisecondCounterHiRes() - undoButtonMouseDownTime <
+         holdMs)) {
       // juce::Logger::writeToLog("undo clickbutton " +
       // juce::String(juce::Time::currentTimeMillis() -
       // undoButtonMouseDownTime)); Only handle undo click if this wasn't a hold
@@ -1349,9 +1366,9 @@ void LoopTrackComponent::buttonClicked(juce::Button* button) {
     if (currentState != TrackState::Empty) {
       // Only perform normal stop action if this is a short click (not a long
       // hold)
-      float holdMs = (float)(getHoldTime() * 1000.0f);
+      double holdMs = getHoldTime() * 1000.0;
       if (!isStopButtonBeingHeld ||
-          (juce::Time::currentTimeMillis() - stopButtonMouseDownTime <
+          (juce::Time::getMillisecondCounterHiRes() - stopButtonMouseDownTime <
            holdMs)) {
         audioEngine.stopRecording(trackIndex);
         audioEngine.stopPlayback(trackIndex);
@@ -2507,21 +2524,17 @@ void LoopTrackComponent::handleStopAction(bool isKeyDown) {
   juce::KeyPress key(KeybindingManager::track1Stop + 16 * trackIndex);
 
   if (isKeyDown) {
-    // Start hold detection
+    // Plan 08 Part B (H22): Stop immediately on press, hold clears track
     isStopButtonBeingHeld = true;
     stopButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
 
-    // Key is being pressed down
-    DBG("LoopTrackComponent " + juce::String(trackIndex) +
-        ": Stop key pressed");
-    // Handle key down in the detector
+    showVisualFeedbackForButton(&stopButton, true);
+    buttonClicked(&stopButton);
     shortHoldDetector.handleKeyDown(key);
     repaint();
   } else {
-    // Key is being released
-    DBG("LoopTrackComponent " + juce::String(trackIndex) +
-        ": Stop key released");
     isStopButtonBeingHeld = false;
+    showVisualFeedbackForButton(&stopButton, false);
     shortHoldDetector.handleKeyUp(key);
     repaint();
   }
@@ -2553,28 +2566,24 @@ void LoopTrackComponent::handleUndoAction(bool isKeyDown) {
 }
 
 void LoopTrackComponent::handleLoopAction(bool isKeyDown) {
-  // Create a KeyPress for the appropriate loop key for this track
-  juce::KeyPress key(KeybindingManager::track1Loop + 16 * trackIndex);
-
   if (isKeyDown) {
-    // Start hold detection
-    // isLoopButtonBeingHeld = true;
-    // loopButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
-
-    // Key is being pressed down
-    DBG("LoopTrackComponent " + juce::String(trackIndex) +
-        ": Loop key pressed");
-    // Handle key down in the detector
-    shortHoldDetector.handleKeyDown(key);
+    // Plan 08 Part B (H22): Record/Play/Overdub reacts immediately on press
+    showVisualFeedbackForButton(&loopButton, true);
+    buttonClicked(&loopButton);
     repaint();
   } else {
-    // Key is being released
-    DBG("LoopTrackComponent " + juce::String(trackIndex) +
-        ": Loop key released");
-    shortHoldDetector.handleKeyUp(key);
-    // isLoopButtonBeingHeld = false;
+    showVisualFeedbackForButton(&loopButton, false);
     repaint();
   }
+}
+
+void LoopTrackComponent::clearHeldKeys() {
+  isEditButtonBeingHeld = false;
+  isFXButtonBeingHeld = false;
+  isStopButtonBeingHeld = false;
+  isUndoButtonBeingHeld = false;
+  shortHoldDetector.clearActiveKeys();
+  repaint();
 }
 
 // Update the showVisualFeedbackForButton to be more sophisticated
@@ -2625,12 +2634,10 @@ void LoopTrackComponent::showVisualFeedbackForButton(juce::Button* button,
 
 // bool LoopTrackComponent::keyPressed(const juce::KeyPress& key,
 // juce::Component* originatingComponent)  // <-- changed code
-bool LoopTrackComponent::keyPressed(const juce::KeyPress& key) {
-  // Forward key-down to ShortHoldKeyDetector
-  shortHoldDetector.handleKeyDown(key);
-  DBG("LoopTrackComponent " + juce::String(trackIndex) + ": keyPressed " +
-      key.getTextDescription());
-  return true;  // consumed
+bool LoopTrackComponent::keyPressed(const juce::KeyPress& /*key*/) {
+  // A3: Do not swallow keys here; global InputController/KeybindingManager
+  // dispatches shortcuts regardless of which component has focus.
+  return false;
 }
 
 void LoopTrackComponent::handleEditAction(bool isKeyDown) {
@@ -2638,8 +2645,8 @@ void LoopTrackComponent::handleEditAction(bool isKeyDown) {
   juce::KeyPress key(KeybindingManager::track1Edit + 16 * trackIndex);
 
   if (isKeyDown) {
-    // Key down - start tracking for potential hold
-    editButtonMouseDownTime = juce::Time::currentTimeMillis();
+    // Key down - start tracking for potential hold (M6: hi-res clock)
+    editButtonMouseDownTime = juce::Time::getMillisecondCounterHiRes();
     isEditButtonBeingHeld = true;
 
     // Show visual feedback for the button press

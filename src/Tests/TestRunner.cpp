@@ -45,6 +45,7 @@
 #include "EffectTests/WarpEffectTests.h"
 #include "UITests/HeaderComponentTests.h"
 #include "UITests/InputControllerTests.h"
+#include "UITests/KeyboardAndHoldTests.h"
 
 namespace {
 void logSummaryLine(const juce::String& message) {
@@ -69,6 +70,7 @@ TestRunner& TestRunner::getInstance() {
     // Run UI Tests
     instance.registerSuite(std::make_shared<InputControllerTests>());
     instance.registerSuite(std::make_shared<HeaderComponentTests>());
+    instance.registerSuite(std::make_shared<KeyboardAndHoldTests>());
 
     // Run Effect Tests
     instance.registerSuite(std::make_shared<GranularDelayTests>());

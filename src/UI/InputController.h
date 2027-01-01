@@ -14,13 +14,16 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <vector>
 
+#include "../Input/LooperAction.h"
 #include "../utils/ShortHoldKeyDetector.h"
 
 // Forward declaration
 class MainComponent;
 
-class InputController : public juce::KeyListener {
+class InputController : public juce::KeyListener,
+                        public VirtualLooper::ActionDispatcher {
  public:
   explicit InputController(MainComponent& mainComp);
   ~InputController() override;
@@ -31,6 +34,15 @@ class InputController : public juce::KeyListener {
                   juce::Component* originatingComponent) override;
   bool keyStateChanged(bool isKeyDown,
                        juce::Component* originatingComponent) override;
+
+  // VirtualLooper::ActionDispatcher
+  void dispatch(const VirtualLooper::LooperAction& action) override;
+
+  // Clear all tracked pressed keys without firing actions (A2: focus loss /
+  // dialog open)
+  void clearPressedKeys();
+  size_t getPressedKeyCount() const { return pressedKeys.size(); }
+  bool isKeyTracked(int keyCode) const;
 
   //==============================================================================
   // Handler methods moved from MainComponent
@@ -83,8 +95,16 @@ class InputController : public juce::KeyListener {
   void setHoldTime(double seconds);
 
  private:
+  struct PressedKeyEntry {
+    int keyCode = 0;
+    juce::CommandID commandID = 0;
+  };
+
+  bool isTextEditorFocused() const;
+
   MainComponent& mainComponent;
   ShortHoldKeyDetector shortHoldDetector;
+  std::vector<PressedKeyEntry> pressedKeys;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(InputController)
 };

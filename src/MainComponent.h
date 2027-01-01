@@ -546,6 +546,21 @@ class MainComponent : public juce::AudioAppComponent,
   // Helper to specify which looptrack button clicked
   void handleTrackEditButtonClick(int trackIndex);
 
+  // Unified action handlers dispatched from InputController / KeybindingManager (Plan 08)
+  void clearAllHeldKeys();
+  void toggleStartStopAll();
+  void toggleMetronome();
+  void triggerPanic();
+  void saveCurrentProject();
+  void saveProjectAs();
+  void openProjectDialog();
+  void undoLastAction();
+  void redoLastAction();
+  void toggleTrackMute(int trackIndex);
+  void handleFxSlotAction(bool isInputFx, int slotIndex, bool isKeyDown);
+  void activateFxButtonSlot(bool isInputFx, int slotIndex, bool isHold);
+  void showShortcutsOverview();
+
  private:
   // Modern diagonal split button: rounded corners, two-color diagonal split
   // (click vs. hold-action color cues), 1px hairline stroke, subtle inner

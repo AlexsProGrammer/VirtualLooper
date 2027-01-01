@@ -2394,10 +2394,198 @@ bool MainComponent::keyStateChanged(bool isKeyDown) {
   return false;
 }
 
-void MainComponent::focusLost(FocusChangeType cause) {
-  // Clear any active keys when window loses focus (now handled by
-  // InputController if needed, or we just rely on state reset)
-  // shortHoldDetector.clearActiveKeys(); // Removed
+void MainComponent::focusLost(FocusChangeType /*cause*/) {
+  // A2: Clear all active/held keys without firing release or hold actions
+  clearAllHeldKeys();
+}
+
+void MainComponent::clearAllHeldKeys() {
+  if (inputController != nullptr) inputController->clearPressedKeys();
+  for (auto& track : loopTracks) {
+    if (track != nullptr) track->clearHeldKeys();
+  }
+}
+
+void MainComponent::toggleStartStopAll() { handleAllStartStopButton(); }
+
+void MainComponent::toggleMetronome() {
+  const bool next = !audioEngine.isMetronomeActive();
+  audioEngine.setMetronomeActive(next);
+  menuState.setSettingValue("metronome_enabled", next ? 1.0f : 0.0f);
+  if (headerComponent) headerComponent->updateDisplay();
+}
+
+void MainComponent::triggerPanic() {
+  for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+    audioEngine.stopRecording(i);
+    audioEngine.stopPlayback(i);
+    if (loopTracks[i] != nullptr) loopTracks[i]->updateFromAudioEngine();
+  }
+  // Turn off all input effects and reset active track effects
+  for (const auto& fx : menuState.inputEffects) {
+    audioEngine.enableNamedEffect(fx, false);
+  }
+  for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+    for (const auto& fx : menuState.getCombinedTrackEffects()) {
+      audioEngine.enableTrackEffect(i, fx, false);
+    }
+  }
+  updateEffectControls();
+  updateAllStartStopButtonColor();
+  if (headerComponent) headerComponent->updateDisplay("PANIC: All stopped, FX off");
+}
+
+void MainComponent::saveCurrentProject() {
+  clearAllHeldKeys();
+  saveProject();
+}
+
+void MainComponent::saveProjectAs() {
+  clearAllHeldKeys();
+  saveProject();
+}
+
+void MainComponent::openProjectDialog() {
+  clearAllHeldKeys();
+  loadProject();
+}
+
+void MainComponent::undoLastAction() {
+  for (int i = NUM_LOOP_TRACKS - 1; i >= 0; --i) {
+    if (audioEngine.canUndoTrack(i)) {
+      audioEngine.undoLastOverdub(i);
+      if (loopTracks[i] != nullptr) loopTracks[i]->updateFromAudioEngine();
+      return;
+    }
+  }
+}
+
+void MainComponent::redoLastAction() {
+  // Multi-level redo arrives with Plan 03 Part B
+  if (headerComponent) headerComponent->updateDisplay("Redo requires undo history (Plan 03 B)");
+}
+
+void MainComponent::toggleTrackMute(int trackIndex) {
+  if (trackIndex < 0 || trackIndex >= NUM_LOOP_TRACKS) return;
+  const bool nextMuted = !audioEngine.isTrackMute(trackIndex);
+  audioEngine.setTrackMute(trackIndex, nextMuted);
+  if (loopTracks[trackIndex] != nullptr)
+    loopTracks[trackIndex]->updateFromAudioEngine();
+}
+
+void MainComponent::handleFxSlotAction(bool isInputFx, int slotIndex,
+                                       bool isKeyDown) {
+  if (slotIndex < 0 || slotIndex >= 4) return;
+  // Toggle on press for immediate response (H22)
+  if (!isKeyDown) return;
+  activateFxButtonSlot(isInputFx, slotIndex, false);
+}
+
+void MainComponent::activateFxButtonSlot(bool isInputFx, int slotIndex,
+                                         bool isHold) {
+  if (slotIndex < 0 || slotIndex >= 4) return;
+
+  const auto effectList = isInputFx ? menuState.inputEffects
+                                    : menuState.getCombinedTrackEffects();
+  const juce::String boundName =
+      isInputFx ? settingsManager.getInputFxButtonBindingName(slotIndex, isHold)
+                : settingsManager.getTrackFxButtonBindingName(slotIndex, isHold);
+  const int resolvedIndex =
+      SettingsManager::resolveEffectIndex(boundName, effectList);
+  if (resolvedIndex < 0) return;
+
+  // M4: Compare resolved effect index against currentEffectIndex, NOT slot index
+  const bool inTargetMenu =
+      isInputFx
+          ? (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
+             menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
+             menuState.currentMode ==
+                 MenuStateManager::MenuMode::InputFxParamValue)
+          : (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
+             menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
+             menuState.currentMode ==
+                 MenuStateManager::MenuMode::TrackFxParamValue);
+  if (inTargetMenu && menuState.currentEffectIndex == resolvedIndex) {
+    // Already showing this effect: toggle it on/off on short press
+    if (!isHold) {
+      if (isInputFx) {
+        audioEngine.enableNamedEffect(
+            boundName, !audioEngine.isNamedEffectEnabled(boundName));
+      } else {
+        toggleTrackEffectEditMode(boundName);
+        updateTrackCompatibilityForCurrentEffect();
+      }
+      updateEffectControls();
+      updateButtonAppearanceFromState();
+      repaint();
+    }
+    return;
+  }
+
+  menuState.currentMode = isInputFx ? MenuStateManager::MenuMode::InputFxList
+                                    : MenuStateManager::MenuMode::TrackFxList;
+  menuState.currentEffectIndex = resolvedIndex;
+  menuState.enterEffectEdit();
+
+  if (isInputFx) {
+    menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
+  } else {
+    menuState.scrollEffectCallback = [this]() {
+      juce::String currentEffect = menuState.getCurrentEffectName();
+      if (!currentEffect.isEmpty())
+        trackEffectSelectionMode[currentEffect] = true;
+      updateEffectControls();
+      updateTrackCompatibilityForCurrentEffect();
+    };
+    if (!boundName.isEmpty()) trackEffectSelectionMode[boundName] = true;
+    updateTrackCompatibilityForCurrentEffect();
+    statusChanged = true;
+  }
+
+  updateEffectControls();
+  if (headerComponent) headerComponent->updateDisplay();
+
+  juce::Button* btn = nullptr;
+  if (isInputFx) {
+    juce::Button* btns[4] = {&inputFxButtonA, &inputFxButtonB, &inputFxButtonC,
+                             &inputFxButtonD};
+    btn = btns[slotIndex];
+  } else {
+    juce::Button* btns[4] = {&trackFxButtonA, &trackFxButtonB, &trackFxButtonC,
+                             &trackFxButtonD};
+    btn = btns[slotIndex];
+  }
+  if (btn != nullptr) {
+    btn->setColour(juce::TextButton::buttonColourId,
+                   isHold ? Theme::Colors::accentAlt : Theme::Colors::accent);
+  }
+
+  juce::Component::SafePointer<MainComponent> safeThis(this);
+  juce::Timer::callAfterDelay(10, [safeThis]() {
+    if (safeThis != nullptr) {
+      safeThis->updateButtonAppearanceFromState();
+      safeThis->repaint();
+    }
+  });
+}
+
+void MainComponent::showShortcutsOverview() {
+  clearAllHeldKeys();
+  if (keybindingManager == nullptr) return;
+
+  juce::Array<juce::CommandID> commands;
+  KeybindingManager::collectAllCommandIDs(commands);
+
+  juce::String body;
+  for (auto cmd : commands) {
+    const auto cmdId = static_cast<KeybindingManager::CommandIDs>(cmd);
+    body << KeybindingManager::getCommandName(cmdId) << ":  "
+         << keybindingManager->getShortcutDescription(cmdId) << "\n";
+  }
+
+  juce::AlertWindow::showMessageBoxAsync(
+      juce::AlertWindow::InfoIcon, "Keyboard Shortcuts (F12)", body, "Close",
+      this);
 }
 
 // Methods to handle key actions - Moved to InputController
@@ -2574,293 +2762,59 @@ int MainComponent::roundToStandardBPM(int calculatedBPM) {
 }
 
 void MainComponent::handleInputFxButtonClick(juce::Button* button,
-                                             int effectIndex) {
-  // Dont do anything if already in inputfx menu and on the same effect
-  if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue) {
-    if (menuState.currentEffectIndex == effectIndex) return;
-  }
-
-  juce::String effectName;
-
-  // Get the actual button index (0-3) based on which button was clicked
-  int buttonIndex = -1;
+                                             int /*effectIndex*/) {
+  int slotIndex = -1;
   if (button == &inputFxButtonA)
-    buttonIndex = 0;
+    slotIndex = 0;
   else if (button == &inputFxButtonB)
-    buttonIndex = 1;
+    slotIndex = 1;
   else if (button == &inputFxButtonC)
-    buttonIndex = 2;
+    slotIndex = 2;
   else if (button == &inputFxButtonD)
-    buttonIndex = 3;
-
-  if (buttonIndex >= 0) {
-    // Resolve configured effect name to index (M27)
-    effectName = settingsManager.getInputFxButtonBindingName(buttonIndex, false);
-    effectIndex = SettingsManager::resolveEffectIndex(effectName, menuState.inputEffects);
-    if (effectIndex < 0)
-      return;
-  }
-
-  // Show the input FX bank menu
-  menuState.currentMode = MenuStateManager::MenuMode::InputFxList;
-
-  // Set to the specific effect index for this button
-  menuState.currentEffectIndex = effectIndex;
-
-  // Immediately enter edit mode for the effect
-  menuState.enterEffectEdit();
-
-  // Set up callback in MenuStateManager to notify when scrolling effects
-  menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
-
-  // Update UI for initial effect
-  updateEffectControls();
-
-  if (headerComponent) headerComponent->updateDisplay();
-
-  // Visual feedback - set to red and maintain it
-  button->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
-
-  // Update all buttons to reflect current state
-  juce::Component::SafePointer<MainComponent> safeThis(this);
-  juce::Timer::callAfterDelay(10, [safeThis]() {
-    if (safeThis != nullptr) {
-      safeThis->updateButtonAppearanceFromState();
-      safeThis->repaint();
-    }
-  });
+    slotIndex = 3;
+  if (slotIndex >= 0) activateFxButtonSlot(true, slotIndex, false);
 }
 
 void MainComponent::handleInputFxButtonHold(juce::Button* button,
-                                            int effectIndex) {
-  // Dont do anything if already in inputfx menu and on the same effect
-  if (menuState.currentMode == MenuStateManager::MenuMode::InputFxList ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxEdit ||
-      menuState.currentMode == MenuStateManager::MenuMode::InputFxParamValue) {
-    if (menuState.currentEffectIndex == effectIndex) return;
-  }
-
-  juce::String effectName;
-
-  // Get the actual button index (0-3) based on which button was clicked
-  int buttonIndex = -1;
+                                            int /*effectIndex*/) {
+  int slotIndex = -1;
   if (button == &inputFxButtonA)
-    buttonIndex = 0;
+    slotIndex = 0;
   else if (button == &inputFxButtonB)
-    buttonIndex = 1;
+    slotIndex = 1;
   else if (button == &inputFxButtonC)
-    buttonIndex = 2;
+    slotIndex = 2;
   else if (button == &inputFxButtonD)
-    buttonIndex = 3;
-
-  if (buttonIndex >= 0) {
-    // Resolve configured effect name to index (M27)
-    effectName = settingsManager.getInputFxButtonBindingName(buttonIndex, true);
-    effectIndex = SettingsManager::resolveEffectIndex(effectName, menuState.inputEffects);
-    if (effectIndex < 0)
-      return;
-  }
-
-  // Show the input FX bank menu
-  menuState.currentMode = MenuStateManager::MenuMode::InputFxList;
-
-  // Set to the specific effect index for this button's hold action
-  menuState.currentEffectIndex = effectIndex;
-
-  // Immediately enter edit mode for the effect
-  menuState.enterEffectEdit();
-
-  // Set up callback in MenuStateManager to notify when scrolling effects
-  menuState.scrollEffectCallback = [this]() { updateEffectControls(); };
-
-  // Update UI for initial effect
-  updateEffectControls();
-
-  if (headerComponent) headerComponent->updateDisplay();
-
-  // Visual feedback - set to purple and maintain it
-  button->setColour(juce::TextButton::buttonColourId, Theme::Colors::accentAlt);
-
-  // Update all buttons to reflect current state
-  juce::Component::SafePointer<MainComponent> safeThis(this);
-  juce::Timer::callAfterDelay(10, [safeThis]() {
-    if (safeThis != nullptr) {
-      safeThis->updateButtonAppearanceFromState();
-      safeThis->repaint();
-    }
-  });
+    slotIndex = 3;
+  if (slotIndex >= 0) activateFxButtonSlot(true, slotIndex, true);
 }
 
 void MainComponent::handleTrackFxButtonClick(juce::Button* button,
-                                             int effectIndex) {
-  // Dont do anything if already in trackfx menu and on the same effect
-  if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
-      menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
-      menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
-    if (menuState.currentEffectIndex == effectIndex) return;
-  }
-
-  juce::String effectName;
-
-  // Get the actual button index (0-3) based on which button was clicked
-  int buttonIndex = -1;
+                                             int /*effectIndex*/) {
+  int slotIndex = -1;
   if (button == &trackFxButtonA)
-    buttonIndex = 0;
+    slotIndex = 0;
   else if (button == &trackFxButtonB)
-    buttonIndex = 1;
+    slotIndex = 1;
   else if (button == &trackFxButtonC)
-    buttonIndex = 2;
+    slotIndex = 2;
   else if (button == &trackFxButtonD)
-    buttonIndex = 3;
-
-  if (buttonIndex >= 0) {
-    // Resolve configured effect name to index (M27)
-    auto trackEffects = menuState.getCombinedTrackEffects();
-    effectName = settingsManager.getTrackFxButtonBindingName(buttonIndex, false);
-    effectIndex = SettingsManager::resolveEffectIndex(effectName, trackEffects);
-    if (effectIndex < 0)
-      return;
-  }
-
-  // Show the track FX bank menu
-  menuState.currentMode = MenuStateManager::MenuMode::TrackFxList;
-
-  // Set to the specific effect index for this button
-  menuState.currentEffectIndex = effectIndex;
-
-  // Immediately enter edit mode for the effect
-  menuState.enterEffectEdit();
-
-  // Set up callback in MenuStateManager to notify when scrolling effects
-  menuState.scrollEffectCallback = [this]() {
-    // Get the new current effect name after scrolling
-    juce::String currentEffect = menuState.getCurrentEffectName();
-
-    // Always activate selection mode for the newly selected effect
-    if (!currentEffect.isEmpty()) {
-      trackEffectSelectionMode[currentEffect] = true;
-    }
-
-    // Make sure we update compatibility and buttons for the newly selected
-    // effect
-    updateEffectControls();
-    updateTrackCompatibilityForCurrentEffect();
-  };
-
-  // Immediately activate selection mode for the current effect
-  juce::String currentEffect = menuState.getCurrentEffectName();
-  if (!currentEffect.isEmpty()) {
-    trackEffectSelectionMode[currentEffect] = true;
-  }
-
-  // Update UI for initial effect
-  updateEffectControls();
-
-  if (headerComponent) headerComponent->updateDisplay();
-
-  // Visual feedback - selected effect uses the accent color (was red)
-  button->setColour(juce::TextButton::buttonColourId, Theme::Colors::accent);
-
-  // Update all buttons to reflect current state
-  juce::Component::SafePointer<MainComponent> safeThis(this);
-  juce::Timer::callAfterDelay(10, [safeThis]() {
-    if (safeThis != nullptr) {
-      safeThis->updateButtonAppearanceFromState();
-      safeThis->repaint();
-    }
-  });
-
-  // Update all track components for effect compatibility
-  updateTrackCompatibilityForCurrentEffect();
-
-  statusChanged = true;
+    slotIndex = 3;
+  if (slotIndex >= 0) activateFxButtonSlot(false, slotIndex, false);
 }
 
 void MainComponent::handleTrackFxButtonHold(juce::Button* button,
-                                            int effectIndex) {
-  // Dont do anything if already in trackfx menu and on the same effect
-  if (menuState.currentMode == MenuStateManager::MenuMode::TrackFxList ||
-      menuState.currentMode == MenuStateManager::MenuMode::TrackFxEdit ||
-      menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue) {
-    if (menuState.currentEffectIndex == effectIndex) return;
-  }
-
-  juce::String effectName;
-
-  // Get the actual button index (0-3) based on which button was clicked
-  int buttonIndex = -1;
+                                            int /*effectIndex*/) {
+  int slotIndex = -1;
   if (button == &trackFxButtonA)
-    buttonIndex = 0;
+    slotIndex = 0;
   else if (button == &trackFxButtonB)
-    buttonIndex = 1;
+    slotIndex = 1;
   else if (button == &trackFxButtonC)
-    buttonIndex = 2;
+    slotIndex = 2;
   else if (button == &trackFxButtonD)
-    buttonIndex = 3;
-
-  if (buttonIndex >= 0) {
-    // Resolve configured effect name to index (M27)
-    auto trackEffects = menuState.getCombinedTrackEffects();
-    effectName = settingsManager.getTrackFxButtonBindingName(buttonIndex, true);
-    effectIndex = SettingsManager::resolveEffectIndex(effectName, trackEffects);
-    if (effectIndex < 0)
-      return;
-  }
-
-  // Show the track FX bank menu
-  menuState.currentMode = MenuStateManager::MenuMode::TrackFxList;
-
-  // Set to the specific effect index for this button's hold action
-  menuState.currentEffectIndex = effectIndex;
-
-  // Immediately enter edit mode for the effect
-  menuState.enterEffectEdit();
-
-  // Set up callback in MenuStateManager to notify when scrolling effects
-  menuState.scrollEffectCallback = [this]() {
-    // Get the new current effect name after scrolling
-    juce::String currentEffect = menuState.getCurrentEffectName();
-
-    // Always activate selection mode for the newly selected effect
-    if (!currentEffect.isEmpty()) {
-      trackEffectSelectionMode[currentEffect] = true;
-    }
-
-    // Make sure we update compatibility and buttons for the newly selected
-    // effect
-    updateEffectControls();
-    updateTrackCompatibilityForCurrentEffect();
-  };
-
-  // Immediately activate selection mode for the current effect
-  juce::String currentEffect = menuState.getCurrentEffectName();
-  if (!currentEffect.isEmpty()) {
-    trackEffectSelectionMode[currentEffect] = true;
-  }
-
-  // Update UI for initial effect
-  updateEffectControls();
-
-  if (headerComponent) headerComponent->updateDisplay();
-
-  // Visual feedback - set to purple and maintain it
-  button->setColour(juce::TextButton::buttonColourId, Theme::Colors::accentAlt);
-
-  // Update all buttons to reflect current state
-  juce::Component::SafePointer<MainComponent> safeThis(this);
-  juce::Timer::callAfterDelay(10, [safeThis]() {
-    if (safeThis != nullptr) {
-      safeThis->updateButtonAppearanceFromState();
-      safeThis->repaint();
-    }
-  });
-
-  // Update all track components for effect compatibility
-  updateTrackCompatibilityForCurrentEffect();
-
-  statusChanged = true;
+    slotIndex = 3;
+  if (slotIndex >= 0) activateFxButtonSlot(false, slotIndex, true);
 }
 
 juce::String MainComponent::getInputEffectNameForIndex(int index) const {

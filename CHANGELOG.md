@@ -2,6 +2,32 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.10] - 2027-01-01
+
+### Added
+- `src/Input/LooperAction.h` introducing the unified `VirtualLooper::ActionId`, `LooperAction`, and `ActionDispatcher` layer shared by mouse, keyboard, and future MIDI inputs.
+- Complete default keyboard shortcuts in `KeybindingManager` (C1) while preserving all existing command IDs: `Space` (Start/Stop All), `Tab` (Tap Tempo), `N` (Metronome), `Cmd/Ctrl+S` / `Cmd/Ctrl+Shift+S` / `Cmd/Ctrl+O` (Save / Save As / Open), `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` (Undo / Redo), `Cmd/Ctrl+1..5` (Mute Tracks 1–5), `5..8` (Input FX Slots A–D), `Shift+5..8` (Track FX Slots A–D), `Esc` (Panic), `F6` (Move Focus Next), and `F12` (Shortcuts Overview).
+- `KeybindingManager::LayoutPreset` (`QWERTZ` and `QWERTY` with Y/Z swap and replacements for `ß`, `ü`, `ä`, `ö`, `+`, `#`), `suggestPresetForSystemLanguage()`, `applyPreset()`, `findDuplicateBindings()`, `findConflict()`, `getShortcutDescription()`, `exportKeyMappings()`, `importKeyMappings()`, and `isRepeatableCommand()` (C2, C3).
+- `ShortHoldKeyDetector::getHoldProgress()`, `isKeyHeld()`, `hasActiveKeys()`, `isTimerRunning()`, and `setClockFunction()` for deterministic hold timing tests.
+- `MainComponent::clearAllHeldKeys()`, `toggleStartStopAll()`, `toggleMetronome()`, `triggerPanic()`, `saveCurrentProject()`, `saveProjectAs()`, `openProjectDialog()`, `undoLastAction()`, `redoLastAction()`, `toggleTrackMute()`, `handleFxSlotAction()`, `activateFxButtonSlot()`, and `showShortcutsOverview()` (F12).
+- `KeyboardAndHoldTests` unit test suite covering hold threshold timing, progress reporting, focus-loss clearing, auto-repeat filtering, QWERTZ/QWERTY duplicate-free preset validation, legacy command ID preservation, and repeatable command classification.
+
+### Fixed
+- **H21**: `InputController` now records pressed `keyCode -> commandID` mappings on key-down and releases only tracked keys in `keyStateChanged()` instead of querying `getDefaultKeyPress()`. Ignored automatic key repeat except for value and volume commands (A1).
+- **A2**: Implemented `MainComponent::focusLost()` and cleared active/held keys in both `InputController` and all `LoopTrackComponent`s when focus is lost or dialogs open, without firing release or hold actions.
+- **A3**: Stopped `LoopTrackComponent::keyPressed()` from swallowing unhandled keys and bypassed global shortcuts while a `juce::TextEditor` has keyboard focus.
+- **A4**: Connected `+` and `#` (value inc/dec keys) to `SettingsCategories`, `SettingsList`, `SettingsValue`, `TrackSettings`, and `TrackSettingsValue` menu modes.
+- **H22**: Track Record/Play/Overdub, Stop, and direct FX slot shortcuts now react immediately on **Press** with zero hold-detection delay.
+- **M4**: Merged the four duplicated `handleInputFxButtonClick/Hold` and `handleTrackFxButtonClick/Hold` handlers into `MainComponent::activateFxButtonSlot()`, resolving the bound effect index first and comparing effect index against `menuState.currentEffectIndex` instead of the slot index.
+- **M5 & M8**: `ShortHoldKeyDetector` now fires `onHoldPress` immediately when the hold threshold is reached (not on release) and fires `onShortPress` on release only if the hold callback has not fired. Fixed `InputController` hold callbacks to switch on command IDs rather than raw key codes.
+- **M6**: Unified all `LoopTrackComponent` hold timers and progress rings on `juce::Time::getMillisecondCounterHiRes()` (eliminating `currentTimeMillis()` vs `getMillisecondCounterHiRes()` mismatches) and read keyboard hold progress directly from `ShortHoldKeyDetector`.
+
+### Changed
+- **Important UX change**: Recording, playback, overdub, and stop now trigger immediately on key **press** rather than key **release** (H22). Holding Stop still clears the track once the hold threshold is reached; Undo hold is now reserved for Redo (Plan 03 Part B) rather than resetting effect parameters to master.
+- `KeybindingManager::getDefaultKeyPress()` now checks the full command ID range through `track5Mute` and uses `ModifierKeys::commandModifier` (Cmd on macOS, Ctrl on Windows/Linux).
+- Unified `KeybindingManager::holdTimeSeconds` default (`0.5 s`) and clamping range (`0.3..2.0 s`) with `SettingsManager::Defaults` (M7).
+- Bumped version to `0.5.10` across `CMakeLists.txt`, `src/CMakeLists.txt`, `src/Main.cpp`, and `CPACK_PACKAGE_VERSION`.
+
 ## [0.5.9] - 2027-01-01
 
 ### Added

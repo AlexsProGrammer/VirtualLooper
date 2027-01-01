@@ -147,7 +147,8 @@ public:
     void handleFXAction(bool isKeyDown);
     void handleLoopAction(bool isKeyDown);
     void handleStopAction(bool isKeyDown);
-    void handleUndoAction(bool isKeyDown); 
+    void handleUndoAction(bool isKeyDown);
+    void clearHeldKeys();
 
     void showVisualFeedbackForButton(juce::Button* button, bool pressed);
 

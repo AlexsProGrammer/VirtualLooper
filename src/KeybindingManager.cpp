@@ -7,42 +7,32 @@
 KeybindingManager::KeybindingManager(MainComponent& mainComp,
                                      const juce::File& customSettingsDir)
     : mainComponent(mainComp), settingsDirectoryOverride(customSettingsDir) {
-  // Try-catch to handle any exceptions during command registration
   try {
-    // Register this as the first command target
     commandManager.registerAllCommandsForTarget(this);
-
-    // Load previously saved key mappings if available
     loadKeyMappings();
   } catch (const std::exception& e) {
-    // Log the exception for debugging
     DBG("Exception during KeybindingManager initialization: " +
         juce::String(e.what()));
 
-    // Fall back to safer initialization
     juce::Array<juce::CommandID> commands;
     getAllCommands(commands);
     for (auto cmd : commands) {
-      // Manually register each command with minimal info
       juce::ApplicationCommandInfo info(cmd);
-      info.setInfo(getCommandName((CommandIDs)cmd), "", "", 0);
+      info.setInfo(getCommandName(static_cast<CommandIDs>(cmd)), "", "", 0);
       commandManager.registerCommand(info);
     }
   }
 }
 
-KeybindingManager::~KeybindingManager() {
-  // Save key mappings when destroyed
-  saveKeyMappings();
-}
+KeybindingManager::~KeybindingManager() { saveKeyMappings(); }
 
 juce::ApplicationCommandTarget* KeybindingManager::getNextCommandTarget() {
-  // Return main component as the next command target
   return &mainComponent;
 }
 
-void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands) {
-  // Add global commands
+void KeybindingManager::collectAllCommandIDs(
+    juce::Array<juce::CommandID>& commands) {
+  // Global commands
   commands.add(inputEdit);
   commands.add(trackEdit);
   commands.add(menuButton);
@@ -50,7 +40,7 @@ void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands) {
   commands.add(enterMenuButton);
   commands.add(exitMenuButton);
 
-  // Add FX control commands
+  // FX control commands
   commands.add(inputFXIncButton);
   commands.add(inputFXDecButton);
   commands.add(trackFXIncButton);
@@ -58,7 +48,7 @@ void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands) {
   commands.add(menuValueIncButton);
   commands.add(menuValueDecButton);
 
-  // Add Volume control commands
+  // Volume control commands
   commands.add(inputVolumeIncButton);
   commands.add(inputVolumeDecButton);
   commands.add(routeVolumeIncButton);
@@ -66,37 +56,43 @@ void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands) {
   commands.add(outputVolumeIncButton);
   commands.add(outputVolumeDecButton);
 
-  // Track edit commands
-  commands.add(track1Edit);
-  commands.add(track2Edit);
-  commands.add(track3Edit);
-  commands.add(track4Edit);
-  commands.add(track5Edit);
+  // Transport / project / utility commands (C1)
+  commands.add(startStopAll);
+  commands.add(tapTempo);
+  commands.add(metronomeToggle);
+  commands.add(saveProject);
+  commands.add(saveProjectAs);
+  commands.add(openProject);
+  commands.add(undoLast);
+  commands.add(redoLast);
+  commands.add(panic);
+  commands.add(showShortcuts);
+  commands.add(moveFocusNext);
 
-  commands.add(track1FX);
-  commands.add(track1Loop);
-  commands.add(track1Stop);
-  commands.add(track1Undo);
+  // Direct FX slot shortcuts (C1)
+  commands.add(inputFxSlotA);
+  commands.add(inputFxSlotB);
+  commands.add(inputFxSlotC);
+  commands.add(inputFxSlotD);
+  commands.add(trackFxSlotA);
+  commands.add(trackFxSlotB);
+  commands.add(trackFxSlotC);
+  commands.add(trackFxSlotD);
 
-  commands.add(track2FX);
-  commands.add(track2Loop);
-  commands.add(track2Stop);
-  commands.add(track2Undo);
+  // Track-specific commands
+  for (int i = 0; i < 5; ++i) {
+    const int base = track1Edit + i * 16;
+    commands.add(base + 0);  // Edit
+    commands.add(base + 1);  // FX
+    commands.add(base + 2);  // Loop
+    commands.add(base + 3);  // Stop
+    commands.add(base + 4);  // Undo
+    commands.add(base + 5);  // Mute
+  }
+}
 
-  commands.add(track3FX);
-  commands.add(track3Loop);
-  commands.add(track3Stop);
-  commands.add(track3Undo);
-
-  commands.add(track4FX);
-  commands.add(track4Loop);
-  commands.add(track4Stop);
-  commands.add(track4Undo);
-
-  commands.add(track5FX);
-  commands.add(track5Loop);
-  commands.add(track5Stop);
-  commands.add(track5Undo);
+void KeybindingManager::getAllCommands(juce::Array<juce::CommandID>& commands) {
+  collectAllCommandIDs(commands);
 }
 
 juce::String KeybindingManager::getCommandName(CommandIDs commandID) {
@@ -114,7 +110,6 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID) {
     case exitMenuButton:
       return "Exit";
 
-    // Add names for FX control commands
     case inputFXIncButton:
       return "Increase Input FX Parameter";
     case inputFXDecButton:
@@ -128,7 +123,6 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID) {
     case menuValueDecButton:
       return "Decrease Menu Value";
 
-    // Add Volume control command names
     case inputVolumeIncButton:
       return "Increase Input Volume";
     case inputVolumeDecButton:
@@ -142,6 +136,46 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID) {
     case outputVolumeDecButton:
       return "Decrease Output Volume";
 
+    case startStopAll:
+      return "Start/Stop All";
+    case tapTempo:
+      return "Tap Tempo";
+    case metronomeToggle:
+      return "Toggle Metronome";
+    case saveProject:
+      return "Save Project";
+    case saveProjectAs:
+      return "Save Project As";
+    case openProject:
+      return "Open Project";
+    case undoLast:
+      return "Undo Last Action";
+    case redoLast:
+      return "Redo Last Action";
+    case panic:
+      return "Panic (Stop All & Reset FX)";
+    case showShortcuts:
+      return "Show Shortcuts Overview";
+    case moveFocusNext:
+      return "Move Focus Next";
+
+    case inputFxSlotA:
+      return "Input FX Slot A";
+    case inputFxSlotB:
+      return "Input FX Slot B";
+    case inputFxSlotC:
+      return "Input FX Slot C";
+    case inputFxSlotD:
+      return "Input FX Slot D";
+    case trackFxSlotA:
+      return "Track FX Slot A";
+    case trackFxSlotB:
+      return "Track FX Slot B";
+    case trackFxSlotC:
+      return "Track FX Slot C";
+    case trackFxSlotD:
+      return "Track FX Slot D";
+
     case track1Edit:
       return "Track 1 Edit Settings";
     case track2Edit:
@@ -154,63 +188,106 @@ juce::String KeybindingManager::getCommandName(CommandIDs commandID) {
       return "Track 5 Edit Settings";
 
     case track1FX:
-      return "Track 1 Edit";
+      return "Track 1 FX";
+    case track2FX:
+      return "Track 2 FX";
+    case track3FX:
+      return "Track 3 FX";
+    case track4FX:
+      return "Track 4 FX";
+    case track5FX:
+      return "Track 5 FX";
+
     case track1Loop:
-      return "Track 1 Play";
+      return "Track 1 Record/Play";
+    case track2Loop:
+      return "Track 2 Record/Play";
+    case track3Loop:
+      return "Track 3 Record/Play";
+    case track4Loop:
+      return "Track 4 Record/Play";
+    case track5Loop:
+      return "Track 5 Record/Play";
+
     case track1Stop:
       return "Track 1 Stop";
-    case track1Undo:
-      return "Track 1 Undo";
-
-    case track2FX:
-      return "Track 2 Edit";
-    case track2Loop:
-      return "Track 2 Play";
     case track2Stop:
       return "Track 2 Stop";
-    case track2Undo:
-      return "Track 2 Undo";
-
-    case track3FX:
-      return "Track 3 Edit";
-    case track3Loop:
-      return "Track 3 Play";
     case track3Stop:
       return "Track 3 Stop";
-    case track3Undo:
-      return "Track 3 Undo";
-
-    case track4FX:
-      return "Track 4 Edit";
-    case track4Loop:
-      return "Track 4 Play";
     case track4Stop:
       return "Track 4 Stop";
-    case track4Undo:
-      return "Track 4 Undo";
-
-    case track5FX:
-      return "Track 5 Edit";
-    case track5Loop:
-      return "Track 5 Play";
     case track5Stop:
       return "Track 5 Stop";
+
+    case track1Undo:
+      return "Track 1 Undo";
+    case track2Undo:
+      return "Track 2 Undo";
+    case track3Undo:
+      return "Track 3 Undo";
+    case track4Undo:
+      return "Track 4 Undo";
     case track5Undo:
       return "Track 5 Undo";
+
+    case track1Mute:
+      return "Track 1 Mute";
+    case track2Mute:
+      return "Track 2 Mute";
+    case track3Mute:
+      return "Track 3 Mute";
+    case track4Mute:
+      return "Track 4 Mute";
+    case track5Mute:
+      return "Track 5 Mute";
+
     default:
       return "Unknown Command";
   }
 }
 
-juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID) {
-  // First, add safety check to catch any invalid or unhandled command IDs
-  if (commandID < inputEdit || commandID > track5Undo) {
-    // If the commandID is out of the expected range, log and return empty
-    // KeyPress
+KeybindingManager::LayoutPreset
+KeybindingManager::suggestPresetForSystemLanguage() {
+  const juce::String lang =
+      juce::SystemStats::getDisplayLanguage().toLowerCase();
+  if (lang.startsWith("de")) return LayoutPreset::QWERTZ;
+  return LayoutPreset::QWERTY;
+}
+
+bool KeybindingManager::isRepeatableCommand(juce::CommandID commandID) {
+  switch (commandID) {
+    case inputFXIncButton:
+    case inputFXDecButton:
+    case trackFXIncButton:
+    case trackFXDecButton:
+    case menuValueIncButton:
+    case menuValueDecButton:
+    case inputVolumeIncButton:
+    case inputVolumeDecButton:
+    case routeVolumeIncButton:
+    case routeVolumeDecButton:
+    case outputVolumeIncButton:
+    case outputVolumeDecButton:
+      return true;
+    default:
+      return false;
+  }
+}
+
+juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID,
+                                                     LayoutPreset preset) {
+  // Extended range check covers all current commands including track5Mute
+  if (commandID < inputEdit || commandID > track5Mute) {
     DBG("Warning: Attempt to get default key press for unknown command ID: " +
         juce::String(commandID));
     return juce::KeyPress();
   }
+
+  const auto cmdMod = juce::ModifierKeys::commandModifier;
+  const auto cmdShiftMod =
+      juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier;
+  const bool isQwerty = (preset == LayoutPreset::QWERTY);
 
   switch (commandID) {
     // Global defaults
@@ -222,31 +299,31 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID) {
       return juce::KeyPress(juce::KeyPress::F1Key);
 
     case trackEdit:
-      return juce::KeyPress(223);  // ß = #df
+      return isQwerty ? juce::KeyPress('-') : juce::KeyPress(223);  // ß
     case trackFXIncButton:
       return juce::KeyPress(juce::KeyPress::F11Key);
     case trackFXDecButton:
       return juce::KeyPress(juce::KeyPress::F10Key);
 
     case menuButton:
-      return juce::KeyPress(252);  // ü = #fc
+      return isQwerty ? juce::KeyPress('[') : juce::KeyPress(252);  // ü
     case loopMenuButton:
-      return juce::KeyPress(228);  // ä = #e4
+      return isQwerty ? juce::KeyPress('\'') : juce::KeyPress(228);  // ä
     case enterMenuButton:
       return juce::KeyPress(juce::KeyPress::returnKey);
     case exitMenuButton:
       return juce::KeyPress(juce::KeyPress::backspaceKey);
     case menuValueIncButton:
-      return juce::KeyPress('+');
+      return isQwerty ? juce::KeyPress('=') : juce::KeyPress('+');
     case menuValueDecButton:
-      return juce::KeyPress('#');
+      return isQwerty ? juce::KeyPress('\\') : juce::KeyPress('#');
 
     case inputVolumeIncButton:
-      return juce::KeyPress(juce::KeyPress::F5Key, ModifierKeys::shiftModifier,
-                            0);
+      return juce::KeyPress(juce::KeyPress::F5Key,
+                            juce::ModifierKeys::shiftModifier, 0);
     case inputVolumeDecButton:
-      return juce::KeyPress(juce::KeyPress::F4Key, ModifierKeys::shiftModifier,
-                            0);
+      return juce::KeyPress(juce::KeyPress::F4Key,
+                            juce::ModifierKeys::shiftModifier, 0);
     case routeVolumeIncButton:
       return juce::KeyPress(juce::KeyPress::F5Key);
     case routeVolumeDecButton:
@@ -255,6 +332,48 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID) {
       return juce::KeyPress(juce::KeyPress::F8Key);
     case outputVolumeDecButton:
       return juce::KeyPress(juce::KeyPress::F7Key);
+
+    // New transport / project / utility shortcuts (C1)
+    case startStopAll:
+      return juce::KeyPress(juce::KeyPress::spaceKey);
+    case tapTempo:
+      return juce::KeyPress(juce::KeyPress::tabKey);
+    case metronomeToggle:
+      return juce::KeyPress('n');
+    case saveProject:
+      return juce::KeyPress('s', cmdMod, 0);
+    case saveProjectAs:
+      return juce::KeyPress('s', cmdShiftMod, 0);
+    case openProject:
+      return juce::KeyPress('o', cmdMod, 0);
+    case undoLast:
+      return juce::KeyPress('z', cmdMod, 0);
+    case redoLast:
+      return juce::KeyPress('z', cmdShiftMod, 0);
+    case panic:
+      return juce::KeyPress(juce::KeyPress::escapeKey);
+    case showShortcuts:
+      return juce::KeyPress(juce::KeyPress::F12Key);
+    case moveFocusNext:
+      return juce::KeyPress(juce::KeyPress::F6Key);
+
+    // Direct FX slot shortcuts (C1)
+    case inputFxSlotA:
+      return juce::KeyPress('5');
+    case inputFxSlotB:
+      return juce::KeyPress('6');
+    case inputFxSlotC:
+      return juce::KeyPress('7');
+    case inputFxSlotD:
+      return juce::KeyPress('8');
+    case trackFxSlotA:
+      return juce::KeyPress('5', juce::ModifierKeys::shiftModifier, 0);
+    case trackFxSlotB:
+      return juce::KeyPress('6', juce::ModifierKeys::shiftModifier, 0);
+    case trackFxSlotC:
+      return juce::KeyPress('7', juce::ModifierKeys::shiftModifier, 0);
+    case trackFxSlotD:
+      return juce::KeyPress('8', juce::ModifierKeys::shiftModifier, 0);
 
     // Track edit defaults (q, e, t, u, o)
     case track1Edit:
@@ -268,21 +387,21 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID) {
     case track5Edit:
       return juce::KeyPress('o');
 
-    // Track fx defaults (w, r, z, i, p)
+    // Track fx defaults (w, r, z/y, i, p)
     case track1FX:
       return juce::KeyPress('w');
     case track2FX:
       return juce::KeyPress('r');
     case track3FX:
-      return juce::KeyPress('z');
+      return isQwerty ? juce::KeyPress('y') : juce::KeyPress('z');
     case track4FX:
       return juce::KeyPress('i');
     case track5FX:
       return juce::KeyPress('p');
 
-    // Track loop defaults (y, c, b, m, .)
+    // Track loop defaults (y/z, c, b, m, .)
     case track1Loop:
-      return juce::KeyPress('y');
+      return isQwerty ? juce::KeyPress('z') : juce::KeyPress('y');
     case track2Loop:
       return juce::KeyPress('c');
     case track3Loop:
@@ -292,7 +411,7 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID) {
     case track5Loop:
       return juce::KeyPress('.');
 
-    // Track stop defaults (s, f, h, k, ö)
+    // Track stop defaults (s, f, h, k, ö/;)
     case track1Stop:
       return juce::KeyPress('s');
     case track2Stop:
@@ -302,9 +421,9 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID) {
     case track4Stop:
       return juce::KeyPress('k');
     case track5Stop:
-      return juce::KeyPress(246);  // ö = #f6
+      return isQwerty ? juce::KeyPress(';') : juce::KeyPress(246);  // ö
 
-    // Track undo defaults (a, d, g, j, L)
+    // Track undo defaults (a, d, g, j, l)
     case track1Undo:
       return juce::KeyPress('a');
     case track2Undo:
@@ -316,352 +435,396 @@ juce::KeyPress KeybindingManager::getDefaultKeyPress(CommandIDs commandID) {
     case track5Undo:
       return juce::KeyPress('l');
 
+    // Track mute defaults (Cmd/Ctrl+1..5)
+    case track1Mute:
+      return juce::KeyPress('1', cmdMod, 0);
+    case track2Mute:
+      return juce::KeyPress('2', cmdMod, 0);
+    case track3Mute:
+      return juce::KeyPress('3', cmdMod, 0);
+    case track4Mute:
+      return juce::KeyPress('4', cmdMod, 0);
+    case track5Mute:
+      return juce::KeyPress('5', cmdMod, 0);
+
     default:
-      // Fall through protection - should never happen due to range check above
       DBG("Warning: Command ID " + juce::String(commandID) +
           " not handled in switch");
       return juce::KeyPress();
   }
 }
 
+juce::StringArray KeybindingManager::findDuplicateBindings(
+    LayoutPreset preset) {
+  juce::StringArray duplicates;
+  juce::Array<juce::CommandID> commands;
+  collectAllCommandIDs(commands);
+
+  std::map<juce::String, CommandIDs> seen;
+  for (auto cmd : commands) {
+    const auto cmdId = static_cast<CommandIDs>(cmd);
+    const auto kp = getDefaultKeyPress(cmdId, preset);
+    if (!kp.isValid()) continue;
+
+    const juce::String keySig =
+        juce::String(kp.getKeyCode()) + ":" +
+        juce::String(kp.getModifiers().getRawFlags());
+    auto it = seen.find(keySig);
+    if (it != seen.end()) {
+      duplicates.add(getCommandName(it->second) + " <-> " +
+                     getCommandName(cmdId) + " (" + kp.getTextDescription() +
+                     ")");
+    } else {
+      seen[keySig] = cmdId;
+    }
+  }
+  return duplicates;
+}
+
 void KeybindingManager::getCommandInfo(juce::CommandID commandID,
                                        juce::ApplicationCommandInfo& result) {
-  // Set up info for each command
+  const auto cmdId = static_cast<CommandIDs>(commandID);
+  const auto defaultKey = getDefaultKeyPress(cmdId, activePreset);
+
+  juce::String description;
+  juce::String category = "Global";
+
   switch (commandID) {
     case inputEdit:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Toggle input edit mode", "Global", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Toggle input edit mode";
       break;
-
     case trackEdit:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Toggle track edit mode", "Global", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Toggle track edit mode";
       break;
-
     case menuButton:
-      result.setInfo(getCommandName((CommandIDs)commandID), "Open main menu",
-                     "Global", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Open main menu";
       break;
-
     case loopMenuButton:
-      result.setInfo(getCommandName((CommandIDs)commandID), "Open loop menu",
-                     "Global", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Open loop menu";
       break;
-
     case enterMenuButton:
-      result.setInfo(getCommandName((CommandIDs)commandID), "Confirm selection",
-                     "Global", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Confirm selection";
       break;
-
     case exitMenuButton:
-      result.setInfo(getCommandName((CommandIDs)commandID), "Exit current menu",
-                     "Global", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Exit current menu";
       break;
 
-    // Add info for FX control commands
     case inputFXIncButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Increase current input FX parameter", "FX Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Increase current input FX parameter";
+      category = "FX Control";
       break;
-
     case inputFXDecButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Decrease current input FX parameter", "FX Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Decrease current input FX parameter";
+      category = "FX Control";
       break;
-
     case trackFXIncButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Increase current track FX parameter", "FX Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Increase current track FX parameter";
+      category = "FX Control";
       break;
-
     case trackFXDecButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Decrease current track FX parameter", "FX Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Decrease current track FX parameter";
+      category = "FX Control";
       break;
-
-    // Add info for menu value adjustment commands
     case menuValueIncButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Increase current menu parameter value", "FX Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Increase current menu parameter value";
+      category = "FX Control";
       break;
-
     case menuValueDecButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Decrease current menu parameter value", "FX Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Decrease current menu parameter value";
+      category = "FX Control";
       break;
 
-    // Volume Control commands
     case inputVolumeIncButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Increase input volume", "Volume Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Increase input volume";
+      category = "Volume Control";
       break;
-
     case inputVolumeDecButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Decrease input volume", "Volume Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Decrease input volume";
+      category = "Volume Control";
       break;
-
     case routeVolumeIncButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Increase input route volume", "Volume Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Increase input route volume";
+      category = "Volume Control";
       break;
-
     case routeVolumeDecButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Decrease input route volume", "Volume Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Decrease input route volume";
+      category = "Volume Control";
       break;
-
     case outputVolumeIncButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Increase output volume", "Volume Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Increase output volume";
+      category = "Volume Control";
       break;
-
     case outputVolumeDecButton:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Decrease output volume", "Volume Control", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Decrease output volume";
+      category = "Volume Control";
       break;
 
-    // Track commands
+    case startStopAll:
+      description = "Start or stop all tracks";
+      category = "Transport";
+      break;
+    case tapTempo:
+      description = "Tap to set tempo";
+      category = "Transport";
+      break;
+    case metronomeToggle:
+      description = "Toggle metronome on/off";
+      category = "Transport";
+      break;
+    case panic:
+      description = "Stop everything and reset effects";
+      category = "Transport";
+      break;
+    case saveProject:
+      description = "Save current project";
+      category = "File";
+      break;
+    case saveProjectAs:
+      description = "Save current project to a new file";
+      category = "File";
+      break;
+    case openProject:
+      description = "Open a project file";
+      category = "File";
+      break;
+    case undoLast:
+      description = "Undo last action";
+      category = "Global";
+      break;
+    case redoLast:
+      description = "Redo last undone action";
+      category = "Global";
+      break;
+    case showShortcuts:
+      description = "Show keyboard shortcuts overview";
+      category = "Global";
+      break;
+    case moveFocusNext:
+      description = "Move keyboard focus to the next control";
+      category = "Global";
+      break;
+
+    case inputFxSlotA:
+    case inputFxSlotB:
+    case inputFxSlotC:
+    case inputFxSlotD:
+      description = "Toggle input FX slot (hold to edit)";
+      category = "FX Control";
+      break;
+    case trackFxSlotA:
+    case trackFxSlotB:
+    case trackFxSlotC:
+    case trackFxSlotD:
+      description = "Toggle track FX slot (hold to edit)";
+      category = "FX Control";
+      break;
+
     case track1Edit:
     case track2Edit:
     case track3Edit:
     case track4Edit:
     case track5Edit:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Edit settings for this track", "Track", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Edit settings for this track";
+      category = "Track";
       break;
-
     case track1FX:
     case track2FX:
     case track3FX:
     case track4FX:
     case track5FX:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Toggle edit mode for this track", "Track", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Toggle FX for this track";
+      category = "Track";
       break;
-
     case track1Loop:
     case track2Loop:
     case track3Loop:
     case track4Loop:
     case track5Loop:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Play/Record this track", "Track", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Record/Play/Overdub this track on press";
+      category = "Track";
       break;
-
-    // Track stop commands (new)
     case track1Stop:
     case track2Stop:
     case track3Stop:
     case track4Stop:
     case track5Stop:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Stop this track (hold to clear)", "Track", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Stop this track immediately (hold to clear)";
+      category = "Track";
       break;
-
-    // Track undo commands (new)
     case track1Undo:
     case track2Undo:
     case track3Undo:
     case track4Undo:
     case track5Undo:
-      result.setInfo(getCommandName((CommandIDs)commandID),
-                     "Undo last overdub (hold to reset params)", "Track", 0);
-      result.addDefaultKeypress(
-          getDefaultKeyPress((CommandIDs)commandID).getKeyCode(),
-          getDefaultKeyPress((CommandIDs)commandID).getModifiers());
+      description = "Undo last overdub (hold to redo)";
+      category = "Track";
+      break;
+    case track1Mute:
+    case track2Mute:
+    case track3Mute:
+    case track4Mute:
+    case track5Mute:
+      description = "Mute/unmute this track";
+      category = "Track";
       break;
 
     default:
-      break;
+      return;
+  }
+
+  result.setInfo(getCommandName(cmdId), description, category, 0);
+  if (defaultKey.isValid()) {
+    result.addDefaultKeypress(defaultKey.getKeyCode(),
+                              defaultKey.getModifiers());
   }
 }
 
 bool KeybindingManager::perform(
     const juce::ApplicationCommandTarget::InvocationInfo& info) {
-  // Get track index based on command ID (if applicable)
   int trackIndex = -1;
-
-  if (info.commandID >= track1Edit && info.commandID <= track5Undo) {
-    trackIndex = (info.commandID - track1Edit) /
-                 16;  // Use math to determine track index (0-4)
+  if (info.commandID >= track1Edit && info.commandID <= track5Mute) {
+    trackIndex = (info.commandID - track1Edit) / 16;
   }
-  DBG("KeybindingManager: Performing command " + juce::String(info.commandID) +
-      " for track index " + juce::String(trackIndex) + " with key " +
-      juce::String(track1Edit + 16 * trackIndex));
 
-  // Handle commands
+  auto* inputCtrl = mainComponent.getInputController();
+  if (!inputCtrl) return false;
+
   switch (info.commandID) {
     case inputEdit:
-      // Handle input edit button press
-      mainComponent.getInputController()->handleInputEditAction(info.isKeyDown);
+      inputCtrl->handleInputEditAction(info.isKeyDown);
       return true;
-
     case trackEdit:
-      // Handle track edit button press
-      mainComponent.getInputController()->handleTrackEditAction(info.isKeyDown);
+      inputCtrl->handleTrackEditAction(info.isKeyDown);
       return true;
-
     case menuButton:
-      // Handle menu button press
-      mainComponent.getInputController()->handleMenuAction(info.isKeyDown);
+      inputCtrl->handleMenuAction(info.isKeyDown);
       return true;
-
     case loopMenuButton:
-      // Handle loop menu button press
-      mainComponent.getInputController()->handleLoopMenuAction(info.isKeyDown);
+      inputCtrl->handleLoopMenuAction(info.isKeyDown);
       return true;
-
     case enterMenuButton:
-      // Handle enter button press
-      mainComponent.getInputController()->handleEnterAction(info.isKeyDown);
+      inputCtrl->handleEnterAction(info.isKeyDown);
       return true;
-
     case exitMenuButton:
-      // Handle exit button press
-      mainComponent.getInputController()->handleExitAction(info.isKeyDown);
+      inputCtrl->handleExitAction(info.isKeyDown);
       return true;
 
-    // Add handling for FX control commands
     case inputFXIncButton:
-      // Handle input FX parameter increment
-      mainComponent.getInputController()->handleInputFXIncAction(
-          info.isKeyDown);
+      inputCtrl->handleInputFXIncAction(info.isKeyDown);
       return true;
-
     case inputFXDecButton:
-      // Handle input FX parameter decrement
-      mainComponent.getInputController()->handleInputFXDecAction(
-          info.isKeyDown);
+      inputCtrl->handleInputFXDecAction(info.isKeyDown);
       return true;
-
     case trackFXIncButton:
-      // Handle track FX parameter increment
-      mainComponent.getInputController()->handleTrackFXIncAction(
-          info.isKeyDown);
+      inputCtrl->handleTrackFXIncAction(info.isKeyDown);
       return true;
-
     case trackFXDecButton:
-      // Handle track FX parameter decrement
-      mainComponent.getInputController()->handleTrackFXDecAction(
-          info.isKeyDown);
+      inputCtrl->handleTrackFXDecAction(info.isKeyDown);
       return true;
-
-    // Add handling for menu value adjustment commands
     case menuValueIncButton:
-      // Handle menu value increment
-      mainComponent.getInputController()->handleValueIncAction(info.isKeyDown);
+      inputCtrl->handleValueIncAction(info.isKeyDown);
       return true;
-
     case menuValueDecButton:
-      // Handle menu value decrement
-      mainComponent.getInputController()->handleValueDecAction(info.isKeyDown);
+      inputCtrl->handleValueDecAction(info.isKeyDown);
       return true;
 
-    // Volume control commands
     case inputVolumeIncButton:
-      // Handle input volume increment
-      mainComponent.getInputController()->handleInputVolumeIncAction(
-          info.isKeyDown);
+      inputCtrl->handleInputVolumeIncAction(info.isKeyDown);
       return true;
-
     case inputVolumeDecButton:
-      // Handle input volume decrement
-      mainComponent.getInputController()->handleInputVolumeDecAction(
-          info.isKeyDown);
+      inputCtrl->handleInputVolumeDecAction(info.isKeyDown);
       return true;
-
     case routeVolumeIncButton:
-      // Handle input route volume increment
-      mainComponent.getInputController()->handleRouteVolumeIncAction(
-          info.isKeyDown);
+      inputCtrl->handleRouteVolumeIncAction(info.isKeyDown);
       return true;
-
     case routeVolumeDecButton:
-      // Handle input route volume decrement
-      mainComponent.getInputController()->handleRouteVolumeDecAction(
-          info.isKeyDown);
+      inputCtrl->handleRouteVolumeDecAction(info.isKeyDown);
       return true;
-
     case outputVolumeIncButton:
-      // Handle output volume increment
-      mainComponent.getInputController()->handleOutputVolumeIncAction(
-          info.isKeyDown);
+      inputCtrl->handleOutputVolumeIncAction(info.isKeyDown);
       return true;
-
     case outputVolumeDecButton:
-      // Handle output volume decrement
-      mainComponent.getInputController()->handleOutputVolumeDecAction(
-          info.isKeyDown);
+      inputCtrl->handleOutputVolumeDecAction(info.isKeyDown);
       return true;
 
-    // Track edit commands
+    case startStopAll:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::StartStopAll, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case tapTempo:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::TapTempo, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case metronomeToggle:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::MetronomeToggle, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case saveProject:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::SaveProject, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case saveProjectAs:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::SaveProjectAs, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case openProject:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::OpenProject, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case undoLast:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::UndoLast, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case redoLast:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::RedoLast, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case panic:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::Panic, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case showShortcuts:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::ShowShortcuts, -1,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+    case moveFocusNext:
+      if (info.isKeyDown) {
+        if (auto* focused = juce::Component::getCurrentlyFocusedComponent())
+          focused->moveKeyboardFocusToSibling(true);
+      }
+      return true;
+
+    case inputFxSlotA:
+    case inputFxSlotB:
+    case inputFxSlotC:
+    case inputFxSlotD:
+      inputCtrl->dispatch(
+          {VirtualLooper::ActionId::InputFxSlot,
+           static_cast<int>(info.commandID - inputFxSlotA),
+           info.isKeyDown ? VirtualLooper::LooperAction::Phase::Press
+                          : VirtualLooper::LooperAction::Phase::Release});
+      return true;
+    case trackFxSlotA:
+    case trackFxSlotB:
+    case trackFxSlotC:
+    case trackFxSlotD:
+      inputCtrl->dispatch(
+          {VirtualLooper::ActionId::TrackFxSlot,
+           static_cast<int>(info.commandID - trackFxSlotA),
+           info.isKeyDown ? VirtualLooper::LooperAction::Phase::Press
+                          : VirtualLooper::LooperAction::Phase::Release});
+      return true;
+
     case track1Edit:
     case track2Edit:
     case track3Edit:
@@ -672,7 +835,6 @@ bool KeybindingManager::perform(
         trackComponents[trackIndex]->handleEditAction(info.isKeyDown);
       return true;
 
-    // Track fx commands
     case track1FX:
     case track2FX:
     case track3FX:
@@ -683,7 +845,6 @@ bool KeybindingManager::perform(
         trackComponents[trackIndex]->handleFXAction(info.isKeyDown);
       return true;
 
-    // Track loop commands
     case track1Loop:
     case track2Loop:
     case track3Loop:
@@ -694,7 +855,6 @@ bool KeybindingManager::perform(
         trackComponents[trackIndex]->handleLoopAction(info.isKeyDown);
       return true;
 
-    // Track stop commands (new)
     case track1Stop:
     case track2Stop:
     case track3Stop:
@@ -705,7 +865,6 @@ bool KeybindingManager::perform(
         trackComponents[trackIndex]->handleStopAction(info.isKeyDown);
       return true;
 
-    // Track undo commands (new)
     case track1Undo:
     case track2Undo:
     case track3Undo:
@@ -715,69 +874,63 @@ bool KeybindingManager::perform(
           trackComponents[trackIndex] != nullptr)
         trackComponents[trackIndex]->handleUndoAction(info.isKeyDown);
       return true;
-  }
 
-  return false;
+    case track1Mute:
+    case track2Mute:
+    case track3Mute:
+    case track4Mute:
+    case track5Mute:
+      if (info.isKeyDown)
+        inputCtrl->dispatch({VirtualLooper::ActionId::TrackMute, trackIndex,
+                             VirtualLooper::LooperAction::Phase::Press});
+      return true;
+
+    default:
+      return false;
+  }
 }
 
 juce::CommandID KeybindingManager::getCommandForKeyPress(
     const juce::KeyPress& key) const {
-  // Check if this key press is mapped to any of our commands
   return commandManager.getKeyMappings()->findCommandForKeyPress(key);
+}
+
+juce::String KeybindingManager::getShortcutDescription(
+    CommandIDs commandID) const {
+  const auto presses =
+      commandManager.getKeyMappings()->getKeyPressesAssignedToCommand(
+          commandID);
+  if (presses.size() > 0) return presses.getFirst().getTextDescription();
+  const auto def = getDefaultKeyPress(commandID, activePreset);
+  return def.isValid() ? def.getTextDescription() : juce::String();
+}
+
+juce::CommandID KeybindingManager::findConflict(
+    const juce::KeyPress& key, juce::CommandID excludingCommand) const {
+  if (!key.isValid()) return 0;
+  const auto existing =
+      commandManager.getKeyMappings()->findCommandForKeyPress(key);
+  if (existing != 0 && existing != excludingCommand) return existing;
+  return 0;
 }
 
 void KeybindingManager::registerLoopTrack(int trackIndex,
                                           LoopTrackComponent* component) {
-  // Safety check for null component
-  if (component == nullptr) {
-    juce::Logger::writeToLog(
-        "KeybindingManager: ERROR - Attempt to register nullptr for track " +
-        juce::String(trackIndex));
-    return;
-  }
-
-  // Safety check for valid track index
-  if (trackIndex < 0 || trackIndex >= 5) {
-    juce::Logger::writeToLog("KeybindingManager: ERROR - Invalid track index " +
-                             juce::String(trackIndex));
-    return;
-  }
-
-  // Check if the entry already exists
-  if (trackComponents.count(trackIndex) > 0) {
-    // Update existing entry safely
-    juce::Logger::writeToLog(
-        "KeybindingManager: Updating registration for track " +
-        juce::String(trackIndex));
-    trackComponents[trackIndex] = component;
-  } else {
-    // Insert new entry
-    juce::Logger::writeToLog("KeybindingManager: Registering track " +
-                             juce::String(trackIndex) + " with component " +
-                             juce::String::toHexString((int64_t)component));
-    trackComponents.insert(std::make_pair(trackIndex, component));
-  }
+  if (component == nullptr || trackIndex < 0 || trackIndex >= 5) return;
+  trackComponents[trackIndex] = component;
 }
 
 void KeybindingManager::saveKeyMappings() {
-  // Share the single canonical settings directory with SettingsManager (M26)
   juce::File settingsDir =
       settingsDirectoryOverride != juce::File()
           ? settingsDirectoryOverride
           : SettingsManager::getDefaultSettingsDirectory();
 
   if (!settingsDir.exists()) settingsDir.createDirectory();
-
-  // Save the key mappings to a file
-  juce::File keyMappingsFile = settingsDir.getChildFile("KeyMappings.xml");
-
-  std::unique_ptr<juce::XmlElement> xml(
-      commandManager.getKeyMappings()->createXml(true));
-  if (xml != nullptr) xml->writeTo(keyMappingsFile);
+  exportKeyMappings(settingsDir.getChildFile("KeyMappings.xml"));
 }
 
 void KeybindingManager::loadKeyMappings() {
-  // Try to load key mappings from the shared settings directory (M26)
   juce::File settingsDir =
       settingsDirectoryOverride != juce::File()
           ? settingsDirectoryOverride
@@ -785,125 +938,47 @@ void KeybindingManager::loadKeyMappings() {
   juce::File keyMappingsFile = settingsDir.getChildFile("KeyMappings.xml");
 
   if (keyMappingsFile.exists()) {
-    std::unique_ptr<juce::XmlElement> xml(
-        juce::XmlDocument::parse(keyMappingsFile));
-    if (xml != nullptr) commandManager.getKeyMappings()->restoreFromXml(*xml);
+    importKeyMappings(keyMappingsFile);
   }
 }
 
-void KeybindingManager::resetToDefaults() {
-  // Clear existing key mappings
-  commandManager.getKeyMappings()->resetToDefaultMappings();
+bool KeybindingManager::exportKeyMappings(const juce::File& file) const {
+  std::unique_ptr<juce::XmlElement> xml(
+      commandManager.getKeyMappings()->createXml(true));
+  if (xml == nullptr) return false;
+  xml->setAttribute("preset",
+                    activePreset == LayoutPreset::QWERTY ? "QWERTY" : "QWERTZ");
+  return xml->writeTo(file);
+}
 
-  // Add our custom default mappings
-  commandManager.getKeyMappings()->clearAllKeyPresses();
+bool KeybindingManager::importKeyMappings(const juce::File& file) {
+  if (!file.existsAsFile()) return false;
+  std::unique_ptr<juce::XmlElement> xml(juce::XmlDocument::parse(file));
+  if (xml == nullptr) return false;
+  const auto presetAttr = xml->getStringAttribute("preset");
+  if (presetAttr.equalsIgnoreCase("QWERTY"))
+    activePreset = LayoutPreset::QWERTY;
+  else if (presetAttr.equalsIgnoreCase("QWERTZ"))
+    activePreset = LayoutPreset::QWERTZ;
+  commandManager.getKeyMappings()->restoreFromXml(*xml);
+  return true;
+}
 
-  // Set up default key mappings for global commands
-  commandManager.getKeyMappings()->addKeyPress(inputEdit,
-                                               getDefaultKeyPress(inputEdit));
-  commandManager.getKeyMappings()->addKeyPress(trackEdit,
-                                               getDefaultKeyPress(trackEdit));
-  commandManager.getKeyMappings()->addKeyPress(menuButton,
-                                               getDefaultKeyPress(menuButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      loopMenuButton, getDefaultKeyPress(loopMenuButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      enterMenuButton, getDefaultKeyPress(enterMenuButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      exitMenuButton, getDefaultKeyPress(exitMenuButton));
+void KeybindingManager::applyPreset(LayoutPreset preset) {
+  activePreset = preset;
+  auto* mappings = commandManager.getKeyMappings();
+  mappings->resetToDefaultMappings();
+  mappings->clearAllKeyPresses();
 
-  // Set up default key mappings for FX control commands
-  commandManager.getKeyMappings()->addKeyPress(
-      inputFXIncButton, getDefaultKeyPress(inputFXIncButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      inputFXDecButton, getDefaultKeyPress(inputFXDecButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      trackFXIncButton, getDefaultKeyPress(trackFXIncButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      trackFXDecButton, getDefaultKeyPress(trackFXDecButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      menuValueIncButton, getDefaultKeyPress(menuValueIncButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      menuValueDecButton, getDefaultKeyPress(menuValueDecButton));
+  juce::Array<juce::CommandID> commands;
+  collectAllCommandIDs(commands);
+  for (auto cmd : commands) {
+    const auto kp = getDefaultKeyPress(static_cast<CommandIDs>(cmd), preset);
+    if (kp.isValid()) mappings->addKeyPress(cmd, kp);
+  }
 
-  // Set up default key mappings for Volume control commands
-  commandManager.getKeyMappings()->addKeyPress(
-      inputVolumeIncButton, getDefaultKeyPress(inputVolumeIncButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      inputVolumeDecButton, getDefaultKeyPress(inputVolumeDecButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      routeVolumeIncButton, getDefaultKeyPress(routeVolumeIncButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      routeVolumeDecButton, getDefaultKeyPress(routeVolumeDecButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      outputVolumeIncButton, getDefaultKeyPress(outputVolumeIncButton));
-  commandManager.getKeyMappings()->addKeyPress(
-      outputVolumeDecButton, getDefaultKeyPress(outputVolumeDecButton));
-
-  // Set up default key mappings for track commands
-  // Track Edit commands
-  commandManager.getKeyMappings()->addKeyPress(track1Edit,
-                                               getDefaultKeyPress(track1Edit));
-  commandManager.getKeyMappings()->addKeyPress(track2Edit,
-                                               getDefaultKeyPress(track2Edit));
-  commandManager.getKeyMappings()->addKeyPress(track3Edit,
-                                               getDefaultKeyPress(track3Edit));
-  commandManager.getKeyMappings()->addKeyPress(track4Edit,
-                                               getDefaultKeyPress(track4Edit));
-  commandManager.getKeyMappings()->addKeyPress(track5Edit,
-                                               getDefaultKeyPress(track5Edit));
-
-  // Track FX commands
-  commandManager.getKeyMappings()->addKeyPress(track1FX,
-                                               getDefaultKeyPress(track1FX));
-  commandManager.getKeyMappings()->addKeyPress(track2FX,
-                                               getDefaultKeyPress(track2FX));
-  commandManager.getKeyMappings()->addKeyPress(track3FX,
-                                               getDefaultKeyPress(track3FX));
-  commandManager.getKeyMappings()->addKeyPress(track4FX,
-                                               getDefaultKeyPress(track4FX));
-  commandManager.getKeyMappings()->addKeyPress(track5FX,
-                                               getDefaultKeyPress(track5FX));
-
-  // Track Loop commands
-  commandManager.getKeyMappings()->addKeyPress(track1Loop,
-                                               getDefaultKeyPress(track1Loop));
-  commandManager.getKeyMappings()->addKeyPress(track2Loop,
-                                               getDefaultKeyPress(track2Loop));
-  commandManager.getKeyMappings()->addKeyPress(track3Loop,
-                                               getDefaultKeyPress(track3Loop));
-  commandManager.getKeyMappings()->addKeyPress(track4Loop,
-                                               getDefaultKeyPress(track4Loop));
-  commandManager.getKeyMappings()->addKeyPress(track5Loop,
-                                               getDefaultKeyPress(track5Loop));
-
-  // Track Stop commands (new)
-  commandManager.getKeyMappings()->addKeyPress(track1Stop,
-                                               getDefaultKeyPress(track1Stop));
-  commandManager.getKeyMappings()->addKeyPress(track2Stop,
-                                               getDefaultKeyPress(track2Stop));
-  commandManager.getKeyMappings()->addKeyPress(track3Stop,
-                                               getDefaultKeyPress(track3Stop));
-  commandManager.getKeyMappings()->addKeyPress(track4Stop,
-                                               getDefaultKeyPress(track4Stop));
-  commandManager.getKeyMappings()->addKeyPress(track5Stop,
-                                               getDefaultKeyPress(track5Stop));
-
-  // Track Undo commands (new)
-  commandManager.getKeyMappings()->addKeyPress(track1Undo,
-                                               getDefaultKeyPress(track1Undo));
-  commandManager.getKeyMappings()->addKeyPress(track2Undo,
-                                               getDefaultKeyPress(track2Undo));
-  commandManager.getKeyMappings()->addKeyPress(track3Undo,
-                                               getDefaultKeyPress(track3Undo));
-  commandManager.getKeyMappings()->addKeyPress(track4Undo,
-                                               getDefaultKeyPress(track4Undo));
-  commandManager.getKeyMappings()->addKeyPress(track5Undo,
-                                               getDefaultKeyPress(track5Undo));
-
-  // Reset hold time to the single shared default (M7)
   holdTimeSeconds = SettingsManager::Defaults::buttonHoldDuration;
-
-  // Save changes
   saveKeyMappings();
 }
+
+void KeybindingManager::resetToDefaults() { applyPreset(activePreset); }
