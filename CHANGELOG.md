@@ -2,6 +2,23 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.11] - 2027-01-01
+
+### Added
+- `src/Midi/MidiMapping.h` defining `MidiSource`, `MidiMode`, `ParamTarget`, `MidiMapping`, `MidiLedRule`, `MidiMappingTable`, relative encoder decoders (two's complement, sign bit, offset 64), `ParamSpec`-based option-list mapping, conflict detection, built-in foot/knob controller templates, and versioned `MidiMappings.json` load/save helpers (Plan 09).
+- `src/Midi/MidiMapper.h` / `.cpp`: lock-free, double-buffered snapshot MIDI mapper with Note On velocity-0-as-Off handling, CC & Program Change support, device ID matching with name fallback, adjustable debounce (default 30 ms), soft takeover with direction reporting, relative encoder auto-detection in Learn mode, MIDI Learn with 10 s timeout / `Esc` cancel, Clock In averaging over 24 PPQN pulses, a 50-entry lock-free MIDI monitor ring buffer, and MIDI activity timestamp tracking.
+- `src/Midi/MidiInputManager.h` / `.cpp`: `AudioDeviceManager`-integrated MIDI input/output management with hot-plug reconnection via `juce::MidiDeviceListConnection`, direct enqueueing of sample-offset transport commands to `AudioEngine::enqueueMidiCommand()`, and `MidiClockOutThread` (high-priority 24 PPQN clock output).
+- `src/Midi/MidiFeedback.h` / `.cpp`: track state LED feedback sender (Note or CC) that transmits on state changes and resends all states on reconnect.
+- `src/UI/MidiTab.h` / `.cpp`: Settings `"MIDI"` tab with input/output device selection, conflict-highlighting mapping table, MIDI Learn button with countdown, Delete/Foot Template/Knob Template/Import/Export/Reset buttons, soft takeover & Clock In/Out toggles, debounce slider, and live 50-message MIDI monitor.
+- Selected-track actions in `src/Input/LooperAction.h` (`SelectNextTrack`, `SelectPrevTrack`, `SelectedTrackRecordPlay`, `SelectedTrackStop`, `SelectedTrackUndo`, `SelectedTrackRedo`, `SelectedTrackClear`, `SelectedTrackMute`, `None`) plus `MainComponent::selectNextTrack()`, `selectPrevTrack()`, `processMidiEvents()`, and a top-right MIDI activity LED indicator.
+- `LoopTrackComponent::triggerRecordPlay()` helper for external triggers.
+- `MidiTests` unit test suite (`src/Tests/CoreTests/MidiTests.h`) covering Note On vel=0, CC/PC, channel/device matching, debounce, soft takeover, relative encoders & Learn detection, enum division, JSON round-trip, conflicts & templates, 50-entry monitor cap, Learn capture/timeout, and 24 PPQN Clock In averaging.
+
+### Changed
+- Enabled `AudioEngine::acceptsMidi()` and `AudioEngine::producesMidi()` (`true`).
+- Extended `SettingsWindow` constructor with optional `MidiMapper*` and `MidiInputManager*` pointers to attach the `"MIDI"` tab without breaking existing callers.
+- Bumped version to `0.5.11` across `CMakeLists.txt`, `src/CMakeLists.txt`, `src/Main.cpp`, and `CPACK_PACKAGE_VERSION`.
+
 ## [0.5.10] - 2027-01-01
 
 ### Added

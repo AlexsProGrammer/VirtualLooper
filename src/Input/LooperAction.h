@@ -36,7 +36,18 @@ enum class ActionId {
   SaveProject,
   SaveProjectAs,
   OpenProject,
-  ShowShortcuts
+  ShowShortcuts,
+
+  // Plan 09: selected-track foot controller actions
+  SelectNextTrack,
+  SelectPrevTrack,
+  SelectedTrackRecordPlay,
+  SelectedTrackStop,
+  SelectedTrackUndo,
+  SelectedTrackRedo,
+  SelectedTrackClear,
+  SelectedTrackMute,
+  None
 };
 
 /**

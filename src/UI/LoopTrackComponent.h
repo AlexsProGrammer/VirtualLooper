@@ -68,6 +68,7 @@ public:
     // Update methods
     void updatePlaybackPosition();
     void updateFromAudioEngine();
+    void triggerRecordPlay() { handleLoopButtonClick(); }
     
     // New method declarations for compatibility checking
     void updateEffectsCompatibility();

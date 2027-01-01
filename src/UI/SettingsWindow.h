@@ -17,6 +17,7 @@
 #include <functional>
 #include "../SettingsManager.h"
 #include "KeybindingsTab.h"
+#include "MidiTab.h"
 #include "MenuStateManager.h"
 #include "../AudioEngine.h"
 
@@ -40,7 +41,9 @@ public:
                    juce::AudioDeviceManager& deviceManagerToUse,
                    KeybindingManager& keyManager,
                    MenuStateManager& menuStateManagerToUse,
-                   std::function<bool()> isRecordingCheck = nullptr);
+                   std::function<bool()> isRecordingCheck = nullptr,
+                   VirtualLooper::MidiMapper* midiMapperToUse = nullptr,
+                   VirtualLooper::MidiInputManager* midiInputManagerToUse = nullptr);
     ~SettingsWindow() override;
 
     //==============================================================================
@@ -132,6 +135,9 @@ private:
 
     // Keybindings tab (owned solely by this unique_ptr; TabbedComponent does NOT delete it)
     std::unique_ptr<KeybindingsTab> keybindingsTab;
+
+    // MIDI tab (Plan 09, owned solely by this unique_ptr)
+    std::unique_ptr<MidiTab> midiTab;
 
     // Section headers
     class SectionHeaderComponent;

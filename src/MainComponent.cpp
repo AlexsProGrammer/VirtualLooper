@@ -77,10 +77,29 @@ MainComponent::MainComponent(bool openAudioDevice,
   headerComponent = std::make_unique<HeaderComponent>(*this);
   addAndMakeVisible(headerComponent.get());
 
-  // Initialize keybinding manager FIRST before creating tracks
+  // Initialize KeybindingManager FIRST before creating tracks
   juce::Logger::writeToLog("Initializing KeybindingManager");
   keybindingManager =
       std::make_unique<KeybindingManager>(*this, customSettingsDir);
+
+  // Initialize MIDI (Plan 09)
+  {
+    const auto midiFile =
+        settingsManager.getSettingsDirectory().getChildFile("MidiMappings.json");
+    midiMapper.loadFromFile(midiFile);
+    midiFeedback.setRules(midiMapper.getMappingTable().ledRules);
+    midiInputManager = std::make_unique<VirtualLooper::MidiInputManager>(
+        deviceManager, audioEngine, midiMapper);
+    midiInputManager->updateClockOutBpm(audioEngine.getBPM());
+    midiInputManager->onDeviceReconnected = [this]() {
+      std::array<TrackState, 5> states{};
+      for (int i = 0; i < NUM_LOOP_TRACKS; ++i)
+        states[static_cast<size_t>(i)] =
+            audioEngine.getPublishedTrackState(i).state.load(
+                std::memory_order_relaxed);
+      midiFeedback.resendAll(midiInputManager->getActiveOutput(), states);
+    };
+  }
 
   // Initialize InputController
   inputController = std::make_unique<InputController>(*this);
@@ -493,6 +512,17 @@ void MainComponent::paint(juce::Graphics& g) {
     g.fillRect(juce::Rectangle<int>(8, sepY, getWidth() - 16, 1));
   }
 
+  // Small MIDI activity indicator LED (Plan 09 Phase 3)
+  {
+    const double nowMs = juce::Time::getMillisecondCounterHiRes();
+    const bool midiActive = midiMapper.wasRecentlyActive(nowMs, 150.0);
+    const juce::Rectangle<float> led(static_cast<float>(getWidth() - 24),
+                                     10.0f, 10.0f, 10.0f);
+    g.setColour(midiActive ? juce::Colours::limegreen
+                           : Theme::Colors::strokeStrong.withAlpha(0.6f));
+    g.fillEllipse(led);
+  }
+
   auto drawButtonHoldEffect = [&](juce::Button& button, bool isBeingHeld,
                                   juce::int64 buttonMouseDownTime) {
     if (isBeingHeld) {
@@ -844,6 +874,9 @@ void MainComponent::onUiTick() {
 
   // Update oscillator audio data if window is open
   updateOscillatorAudio();
+
+  // Drain MIDI UI actions, parameter updates, and send LED feedback (Plan 09)
+  processMidiEvents();
 
   // Update the AllStartStop button color based on track states
   updateAllStartStopButtonColor();
@@ -2020,7 +2053,9 @@ void MainComponent::showSettingsWindow() {
       deviceManager,
       *keybindingManager,
       menuState,
-      [this]() { return isAnyTrackRecording(); });
+      [this]() { return isAnyTrackRecording(); },
+      &midiMapper,
+      midiInputManager.get());
 
   juce::Component::SafePointer<MainComponent> safeThis(this);
   settingsDialogWindow = std::make_unique<OwnedSettingsDialog>(
@@ -2471,6 +2506,131 @@ void MainComponent::toggleTrackMute(int trackIndex) {
   audioEngine.setTrackMute(trackIndex, nextMuted);
   if (loopTracks[trackIndex] != nullptr)
     loopTracks[trackIndex]->updateFromAudioEngine();
+}
+
+void MainComponent::selectNextTrack() {
+  selectedTrackIndex = (selectedTrackIndex + 1) % NUM_LOOP_TRACKS;
+  if (headerComponent != nullptr)
+    headerComponent->updateDisplay("Selected Track " +
+                                   juce::String(selectedTrackIndex + 1));
+}
+
+void MainComponent::selectPrevTrack() {
+  selectedTrackIndex =
+      (selectedTrackIndex + NUM_LOOP_TRACKS - 1) % NUM_LOOP_TRACKS;
+  if (headerComponent != nullptr)
+    headerComponent->updateDisplay("Selected Track " +
+                                   juce::String(selectedTrackIndex + 1));
+}
+
+void MainComponent::processMidiEvents() {
+  const double nowMs = juce::Time::getMillisecondCounterHiRes();
+  midiMapper.pollLearn(nowMs);
+
+  // Drain discrete MIDI actions
+  VirtualLooper::MidiActionEvent ev;
+  while (midiMapper.popActionEvent(ev)) {
+    using VirtualLooper::ActionId;
+    int targetTrack = ev.index;
+    switch (ev.action) {
+      case ActionId::SelectNextTrack:
+        if (ev.isPress) selectNextTrack();
+        break;
+      case ActionId::SelectPrevTrack:
+        if (ev.isPress) selectPrevTrack();
+        break;
+      case ActionId::SelectedTrackRecordPlay:
+        targetTrack = selectedTrackIndex;
+        if (ev.isPress && loopTracks[targetTrack] != nullptr)
+          loopTracks[targetTrack]->triggerRecordPlay();
+        break;
+      case ActionId::SelectedTrackStop:
+        targetTrack = selectedTrackIndex;
+        if (ev.isPress) {
+          audioEngine.stopRecording(targetTrack);
+          audioEngine.stopPlayback(targetTrack);
+          if (loopTracks[targetTrack] != nullptr)
+            loopTracks[targetTrack]->updateFromAudioEngine();
+        }
+        break;
+      case ActionId::SelectedTrackMute:
+        if (ev.isPress) toggleTrackMute(selectedTrackIndex);
+        break;
+      case ActionId::SelectedTrackUndo:
+        if (ev.isPress) audioEngine.undoLastOverdub(selectedTrackIndex);
+        break;
+      case ActionId::SelectedTrackClear:
+        if (ev.isPress) audioEngine.clearTrack(selectedTrackIndex);
+        break;
+      case ActionId::TrackRecordPlay:
+        if (ev.isPress && targetTrack >= 0 && targetTrack < NUM_LOOP_TRACKS &&
+            loopTracks[targetTrack] != nullptr)
+          loopTracks[targetTrack]->triggerRecordPlay();
+        break;
+      case ActionId::TrackStop:
+        if (ev.isPress && targetTrack >= 0 && targetTrack < NUM_LOOP_TRACKS) {
+          audioEngine.stopRecording(targetTrack);
+          audioEngine.stopPlayback(targetTrack);
+          if (loopTracks[targetTrack] != nullptr)
+            loopTracks[targetTrack]->updateFromAudioEngine();
+        }
+        break;
+      case ActionId::TrackClear:
+        if (ev.isPress && targetTrack >= 0 && targetTrack < NUM_LOOP_TRACKS)
+          audioEngine.clearTrack(targetTrack);
+        break;
+      case ActionId::TrackUndo:
+        if (ev.isPress && targetTrack >= 0 && targetTrack < NUM_LOOP_TRACKS)
+          audioEngine.undoLastOverdub(targetTrack);
+        break;
+      default:
+        if (inputController != nullptr) {
+          inputController->dispatch(
+              {ev.action, ev.index,
+               ev.isPress ? VirtualLooper::LooperAction::Phase::Press
+                          : VirtualLooper::LooperAction::Phase::Release});
+        }
+        break;
+    }
+  }
+
+  // Drain parameter updates (already rate-limited by onUiTick ~20 Hz)
+  VirtualLooper::MidiParamEvent pev;
+  while (midiMapper.popParamEvent(pev)) {
+    if (pev.blockedByTakeover) continue;
+    using VirtualLooper::ParamTargetKind;
+    switch (pev.targetKind) {
+      case ParamTargetKind::MainVolume:
+        audioEngine.setMainVolume(pev.normalisedValue);
+        break;
+      case ParamTargetKind::InputGain:
+        audioEngine.setInputGain(pev.normalisedValue);
+        break;
+      case ParamTargetKind::TrackVolume:
+        if (pev.trackIndex >= 0 && pev.trackIndex < NUM_LOOP_TRACKS)
+          audioEngine.setTrackVolume(pev.trackIndex, pev.normalisedValue);
+        break;
+      case ParamTargetKind::TrackPan:
+        if (pev.trackIndex >= 0 && pev.trackIndex < NUM_LOOP_TRACKS)
+          audioEngine.setTrackPan(pev.trackIndex,
+                                  pev.normalisedValue * 2.0f - 1.0f);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // Send LED feedback only when track states change
+  if (midiInputManager != nullptr) {
+    auto* out = midiInputManager->getActiveOutput();
+    for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+      const auto st =
+          audioEngine.getPublishedTrackState(i).state.load(
+              std::memory_order_relaxed);
+      midiFeedback.updateTrackState(out, i, st);
+    }
+    midiInputManager->updateClockOutBpm(audioEngine.getBPM());
+  }
 }
 
 void MainComponent::handleFxSlotAction(bool isInputFx, int slotIndex,

@@ -4,6 +4,9 @@
 
 #include "AudioEngine.h"
 #include "KeybindingManager.h"
+#include "Midi/MidiFeedback.h"
+#include "Midi/MidiInputManager.h"
+#include "Midi/MidiMapper.h"
 #include "SettingsManager.h"
 #include "UI/AdvancedAudioVisualizerComponent.h"
 #include "UI/EncoderSlider.h"
@@ -909,11 +912,25 @@ class MainComponent : public juce::AudioAppComponent,
   // Header Component
   std::unique_ptr<HeaderComponent> headerComponent;
 
+  // MIDI integration (Plan 09)
+  VirtualLooper::MidiMapper midiMapper;
+  std::unique_ptr<VirtualLooper::MidiInputManager> midiInputManager;
+  VirtualLooper::MidiFeedback midiFeedback;
+  int selectedTrackIndex = 0;
+  void processMidiEvents();
+
  public:
   // Accessors for child components
   MenuStateManager& getMenuStateManager() { return menuState; }
   SettingsManager& getSettingsManager() { return settingsManager; }
   AudioEngine& getAudioEngine() { return audioEngine; }
+  VirtualLooper::MidiMapper& getMidiMapper() { return midiMapper; }
+  VirtualLooper::MidiInputManager* getMidiInputManager() {
+    return midiInputManager.get();
+  }
+  int getSelectedTrackIndex() const noexcept { return selectedTrackIndex; }
+  void selectNextTrack();
+  void selectPrevTrack();
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

@@ -43,7 +43,9 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse,
                                juce::AudioDeviceManager& deviceManagerToUse,
                                KeybindingManager& keyManager,
                                MenuStateManager& menuStateManagerToUse,
-                               std::function<bool()> isRecordingCheck)
+                               std::function<bool()> isRecordingCheck,
+                               VirtualLooper::MidiMapper* midiMapperToUse,
+                               VirtualLooper::MidiInputManager* midiInputManagerToUse)
     : settingsManager(settingsManagerToUse),
       audioEngine(audioEngineToUse),
       deviceManager(deviceManagerToUse),
@@ -65,6 +67,11 @@ SettingsWindow::SettingsWindow(SettingsManager& settingsManagerToUse,
     // keybindingsTab is owned by our unique_ptr; pass deleteComponentWhenNotNeeded = false (M25)
     keybindingsTab = std::make_unique<KeybindingsTab>(keyManager, settingsManager);
     tabs->addTab("Keybindings", Theme::Colors::bgPanel, keybindingsTab.get(), false);
+
+    if (midiMapperToUse != nullptr && midiInputManagerToUse != nullptr) {
+        midiTab = std::make_unique<MidiTab>(*midiMapperToUse, *midiInputManagerToUse, settingsManager);
+        tabs->addTab("MIDI", Theme::Colors::bgPanel, midiTab.get(), false);
+    }
 
     // Listen to changes on the shared AudioDeviceManager so device state is saved immediately
     deviceManager.addChangeListener(this);
