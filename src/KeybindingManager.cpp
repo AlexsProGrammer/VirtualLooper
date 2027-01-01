@@ -1,6 +1,7 @@
 #include "KeybindingManager.h"
 
 #include "MainComponent.h"
+#include "SettingsManager.h"
 #include "UI/LoopTrackComponent.h"
 
 KeybindingManager::KeybindingManager(MainComponent& mainComp,
@@ -759,13 +760,11 @@ void KeybindingManager::registerLoopTrack(int trackIndex,
 }
 
 void KeybindingManager::saveKeyMappings() {
-  // Create settings directory if it doesn't exist
+  // Share the single canonical settings directory with SettingsManager (M26)
   juce::File settingsDir =
       settingsDirectoryOverride != juce::File()
           ? settingsDirectoryOverride
-          : juce::File::getSpecialLocation(
-                juce::File::userApplicationDataDirectory)
-                .getChildFile("VirtualLooper");
+          : SettingsManager::getDefaultSettingsDirectory();
 
   if (!settingsDir.exists()) settingsDir.createDirectory();
 
@@ -778,13 +777,11 @@ void KeybindingManager::saveKeyMappings() {
 }
 
 void KeybindingManager::loadKeyMappings() {
-  // Try to load key mappings from file
+  // Try to load key mappings from the shared settings directory (M26)
   juce::File settingsDir =
       settingsDirectoryOverride != juce::File()
           ? settingsDirectoryOverride
-          : juce::File::getSpecialLocation(
-                juce::File::userApplicationDataDirectory)
-                .getChildFile("VirtualLooper");
+          : SettingsManager::getDefaultSettingsDirectory();
   juce::File keyMappingsFile = settingsDir.getChildFile("KeyMappings.xml");
 
   if (keyMappingsFile.exists()) {
@@ -904,8 +901,8 @@ void KeybindingManager::resetToDefaults() {
   commandManager.getKeyMappings()->addKeyPress(track5Undo,
                                                getDefaultKeyPress(track5Undo));
 
-  // Reset hold time
-  holdTimeSeconds = 1.0;
+  // Reset hold time to the single shared default (M7)
+  holdTimeSeconds = SettingsManager::Defaults::buttonHoldDuration;
 
   // Save changes
   saveKeyMappings();

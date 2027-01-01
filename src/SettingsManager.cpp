@@ -14,232 +14,179 @@
 
 //==============================================================================
 SettingsManager::SettingsManager(const juce::File& customSettingsDir)
-    : juce::Thread ("SettingsFlush"),
-      settingsDirectoryOverride (customSettingsDir)
+    : settingsDirectoryOverride(customSettingsDir)
 {
-    // Set up properties file options
+    migrateLegacySettingsFileIfNeeded();
+
     juce::PropertiesFile::Options options = getPropertiesFileOptions();
-    
-    // Create properties file
-    properties.reset(new juce::PropertiesFile(getSettingsFile(), options));
-    
-    // Create default settings if the file doesn't exist or is empty
+    properties = std::make_unique<juce::PropertiesFile>(getSettingsFile(), options);
+
     if (properties->getAllProperties().size() == 0)
     {
         createDefaultSettings();
     }
-
-    // Start the debounced background flush thread.
-    // Low priority — disk I/O should never steal time from the UI or audio.
-    startThread (juce::Thread::Priority::low);
 }
 
 SettingsManager::~SettingsManager()
 {
-    // Ensure any dirty state is written before the object is destroyed.
-    // flushSync() is idempotent and cheap if nothing is pending.
     flushSync();
 }
 
 void SettingsManager::beginShutdown()
 {
-    // Signal the background thread to stop and wake it immediately so it can
-    // write any pending state and exit on its own. This is non-blocking: the
-    // caller does not wait. Call this as early as possible on close so that
-    // the thread finishes before the destructor's flushSync() runs.
-    signalThreadShouldExit();
-    notify();
+    // No background thread to signal; flush happens in flushSync().
 }
 
 void SettingsManager::flushSync()
 {
-    // Signal exit in case beginShutdown() was not called earlier.
-    signalThreadShouldExit();
-    notify();
-    // 500 ms is ample: notify() wakes the thread immediately if it is sleeping
-    // in its debounce wait(). The only remaining time is the actual file write,
-    // which is a small XML document and typically completes in < 50 ms.
-    stopThread (500);
-
-    // Final, synchronous flush — guaranteed to run on the caller's thread.
-    // juce::PropertiesFile::saveIfNeeded() is internally locked, so this is
-    // safe even if the background thread raced with us.
     if (properties != nullptr)
         properties->saveIfNeeded();
-}
-
-void SettingsManager::run()
-{
-    // Debounced disk-flush loop. Wakes on notify(), sleeps for debounceMs
-    // to coalesce bursts of setValue() calls, then writes once.
-    while (! threadShouldExit())
-    {
-        // Sleep until a save is requested (or forever). notify() unblocks.
-        wait (-1);
-
-        if (threadShouldExit())
-            break;
-
-        // Debounce: wait a little longer so rapid bursts collapse into one
-        // disk write. wait(ms) returns early if notify() is called again.
-        wait (debounceMs);
-
-        if (threadShouldExit())
-            break;
-
-        // Consume the flag and persist. PropertiesFile is internally locked.
-        if (saveRequested.exchange (false, std::memory_order_acq_rel))
-        {
-            if (properties != nullptr)
-                properties->saveIfNeeded();
-        }
-    }
 }
 
 //==============================================================================
 juce::PropertiesFile::Options SettingsManager::getPropertiesFileOptions()
 {
     juce::PropertiesFile::Options options;
-    options.applicationName = "JUCE Loop Station";
+    options.applicationName = "VirtualLooper";
     options.filenameSuffix = ".settings";
-    options.folderName = "JUCELoopStation";
+    options.folderName = "VirtualLooper";
     options.osxLibrarySubFolder = "Application Support";
     options.storageFormat = juce::PropertiesFile::storeAsXML;
-    
+    options.millisecondsBeforeSaving = kMillisecondsBeforeSaving;
     return options;
+}
+
+juce::File SettingsManager::getDefaultSettingsDirectory()
+{
+    auto dir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                   .getChildFile("VirtualLooper");
+    if (!dir.exists())
+        dir.createDirectory();
+    return dir;
+}
+
+juce::File SettingsManager::getSettingsDirectory() const
+{
+    juce::File settingsDir = settingsDirectoryOverride != juce::File()
+        ? settingsDirectoryOverride
+        : getDefaultSettingsDirectory();
+
+    if (!settingsDir.exists())
+        settingsDir.createDirectory();
+
+    return settingsDir;
+}
+
+juce::File SettingsManager::getSettingsFile() const
+{
+    return getSettingsDirectory().getChildFile("VirtualLooper.settings");
+}
+
+void SettingsManager::migrateLegacySettingsFileIfNeeded() const
+{
+    // Do not touch the real user directory when running under a custom override.
+    if (settingsDirectoryOverride != juce::File())
+        return;
+
+    const auto newFile = getSettingsFile();
+    if (newFile.existsAsFile())
+        return;
+
+    const auto legacyFile =
+        juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+            .getChildFile("JUCELoopStation")
+            .getChildFile("JUCELoopStation.settings");
+
+    if (legacyFile.existsAsFile())
+    {
+        legacyFile.copyFileTo(newFile);
+    }
 }
 
 void SettingsManager::createDefaultSettings()
 {
-    // Audio settings
-    properties->setValue("sampleRate", 44100);
-    properties->setValue("bufferSize", 512);
-    properties->setValue("inputDeviceName", juce::String());
-    properties->setValue("outputDeviceName", juce::String());
-    
     // UI settings
     properties->setValue("darkMode", true);
-    properties->setValue("primaryColour", juce::Colour(0x000c1f).toString()); // 0, 12, 31
-    properties->setValue("secondaryColour", juce::Colour(0x111111).toString()); // 17, 17, 17
-    properties->setValue("fontSize", 14);
-    
-    // Default project settings
-    properties->setValue("defaultBPM", 104);
-    properties->setValue("defaultLoopLengthInBeats", 4);
-    properties->setValue("defaultMetronomeEnabled", false);
-    properties->setValue("defaultMetronomeVolume", 0.4f);
-    properties->setValue("defaultInputGain", 0.8f);
-    properties->setValue("defaultMainVolume", 0.8f);
-    properties->setValue("defaultInputRouteVolume", 0.8f);
-    
+    properties->setValue("primaryColour", juce::Colour(Defaults::primaryColour).toString());
+    properties->setValue("secondaryColour", juce::Colour(Defaults::secondaryColour).toString());
+    properties->setValue("fontSize", Defaults::fontSize);
+
+    // Default project settings (used only at startup / new sessions)
+    properties->setValue("defaultBPM", Defaults::bpm);
+    properties->setValue("defaultLoopLengthInBeats", Defaults::loopLengthInBeats);
+    properties->setValue("defaultMetronomeEnabled", Defaults::metronomeEnabled);
+    properties->setValue("defaultMetronomeVolume", Defaults::metronomeVolume);
+    properties->setValue("defaultInputGain", Defaults::inputGain);
+    properties->setValue("defaultMainVolume", Defaults::mainVolume);
+    properties->setValue("defaultInputRouteVolume", Defaults::inputRouteVolume);
+
     // Default track settings
-    properties->setValue("defaultTrackLoopLengthInBeats", 4);
-    properties->setValue("defaultTrackSyncToTempo", true);
-    properties->setValue("defaultTrackVolume", 0.8f);
-    properties->setValue("defaultTrackPan", 0.0f);
-    
-    properties->setValue("buttonHoldDuration", 0.5f);
-    
-    // Default effect bindings for input buttons
-    properties->setValue("inputFxA_click", DEFAULT_INPUT_FX_A_CLICK);
-    properties->setValue("inputFxB_click", DEFAULT_INPUT_FX_B_CLICK);
-    properties->setValue("inputFxC_click", DEFAULT_INPUT_FX_C_CLICK);
-    properties->setValue("inputFxD_click", DEFAULT_INPUT_FX_D_CLICK);
-    properties->setValue("inputFxA_hold", DEFAULT_INPUT_FX_A_HOLD);
-    properties->setValue("inputFxB_hold", DEFAULT_INPUT_FX_B_HOLD);
-    properties->setValue("inputFxC_hold", DEFAULT_INPUT_FX_C_HOLD);
-    properties->setValue("inputFxD_hold", DEFAULT_INPUT_FX_D_HOLD);
-    
-    // Default effect bindings for track buttons
-    properties->setValue("trackFxA_click", DEFAULT_TRACK_FX_A_CLICK);
-    properties->setValue("trackFxB_click", DEFAULT_TRACK_FX_B_CLICK);
-    properties->setValue("trackFxC_click", DEFAULT_TRACK_FX_C_CLICK);
-    properties->setValue("trackFxD_click", DEFAULT_TRACK_FX_D_CLICK);
-    properties->setValue("trackFxA_hold", DEFAULT_TRACK_FX_A_HOLD);
-    properties->setValue("trackFxB_hold", DEFAULT_TRACK_FX_B_HOLD);
-    properties->setValue("trackFxC_hold", DEFAULT_TRACK_FX_C_HOLD);
-    properties->setValue("trackFxD_hold", DEFAULT_TRACK_FX_D_HOLD);
-    
+    properties->setValue("defaultTrackLoopLengthInBeats", Defaults::loopLengthInBeats);
+    properties->setValue("defaultTrackSyncToTempo", Defaults::trackSyncToTempo);
+    properties->setValue("defaultTrackVolume", Defaults::trackVolume);
+    properties->setValue("defaultTrackPan", Defaults::trackPan);
+
+    // Single hold duration default (M7)
+    properties->setValue("buttonHoldDuration", Defaults::buttonHoldDuration);
+
     saveSettings();
 }
 
 //==============================================================================
 void SettingsManager::loadSettings()
 {
-    properties->reload();
+    if (properties != nullptr)
+        properties->reload();
 }
 
 void SettingsManager::saveSettings()
 {
-    // Non-blocking: mark dirty and wake the background flush thread.
-    // The thread will debounce (~500 ms) then persist to disk off the
-    // caller's thread, so UI code never stalls on file I/O.
-    saveRequested.store (true, std::memory_order_release);
-    notify();
+    if (properties != nullptr)
+        properties->saveIfNeeded();
 }
 
 //==============================================================================
-// Audio settings
+// Audio device state (C10)
 
-juce::String SettingsManager::getAudioDeviceSetup() const
+std::unique_ptr<juce::XmlElement> SettingsManager::getAudioDeviceStateXml() const
 {
-    return properties->getValue("audioDeviceSetup", "");
+    if (properties == nullptr)
+        return nullptr;
+
+    // Intentionally ignore legacy "audioDeviceSetup", "inputDeviceName", and
+    // "outputDeviceName" entries because older builds could store display
+    // labels such as "Default Input" / "Default Output" as device names.
+    const juce::String rawXml = properties->getValue(kAudioDeviceStateKey, {});
+    if (rawXml.isEmpty())
+        return nullptr;
+
+    auto parsed = juce::XmlDocument::parse(rawXml);
+    if (parsed == nullptr || !parsed->hasTagName("DEVICESETUP"))
+        return nullptr;
+
+    return parsed;
 }
 
-void SettingsManager::setAudioDeviceSetup(const juce::AudioDeviceManager::AudioDeviceSetup& setup)
+void SettingsManager::setAudioDeviceStateXml(const juce::XmlElement* stateXml)
 {
-    // Serialize the AudioDeviceSetup to XML and store it as a string
-    juce::XmlElement xml("DEVICESETUP");
-    
-    xml.setAttribute("audioDeviceName", setup.outputDeviceName);
-    xml.setAttribute("audioInputDeviceName", setup.inputDeviceName);
-    xml.setAttribute("audioDeviceRate", setup.sampleRate);
-    xml.setAttribute("audioDeviceBufferSize", setup.bufferSize);
-    xml.setAttribute("audioDeviceInputChannels", setup.inputChannels.toString(2));
-    xml.setAttribute("audioDeviceOutputChannels", setup.outputChannels.toString(2));
-    
-    properties->setValue("audioDeviceSetup", xml.toString());
-    saveSettings();
+    if (properties == nullptr)
+        return;
+
+    if (stateXml == nullptr)
+    {
+        clearAudioDeviceStateXml();
+        return;
+    }
+
+    properties->setValue(kAudioDeviceStateKey, stateXml->toString());
 }
 
-int SettingsManager::getDefaultSampleRate() const
+void SettingsManager::clearAudioDeviceStateXml()
 {
-    return properties->getIntValue("sampleRate", 44100);
-}
+    if (properties == nullptr)
+        return;
 
-void SettingsManager::setDefaultSampleRate(int sampleRate)
-{
-    properties->setValue("sampleRate", sampleRate);
-}
-
-int SettingsManager::getDefaultBufferSize() const
-{
-    return properties->getIntValue("bufferSize", 512);
-}
-
-void SettingsManager::setDefaultBufferSize(int bufferSize)
-{
-    properties->setValue("bufferSize", bufferSize);
-}
-
-juce::String SettingsManager::getInputDeviceName() const
-{
-    return properties->getValue("inputDeviceName", "");
-}
-
-void SettingsManager::setInputDeviceName(const juce::String& deviceName)
-{
-    properties->setValue("inputDeviceName", deviceName);
-}
-
-juce::String SettingsManager::getOutputDeviceName() const
-{
-    return properties->getValue("outputDeviceName", "");
-}
-
-void SettingsManager::setOutputDeviceName(const juce::String& deviceName)
-{
-    properties->setValue("outputDeviceName", deviceName);
+    properties->removeValue(kAudioDeviceStateKey);
 }
 
 //==============================================================================
@@ -247,19 +194,19 @@ void SettingsManager::setOutputDeviceName(const juce::String& deviceName)
 
 bool SettingsManager::isDarkModeEnabled() const
 {
-    // Always return true to force dark mode
     return true;
 }
 
-void SettingsManager::setDarkModeEnabled(bool enabled)
+void SettingsManager::setDarkModeEnabled(bool)
 {
-    // Always set to true to force dark mode regardless of parameter
     properties->setValue("darkMode", true);
 }
 
 juce::Colour SettingsManager::getPrimaryColour() const
 {
-    return juce::Colour::fromString(properties->getValue("primaryColour", juce::Colour(0x000c1f).toString()));
+    return juce::Colour::fromString(
+        properties->getValue("primaryColour",
+                             juce::Colour(Defaults::primaryColour).toString()));
 }
 
 void SettingsManager::setPrimaryColour(const juce::Colour& colour)
@@ -269,7 +216,9 @@ void SettingsManager::setPrimaryColour(const juce::Colour& colour)
 
 juce::Colour SettingsManager::getSecondaryColour() const
 {
-    return juce::Colour::fromString(properties->getValue("secondaryColour", juce::Colour(0x111111).toString()));
+    return juce::Colour::fromString(
+        properties->getValue("secondaryColour",
+                             juce::Colour(Defaults::secondaryColour).toString()));
 }
 
 void SettingsManager::setSecondaryColour(const juce::Colour& colour)
@@ -279,12 +228,12 @@ void SettingsManager::setSecondaryColour(const juce::Colour& colour)
 
 int SettingsManager::getFontSize() const
 {
-    return properties->getIntValue("fontSize", 14);
+    return properties->getIntValue("fontSize", Defaults::fontSize);
 }
 
 void SettingsManager::setFontSize(int size)
 {
-    properties->setValue("fontSize", size);
+    properties->setValue("fontSize", juce::jlimit(10, 24, size));
 }
 
 //==============================================================================
@@ -292,17 +241,17 @@ void SettingsManager::setFontSize(int size)
 
 int SettingsManager::getDefaultBPM() const
 {
-    return properties->getIntValue("defaultBPM", 120);
+    return juce::jlimit(40, 300, properties->getIntValue("defaultBPM", Defaults::bpm));
 }
 
 void SettingsManager::setDefaultBPM(int bpm)
 {
-    properties->setValue("defaultBPM", bpm);
+    properties->setValue("defaultBPM", juce::jlimit(40, 300, bpm));
 }
 
 bool SettingsManager::getDefaultMetronomeEnabled() const
 {
-    return properties->getBoolValue("defaultMetronomeEnabled", false);
+    return properties->getBoolValue("defaultMetronomeEnabled", Defaults::metronomeEnabled);
 }
 
 void SettingsManager::setDefaultMetronomeEnabled(bool enabled)
@@ -312,45 +261,50 @@ void SettingsManager::setDefaultMetronomeEnabled(bool enabled)
 
 float SettingsManager::getDefaultMetronomeVolume() const
 {
-    return (float)properties->getDoubleValue("defaultMetronomeVolume", 0.7);
+    return juce::jlimit(0.0f, 1.0f,
+                        static_cast<float>(properties->getDoubleValue("defaultMetronomeVolume",
+                                                                      Defaults::metronomeVolume)));
 }
 
 void SettingsManager::setDefaultMetronomeVolume(float volume)
 {
-    properties->setValue("defaultMetronomeVolume", volume);
+    properties->setValue("defaultMetronomeVolume", juce::jlimit(0.0f, 1.0f, volume));
 }
 
 float SettingsManager::getDefaultInputGain() const
 {
-    return (float)properties->getDoubleValue("defaultInputGain", 0.75);
+    return juce::jlimit(0.0f, 1.0f,
+                        static_cast<float>(properties->getDoubleValue("defaultInputGain",
+                                                                      Defaults::inputGain)));
 }
 
 void SettingsManager::setDefaultInputGain(float gain)
 {
-    properties->setValue("defaultInputGain", gain);
+    properties->setValue("defaultInputGain", juce::jlimit(0.0f, 1.0f, gain));
 }
 
 float SettingsManager::getDefaultMainVolume() const
 {
-    return (float)properties->getDoubleValue("defaultMainVolume", 0.75);
+    return juce::jlimit(0.0f, 1.0f,
+                        static_cast<float>(properties->getDoubleValue("defaultMainVolume",
+                                                                      Defaults::mainVolume)));
 }
 
 void SettingsManager::setDefaultMainVolume(float volume)
 {
-    properties->setValue("defaultMainVolume", volume);
+    properties->setValue("defaultMainVolume", juce::jlimit(0.0f, 1.0f, volume));
 }
 
-// Add these implementations after the getDefaultInputGain/setDefaultInputGain methods:
 float SettingsManager::getDefaultInputRouteVolume() const
 {
-    DBG("TTest: SM Default Input Route Volume: " + juce::String(properties->getDoubleValue("defaultInputRouteVolume", 0.75)));
-    return (float)properties->getDoubleValue("defaultInputRouteVolume", 0.75);
+    return juce::jlimit(0.0f, 1.0f,
+                        static_cast<float>(properties->getDoubleValue("defaultInputRouteVolume",
+                                                                      Defaults::inputRouteVolume)));
 }
 
 void SettingsManager::setDefaultInputRouteVolume(float volume)
 {
-    properties->setValue("defaultInputRouteVolume", volume);
-    DBG("TTest: SM Set Default Input Route Volume: " + juce::String(volume));
+    properties->setValue("defaultInputRouteVolume", juce::jlimit(0.0f, 1.0f, volume));
 }
 
 //==============================================================================
@@ -358,17 +312,19 @@ void SettingsManager::setDefaultInputRouteVolume(float volume)
 
 int SettingsManager::getDefaultTrackLoopLengthInBeats() const
 {
-    return properties->getIntValue("defaultTrackLoopLengthInBeats", 16);
+    return juce::jlimit(1, 32,
+                        properties->getIntValue("defaultTrackLoopLengthInBeats",
+                                                Defaults::loopLengthInBeats));
 }
 
 void SettingsManager::setDefaultTrackLoopLengthInBeats(int beats)
 {
-    properties->setValue("defaultTrackLoopLengthInBeats", beats);
+    properties->setValue("defaultTrackLoopLengthInBeats", juce::jlimit(1, 32, beats));
 }
 
 bool SettingsManager::getDefaultTrackSyncToTempo() const
 {
-    return properties->getBoolValue("defaultTrackSyncToTempo", true);
+    return properties->getBoolValue("defaultTrackSyncToTempo", Defaults::trackSyncToTempo);
 }
 
 void SettingsManager::setDefaultTrackSyncToTempo(bool sync)
@@ -378,142 +334,154 @@ void SettingsManager::setDefaultTrackSyncToTempo(bool sync)
 
 float SettingsManager::getDefaultTrackVolume() const
 {
-    return (float)properties->getDoubleValue("defaultTrackVolume", 0.8);
+    return juce::jlimit(0.0f, 1.0f,
+                        static_cast<float>(properties->getDoubleValue("defaultTrackVolume",
+                                                                      Defaults::trackVolume)));
 }
 
 void SettingsManager::setDefaultTrackVolume(float volume)
 {
-    properties->setValue("defaultTrackVolume", volume);
+    properties->setValue("defaultTrackVolume", juce::jlimit(0.0f, 1.0f, volume));
 }
 
 float SettingsManager::getDefaultTrackPan() const
 {
-    return (float)properties->getDoubleValue("defaultTrackPan", 0.0);
+    return juce::jlimit(-1.0f, 1.0f,
+                        static_cast<float>(properties->getDoubleValue("defaultTrackPan",
+                                                                      Defaults::trackPan)));
 }
 
 void SettingsManager::setDefaultTrackPan(float pan)
 {
-    properties->setValue("defaultTrackPan", pan);
+    properties->setValue("defaultTrackPan", juce::jlimit(-1.0f, 1.0f, pan));
 }
 
 //==============================================================================
-juce::File SettingsManager::getSettingsFile() const
-{
-    juce::File settingsDir = settingsDirectoryOverride != juce::File()
-        ? settingsDirectoryOverride
-        : juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-              .getChildFile("JUCELoopStation");
-
-    if (!settingsDir.exists())
-    {
-        settingsDir.createDirectory();
-    }
-
-    return settingsDir.getChildFile("JUCELoopStation.settings");
-}
-
-//==============================================================================
-void SettingsManager::applyAudioSettings(juce::AudioDeviceManager& deviceManager) const
-{
-    // Try to apply the saved audio device setup if available
-    juce::String savedDeviceSetup = getAudioDeviceSetup();
-    if (savedDeviceSetup.isNotEmpty())
-    {
-        auto xml = juce::XmlDocument::parse(savedDeviceSetup);
-        if (xml != nullptr)
-        {
-            juce::AudioDeviceManager::AudioDeviceSetup setup;
-            setup.outputDeviceName = xml->getStringAttribute("audioDeviceName");
-            setup.inputDeviceName = xml->getStringAttribute("audioInputDeviceName");
-            setup.sampleRate = xml->getDoubleAttribute("audioDeviceRate", 44100);
-            setup.bufferSize = xml->getIntAttribute("audioDeviceBufferSize", 512);
-            setup.inputChannels.parseString(xml->getStringAttribute("audioDeviceInputChannels", ""), 2);
-            setup.outputChannels.parseString(xml->getStringAttribute("audioDeviceOutputChannels", ""), 2);
-            
-            // Try to apply the setup
-            juce::String error = deviceManager.setAudioDeviceSetup(setup, true);
-            
-            if (error.isNotEmpty())
-            {
-                // If there was an error, initialize with standard settings
-                deviceManager.initialise(2, 2, nullptr, true);
-            }
-        }
-    }
-    else
-    {
-        // No saved setup, initialize with standard settings
-        deviceManager.initialise(2, 2, nullptr, true);
-    }
-}
+// Hold duration (M7)
 
 void SettingsManager::setButtonHoldDuration(float newDuration)
 {
-    properties->setValue("buttonHoldDuration", newDuration);
+    const float clamped = juce::jlimit(Defaults::holdDurationMin,
+                                       Defaults::holdDurationMax,
+                                       newDuration);
+    properties->setValue("buttonHoldDuration", clamped);
 }
 
 float SettingsManager::getButtonHoldDuration() const
 {
-    return (float)properties->getDoubleValue("buttonHoldDuration", 2.0);
+    const float value = static_cast<float>(
+        properties->getDoubleValue("buttonHoldDuration", Defaults::buttonHoldDuration));
+    return juce::jlimit(Defaults::holdDurationMin, Defaults::holdDurationMax, value);
 }
 
+//==============================================================================
+// Effect bindings stored by effect name (M27)
 
-// Add these implementations at the end of the file:
 juce::String SettingsManager::getBindingPropertyName(bool isInput, int buttonIndex, bool isHold) const
 {
-    // Convert buttonIndex (0-3) to letter (A-D)
-    char buttonLetter = 'A' + buttonIndex;
-    
-    juce::String prefix = isInput ? "inputFx" : "trackFx";
-    juce::String action = isHold ? "_hold" : "_click";
-    
-    return prefix + juce::String(buttonLetter) + action;
+    const char buttonLetter = static_cast<char>('A' + juce::jlimit(0, 3, buttonIndex));
+    const juce::String prefix = isInput ? "inputFx" : "trackFx";
+    const juce::String action = isHold ? "_hold" : "_click";
+    return prefix + juce::String::charToString(buttonLetter) + action;
 }
 
-int SettingsManager::getInputFxButtonBinding(int buttonIndex, bool isHold) const
+juce::String SettingsManager::getBindingNamePropertyKey(bool isInput, int buttonIndex, bool isHold) const
 {
-    juce::String propName = getBindingPropertyName(true, buttonIndex, isHold);
-    
-    // Get default value based on button index and action
-    int defaultValue = isHold ? 
-        (buttonIndex == 0 ? DEFAULT_INPUT_FX_A_HOLD :
-         buttonIndex == 1 ? DEFAULT_INPUT_FX_B_HOLD :
-         buttonIndex == 2 ? DEFAULT_INPUT_FX_C_HOLD :
-                          DEFAULT_INPUT_FX_D_HOLD) :
-        (buttonIndex == 0 ? DEFAULT_INPUT_FX_A_CLICK :
-         buttonIndex == 1 ? DEFAULT_INPUT_FX_B_CLICK :
-         buttonIndex == 2 ? DEFAULT_INPUT_FX_C_CLICK :
-                          DEFAULT_INPUT_FX_D_CLICK);
-                          
-    return properties->getIntValue(propName, defaultValue);
+    return getBindingPropertyName(isInput, buttonIndex, isHold) + "_name";
 }
 
-void SettingsManager::setInputFxButtonBinding(int buttonIndex, bool isHold, int effectIndex)
+juce::String SettingsManager::getInputFxButtonBindingName(int buttonIndex, bool isHold) const
 {
-    juce::String propName = getBindingPropertyName(true, buttonIndex, isHold);
-    properties->setValue(propName, effectIndex);
+    if (buttonIndex < 0 || buttonIndex >= 4)
+        return {};
+    return properties->getValue(getBindingNamePropertyKey(true, buttonIndex, isHold), {});
 }
 
-int SettingsManager::getTrackFxButtonBinding(int buttonIndex, bool isHold) const
+void SettingsManager::setInputFxButtonBindingName(int buttonIndex, bool isHold,
+                                                  const juce::String& effectName)
 {
-    juce::String propName = getBindingPropertyName(false, buttonIndex, isHold);
-    
-    // Get default value based on button index and action
-    int defaultValue = isHold ? 
-        (buttonIndex == 0 ? DEFAULT_TRACK_FX_A_HOLD :
-         buttonIndex == 1 ? DEFAULT_TRACK_FX_B_HOLD :
-         buttonIndex == 2 ? DEFAULT_TRACK_FX_C_HOLD :
-                          DEFAULT_TRACK_FX_D_HOLD) :
-        (buttonIndex == 0 ? DEFAULT_TRACK_FX_A_CLICK :
-         buttonIndex == 1 ? DEFAULT_TRACK_FX_B_CLICK :
-         buttonIndex == 2 ? DEFAULT_TRACK_FX_C_CLICK :
-                          DEFAULT_TRACK_FX_D_CLICK);
-                          
-    return properties->getIntValue(propName, defaultValue);
+    if (buttonIndex < 0 || buttonIndex >= 4)
+        return;
+    properties->setValue(getBindingNamePropertyKey(true, buttonIndex, isHold), effectName);
 }
 
-void SettingsManager::setTrackFxButtonBinding(int buttonIndex, bool isHold, int effectIndex)
+juce::String SettingsManager::getTrackFxButtonBindingName(int buttonIndex, bool isHold) const
 {
-    juce::String propName = getBindingPropertyName(false, buttonIndex, isHold);
-    properties->setValue(propName, effectIndex);
+    if (buttonIndex < 0 || buttonIndex >= 4)
+        return {};
+    return properties->getValue(getBindingNamePropertyKey(false, buttonIndex, isHold), {});
+}
+
+void SettingsManager::setTrackFxButtonBindingName(int buttonIndex, bool isHold,
+                                                  const juce::String& effectName)
+{
+    if (buttonIndex < 0 || buttonIndex >= 4)
+        return;
+    properties->setValue(getBindingNamePropertyKey(false, buttonIndex, isHold), effectName);
+}
+
+void SettingsManager::migrateEffectBindings(const juce::StringArray& inputEffectNames,
+                                            const juce::StringArray& trackEffectNames)
+{
+    if (properties == nullptr)
+        return;
+
+    const bool alreadyMigrated = properties->getBoolValue(kBindingsMigratedKey, false);
+    if (alreadyMigrated)
+        return;
+
+    auto migrateOne = [this](bool isInput, int buttonIndex, bool isHold,
+                             const juce::StringArray& names, int defaultIdx) {
+        const juce::String nameKey = getBindingNamePropertyKey(isInput, buttonIndex, isHold);
+        if (properties->containsKey(nameKey))
+            return;
+
+        const juce::String legacyKey = getBindingPropertyName(isInput, buttonIndex, isHold);
+        int indexToUse = defaultIdx;
+        if (properties->containsKey(legacyKey))
+            indexToUse = properties->getIntValue(legacyKey, defaultIdx);
+
+        if (indexToUse >= 0 && indexToUse < names.size())
+            properties->setValue(nameKey, names[indexToUse]);
+        else
+            properties->setValue(nameKey, juce::String());
+    };
+
+    for (int i = 0; i < 4; ++i)
+    {
+        migrateOne(true, i, false, inputEffectNames, Defaults::defaultInputFxClick[i]);
+        migrateOne(true, i, true, inputEffectNames, Defaults::defaultInputFxHold[i]);
+        migrateOne(false, i, false, trackEffectNames, Defaults::defaultTrackFxClick[i]);
+        migrateOne(false, i, true, trackEffectNames, Defaults::defaultTrackFxHold[i]);
+    }
+
+    properties->setValue(kBindingsMigratedKey, true);
+    saveSettings();
+}
+
+int SettingsManager::resolveEffectIndex(const juce::String& effectName,
+                                          const juce::StringArray& availableNames)
+{
+    if (effectName.isEmpty())
+        return -1;
+    return availableNames.indexOf(effectName);
+}
+
+bool SettingsManager::hasProperty(const juce::String& key) const
+{
+    return properties != nullptr && properties->containsKey(key);
+}
+
+juce::String SettingsManager::getRawValue(const juce::String& key,
+                                          const juce::String& defaultValue) const
+{
+    if (properties == nullptr)
+        return defaultValue;
+    return properties->getValue(key, defaultValue);
+}
+
+void SettingsManager::setRawValue(const juce::String& key, const juce::String& value)
+{
+    if (properties != nullptr)
+        properties->setValue(key, value);
 }

@@ -14,172 +14,176 @@
 
 #include <JuceHeader.h>
 
-#include <atomic>
+#include <memory>
 
 //==============================================================================
 /**
     SettingsManager handles loading, saving, and accessing application settings
-    including audio device settings, UI preferences, and default project values.
+    including audio device state, UI preferences, default project values, and
+    effect button bindings.
 
-    Disk writes are performed on a dedicated background thread with a debounce
-    window, so UI-thread callers never block on file I/O. Call flushSync()
+    Disk writes are debounced via juce::PropertiesFile::Options::
+    millisecondsBeforeSaving so UI-thread callers avoid stalling on repeated
+    writes without maintaining a dedicated background thread. Call flushSync()
     before application shutdown to guarantee any pending writes are persisted.
 */
-class SettingsManager : private juce::Thread
+class SettingsManager
 {
 public:
     //==============================================================================
+    // Single source of truth for all application defaults (M7, M26).
+    struct Defaults
+    {
+        static constexpr int bpm = 120;
+        static constexpr int loopLengthInBeats = 4;
+        static constexpr bool metronomeEnabled = false;
+        static constexpr float metronomeVolume = 0.7f;
+        static constexpr float inputGain = 0.75f;
+        static constexpr float mainVolume = 0.75f;
+        static constexpr float inputRouteVolume = 0.75f;
+
+        static constexpr bool trackSyncToTempo = true;
+        static constexpr float trackVolume = 0.8f;
+        static constexpr float trackPan = 0.0f;
+
+        static constexpr float buttonHoldDuration = 0.5f;
+        static constexpr float holdDurationMin = 0.3f;
+        static constexpr float holdDurationMax = 2.0f;
+
+        static constexpr int fontSize = 14;
+        static constexpr juce::uint32 primaryColour = 0xFF0099FF;
+        static constexpr juce::uint32 secondaryColour = 0xFFFF5500;
+
+        static constexpr int defaultInputFxClick[4] = { 0, 1, 2, 3 };
+        static constexpr int defaultInputFxHold[4] = { 4, 5, 6, 7 };
+        static constexpr int defaultTrackFxClick[4] = { 0, 1, 2, 3 };
+        static constexpr int defaultTrackFxHold[4] = { 4, 5, 6, 7 };
+    };
+
+    //==============================================================================
     explicit SettingsManager(const juce::File& customSettingsDir = {});
-    ~SettingsManager() override;
-    
+    ~SettingsManager();
+
     //==============================================================================
     // File operations
     void loadSettings();
 
-    /** Non-blocking: marks the settings dirty and wakes the background
-        flush thread. Safe to call from any thread. */
+    /** Saves any pending changes according to PropertiesFile debounce timer. */
     void saveSettings();
 
-    /** Non-blocking: signals the background thread to stop and write.
-        Call as early as possible on close (e.g. from closeButtonPressed)
-        so the thread has time to finish before flushSync() is called from
-        the destructor. Safe to call from any thread. */
+    /** Safe shutdown hook (no background thread to stop). */
     void beginShutdown();
 
-    /** Blocking: flushes any pending settings to disk immediately.
-        Call once from application shutdown before tearing down services. */
+    /** Immediately flushes any pending settings to disk. */
     void flushSync();
-    
+
+    /** Returns the canonical shared settings folder for VirtualLooper. */
+    static juce::File getDefaultSettingsDirectory();
+
+    /** Returns the settings folder used by this instance (override or default). */
+    juce::File getSettingsDirectory() const;
+
+    /** Returns the settings file path used by this instance. */
+    juce::File getSettingsFile() const;
+
     //==============================================================================
-    // Audio settings
-    juce::String getAudioDeviceSetup() const;
-    void setAudioDeviceSetup(const juce::AudioDeviceManager::AudioDeviceSetup& setup);
-    
-    int getDefaultSampleRate() const;
-    void setDefaultSampleRate(int sampleRate);
-    
-    int getDefaultBufferSize() const;
-    void setDefaultBufferSize(int bufferSize);
-    
-    juce::String getInputDeviceName() const;
-    void setInputDeviceName(const juce::String& deviceName);
-    
-    juce::String getOutputDeviceName() const;
-    void setOutputDeviceName(const juce::String& deviceName);
-    
+    // Audio device state (C10) - stored directly from AudioDeviceManager::createStateXml()
+    std::unique_ptr<juce::XmlElement> getAudioDeviceStateXml() const;
+    void setAudioDeviceStateXml(const juce::XmlElement* stateXml);
+    void clearAudioDeviceStateXml();
+
     //==============================================================================
     // UI settings
     bool isDarkModeEnabled() const;
     void setDarkModeEnabled(bool enabled);
-    
+
     juce::Colour getPrimaryColour() const;
     void setPrimaryColour(const juce::Colour& colour);
-    
+
     juce::Colour getSecondaryColour() const;
     void setSecondaryColour(const juce::Colour& colour);
-    
+
     int getFontSize() const;
     void setFontSize(int size);
-    
+
     //==============================================================================
-    // Default project settings
+    // Default project settings (used only at app startup and for new sessions)
     int getDefaultBPM() const;
     void setDefaultBPM(int bpm);
-    
+
     bool getDefaultMetronomeEnabled() const;
     void setDefaultMetronomeEnabled(bool enabled);
-    
+
     float getDefaultMetronomeVolume() const;
     void setDefaultMetronomeVolume(float volume);
-    
+
     float getDefaultInputGain() const;
     void setDefaultInputGain(float gain);
-    
+
     float getDefaultMainVolume() const;
     void setDefaultMainVolume(float volume);
 
     float getDefaultInputRouteVolume() const;
     void setDefaultInputRouteVolume(float volume);
-    
+
     //==============================================================================
     // Track default settings
     int getDefaultTrackLoopLengthInBeats() const;
     void setDefaultTrackLoopLengthInBeats(int beats);
-    
+
     bool getDefaultTrackSyncToTempo() const;
     void setDefaultTrackSyncToTempo(bool sync);
-    
+
     float getDefaultTrackVolume() const;
     void setDefaultTrackVolume(float volume);
-    
+
     float getDefaultTrackPan() const;
     void setDefaultTrackPan(float pan);
-    
+
     //==============================================================================
-    // Config file access
-    juce::File getSettingsFile() const;
-    
-    //==============================================================================
-    // Apply settings to AudioDeviceManager
-    void applyAudioSettings(juce::AudioDeviceManager& deviceManager) const;
-    
+    // Hold duration (M7) - clamped to [Defaults::holdDurationMin, Defaults::holdDurationMax]
     void setButtonHoldDuration(float newDuration);
     float getButtonHoldDuration() const;
 
     //==============================================================================
-    // Effect Bindings settings
-    int getInputFxButtonBinding(int buttonIndex, bool isHold) const;
-    void setInputFxButtonBinding(int buttonIndex, bool isHold, int effectIndex);
-    
-    int getTrackFxButtonBinding(int buttonIndex, bool isHold) const;
-    void setTrackFxButtonBinding(int buttonIndex, bool isHold, int effectIndex);
-    
+    // Effect Bindings settings stored by effect name (M27)
+    juce::String getInputFxButtonBindingName(int buttonIndex, bool isHold) const;
+    void setInputFxButtonBindingName(int buttonIndex, bool isHold,
+                                     const juce::String& effectName);
+
+    juce::String getTrackFxButtonBindingName(int buttonIndex, bool isHold) const;
+    void setTrackFxButtonBindingName(int buttonIndex, bool isHold,
+                                     const juce::String& effectName);
+
+    /** One-time migration from legacy integer index bindings to effect names.
+        Also populates default names when a binding has never been set. */
+    void migrateEffectBindings(const juce::StringArray& inputEffectNames,
+                               const juce::StringArray& trackEffectNames);
+
+    /** Resolves a binding name to an index inside availableNames, or -1 if missing/empty. */
+    static int resolveEffectIndex(const juce::String& effectName,
+                                  const juce::StringArray& availableNames);
+
     // Helper method to get binding property name
     juce::String getBindingPropertyName(bool isInput, int buttonIndex, bool isHold) const;
+    juce::String getBindingNamePropertyKey(bool isInput, int buttonIndex, bool isHold) const;
 
+    /** Exposed for tests to verify legacy key ignoring / migration. */
+    bool hasProperty(const juce::String& key) const;
+    juce::String getRawValue(const juce::String& key, const juce::String& defaultValue = {}) const;
+    void setRawValue(const juce::String& key, const juce::String& value);
 
 private:
-    // Create default settings if none exist
     void createDefaultSettings();
-    
-    // Custom settings directory override (used by tests for isolation)
+    void migrateLegacySettingsFileIfNeeded() const;
+    static juce::PropertiesFile::Options getPropertiesFileOptions();
+
     juce::File settingsDirectoryOverride;
-
-    // Properties object to store settings
     std::unique_ptr<juce::PropertiesFile> properties;
-    
-    // Set up property file options
-    juce::PropertiesFile::Options getPropertiesFileOptions();
 
-    // -----------------------------------------------------------------
-    // Async flush thread (juce::Thread).
-    // Debounces disk writes so UI-thread callers never block on I/O.
-    // -----------------------------------------------------------------
-    void run() override;           // thread entry point
-    std::atomic<bool> saveRequested { false };
-    static constexpr int debounceMs = 500;
+    static constexpr const char* kAudioDeviceStateKey = "audioDeviceStateXml";
+    static constexpr const char* kBindingsMigratedKey = "effectBindingsMigratedToNames";
+    static constexpr int kMillisecondsBeforeSaving = 500;
 
-    float buttonHoldDuration = 2.0f; // Defaults to 2 seconds
-
-    // Default input effect button indices
-    static const int DEFAULT_INPUT_FX_A_CLICK = 0;
-    static const int DEFAULT_INPUT_FX_B_CLICK = 1;
-    static const int DEFAULT_INPUT_FX_C_CLICK = 2;
-    static const int DEFAULT_INPUT_FX_D_CLICK = 3;
-    static const int DEFAULT_INPUT_FX_A_HOLD = 4;
-    static const int DEFAULT_INPUT_FX_B_HOLD = 5;
-    static const int DEFAULT_INPUT_FX_C_HOLD = 6;
-    static const int DEFAULT_INPUT_FX_D_HOLD = 7;
-    
-    // Default track effect button indices
-    static const int DEFAULT_TRACK_FX_A_CLICK = 0;
-    static const int DEFAULT_TRACK_FX_B_CLICK = 1;
-    static const int DEFAULT_TRACK_FX_C_CLICK = 2;
-    static const int DEFAULT_TRACK_FX_D_CLICK = 3;
-    static const int DEFAULT_TRACK_FX_A_HOLD = 4;
-    static const int DEFAULT_TRACK_FX_B_HOLD = 5;
-    static const int DEFAULT_TRACK_FX_C_HOLD = 6;
-    static const int DEFAULT_TRACK_FX_D_HOLD = 7;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsManager)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SettingsManager)
 };

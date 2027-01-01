@@ -439,6 +439,7 @@ class MainComponent : public juce::AudioAppComponent,
                       public juce::Slider::Listener,
                       public juce::MenuBarModel,
                       public juce::ApplicationCommandTarget,
+                      public juce::ChangeListener,
                       private juce::Timer {
  public:
   friend class HeaderComponent;
@@ -466,6 +467,7 @@ class MainComponent : public juce::AudioAppComponent,
   // Button and Slider event handlers
   void buttonClicked(juce::Button* button) override;
   void sliderValueChanged(juce::Slider* slider) override;
+  void changeListenerCallback(juce::ChangeBroadcaster* source) override;
 
   //==============================================================================
   // Mouse handlers
@@ -688,9 +690,15 @@ class MainComponent : public juce::AudioAppComponent,
   std::array<std::unique_ptr<LoopTrackComponent>, NUM_LOOP_TRACKS> loopTracks;
 
   //==============================================================================
-  // Audio engine and settings
-  AudioEngine audioEngine;
+  // Audio engine and settings (settingsManager MUST precede audioEngine so a
+  // single instance is shared - M26)
   SettingsManager settingsManager;
+  AudioEngine audioEngine;
+
+  // Owned settings dialog window (M25)
+  std::unique_ptr<juce::DialogWindow> settingsDialogWindow;
+  bool lastAudioDeviceAvailable = false;
+  bool isAnyTrackRecording() const;
 
   // Custom look and feel for the application
   LoopStationLookAndFeel lookAndFeel;

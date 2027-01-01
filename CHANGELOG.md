@@ -2,6 +2,30 @@
 
 All notable changes to VirtualLooper are documented in this file.
 
+## [0.5.9] - 2027-01-01
+
+### Added
+- `SettingsManager::Defaults` single source of truth for all application defaults (`bpm = 120`, `loopLengthInBeats = 4`, `buttonHoldDuration = 0.5f` with range `0.3..2.0 s`, volumes, track defaults, colors, and default FX button indices) (M7, M26).
+- `SettingsManager::getAudioDeviceStateXml()`, `setAudioDeviceStateXml()`, and `clearAudioDeviceStateXml()` for storing real `AudioDeviceManager::createStateXml()` state (C10).
+- `SettingsManager::getInputFxButtonBindingName()`, `setInputFxButtonBindingName()`, `getTrackFxButtonBindingName()`, `setTrackFxButtonBindingName()`, `migrateEffectBindings()`, and `resolveEffectIndex()` to persist A–D FX bindings by effect name with one-time legacy index migration (M27).
+- `SettingsManager::getDefaultSettingsDirectory()` and `getSettingsDirectory()` shared with `KeybindingManager`, plus one-time migration from `JUCELoopStation/JUCELoopStation.settings` to `VirtualLooper/VirtualLooper.settings` (M26).
+- `AudioEngine(SettingsManager* settingsManager = nullptr)` constructor so `MainComponent` shares its single `SettingsManager` instance instead of creating a second one (M26).
+- `MainComponent::changeListenerCallback()` to safely stop recording (preserving loops), report disconnect/reconnect status, and persist device state when the audio device changes (C10).
+- `AudioDeviceAndSettingsTests` unit test suite covering canonical defaults and hold duration clamping, shared `SettingsManager` initialization, audio device XML round-trip & legacy key ignoring, effect bindings by name & migration, and live session isolation from defaults.
+
+### Fixed
+- **Part A (Session Reset)**: Removed live BPM, metronome, input gain, input route volume, and main volume overwrites from `MainComponent::applySettings()`. Defaults now apply only at startup and for new sessions. Renamed the tab to `"Defaults for new sessions"` and loaded `buttonHoldDurationSlider` when opening Settings.
+- **C10**: Removed the separate `AudioDeviceManager` from `SettingsWindow` and passed `MainComponent`'s live `deviceManager` into an embedded `juce::AudioDeviceSelectorComponent`. Restored device state with `setAudioChannels(2, 2, savedXml.get())`, checked `getCurrentAudioDevice()` instead of relying on `try/catch`, fell back to the default device with a status message if a saved device is missing, and ignored legacy `"Default Input"`/`"Default Output"` device entries. Added a recording warning banner and confirmation before resetting audio while recording.
+- **M7**: Unified hold duration default (`0.5 s`) and range (`0.3–2.0 s`) across `SettingsManager`, `SettingsWindow`, `KeybindingsTab`, `KeybindingManager::resetToDefaults()`, and `LoopTrackComponent`.
+- **M14**: Removed the unconnected Font Size slider from the Appearance tab.
+- **M24**: Persisted slider changes on `sliderDragEnded()` instead of every `sliderValueChanged()` step in `SettingsWindow` and `KeybindingsTab`. Guarded verbose `EffectsProcessor` toggle/unknown-param logging behind `#if JUCE_DEBUG`.
+- **M25**: Replaced the self-deleting `SettingsClosureTimer` with an owned `std::unique_ptr<juce::DialogWindow>` in `MainComponent` (re-opening Settings brings the existing window to front). Replaced raw `new juce::Label` allocations in `SettingsWindow` with `juce::OwnedArray<juce::Component>`. Fixed `KeybindingsTab` double ownership by passing `deleteComponentWhenNotNeeded = false` to `TabbedComponent::addTab()`. Protected delayed/modal callbacks in `MainComponent` and `SettingsWindow` with `juce::Component::SafePointer`. Enabled `JUCE_CHECK_MEMORY_LEAKS=1` in Debug builds.
+- **M26**: Replaced `SettingsManager`'s dedicated `juce::Thread` flush thread with `juce::PropertiesFile::Options::millisecondsBeforeSaving = 500`. Consolidated settings and key mappings into a single `VirtualLooper` folder and reordered `MainComponent`'s `settingsManager` before `audioEngine`.
+- **M27**: Stored A–D input and track FX button assignments by effect name instead of list position; removed/missing effect names resolve to `-1` and display as empty (`"None"`).
+
+### Changed
+- Bumped version to `0.5.9` across `CMakeLists.txt`, `src/CMakeLists.txt`, `src/Main.cpp`, and `CPACK_PACKAGE_VERSION`.
+
 ## [0.5.8] - 2027-01-01
 
 ### Added

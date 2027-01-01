@@ -21,36 +21,50 @@
 #include "UI/OscillatorComponent.h"
 
 //==============================================================================
-AudioEngine::AudioEngine()
+AudioEngine::AudioEngine(SettingsManager* settingsManager)
     : currentSampleRate(44100.0),  // Default is set here but will be overridden
                                    // in prepareToPlay
       currentBlockSize(
           512),  // Default is set here but will be overridden in prepareToPlay
-      bpm(120),
-      mainVolume(0.75f),
+      bpm(SettingsManager::Defaults::bpm),
+      mainVolume(SettingsManager::Defaults::mainVolume),
       samplePosition(0),
-      metronomeActive(false),
-      metronomeVolume(0.7f),
+      metronomeActive(SettingsManager::Defaults::metronomeEnabled),
+      metronomeVolume(SettingsManager::Defaults::metronomeVolume),
       samplesPerBeat(0),
-      inputGain(0.75f),
+      inputGain(SettingsManager::Defaults::inputGain),
       currentInputLevel(0.0f),
       inputLevelSmoothing(0.0f),
       currentOutputLevel(0.0f),
       outputLevelSmoothing(0.0f),
       directMonitoringEnabled(false),  // Off by default for safety (Part E)
-      inputRouteVolume(0.75f),         // Initialize input route volume
+      inputRouteVolume(SettingsManager::Defaults::inputRouteVolume),
       // Create an APVTS undo manager if needed, otherwise just pass nullptr
       effectsAPVTS(*this, nullptr, "EffectsParameters",
                    createParameterLayout()) {
-  // Create a temporary settings manager to get default settings
-  SettingsManager settingsManager;
+  // Use the single app-owned SettingsManager when provided; otherwise fall back
+  // to the canonical defaults without creating a second file-backed instance (M26).
+  const int defaultBeats = settingsManager != nullptr
+      ? settingsManager->getDefaultTrackLoopLengthInBeats()
+      : SettingsManager::Defaults::loopLengthInBeats;
+  const float defaultTrackVolume = settingsManager != nullptr
+      ? settingsManager->getDefaultTrackVolume()
+      : SettingsManager::Defaults::trackVolume;
+  const float defaultTrackPan = settingsManager != nullptr
+      ? settingsManager->getDefaultTrackPan()
+      : SettingsManager::Defaults::trackPan;
+  const bool defaultSyncToTempo = settingsManager != nullptr
+      ? settingsManager->getDefaultTrackSyncToTempo()
+      : SettingsManager::Defaults::trackSyncToTempo;
 
-  // Initialize with defaults from settings
-  bpm = settingsManager.getDefaultBPM();
-  mainVolume = settingsManager.getDefaultMainVolume();
-  inputGain = settingsManager.getDefaultInputGain();
-  metronomeActive = settingsManager.getDefaultMetronomeEnabled();
-  metronomeVolume = settingsManager.getDefaultMetronomeVolume();
+  if (settingsManager != nullptr) {
+    bpm = settingsManager->getDefaultBPM();
+    mainVolume = settingsManager->getDefaultMainVolume();
+    inputGain = settingsManager->getDefaultInputGain();
+    inputRouteVolume = settingsManager->getDefaultInputRouteVolume();
+    metronomeActive = settingsManager->getDefaultMetronomeEnabled();
+    metronomeVolume = settingsManager->getDefaultMetronomeVolume();
+  }
 
   // IMPORTANT: Log the initial sample rate to help diagnose issues
   juce::Logger::writeToLog("AudioEngine initial sample rate: " +
@@ -67,16 +81,10 @@ AudioEngine::AudioEngine()
 
     loopTracks[i] = std::make_unique<LoopTrack>(i);
 
-    // Apply all default track settings
-    int defaultBeats = settingsManager.getDefaultTrackLoopLengthInBeats();
-    float defaultVolume = settingsManager.getDefaultTrackVolume();
-    float defaultPan = settingsManager.getDefaultTrackPan();
-    bool defaultSyncToTempo = settingsManager.getDefaultTrackSyncToTempo();
-
     // Set the track properties from settings
     loopTracks[i]->setLoopLengthInBeats(defaultBeats);
-    loopTracks[i]->setVolume(defaultVolume);
-    loopTracks[i]->setPan(defaultPan);
+    loopTracks[i]->setVolume(defaultTrackVolume);
+    loopTracks[i]->setPan(defaultTrackPan);
     loopTracks[i]->setSynchronizedToTempo(defaultSyncToTempo);
 
     // Explicitly call clear() to ensure proper initialization

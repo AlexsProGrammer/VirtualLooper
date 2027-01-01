@@ -188,7 +188,9 @@ private:
     
     float getHoldTime() const
     {
-        return (settingsManager != nullptr) ? settingsManager->getButtonHoldDuration() : 2.0f;
+        return (settingsManager != nullptr)
+                   ? settingsManager->getButtonHoldDuration()
+                   : SettingsManager::Defaults::buttonHoldDuration;
     }
     
     //==============================================================================

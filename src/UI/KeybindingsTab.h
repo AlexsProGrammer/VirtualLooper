@@ -21,6 +21,7 @@ public:
     
     // Implement Slider::Listener
     void sliderValueChanged(juce::Slider* slider) override;
+    void sliderDragEnded(juce::Slider* slider) override;
     
 private:
     KeybindingManager& keybindingManager;

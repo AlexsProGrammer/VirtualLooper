@@ -744,8 +744,10 @@ void EffectsProcessor::enableNamedEffect(const juce::String& effectName,
     vinylFlickEffect->reset();
   }
 
+  #if JUCE_DEBUG
   juce::Logger::writeToLog((enable ? "Effect " + effectName + " enabled"
                                    : "Effect " + effectName + " disabled"));
+  #endif
 }
 
 bool EffectsProcessor::isNamedEffectEnabled(
@@ -764,9 +766,11 @@ void EffectsProcessor::setNamedEffectParameter(const juce::String& effectName,
   const int idx = findEffectIndex(effectName);
   if (idx < 0 || paramIndex < 0 ||
       paramIndex >= static_cast<int>(VirtualLooper::kMaxEffectParams)) {
+    #if JUCE_DEBUG
     juce::Logger::writeToLog(
         "WARNING: Unknown effect name or invalid parameter index: " +
         effectName + "[" + juce::String(paramIndex) + "]");
+    #endif
     return;
   }
 

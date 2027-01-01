@@ -16,6 +16,7 @@ enum MenuIDs {
 MainComponent::MainComponent(bool openAudioDevice,
                              const juce::File& customSettingsDir)
     : settingsManager(customSettingsDir),
+      audioEngine(&settingsManager),
       lookAndFeel(settingsManager),  // Pass settingsManager to LookAndFeel
       currentBPM(settingsManager.getDefaultBPM()),
       metronomeActive(settingsManager.getDefaultMetronomeEnabled()),
@@ -200,6 +201,10 @@ MainComponent::MainComponent(bool openAudioDevice,
   // Pass the MenuStateManager to AudioEngine
   audioEngine.setMenuStateManager(&menuState);
 
+  // One-time migration of A-D FX button bindings from integer indices to names (M27)
+  settingsManager.migrateEffectBindings(menuState.inputEffects,
+                                        menuState.getCombinedTrackEffects());
+
   // Set up the settings value change callback
   menuState.settingValueChangedCallback = [this](const juce::String& settingID,
                                                  float value) {
@@ -238,7 +243,9 @@ MainComponent::~MainComponent() {
 
   settingsManager.flushSync();
 
-  // Ensure oscillator is destroyed before AudioEngine
+  // Ensure owned dialog and oscillator are destroyed before AudioEngine (M25)
+  deviceManager.removeChangeListener(this);
+  settingsDialogWindow = nullptr;
   oscillatorWindow = nullptr;
 
   setLookAndFeel(nullptr);
@@ -313,35 +320,99 @@ void MainComponent::setupUIComponents() {
 void MainComponent::initializeAudio() {
   juce::Logger::writeToLog("Initializing audio system...");
 
-  try {
-    // First try the full setup with input and output
-    setAudioChannels(2, 2);
+  deviceManager.addChangeListener(this);
+
+  auto savedState = settingsManager.getAudioDeviceStateXml();
+  const bool hadSavedDevice = (savedState != nullptr);
+
+  // setAudioChannels reports problems through the device manager, not exceptions (C10).
+  setAudioChannels(2, 2, savedState.get());
+
+  auto* currentDevice = deviceManager.getCurrentAudioDevice();
+  if (currentDevice == nullptr && hadSavedDevice) {
     juce::Logger::writeToLog(
-        "Audio system initialized with 2 input, 2 output channels");
-  } catch (const std::exception& e) {
-    juce::Logger::writeToLog("ERROR initializing full audio: " +
-                             juce::String(e.what()));
+        "Saved audio device unavailable; falling back to default device.");
+    settingsManager.clearAudioDeviceStateXml();
+    setAudioChannels(2, 2, nullptr);
+    currentDevice = deviceManager.getCurrentAudioDevice();
 
-    try {
-      // Try again with output only
-      juce::Logger::writeToLog("Trying output-only audio...");
-      setAudioChannels(0, 2);
-      juce::Logger::writeToLog("Audio initialized with output only");
+    if (headerComponent != nullptr) {
+      headerComponent->updateDisplay(
+          "Saved audio device not found.\nUsing default device.");
+    }
+  }
 
-      // Show warning to the user
+  if (currentDevice == nullptr) {
+    // Try output-only fallback when no input device is available.
+    setAudioChannels(0, 2, nullptr);
+    currentDevice = deviceManager.getCurrentAudioDevice();
+    if (currentDevice != nullptr) {
       if (headerComponent != nullptr) {
         headerComponent->updateDisplay(
             "WARNING: Input audio unavailable.\nPlayback only mode enabled.");
       }
-    } catch (const std::exception& e2) {
-      juce::Logger::writeToLog("CRITICAL ERROR: Failed to initialize audio: " +
-                               juce::String(e2.what()));
+    } else {
+      juce::Logger::writeToLog("CRITICAL ERROR: Failed to initialize audio device.");
       if (headerComponent != nullptr) {
         headerComponent->updateDisplay(
             "CRITICAL ERROR:\nAudio system failed to initialize.");
       }
     }
   }
+
+  lastAudioDeviceAvailable = (currentDevice != nullptr);
+  if (currentDevice != nullptr) {
+    juce::Logger::writeToLog("Audio device opened: " + currentDevice->getName() +
+                             " (" + juce::String(currentDevice->getCurrentSampleRate()) +
+                             " Hz, " +
+                             juce::String(currentDevice->getCurrentBufferSizeSamples()) +
+                             " samples)");
+    if (auto state = deviceManager.createStateXml())
+      settingsManager.setAudioDeviceStateXml(state.get());
+  }
+}
+
+bool MainComponent::isAnyTrackRecording() const {
+  for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+    if (audioEngine.isTrackRecording(i) || audioEngine.isTrackOverdubbing(i))
+      return true;
+  }
+  return false;
+}
+
+void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
+  if (source != &deviceManager)
+    return;
+
+  auto* currentDevice = deviceManager.getCurrentAudioDevice();
+  const bool deviceAvailable = (currentDevice != nullptr);
+
+  if (!deviceAvailable && lastAudioDeviceAvailable) {
+    // USB/audio interface disconnected: stop recording safely and keep all loops (C10)
+    for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
+      if (audioEngine.isTrackRecording(i) || audioEngine.isTrackOverdubbing(i)) {
+        audioEngine.stopRecording(i);
+        if (loopTracks[i] != nullptr)
+          loopTracks[i]->updateFromAudioEngine();
+      }
+    }
+    if (headerComponent != nullptr) {
+      headerComponent->updateDisplay(
+          "Audio device disconnected.\nRecording stopped; loops preserved.");
+    }
+  } else if (deviceAvailable && !lastAudioDeviceAvailable) {
+    if (headerComponent != nullptr) {
+      headerComponent->updateDisplay("Audio device reconnected:\n" +
+                                     currentDevice->getName());
+    }
+    if (auto state = deviceManager.createStateXml())
+      settingsManager.setAudioDeviceStateXml(state.get());
+  } else if (deviceAvailable) {
+    if (auto state = deviceManager.createStateXml())
+      settingsManager.setAudioDeviceStateXml(state.get());
+  }
+
+  lastAudioDeviceAvailable = deviceAvailable;
 }
 
 void MainComponent::initializeLoopTracks() {
@@ -1916,101 +1987,70 @@ void MainComponent::exportAudio(bool isMP3) {
 }
 
 void MainComponent::showSettingsWindow() {
-  // Store current values for comparison
-  float prevInputGain = settingsManager.getDefaultInputGain();
-  float prevInputRouteVolume = settingsManager.getDefaultInputRouteVolume();
-  float prevMainVolume = settingsManager.getDefaultMainVolume();
+  // Bring existing Settings window to front if already open (M25)
+  if (settingsDialogWindow != nullptr) {
+    settingsDialogWindow->setVisible(true);
+    settingsDialogWindow->toFront(true);
+    return;
+  }
 
-  // Show the settings window
-  SettingsWindow::showSettingsDialog(settingsManager, audioEngine,
-                                     *keybindingManager, menuState);
-
-  // Create a timer that checks for window closure and then applies settings
-  class SettingsClosureTimer : public juce::Timer {
+  class OwnedSettingsDialog : public juce::DialogWindow {
    public:
-    SettingsClosureTimer(MainComponent* owner) : mainComponent(owner) {
-      startTimer(100);
+    OwnedSettingsDialog(juce::Component* content,
+                        std::function<void()> onClose)
+        : juce::DialogWindow("Settings", Theme::Colors::bgBase, true, true),
+          closeCallback(std::move(onClose)) {
+      setContentOwned(content, true);
+      setResizable(true, true);
+      setUsingNativeTitleBar(false);
     }
-    void timerCallback() override {
-      // Check if the dialog is still active
-      bool stillExists = false;
 
-      for (int i = 0; i < juce::Desktop::getInstance().getNumComponents();
-           ++i) {
-        auto* comp = juce::Desktop::getInstance().getComponent(i);
-        if (comp != nullptr && comp->getName() == "Settings") {
-          stillExists = true;
-          break;
-        }
-      }
-
-      if (!stillExists) {
-        // Dialog closed, apply settings
-        mainComponent->applySettings();
-        DBG("MainComponent: Settings window closed, applying settings");
-        stopTimer();
-        delete this;
-      }
+    void closeButtonPressed() override {
+      if (closeCallback)
+        closeCallback();
     }
 
    private:
-    MainComponent* mainComponent;
+    std::function<void()> closeCallback;
   };
 
-  // Create the timer - it will delete itself
-  new SettingsClosureTimer(this);
+  auto* settingsContent = new SettingsWindow(
+      settingsManager,
+      audioEngine,
+      deviceManager,
+      *keybindingManager,
+      menuState,
+      [this]() { return isAnyTrackRecording(); });
+
+  juce::Component::SafePointer<MainComponent> safeThis(this);
+  settingsDialogWindow = std::make_unique<OwnedSettingsDialog>(
+      settingsContent,
+      [safeThis]() {
+        if (safeThis == nullptr)
+          return;
+        if (auto* sw = dynamic_cast<SettingsWindow*>(
+                safeThis->settingsDialogWindow != nullptr
+                    ? safeThis->settingsDialogWindow->getContentComponent()
+                    : nullptr)) {
+          sw->applySettings();
+        }
+        safeThis->applySettings();
+        safeThis->settingsDialogWindow.reset();
+      });
+
+  settingsDialogWindow->centreWithSize(760, 580);
+  settingsDialogWindow->setVisible(true);
+  settingsDialogWindow->toFront(true);
 }
 
 void MainComponent::applySettings() {
-  // Update the look and feel to apply theme changes
+  // Part A: Never overwrite live session BPM, metronome, or volume settings!
+  // Defaults are applied only at app startup and when creating a new session.
   lookAndFeel.updateTheme();
 
-  // Apply BPM from settings if it changed
-  if (currentBPM != settingsManager.getDefaultBPM()) {
-    currentBPM = settingsManager.getDefaultBPM();
-    // bpmSlider.setValue(static_cast<float>(currentBPM),
-    // juce::dontSendNotification); // Corrected type conversion
-    audioEngine.setBPM(currentBPM);
-  }
+  if (inputController != nullptr)
+    inputController->setHoldTime(settingsManager.getButtonHoldDuration());
 
-  // Apply metronome state from settings
-  metronomeActive = settingsManager.getDefaultMetronomeEnabled();
-  metronomeButton.setToggleState(metronomeActive, juce::dontSendNotification);
-  audioEngine.setMetronomeActive(metronomeActive);
-
-  // Update knobs with values from settings
-  if (headerComponent) {
-    headerComponent->setInputVolume(settingsManager.getDefaultInputGain(),
-                                    juce::dontSendNotification);
-    headerComponent->setInputRouteVolume(
-        settingsManager.getDefaultInputRouteVolume(),
-        juce::dontSendNotification);
-    headerComponent->setOutputVolume(settingsManager.getDefaultMainVolume(),
-                                     juce::dontSendNotification);
-  }
-
-  // Also update the actual audio engine values
-  audioEngine.setInputGain(settingsManager.getDefaultInputGain());
-  audioEngine.setInputRouteVolume(settingsManager.getDefaultInputRouteVolume());
-  audioEngine.setMainVolume(settingsManager.getDefaultMainVolume());
-
-  // Log for debugging
-  DBG("TTest: MainComponent::applySettings - Updated knob values from "
-      "settings");
-  DBG("  Input Volume: " + juce::String(settingsManager.getDefaultInputGain()));
-  DBG("  Input Route: " +
-      juce::String(settingsManager.getDefaultInputRouteVolume()));
-  DBG("  Output Level: " +
-      juce::String(settingsManager.getDefaultMainVolume()));
-
-  // Update font size
-  // bpmLabel.setFont(juce::Font({},
-  // static_cast<float>(settingsManager.getFontSize()), juce::Font::plain)); //
-  // Corrected constructor usage
-  // TODO: add track updates for settings and maybe fishual reload of comps,
-  // outsource all stuff in init to funcs
-
-  // Repaint to apply visual changes
   repaint();
 }
 
@@ -2225,31 +2265,35 @@ void MainComponent::updateAllStartStopButtonColor() {
 
 void MainComponent::handleAllStartStopButtonHold() {
   // Ask for confirmation before clearing all tracks
+  juce::Component::SafePointer<MainComponent> safeThis(this);
   juce::NativeMessageBox::showOkCancelBox(
       juce::AlertWindow::WarningIcon, "Clear All Tracks",
       "Are you sure you want to clear all loop tracks? This action cannot be "
       "undone.",
-      nullptr, juce::ModalCallbackFunction::create([this](int result) {
-        if (result == 1)  // 'OK' was clicked
+      nullptr, juce::ModalCallbackFunction::create([safeThis](int result) {
+        if (result == 1 && safeThis != nullptr)  // 'OK' was clicked
         {
           // Clear all tracks
           for (int i = 0; i < NUM_LOOP_TRACKS; ++i) {
-            audioEngine.clearTrack(i);
+            safeThis->audioEngine.clearTrack(i);
 
             // Update LoopTrackComponent to reflect the change
-            if (loopTracks[i] != nullptr) {
-              loopTracks[i]->updateFromAudioEngine();
+            if (safeThis->loopTracks[i] != nullptr) {
+              safeThis->loopTracks[i]->updateFromAudioEngine();
             }
           }
 
           // Show a brief flash confirmation
-          allStartStopButton.setColour(juce::TextButton::buttonColourId,
-                                       juce::Colours::red.brighter(0.3f));
+          safeThis->allStartStopButton.setColour(
+              juce::TextButton::buttonColourId,
+              juce::Colours::red.brighter(0.3f));
 
           // Schedule a reset of the button color after a short delay
-          juce::Timer::callAfterDelay(300, [this]() {
-            updateAllStartStopButtonColor();
-            repaint();
+          juce::Timer::callAfterDelay(300, [safeThis]() {
+            if (safeThis != nullptr) {
+              safeThis->updateAllStartStopButtonColor();
+              safeThis->repaint();
+            }
           });
         }
       }));
@@ -2552,13 +2596,11 @@ void MainComponent::handleInputFxButtonClick(juce::Button* button,
     buttonIndex = 3;
 
   if (buttonIndex >= 0) {
-    // Get the configured effect index for this button's click action
-    effectIndex = settingsManager.getInputFxButtonBinding(buttonIndex, false);
-
-    // Ensure the index is valid
-    if (effectIndex >= 0 && effectIndex < menuState.inputEffects.size()) {
-      effectName = menuState.inputEffects[effectIndex];
-    }
+    // Resolve configured effect name to index (M27)
+    effectName = settingsManager.getInputFxButtonBindingName(buttonIndex, false);
+    effectIndex = SettingsManager::resolveEffectIndex(effectName, menuState.inputEffects);
+    if (effectIndex < 0)
+      return;
   }
 
   // Show the input FX bank menu
@@ -2582,9 +2624,12 @@ void MainComponent::handleInputFxButtonClick(juce::Button* button,
   button->setColour(juce::TextButton::buttonColourId, juce::Colours::red);
 
   // Update all buttons to reflect current state
-  juce::Timer::callAfterDelay(10, [this]() {
-    updateButtonAppearanceFromState();
-    repaint();
+  juce::Component::SafePointer<MainComponent> safeThis(this);
+  juce::Timer::callAfterDelay(10, [safeThis]() {
+    if (safeThis != nullptr) {
+      safeThis->updateButtonAppearanceFromState();
+      safeThis->repaint();
+    }
   });
 }
 
@@ -2611,13 +2656,11 @@ void MainComponent::handleInputFxButtonHold(juce::Button* button,
     buttonIndex = 3;
 
   if (buttonIndex >= 0) {
-    // Get the configured effect index for this button's hold action
-    effectIndex = settingsManager.getInputFxButtonBinding(buttonIndex, true);
-
-    // Ensure the index is valid
-    if (effectIndex >= 0 && effectIndex < menuState.inputEffects.size()) {
-      effectName = menuState.inputEffects[effectIndex];
-    }
+    // Resolve configured effect name to index (M27)
+    effectName = settingsManager.getInputFxButtonBindingName(buttonIndex, true);
+    effectIndex = SettingsManager::resolveEffectIndex(effectName, menuState.inputEffects);
+    if (effectIndex < 0)
+      return;
   }
 
   // Show the input FX bank menu
@@ -2641,9 +2684,12 @@ void MainComponent::handleInputFxButtonHold(juce::Button* button,
   button->setColour(juce::TextButton::buttonColourId, Theme::Colors::accentAlt);
 
   // Update all buttons to reflect current state
-  juce::Timer::callAfterDelay(10, [this]() {
-    updateButtonAppearanceFromState();
-    repaint();
+  juce::Component::SafePointer<MainComponent> safeThis(this);
+  juce::Timer::callAfterDelay(10, [safeThis]() {
+    if (safeThis != nullptr) {
+      safeThis->updateButtonAppearanceFromState();
+      safeThis->repaint();
+    }
   });
 }
 
@@ -2670,16 +2716,12 @@ void MainComponent::handleTrackFxButtonClick(juce::Button* button,
     buttonIndex = 3;
 
   if (buttonIndex >= 0) {
-    // Get the configured effect index for this button's click action
-    effectIndex = settingsManager.getTrackFxButtonBinding(buttonIndex, false);
-
-    // Get a list of all track effects (native + input effects)
+    // Resolve configured effect name to index (M27)
     auto trackEffects = menuState.getCombinedTrackEffects();
-
-    // Ensure the index is valid
-    if (effectIndex >= 0 && effectIndex < trackEffects.size()) {
-      effectName = trackEffects[effectIndex];
-    }
+    effectName = settingsManager.getTrackFxButtonBindingName(buttonIndex, false);
+    effectIndex = SettingsManager::resolveEffectIndex(effectName, trackEffects);
+    if (effectIndex < 0)
+      return;
   }
 
   // Show the track FX bank menu
@@ -2722,9 +2764,12 @@ void MainComponent::handleTrackFxButtonClick(juce::Button* button,
   button->setColour(juce::TextButton::buttonColourId, Theme::Colors::accent);
 
   // Update all buttons to reflect current state
-  juce::Timer::callAfterDelay(10, [this]() {
-    updateButtonAppearanceFromState();
-    repaint();
+  juce::Component::SafePointer<MainComponent> safeThis(this);
+  juce::Timer::callAfterDelay(10, [safeThis]() {
+    if (safeThis != nullptr) {
+      safeThis->updateButtonAppearanceFromState();
+      safeThis->repaint();
+    }
   });
 
   // Update all track components for effect compatibility
@@ -2756,16 +2801,12 @@ void MainComponent::handleTrackFxButtonHold(juce::Button* button,
     buttonIndex = 3;
 
   if (buttonIndex >= 0) {
-    // Get the configured effect index for this button's hold action
-    effectIndex = settingsManager.getTrackFxButtonBinding(buttonIndex, true);
-
-    // Get a list of all track effects (native + input effects)
+    // Resolve configured effect name to index (M27)
     auto trackEffects = menuState.getCombinedTrackEffects();
-
-    // Ensure the index is valid
-    if (effectIndex >= 0 && effectIndex < trackEffects.size()) {
-      effectName = trackEffects[effectIndex];
-    }
+    effectName = settingsManager.getTrackFxButtonBindingName(buttonIndex, true);
+    effectIndex = SettingsManager::resolveEffectIndex(effectName, trackEffects);
+    if (effectIndex < 0)
+      return;
   }
 
   // Show the track FX bank menu
@@ -2808,9 +2849,12 @@ void MainComponent::handleTrackFxButtonHold(juce::Button* button,
   button->setColour(juce::TextButton::buttonColourId, Theme::Colors::accentAlt);
 
   // Update all buttons to reflect current state
-  juce::Timer::callAfterDelay(10, [this]() {
-    updateButtonAppearanceFromState();
-    repaint();
+  juce::Component::SafePointer<MainComponent> safeThis(this);
+  juce::Timer::callAfterDelay(10, [safeThis]() {
+    if (safeThis != nullptr) {
+      safeThis->updateButtonAppearanceFromState();
+      safeThis->repaint();
+    }
   });
 
   // Update all track components for effect compatibility
@@ -2879,38 +2923,38 @@ void MainComponent::updateButtonAppearanceFromState() {
        menuState.currentMode == MenuStateManager::MenuMode::TrackFxParamValue);
 
   auto getInputEffectNameForIndexLocal = [this](int index) {
-    // Convert button indices (0-3) to actual effect indices by using the
-    // settings manager
+    // Resolve button indices (0-3 click, 4-7 hold) by stored effect name (M27)
+    juce::String boundName;
     if (index >= 0 && index < 4) {
-      // For click, get the configured effect index
-      index = settingsManager.getInputFxButtonBinding(index, false);
+      boundName = settingsManager.getInputFxButtonBindingName(index, false);
     } else if (index >= 4 && index < 8) {
-      // For hold, get the configured effect index
-      index = settingsManager.getInputFxButtonBinding(index - 4, true);
+      boundName = settingsManager.getInputFxButtonBindingName(index - 4, true);
+    } else {
+      return juce::String("No Effect");
     }
 
-    // Now use the real effect index
-    if (index >= 0 && index < menuState.inputEffects.size()) {
-      return menuState.inputEffects[index];
-    }
+    const int resolved =
+        SettingsManager::resolveEffectIndex(boundName, menuState.inputEffects);
+    if (resolved >= 0)
+      return menuState.inputEffects[resolved];
     return juce::String("No Effect");
   };
   auto getTrackEffectNameForIndexLocal = [this](int index) {
-    // Convert button indices (0-3) to actual effect indices by using the
-    // settings manager
+    // Resolve button indices (0-3 click, 4-7 hold) by stored effect name (M27)
+    juce::String boundName;
     if (index >= 0 && index < 4) {
-      // For click, get the configured effect index
-      index = settingsManager.getTrackFxButtonBinding(index, false);
+      boundName = settingsManager.getTrackFxButtonBindingName(index, false);
     } else if (index >= 4 && index < 8) {
-      // For hold, get the configured effect index
-      index = settingsManager.getTrackFxButtonBinding(index - 4, true);
+      boundName = settingsManager.getTrackFxButtonBindingName(index - 4, true);
+    } else {
+      return juce::String("No Effect");
     }
 
-    // Now use the real effect index
     auto trackEffects = menuState.getCombinedTrackEffects();
-    if (index >= 0 && index < trackEffects.size()) {
-      return trackEffects[index];
-    }
+    const int resolved =
+        SettingsManager::resolveEffectIndex(boundName, trackEffects);
+    if (resolved >= 0)
+      return trackEffects[resolved];
     return juce::String("No Effect");
   };
   // Helper lambda to set button color based on effect state, including diagonal

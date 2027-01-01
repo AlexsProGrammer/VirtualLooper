@@ -17,8 +17,9 @@ KeybindingsTab::KeybindingsTab(KeybindingManager& manager, SettingsManager& sett
     holdTimeLabel.setText("Hold Time (seconds):", juce::dontSendNotification);
     // addAndMakeVisible(holdTimeLabel); // TODO: reactivate need fix
     
-    // Updated range from 0.5 to 3.0 seconds as requested
-    holdTimeSlider.setRange(0.5, 3.0, 0.1);
+    // Shared hold duration range (M7)
+    holdTimeSlider.setRange(SettingsManager::Defaults::holdDurationMin,
+                            SettingsManager::Defaults::holdDurationMax, 0.05);
     
     // Use the value from SettingsManager
     float holdTime = settingsManager.getButtonHoldDuration();
@@ -97,22 +98,21 @@ void KeybindingsTab::showResetConfirmation()
     );
 }
 
-// Implement the slider value changed callback
 void KeybindingsTab::sliderValueChanged(juce::Slider* slider)
 {
     if (slider == &holdTimeSlider)
     {
         float newHoldTime = static_cast<float>(holdTimeSlider.getValue());
-        
-        // Update both managers when value changes
-        // settingsManager.setButtonHoldDuration(newHoldTime);
-        settingsManager.setButtonHoldDuration((float)holdTimeSlider.getValue());
+        settingsManager.setButtonHoldDuration(newHoldTime);
         keybindingManager.setHoldTimeSeconds(newHoldTime);
-        
-        // Explicitly save settings to ensure changes persist
+    }
+}
+
+void KeybindingsTab::sliderDragEnded(juce::Slider* slider)
+{
+    if (slider == &holdTimeSlider)
+    {
+        // Save when slider is released, not on every step (M24)
         settingsManager.saveSettings();
-        
-        // Debug output can be helpful to verify the change
-        DBG("KeybindingsTab: Hold time changed to " + juce::String(newHoldTime) + " seconds");
     }
 }

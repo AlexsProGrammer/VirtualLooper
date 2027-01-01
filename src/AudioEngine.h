@@ -24,11 +24,13 @@
 #include "UI/OscillatorComponent.h"
 
 
+class SettingsManager;
+
 // Simple AudioProcessor implementation for APVTS
 class AudioEngine : public juce::AudioProcessor
 {
 public:
-    AudioEngine();
+    explicit AudioEngine(SettingsManager* settingsManager = nullptr);
     ~AudioEngine() override;
 
     // AudioProcessor methods required by JUCE

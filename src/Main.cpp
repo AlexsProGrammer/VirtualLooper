@@ -27,7 +27,7 @@ class JUCELoopStationApplication : public juce::JUCEApplication {
   JUCELoopStationApplication() {}
 
   const juce::String getApplicationName() override { return "VirtualLooper"; }
-  const juce::String getApplicationVersion() override { return "0.5.8"; }
+  const juce::String getApplicationVersion() override { return "0.5.9"; }
   bool moreThanOneInstanceAllowed() override { return false; }
 
   //==============================================================================
